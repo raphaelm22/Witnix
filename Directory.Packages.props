@@ -1,0 +1,30 @@
+<Project>
+  <!-- Versions are pinned and at least two weeks old when picked. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Avalonia" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.1.3" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.1.3" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <!-- the DirectML build: CPU as before, plus the speaker embedder on an NVIDIA GPU -->
+    <PackageVersion Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
+    <PackageVersion Include="Microsoft.ML.Tokenizers" Version="2.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <PackageVersion Include="ModelContextProtocol" Version="2.2.0" />
+    <PackageVersion Include="NAudio.Wasapi" Version="3.1.0" />
+    <PackageVersion Include="NLayer" Version="3.0.0" />
+    <!-- managed side only: the native CUDA runtime (Whisper.net.Runtime.Cuda.Windows, same version) is downloaded on first use -->
+    <PackageVersion Include="Whisper.net" Version="1.9.1" />
+    <PackageVersion Include="StreamJsonRpc" Version="2.25.29" />
+    <!-- transitive from StreamJsonRpc; 2.5.303 fixes GHSA-qhrr-8q5h-9q3h (unused formatter, but pinned anyway) -->
+    <PackageVersion Include="MessagePack" Version="2.5.303" />
+    <PackageVersion Include="Velopack" Version="1.2.161" />
+    <PackageVersion Include="xunit.v3" Version="4.0.1" />
+  </ItemGroup>
+</Project>

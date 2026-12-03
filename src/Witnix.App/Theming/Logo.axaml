@@ -1,0 +1,49 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- the app icon as vectors (docs/witnix-icon.svg), sharp at any size, unlike the .ico scaled down -->
+  <DrawingImage x:Key="WitnixLogo">
+    <DrawingGroup>
+      <GeometryDrawing Geometry="M126 22H386A104 104 0 0 1 490 126V386A104 104 0 0 1 386 490H126A104 104 0 0 1 22 386V126A104 104 0 0 1 126 22Z">
+        <GeometryDrawing.Brush>
+          <SolidColorBrush Color="#282A36" />
+        </GeometryDrawing.Brush>
+        <GeometryDrawing.Pen>
+          <Pen Thickness="5">
+            <Pen.Brush>
+              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#BD93F9" />
+                <GradientStop Offset="1" Color="#9B72E8" />
+              </LinearGradientBrush>
+            </Pen.Brush>
+          </Pen>
+        </GeometryDrawing.Pen>
+      </GeometryDrawing>
+      <!-- left audio pulse -->
+      <GeometryDrawing Brush="#FF79C6"
+                       Geometry="M79 222a9 9 0 0 1 9 9v50a9 9 0 0 1 -18 0v-50a9 9 0 0 1 9 -9Z M111 194a10 10 0 0 1 10 10v104a10 10 0 0 1 -20 0v-104a10 10 0 0 1 10 -10Z M143 222a8 8 0 0 1 8 8v52a8 8 0 0 1 -16 0v-52a8 8 0 0 1 8 -8Z" />
+      <!-- right audio pulse -->
+      <GeometryDrawing Brush="#8BE9FD"
+                       Geometry="M369 222a8 8 0 0 1 8 8v52a8 8 0 0 1 -16 0v-52a8 8 0 0 1 8 -8Z M401 194a10 10 0 0 1 10 10v104a10 10 0 0 1 -20 0v-104a10 10 0 0 1 10 -10Z M433 222a9 9 0 0 1 9 9v50a9 9 0 0 1 -18 0v-50a9 9 0 0 1 9 -9Z" />
+      <!-- the W -->
+      <GeometryDrawing Geometry="M164 167 C170 154 188 150 201 158 C207 162 211 169 215 178 L258 278 C264 293 257 309 243 315 C229 321 213 314 207 300 L158 190 C154 182 157 173 164 167Z">
+        <GeometryDrawing.Brush>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#C5A2FF" />
+            <GradientStop Offset="1" Color="#9B6BEB" />
+          </LinearGradientBrush>
+        </GeometryDrawing.Brush>
+      </GeometryDrawing>
+      <GeometryDrawing Geometry="M348 167 C342 154 324 150 311 158 C305 162 301 169 297 178 L254 278 C248 293 255 309 269 315 C283 321 299 314 305 300 L354 190 C358 182 355 173 348 167Z">
+        <GeometryDrawing.Brush>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#A2F2FF" />
+            <GradientStop Offset="1" Color="#65DDF2" />
+          </LinearGradientBrush>
+        </GeometryDrawing.Brush>
+      </GeometryDrawing>
+      <!-- the recording dot -->
+      <GeometryDrawing Brush="#282A36" Geometry="M222 256a34 34 0 1 0 68 0a34 34 0 1 0 -68 0Z" />
+      <GeometryDrawing Brush="#FF79C6" Geometry="M237 256a19 19 0 1 0 38 0a19 19 0 1 0 -38 0Z" />
+    </DrawingGroup>
+  </DrawingImage>
+</ResourceDictionary>

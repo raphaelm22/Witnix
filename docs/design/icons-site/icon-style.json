@@ -1,0 +1,48 @@
+{
+  "name": "witnix-duo",
+  "grid": 24,
+  "live": 20,
+  "paint": "stroke",
+  "prefix": "wxs",
+  "stroke": { "width": 1.5, "linecap": "round", "linejoin": "round" },
+  "radius": { "outer": 2.5, "inner": 1 },
+  "tones": {
+    "line": { "fallbackOpacity": 1, "role": "the drawing; identifies the icon alone (same construction as witnix-line)" },
+    "tint": { "fallbackOpacity": 0.22, "role": "soft fill of the main mass; decoration only" }
+  },
+  "palette": {
+    "light": {
+      "default":  { "line": { "hex": "#5B3FD1", "token": "--color-accent" }, "tint": "#C9BDF5" },
+      "hover":    { "line": { "hex": "#4C32BA", "token": "--color-accent-strong" }, "tint": "#B9A9F1" }
+    },
+    "dark": {
+      "default":  { "line": { "hex": "#BD93F9", "token": "--color-accent" }, "tint": "#4A3F72" },
+      "hover":    { "line": { "hex": "#CBA8FB", "token": "--color-accent-strong" }, "tint": "#57498A" }
+    }
+  },
+  "sizes": [20, 24, 28],
+  "darkMode": "media",
+  "darkSelector": [],
+  "context": {
+    "font": "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif",
+    "radius": 12,
+    "brand": "#5B3FD1",
+    "onBrand": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "sidebar": "#F4F4F7",
+    "text": "#16161D",
+    "border": "#E3E3EA",
+    "surfaceDark": "#242633",
+    "sidebarDark": "#17181F",
+    "textDark": "#F4F4F0",
+    "borderDark": "#2E3040"
+  },
+  "rationale": [
+    { "decision": "same construction as the app's witnix-line set (24 grid, 1.5 stroke, round caps/joins, outer radius 2.5)", "because": "the landing page shows the app's screenshots; the icons must read as the same family", "source": "docs/design/icons/icon-style.json" },
+    { "decision": "shared names and geometry where the app already has the concept (search, speakers, mic, key, appearance, system, ai, check, arrow-right, chevron-down, transcribe)", "because": "same drawings, different finish (combining-styles rule 1)", "source": "docs/design/icons/icons.json" },
+    { "decision": "second tone: a soft tint fill of the main mass at ~22%", "because": "landing feature tiles need more presence than UI glyphs without leaving the line family; the tint is decoration, the line carries meaning", "source": "site/index.html feature grid" },
+    { "decision": "line color = Accent (#BD93F9 dark / #5B3FD1 light), via currentColor", "because": "Accent on Surface is 6.9:1 (dark) and 7.6:1 (light), above the 3:1 non-text minimum; tiles recolor the icon with color:", "source": "src/Witnix.App/App.axaml:51,101" },
+    { "decision": "dark mode by prefers-color-scheme (media)", "because": "the site has no theme toggle; it follows the OS like the app's 'follow Windows' option", "source": "site/css/style.css" },
+    { "decision": "GitHub mark kept as the existing path, outside the validated set", "because": "third-party mark: never redrawn", "source": "references/third-party-marks.md" }
+  ]
+}

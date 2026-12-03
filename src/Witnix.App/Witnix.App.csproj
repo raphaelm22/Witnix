@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Windows for now: segment playback uses WASAPI (Platform.Windows); the views are portable -->
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <AssemblyName>Witnix</AssemblyName>
+    <RootNamespace>Witnix.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationIcon>Assets\witnix.ico</ApplicationIcon>
+    <!-- LibraryImport (SingleInstance) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Velopack" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Witnix.Contracts\Witnix.Contracts.csproj" />
+    <ProjectReference Include="..\Witnix.Core\Witnix.Core.csproj" />
+    <ProjectReference Include="..\Witnix.Platform.Windows\Witnix.Platform.Windows.csproj" />
+    <!-- the Host (and through it the Worker) sit next to the UI -->
+    <ProjectReference Include="..\Witnix.Host\Witnix.Host.csproj" />
+    <!-- and the MCP server, which AI tools start themselves -->
+    <ProjectReference Include="..\Witnix.Mcp\Witnix.Mcp.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the license and the notices travel with the app -->
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Witnix.App.Tests" />
+  </ItemGroup>
+</Project>

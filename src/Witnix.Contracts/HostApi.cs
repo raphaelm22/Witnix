@@ -1,0 +1,167 @@
+using Witnix.Core.Search;
+using Witnix.Core.Settings;
+
+namespace Witnix.Contracts;
+
+/// What the UI asks of the Host (named pipe, current user only). The Host owns the recording
+/// session and the job queue and is the only writer of recording folders; the UI can close and
+/// reconnect at any time.
+[StreamJsonRpc.JsonRpcContract, PolyType.GenerateShape(IncludeMethods = PolyType.MethodShapeFlags.PublicInstance)]
+public partial interface IHostApi
+{
+    /// First call on every connection. Throws when the contract versions differ.
+    Task<HostHello> HelloAsync(int contractVersion, CancellationToken ct = default);
+
+    Task<HostState> GetStateAsync(CancellationToken ct = default);
+
+    Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default);
+
+    /// Apps that play audio, for per-app capture (Windows 11).
+    Task<IReadOnlyList<AudioAppInfo>> ListAppsAsync(CancellationToken ct = default);
+
+    Task StartRecordingAsync(StartRecording request, CancellationToken ct = default);
+
+    /// Stops, mixes and queues the recording's job. Returns its folder, or null when it was
+    /// discarded for being shorter than the minimum length.
+    Task<string?> StopRecordingAsync(CancellationToken ct = default);
+
+    Task SetMicMutedAsync(bool muted, CancellationToken ct = default);
+
+    Task SetMicGainAsync(float gain, CancellationToken ct = default);
+
+    /// The answer to "did the meeting end?": keep recording, or stop now. Unanswered, the Host
+    /// stops at the deadline.
+    Task AnswerMeetingEndAsync(bool keepRecording, CancellationToken ct = default);
+
+    /// Queues a recording for transcription again (after a failure, or with new settings).
+    Task EnqueueAsync(string recordingDirectory, CancellationToken ct = default);
+
+    /// Cancels the running job at once (the Worker is restarted) and moves on to the next.
+    Task CancelJobAsync(CancellationToken ct = default);
+
+    /// Search across all recordings: text (ignoring case and accents) or by meaning.
+    Task<IReadOnlyList<SearchHit>> SearchAsync(string query, bool semantic, CancellationToken ct = default);
+
+    Task SaveSpeakerNamesAsync(string recordingDirectory, IReadOnlyDictionary<string, string> names, CancellationToken ct = default);
+
+    /// Replaces one segment's text, keeping the first original as original_text.
+    Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default);
+
+    Task SaveNotesAsync(string recordingDirectory, string notes, CancellationToken ct = default);
+
+    /// The speaker who is the person recording (their speech comes from the microphone), or
+    /// null when none stands out. Worked out once per recording, on first ask, then saved.
+    Task<string?> GetSelfSpeakerAsync(string recordingDirectory, CancellationToken ct = default);
+
+    /// What live transcription has produced so far for the recording in progress (null when
+    /// none is running). Later segments arrive through LiveTranscript.
+    Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default);
+
+    /// Turns live transcription of the recording in progress on or off. It is off when a
+    /// recording starts: the Worker and its models stay in memory for as long as it runs. Turned
+    /// on, it catches up from the start of the recording (or from where it was turned off), then
+    /// follows every 10 s. Throws when nothing is being recorded.
+    Task SetLiveTranscriptionAsync(bool on, CancellationToken ct = default);
+
+    /// Voice profiles: (name, number of recordings), and deleting one by name.
+    Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync(CancellationToken ct = default);
+    Task DeleteVoiceProfileAsync(string name, CancellationToken ct = default);
+
+    /// Health checks for Help > System status.
+    Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync(CancellationToken ct = default);
+
+    Task RenameRecordingAsync(string recordingDirectory, string name, CancellationToken ct = default);
+
+    /// Replaces the recording's tags (see RecordingMetadata.Tags).
+    Task SetTagsAsync(string recordingDirectory, IReadOnlyList<string> tags, CancellationToken ct = default);
+
+    Task DeleteRecordingsAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
+
+    Task<AppSettings> GetSettingsAsync(CancellationToken ct = default);
+
+    Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default);
+
+    Task<bool> HasHuggingFaceTokenAsync(CancellationToken ct = default);
+
+    /// Stores the token in the OS credential store (null or empty removes it).
+    Task SetHuggingFaceTokenAsync(string? token, CancellationToken ct = default);
+
+    /// Asks Hugging Face whether a token (null: the saved one) can download the speaker models.
+    Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default);
+
+    /// Stops the recording in progress, if any, and exits the Host and its Worker.
+    Task ShutdownAsync(CancellationToken ct = default);
+
+    /// Raised whenever the recording or the job queue changes.
+    event EventHandler<HostState> StateChanged;
+
+    /// Peak levels while recording, about 20 times a second.
+    event EventHandler<LevelUpdate> Levels;
+
+    /// A recording's files changed (transcript, speakers, metadata): the UI reloads it.
+    event EventHandler<string> RecordingChanged;
+
+    /// New segments from live transcription, every few seconds while recording.
+    event EventHandler<LiveUpdate> LiveTranscript;
+}
+
+/// Live segments From onwards (the ones before were sent already). No speakers yet: they are
+/// known only after Stop.
+public sealed record LiveUpdate(string RecordingDirectory, int From, IReadOnlyList<TranscriptSegment> Segments);
+
+public sealed record HostHello(int ContractVersion, string AppVersion, int ProcessId);
+
+public enum RecordingStatus { Idle, Recording, Stopping }
+
+/// Stage is one of JobStages; the UI shows it in its language.
+public sealed record JobState(string RecordingDirectory, string Stage, long Done, long Total, string? Device);
+
+public static class JobStages
+{
+    public const string Preparing = "preparing";
+    public const string Downloading = "downloading";
+    public const string Transcribing = "transcribing";
+    public const string Speakers = "speakers";
+    public const string RetryOnCpu = "retry_cpu";
+    public const string GpuFallback = "gpu_fallback";
+}
+
+public sealed record HostState(
+    RecordingStatus Recording,
+    string? RecordingDirectory,
+    DateTime? RecordingStartedUtc,
+    IReadOnlyList<string> QueuedJobs,
+    JobState? CurrentJob,
+    string? LastError,
+    bool SystemAudioSilent,
+    MeetingEndPrompt? MeetingEnd = null,
+    bool MicStalled = false,
+    bool LiveTranscribing = false);
+
+/// The meeting apps released the microphone: the UI asks whether to stop, and the Host stops on
+/// its own at DeadlineUtc (people usually forget, which is why the question comes up).
+public sealed record MeetingEndPrompt(IReadOnlyList<string> Apps, DateTime DeadlineUtc);
+
+public sealed record AudioEndpoint(string Id, string Name, bool IsDefault);
+
+public sealed record AudioDevices(IReadOnlyList<AudioEndpoint> Microphones, IReadOnlyList<AudioEndpoint> Outputs);
+
+/// Null device ids mean the system default. CaptureSystem false records microphones only.
+/// AppProcessIds: capture only what these processes (and their children) play, instead of the
+/// whole output device. ContinueDirectory: records another part of that stopped recording
+/// (the meeting was paused), joined after its audio.
+public sealed record StartRecording(string? MicDeviceId, string? Mic2DeviceId, string? OutputDeviceId, bool CaptureSystem,
+    IReadOnlyList<int>? AppProcessIds = null, string? AppNames = null, string? ContinueDirectory = null);
+
+/// Conferencing: the app excludes its call audio from per-app capture (Teams, Zoom).
+public sealed record AudioAppInfo(string Name, IReadOnlyList<int> ProcessIds, bool Active, bool Conferencing);
+
+public sealed record LevelUpdate(float Mic, float System);
+
+public sealed record VoiceProfileInfo(string Name, int Recordings);
+
+public enum CheckLevel { Ok, Warning, Error }
+
+/// A system check as text keys the UI translates: Key names the check ("check.mic"), Detail is
+/// the key of what was found, with Args for its placeholders (device names, paths).
+public sealed record StatusCheck(string Key, CheckLevel Level, string Detail, IReadOnlyList<string> Args);

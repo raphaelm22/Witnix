@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Witnix.Contracts\Witnix.Contracts.csproj" />
+    <ProjectReference Include="..\Witnix.Audio\Witnix.Audio.csproj" />
+    <ProjectReference Include="..\Witnix.Platform.Windows\Witnix.Platform.Windows.csproj" />
+    <!-- the Worker executable sits next to the Host -->
+    <ProjectReference Include="..\Witnix.Worker\Witnix.Worker.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Witnix.Host.Tests" />
+  </ItemGroup>
+</Project>

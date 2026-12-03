@@ -1,0 +1,32 @@
+# Publishes a version: push a tag such as v1.0.0. Builds and tests, packs the installer with
+# Velopack and uploads it to a GitHub release of the same name, where the app's updater finds it.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build Witnix.slnx -c Release
+      - run: dotnet test --solution Witnix.slnx -c Release --no-build
+      - name: Pack
+        shell: pwsh
+        run: pwsh build/pack.ps1 -Version $env:GITHUB_REF_NAME.TrimStart('v')
+      - name: Upload to the release
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          dotnet vpk upload github --outputDir artifacts/releases --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" `
+            --token $env:GITHUB_TOKEN --tag $env:GITHUB_REF_NAME --releaseName "Witnix $version" --publish

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Witnix.Host\Witnix.Host.csproj" />
+    <ProjectReference Include="..\..\src\Witnix.Worker\Witnix.Worker.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,472 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:t="using:Witnix.App.Theming"
+             x:Class="Witnix.App.App">
+  <!--
+    Design system
+    · spacing: a 4px grid, in steps of 4 · 8 · 12 · 16 · 20 · 24 · 32
+    · radius: 6 small (chips, pills) · 8 controls · 12 surfaces · round
+    · icons: Theming/Icons.axaml, drawn with v:IconView (24 grid, 1.5 line); no icon font
+    · type (Inter): 11 overline · 12 caption · 13 UI · 14 reading · 16 subtitle · 20 title · 28 display
+    · depth: tone first (sidebar < canvas < surface), then one shadow per level
+    · motion: 120ms for hover/press, 200–260ms for things that appear, ease-out
+    · color: every text color meets WCAG AA on the surfaces it sits on
+  -->
+  <Application.Resources>
+    <ResourceDictionary>
+      <!-- times and counts: fixed-width figures that stay aligned -->
+      <FontFamily x:Key="Numbers">fonts:Inter#Inter</FontFamily>
+
+      <ResourceDictionary.MergedDictionaries>
+        <!-- Witnix's own icons for product concepts (design/icons); generic ones stay on Segoe -->
+        <ResourceInclude Source="avares://Witnix/Theming/Icons.axaml" />
+        <ResourceInclude Source="avares://Witnix/Theming/Logo.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <CornerRadius x:Key="RadiusSm">6</CornerRadius>
+      <CornerRadius x:Key="RadiusMd">8</CornerRadius>
+      <CornerRadius x:Key="RadiusLg">12</CornerRadius>
+
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- Dracula: draculatheme.com's hues on a calmer, cooler tonal ladder -->
+        <ResourceDictionary x:Key="{x:Static t:Themes.Dracula}">
+          <!-- depth by tone, darkest at the back: chrome, the canvas, surfaces, what sits on surfaces -->
+          <SolidColorBrush x:Key="TitleBar" Color="#17181F" />
+          <SolidColorBrush x:Key="Sidebar" Color="#17181F" />
+          <SolidColorBrush x:Key="Canvas" Color="#1D1E27" />
+          <SolidColorBrush x:Key="SurfaceLow" Color="#242633" />
+          <SolidColorBrush x:Key="Surface" Color="#2C2E3D" />
+          <SolidColorBrush x:Key="SurfaceHover" Color="#33364A" />
+          <SolidColorBrush x:Key="Selection" Color="#3A3D54" />
+          <SolidColorBrush x:Key="Line" Color="#2E3040" />
+          <!-- resting states for animated colors: the target's own hue at zero alpha, so a fade never passes through white -->
+          <SolidColorBrush x:Key="Clear" Color="#0033364A" />
+          <SolidColorBrush x:Key="ClearLow" Color="#00242633" />
+          <SolidColorBrush x:Key="ClearAccent" Color="#00BD93F9" />
+          <SolidColorBrush x:Key="Hairline" Color="#17FFFFFF" />
+          <SolidColorBrush x:Key="HairlineStrong" Color="#26FFFFFF" />
+          <SolidColorBrush x:Key="Text" Color="#F4F4F0" />
+          <SolidColorBrush x:Key="TextMuted" Color="#BBBFD3" />
+          <SolidColorBrush x:Key="TextFaint" Color="#8D93B0" />
+          <SolidColorBrush x:Key="Accent" Color="#BD93F9" />
+          <SolidColorBrush x:Key="AccentHover" Color="#CBA8FB" />
+          <SolidColorBrush x:Key="OnAccent" Color="#1D1E27" />
+          <SolidColorBrush x:Key="AccentSoft" Color="#342F4D" />
+          <SolidColorBrush x:Key="Wave" Color="#8BE9FD" />
+          <SolidColorBrush x:Key="WaveRest" Color="#454A62" />
+          <SolidColorBrush x:Key="Record" Color="#FF5C5C" />
+          <SolidColorBrush x:Key="RecordHover" Color="#FF7474" />
+          <SolidColorBrush x:Key="OnRecord" Color="#1D1E27" />
+          <SolidColorBrush x:Key="Good" Color="#5AF78E" />
+          <SolidColorBrush x:Key="GoodSoft" Color="#20352B" />
+          <SolidColorBrush x:Key="Caution" Color="#F1FA8C" />
+          <SolidColorBrush x:Key="CautionSoft" Color="#36372A" />
+          <SolidColorBrush x:Key="Danger" Color="#FF6E6E" />
+          <SolidColorBrush x:Key="DangerSoft" Color="#3F2733" />
+          <SolidColorBrush x:Key="OnAvatar" Color="#1D1E27" />
+          <SolidColorBrush x:Key="Speaker0" Color="#8BE9FD" />
+          <SolidColorBrush x:Key="Speaker1" Color="#FF79C6" />
+          <SolidColorBrush x:Key="Speaker2" Color="#50FA7B" />
+          <SolidColorBrush x:Key="Speaker3" Color="#FFB86C" />
+          <SolidColorBrush x:Key="Speaker4" Color="#F1FA8C" />
+          <SolidColorBrush x:Key="Speaker5" Color="#BD93F9" />
+          <SolidColorBrush x:Key="Speaker6" Color="#FF6E6E" />
+          <SolidColorBrush x:Key="Speaker7" Color="#A4FFFF" />
+          <SolidColorBrush x:Key="SpeakerUnknown" Color="#7380AE" />
+          <!-- on a dark canvas a shadow reads as a darker halo; an inner top light gives the edge -->
+          <BoxShadows x:Key="ShadowSm">0 1 2 0 #40000000</BoxShadows>
+          <BoxShadows x:Key="ShadowMd">0 2 4 0 #33000000, 0 8 24 -4 #59000000</BoxShadows>
+          <BoxShadows x:Key="ShadowLg">0 4 8 0 #40000000, 0 16 40 -8 #80000000</BoxShadows>
+          <BoxShadows x:Key="ShadowRecord">0 2 10 0 #59FF5C5C</BoxShadows>
+          <BoxShadows x:Key="ShadowAccent">0 2 10 0 #4DBD93F9</BoxShadows>
+        </ResourceDictionary>
+        <!-- Hero: the light counterpart, a clean cool neutral with Dracula's violet -->
+        <ResourceDictionary x:Key="{x:Static t:Themes.Hero}">
+          <SolidColorBrush x:Key="TitleBar" Color="#F4F4F7" />
+          <SolidColorBrush x:Key="Sidebar" Color="#F4F4F7" />
+          <SolidColorBrush x:Key="Canvas" Color="#FBFBFC" />
+          <SolidColorBrush x:Key="SurfaceLow" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Surface" Color="#F0F0F4" />
+          <SolidColorBrush x:Key="SurfaceHover" Color="#E9E9EF" />
+          <SolidColorBrush x:Key="Selection" Color="#E7E3FB" />
+          <SolidColorBrush x:Key="Line" Color="#E6E6EC" />
+          <SolidColorBrush x:Key="Clear" Color="#00E9E9EF" />
+          <SolidColorBrush x:Key="ClearLow" Color="#00FFFFFF" />
+          <SolidColorBrush x:Key="ClearAccent" Color="#005B3FD1" />
+          <SolidColorBrush x:Key="Hairline" Color="#E3E3EA" />
+          <SolidColorBrush x:Key="HairlineStrong" Color="#D2D2DC" />
+          <SolidColorBrush x:Key="Text" Color="#16161D" />
+          <SolidColorBrush x:Key="TextMuted" Color="#4A4A58" />
+          <SolidColorBrush x:Key="TextFaint" Color="#686878" />
+          <SolidColorBrush x:Key="Accent" Color="#5B3FD1" />
+          <SolidColorBrush x:Key="AccentHover" Color="#4C32BA" />
+          <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="AccentSoft" Color="#EEEAFD" />
+          <SolidColorBrush x:Key="Wave" Color="#5B3FD1" />
+          <SolidColorBrush x:Key="WaveRest" Color="#D5D5DF" />
+          <SolidColorBrush x:Key="Record" Color="#D4372A" />
+          <SolidColorBrush x:Key="RecordHover" Color="#B92D21" />
+          <SolidColorBrush x:Key="OnRecord" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Good" Color="#17803D" />
+          <SolidColorBrush x:Key="GoodSoft" Color="#E5F4EA" />
+          <SolidColorBrush x:Key="Caution" Color="#8A5A00" />
+          <SolidColorBrush x:Key="CautionSoft" Color="#FFF4D6" />
+          <SolidColorBrush x:Key="Danger" Color="#C4321F" />
+          <SolidColorBrush x:Key="DangerSoft" Color="#FDECE9" />
+          <SolidColorBrush x:Key="OnAvatar" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Speaker0" Color="#0B6C96" />
+          <SolidColorBrush x:Key="Speaker1" Color="#B0185A" />
+          <SolidColorBrush x:Key="Speaker2" Color="#17803D" />
+          <SolidColorBrush x:Key="Speaker3" Color="#A84F12" />
+          <SolidColorBrush x:Key="Speaker4" Color="#7D6608" />
+          <SolidColorBrush x:Key="Speaker5" Color="#5B3FD1" />
+          <SolidColorBrush x:Key="Speaker6" Color="#C4321F" />
+          <SolidColorBrush x:Key="Speaker7" Color="#246E6E" />
+          <SolidColorBrush x:Key="SpeakerUnknown" Color="#686878" />
+          <BoxShadows x:Key="ShadowSm">0 1 2 0 #0F16161D</BoxShadows>
+          <BoxShadows x:Key="ShadowMd">0 1 2 0 #0F16161D, 0 4 16 -2 #1416161D</BoxShadows>
+          <BoxShadows x:Key="ShadowLg">0 2 6 0 #1416161D, 0 16 40 -8 #2916161D</BoxShadows>
+          <BoxShadows x:Key="ShadowRecord">0 2 8 0 #40D4372A</BoxShadows>
+          <BoxShadows x:Key="ShadowAccent">0 2 8 0 #405B3FD1</BoxShadows>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#BD93F9" RegionColor="#242633" BaseHigh="#F4F4F0" ChromeMediumLow="#1D1E27" />
+        <ColorPaletteResources x:Key="Light" Accent="#5B3FD1" RegionColor="#FFFFFF" BaseHigh="#16161D" ChromeMediumLow="#FBFBFC" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{DynamicResource Canvas}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+
+    <!-- ── type ─────────────────────────────────────────────── -->
+    <Style Selector="TextBlock.display">
+      <Setter Property="FontSize" Value="28" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LetterSpacing" Value="-0.4" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="-0.2" />
+    </Style>
+    <Style Selector="TextBlock.subtitle">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.faint">
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <!-- overline: a quiet label above a group -->
+    <Style Selector="TextBlock.section">
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="0.9" />
+    </Style>
+    <Style Selector="TextBlock.mono">
+      <Setter Property="FontFamily" Value="{StaticResource Numbers}" />
+      <Setter Property="FontFeatures" Value="tnum" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+
+    <!-- ── surfaces ─────────────────────────────────────────── -->
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowSm}" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <!-- a raised area on the canvas: a tone lighter, a hairline edge, a soft shadow -->
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowSm}" />
+    </Style>
+    <!-- things that appear: rise a few pixels and fade in -->
+    <Style Selector=":is(Control).enter">
+      <Style.Animations>
+        <Animation Duration="0:0:0.26" Easing="CubicEaseOut" FillMode="Backward">
+          <KeyFrame Cue="0%">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="TranslateTransform.Y" Value="8" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="TranslateTransform.Y" Value="0" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+    <Style Selector=":is(Control).fadein">
+      <Style.Animations>
+        <Animation Duration="0:0:0.2" Easing="QuadraticEaseOut" FillMode="Backward">
+          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+
+    <Style Selector="Border.pill">
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+      <Setter Property="Padding" Value="8,2" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    </Style>
+    <Style Selector="Border.pill > TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Border.pill.live">
+      <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
+    </Style>
+    <Style Selector="Border.pill.live > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Record}" />
+    </Style>
+    <Style Selector="Border.avatar">
+      <Setter Property="Width" Value="32" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="CornerRadius" Value="16" />
+    </Style>
+    <Style Selector="Border.avatar > TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAvatar}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.avatar.small">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Border.avatar.small > TextBlock">
+      <Setter Property="FontSize" Value="10" />
+    </Style>
+
+    <!-- ── buttons ──────────────────────────────────────────── -->
+    <!-- every button eases its colors and gives a little on press -->
+    <Style Selector="Button, ToggleButton">
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.1" Easing="QuadraticEaseOut" />
+          <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <!-- chrome-like buttons (window caption, sidebar rows, the record pill) stay put -->
+    <Style Selector="Button:pressed:not(.caption):not(.nav):not(.record), ToggleButton:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.97)" />
+    </Style>
+    <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter, ToggleButton /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+          <BrushTransition Property="Foreground" Duration="0:0:0.12" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+
+    <Style Selector="Button.ghost, ToggleButton.ghost">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.ghost:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="ToggleButton.ghost:checked /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowAccent}" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+    </Style>
+
+    <!-- secondary: a filled neutral with a hairline -->
+    <Style Selector="Button.subtle">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.subtle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.subtle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+
+    <!-- ── inputs ───────────────────────────────────────────── -->
+    <Style Selector="TextBox, AutoCompleteBox, ComboBox, NumericUpDown">
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    </Style>
+    <Style Selector="TextBox /template/ Border#PART_BorderElement">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="TextBox.search">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.search:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />
+    </Style>
+    <Style Selector="TextBox.search:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <!-- text that edits in place: looks like text until focused -->
+    <Style Selector="TextBox.inline">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="AcceptsReturn" Value="False" />
+    </Style>
+    <Style Selector="TextBox.inline:pointerover /template/ Border#PART_BorderElement, TextBox.inline:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <!-- a box inside a panel: no border of its own -->
+    <Style Selector="TextBox.flat">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBox.flat:pointerover /template/ Border#PART_BorderElement, TextBox.flat:focus /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+
+    <!-- ── popups ───────────────────────────────────────────── -->
+    <Style Selector="FlyoutPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter MenuItem">
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="ToolTip">
+      <Setter Property="Background" Value="{DynamicResource Text}" />
+      <Setter Property="Foreground" Value="{DynamicResource Canvas}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+
+    <!-- ── lists without the default row look ───────────────── -->
+    <Style Selector="ListBox.plain">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.plain ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.plain ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.plain ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.plain ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.plain ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <!-- progress: thin and rounded -->
+    <Style Selector="ProgressBar">
+      <Setter Property="CornerRadius" Value="99" />
+    </Style>
+
+    <!-- tabs as underlined text -->
+    <Style Selector="TabControl.underline">
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="TabControl.underline TabItem">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="0,0,20,0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+    <Style Selector="TabControl.underline TabItem:selected">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="TabControl.underline TabItem:selected /template/ Border#PART_SelectedPipe">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+    </Style>
+  </Application.Styles>
+</Application>

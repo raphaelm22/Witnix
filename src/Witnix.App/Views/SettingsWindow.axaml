@@ -1,0 +1,445 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Witnix.App.ViewModels"
+        xmlns:l="using:Witnix.App.Localization"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Title="{l:T settings.title}" Width="1000" Height="720" MinWidth="760" MinHeight="460"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Canvas}">
+  <Window.Styles>
+    <!-- a page: one category, a title and its settings grouped on one surface -->
+    <Style Selector="StackPanel.page">
+      <Setter Property="Spacing" Value="0" />
+      <Setter Property="Margin" Value="0,0,0,40" />
+    </Style>
+    <Style Selector="TextBlock.pagetitle">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="LetterSpacing" Value="-0.2" />
+      <Setter Property="Margin" Value="16,0,0,12" />
+    </Style>
+    <!-- a setting: title, what it does, the control; flat, no hover, aligned with the page title -->
+    <Style Selector="Border.setting">
+      <Setter Property="Padding" Value="16,12,16,16" />
+      <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+    <Style Selector="Border.setting > StackPanel">
+      <Setter Property="Spacing" Value="8" />
+    </Style>
+    <Style Selector="TextBlock.name">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="LineHeight" Value="20" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="ComboBox.value, NumericUpDown.value">
+      <Setter Property="Width" Value="320" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <!-- the left column -->
+    <Style Selector="ListBox.cats ListBoxItem">
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Height" Value="36" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,0,2" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="ListBox.cats ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.12" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.cats ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+    </Style>
+    <Style Selector="ListBox.cats ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
+    </Style>
+    <Style Selector="ListBox.cats ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.cats ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.cats ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter, ListBox.cats ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
+    </Style>
+    <Style Selector="ListBox.cats ListBoxItem:selected TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="ListBox.cats ListBoxItem:selected TextBlock.label">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <!-- the token's step by step -->
+    <Style Selector="Border.steps">
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowSm}" />
+      <Setter Property="Padding" Value="20,16" />
+    </Style>
+    <Style Selector="Border.stepnum">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <Style Selector="Border.stepnum > TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentHover}" />
+    </Style>
+    <!-- rows inside a setting (voice profiles, AI tools, status) -->
+    <Style Selector="Border.row">
+      <Setter Property="Padding" Value="0,8" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <!-- a message under a control -->
+    <Style Selector="Border.notice">
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*">
+    <!-- title and search -->
+    <Border Background="{DynamicResource TitleBar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Padding="24,12" MinHeight="64">
+      <Grid ColumnDefinitions="216,*" ColumnSpacing="24">
+        <TextBlock Text="{l:T settings.title}" Classes="title" VerticalAlignment="Center" />
+        <Grid Grid.Column="1" MaxWidth="520" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+          <TextBox x:Name="SearchBox" Classes="search" Text="{Binding Search}" PlaceholderText="{l:T settings.search}"
+                   Padding="36,8,12,8" KeyDown="OnSearchKey" />
+          <v:IconView Data="{StaticResource Icon.search}" Width="16" Height="16" Foreground="{DynamicResource TextFaint}" HorizontalAlignment="Left" Margin="12,0" IsHitTestVisible="False" />
+        </Grid>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="240,*">
+      <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0" Padding="12">
+        <ListBox x:Name="Nav" Classes="plain cats" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SettingsCategory">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <v:IconView Data="{Binding Icon}" FillData="{Binding IconFill}" Width="16" Height="16" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" />
+                <TextBlock Classes="label" Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <ScrollViewer Grid.Column="1" x:Name="Pages">
+        <StackPanel x:Name="PageList" Margin="24,32,32,32" MaxWidth="760" HorizontalAlignment="Left">
+          <TextBlock x:Name="NothingFound" Text="{l:T settings.search.none}" Classes="muted fadein" FontSize="14" Margin="16,8,0,0" IsVisible="False" />
+
+          <!-- appearance -->
+          <StackPanel Classes="page" Tag="appearance">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.appearance}" />
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.theme}" />
+                <TextBlock Classes="hint" Text="{l:T settings.theme.hint}" />
+                <ComboBox Classes="value" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.ui_language}" />
+                <ComboBox Classes="value" ItemsSource="{Binding UiLanguages}" SelectedItem="{Binding UiLanguage}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.close_to_tray.title}" />
+                <CheckBox IsChecked="{Binding CloseToTray}" Content="{l:T settings.close_to_tray}" />
+                <TextBlock Classes="hint" Text="{l:T settings.close_to_tray.hint}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- recordings -->
+          <StackPanel Classes="page" Tag="recordings">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.recordings}" />
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.folder.title}" />
+                <TextBlock Classes="hint" Text="{l:T settings.folder}" />
+                <Grid ColumnDefinitions="3*,Auto,*" ColumnSpacing="8">
+                  <TextBox Text="{Binding RecordingsFolder}" LostFocus="OnFolderLostFocus" KeyDown="OnFolderKey" />
+                  <Button Grid.Column="1" Classes="subtle" Content="{l:T settings.folder.browse}" Click="OnBrowseFolder" />
+                </Grid>
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.min_length.title}" />
+                <TextBlock Classes="hint" Text="{l:T settings.min_length}" />
+                <NumericUpDown Classes="value" Width="160" Value="{Binding MinRecordingLength}" Minimum="0" Maximum="600" FormatString="0" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.meeting_end.title}" />
+                <CheckBox IsChecked="{Binding MeetingEndPrompt}" Content="{l:T settings.meeting_end}" />
+                <TextBlock Classes="hint" Text="{l:T settings.meeting_end.hint}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- transcription -->
+          <StackPanel Classes="page" Tag="transcription">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.transcription}" />
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.auto_transcribe.title}" />
+                <CheckBox IsChecked="{Binding AutoTranscribe}" Content="{l:T settings.auto_transcribe}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.min_transcribe.title}" />
+                <TextBlock Classes="hint" Text="{l:T settings.min_transcribe}" />
+                <NumericUpDown Classes="value" Width="160" Value="{Binding MinTranscribeDuration}" Minimum="0" Maximum="600" FormatString="0" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.language}" />
+                <TextBlock Classes="hint" Text="{l:T settings.language.hint}" />
+                <ComboBox Classes="value" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.device}" />
+                <TextBlock Classes="hint" Text="{l:T settings.device.hint}" />
+                <ComboBox Classes="value" ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- speakers -->
+          <StackPanel Classes="page" Tag="speakers">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.speakers}" />
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.diarization.title}" />
+                <CheckBox IsChecked="{Binding DiarizationEnabled}" Content="{l:T settings.diarization}" />
+                <TextBlock Classes="hint" Text="{l:T settings.diarization.hint}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting" Tag="token hugging face hf pyannote">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="name" Text="{l:T settings.token}" />
+
+                <!-- saved: its state and what can be done with it -->
+                <StackPanel Spacing="8" IsVisible="{Binding HasToken}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <v:IconView Data="{StaticResource Icon.key}" Width="16" Height="16" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" />
+                    <TextBlock Text="{l:T settings.token.saved}" FontSize="13" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="subtle" Content="{l:T token.check}" Command="{Binding CheckTokenCommand}" IsEnabled="{Binding !CheckingToken}" />
+                    <Button Classes="subtle" Content="{l:T token.change}" Command="{Binding ChangeTokenCommand}" />
+                    <Button Classes="subtle" Content="{l:T token.remove}" Command="{Binding RemoveTokenCommand}" />
+                  </StackPanel>
+                </StackPanel>
+
+                <!-- what Hugging Face said -->
+                <Border Classes="notice enter" Background="{DynamicResource GoodSoft}" BorderBrush="{DynamicResource Good}" IsVisible="{Binding TokenOk}">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <v:IconView Data="{StaticResource Icon.check}" Width="16" Height="16" Foreground="{DynamicResource Good}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding TokenMessage}" TextWrapping="Wrap" FontSize="13" />
+                  </Grid>
+                </Border>
+                <Border Classes="notice enter" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}"
+                        IsVisible="{Binding TokenProblem}">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Caution}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding TokenMessage}" TextWrapping="Wrap" FontSize="13" />
+                  </Grid>
+                </Border>
+                <TextBlock Text="{Binding TokenMessage}" Classes="hint" IsVisible="{Binding CheckingToken}" />
+
+                <!-- the step by step -->
+                <Border Classes="steps enter" IsVisible="{Binding ShowSteps}">
+                  <StackPanel Spacing="16">
+                    <StackPanel Spacing="4">
+                      <TextBlock Text="{l:T token.steps.title}" Classes="subtitle" />
+                      <TextBlock Classes="hint" Text="{l:T token.steps.why}" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                      <Border Classes="stepnum"><TextBlock Text="1" /></Border>
+                      <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="{l:T token.step1}" TextWrapping="Wrap" FontSize="13" />
+                        <Button Classes="link" Content="{l:T token.step1.link}" Click="OnOpenLink" Tag="{Binding SignUpUrl}" />
+                      </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                      <Border Classes="stepnum"><TextBlock Text="2" /></Border>
+                      <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="{l:T token.step2}" TextWrapping="Wrap" FontSize="13" />
+                        <Button Classes="link" Content="{l:T token.step2.link}" Click="OnOpenLink" Tag="{Binding TermsUrl}" />
+                      </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                      <Border Classes="stepnum"><TextBlock Text="3" /></Border>
+                      <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="{l:T token.step3}" TextWrapping="Wrap" FontSize="13" />
+                        <Button Classes="link" Content="{l:T token.step3.link}" Click="OnOpenLink" Tag="{Binding TokensUrl}" />
+                      </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                      <Border Classes="stepnum"><TextBlock Text="4" /></Border>
+                      <TextBlock Grid.Column="1" Text="{l:T token.step4}" TextWrapping="Wrap" FontSize="13" />
+                    </Grid>
+                    <TextBlock Classes="hint" Text="{l:T token.steps.privacy}" />
+                  </StackPanel>
+                </Border>
+                <Button Classes="link" Content="{l:T token.steps.show}" Command="{Binding ToggleStepsCommand}" IsVisible="{Binding !ShowSteps}" />
+
+                <!-- the box -->
+                <Grid ColumnDefinitions="3*,Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowTokenBox}">
+                  <TextBox x:Name="TokenBox" Text="{Binding Token}" PasswordChar="•" PlaceholderText="{l:T settings.token.placeholder}" KeyDown="OnTokenKey" />
+                  <Button Grid.Column="1" Classes="primary" Content="{l:T token.save}" Command="{Binding SaveTokenCommand}" IsEnabled="{Binding !CheckingToken}" />
+                </Grid>
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.max_speakers.title}" />
+                <TextBlock Classes="hint" Text="{l:T settings.max_speakers}" />
+                <NumericUpDown Classes="value" Width="160" Value="{Binding MaxSpeakers}" Minimum="0" Maximum="20" FormatString="0" IsEnabled="{Binding DiarizationEnabled}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- voice profiles -->
+          <StackPanel Classes="page" Tag="voices">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.voices}" />
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.voice_profiles.title}" />
+                <CheckBox IsChecked="{Binding VoiceProfiles}" IsEnabled="{Binding DiarizationEnabled}" Content="{l:T settings.voice_profiles}" />
+                <TextBlock Classes="hint" Text="{l:T settings.voice_profiles.hint}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting" Tag="perfis profiles excluir delete">
+              <StackPanel Spacing="10">
+                <TextBlock Classes="name" Text="{l:T voices.title}" />
+                <TextBlock Classes="hint" Text="{l:T voices.intro}" />
+                <TextBlock Classes="hint" Text="{l:T voices.none}" IsVisible="{Binding NoProfiles}" />
+                <ItemsControl ItemsSource="{Binding Profiles}" MaxWidth="560" HorizontalAlignment="Stretch">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VoiceProfileRow">
+                      <Border Classes="row"><Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                        <Border Classes="avatar small" Background="{Binding Color}">
+                          <TextBlock Text="{Binding Initials}" />
+                        </Border>
+                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="{Binding RecordingsText}" Classes="muted" VerticalAlignment="Center" />
+                        <Button Grid.Column="3" Classes="subtle" Content="{l:T voices.delete}" Command="{Binding DeleteCommand}" />
+                      </Grid></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- AI tools (MCP) -->
+          <StackPanel Classes="page" Tag="ai">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.ai}" />
+            <Border Classes="setting" Tag="mcp claude copilot cursor">
+              <StackPanel Spacing="8" DataContext="{Binding Mcp}" x:DataType="vm:McpIntegrationViewModel">
+                <TextBlock Classes="name" Text="{l:T settings.section.ai}" />
+                <TextBlock Classes="hint" Text="{l:T settings.ai.hint}" />
+                <TextBlock Classes="hint" Text="{l:T mcp.unavailable}" IsVisible="{Binding !Available}" Foreground="{DynamicResource Caution}" />
+                <ItemsControl ItemsSource="{Binding Clients}" MaxWidth="560" HorizontalAlignment="Stretch">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:McpClientViewModel">
+                      <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                          <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" />
+                          <TextBlock Text="{Binding StatusText}" Classes="hint" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="subtle" MinWidth="96" HorizontalContentAlignment="Center"
+                                Content="{Binding ActionText}" Command="{Binding ActCommand}" IsVisible="{Binding CanAct}" VerticalAlignment="Center" />
+                      </Grid></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Message}" Classes="hint" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="{DynamicResource Text}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting" Tag="mcp json">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T mcp.copy.title}" />
+                <TextBlock Classes="hint" Text="{l:T mcp.copy.hint}" />
+                <Button Classes="subtle" Content="{l:T mcp.copy}" Click="OnCopyMcpConfig" IsEnabled="{Binding Mcp.Available}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- system -->
+          <StackPanel Classes="page" Tag="system">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.system}" />
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.version.title}" />
+                <TextBlock Text="{Binding VersionText}" Classes="mono" FontSize="13" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting" Tag="status gpu microfone microphone whisper">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="name" Text="{l:T status.title}" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="subtle" Content="{l:T status.refresh}" Command="{Binding LoadStatusCommand}" IsEnabled="{Binding !CheckingStatus}" />
+                </Grid>
+                <TextBlock Classes="hint" Text="{l:T status.checking}" IsVisible="{Binding CheckingStatus}" />
+                <ItemsControl ItemsSource="{Binding Checks}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:StatusRow">
+                      <Border Classes="row"><Grid ColumnDefinitions="28,*">
+                        <v:IconView Data="{Binding Icon}" FillData="{Binding IconFill}" Width="16" Height="16" Foreground="{Binding Color}" VerticalAlignment="Top" Margin="0,3,0,0" />
+                        <StackPanel Grid.Column="1" Spacing="4">
+                          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
+                          <TextBlock Text="{Binding Detail}" Classes="hint" />
+                        </StackPanel>
+                      </Grid></Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

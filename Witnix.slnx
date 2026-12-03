@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Witnix.App/Witnix.App.csproj" />
+    <Project Path="src/Witnix.Audio/Witnix.Audio.csproj" />
+    <Project Path="src/Witnix.Contracts/Witnix.Contracts.csproj" />
+    <Project Path="src/Witnix.Core/Witnix.Core.csproj" />
+    <Project Path="src/Witnix.Host/Witnix.Host.csproj" />
+    <Project Path="src/Witnix.Inference/Witnix.Inference.csproj" />
+    <Project Path="src/Witnix.Mcp/Witnix.Mcp.csproj" />
+    <Project Path="src/Witnix.Platform.Windows/Witnix.Platform.Windows.csproj" />
+    <Project Path="src/Witnix.Worker/Witnix.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Witnix.App.Tests/Witnix.App.Tests.csproj" />
+    <Project Path="tests/Witnix.Audio.Tests/Witnix.Audio.Tests.csproj" />
+    <Project Path="tests/Witnix.Contract.Tests/Witnix.Contract.Tests.csproj" />
+    <Project Path="tests/Witnix.Core.Tests/Witnix.Core.Tests.csproj" />
+    <Project Path="tests/Witnix.Host.Tests/Witnix.Host.Tests.csproj" />
+    <Project Path="tests/Witnix.Inference.Tests/Witnix.Inference.Tests.csproj" />
+    <Project Path="tests/Witnix.Mcp.Tests/Witnix.Mcp.Tests.csproj" />
+  </Folder>
+</Solution>

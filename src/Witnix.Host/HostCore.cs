@@ -1,0 +1,547 @@
+using Witnix.Contracts;
+using Witnix.Core.IO;
+using Witnix.Core.Meetings;
+using Witnix.Core.Search;
+using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
+using Witnix.Core.VoiceProfiles;
+
+namespace Witnix.Host;
+
+/// What every UI connection shares: settings, the recording session, the job queue and the
+/// state the UI shows. The Host is the only writer of recording folders.
+sealed class HostCore
+{
+    readonly CancellationTokenSource exit;
+    readonly ISecretStore secrets;
+    readonly Lock gate = new();
+    readonly SemaphoreSlim recordingGate = new(1, 1);
+    RecordingSession? session;
+    HostState state = new(RecordingStatus.Idle, null, null, [], null, null, false);
+
+    public AppPaths Paths { get; }
+    public JobQueue Queue { get; }
+    public VoiceProfileStore VoiceProfiles { get; }
+    public AppSettings Settings { get; private set; }
+    public JobRunner? Runner { get; set; }
+
+    /// Set by Program; null in tests, which then record without live transcription.
+    public WorkerSupervisor? Worker { get; set; }
+
+    readonly Dictionary<string, LiveTranscription> live = new(StringComparer.OrdinalIgnoreCase);
+
+    /// The live transcription of a recording, handed to its job once (null when there was none).
+    public LiveTranscription? TakeLive(string dir)
+    {
+        lock (live)
+        {
+            if (!live.Remove(dir, out var l)) return null;
+            return l;
+        }
+    }
+
+    public event EventHandler<HostState>? StateChanged;
+    public event EventHandler<LevelUpdate>? Levels;
+    public event EventHandler<string>? RecordingChanged;
+    public event EventHandler<LiveUpdate>? LiveTranscript;
+
+    public HostCore(AppPaths paths, ISecretStore secrets, CancellationTokenSource exit)
+    {
+        this.exit = exit;
+        this.secrets = secrets;
+        Paths = paths;
+        Directory.CreateDirectory(paths.OwnDir);
+        Settings = LoadOrImportSettings();
+        Queue = new JobQueue(paths.Jobs);
+        VoiceProfiles = new VoiceProfileStore(paths.VoiceProfiles);
+        state = state with { QueuedJobs = Queue.Snapshot() };
+    }
+
+    /// First run: the Python app's settings are imported once, its token moved to the credential store.
+    AppSettings LoadOrImportSettings()
+    {
+        if (File.Exists(Paths.Settings)) return AppSettings.Load(Paths.Settings);
+        var imported = SettingsImporter.Import(Paths.PythonSettings);
+        var settings = imported?.Settings ?? new AppSettings();
+        if (imported?.HuggingFaceToken is { } token && secrets.Get(SecretNames.HuggingFaceToken) is null)
+            secrets.Set(SecretNames.HuggingFaceToken, token);
+        settings.Save(Paths.Settings);
+        return settings;
+    }
+
+    public HostState State
+    {
+        get { lock (gate) return state; }
+    }
+
+    void Update(Func<HostState, HostState> change)
+    {
+        HostState now;
+        lock (gate) now = state = change(state) with { QueuedJobs = Queue.Snapshot() };
+        StateChanged?.Invoke(this, now);
+    }
+
+    public void SetJob(JobState? job) => Update(s => s with { CurrentJob = job });
+    public void SetError(string? error) => Update(s => s with { LastError = error });
+    public void NotifyRecordingChanged(string dir) => RecordingChanged?.Invoke(this, dir);
+
+    public string? HuggingFaceToken => secrets.Get(SecretNames.HuggingFaceToken) is { Length: > 0 } t ? t : null;
+
+    static readonly HttpClient Web = new() { Timeout = TimeSpan.FromSeconds(15) };
+
+    public Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct) =>
+        HuggingFaceAccess.CheckAsync(Web, string.IsNullOrWhiteSpace(token) ? HuggingFaceToken : token, ct);
+
+    public void SetHuggingFaceToken(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) secrets.Delete(SecretNames.HuggingFaceToken);
+        else secrets.Set(SecretNames.HuggingFaceToken, token.Trim());
+    }
+
+    public void SaveSettings(AppSettings settings)
+    {
+        settings.Save(Paths.Settings);
+        Settings = settings;
+    }
+
+    public async Task StartRecordingAsync(StartRecording request)
+    {
+        await recordingGate.WaitAsync();
+        try
+        {
+            if (session is not null) throw new InvalidOperationException("Already recording.");
+            if (request.ContinueDirectory is { } continued && IsProcessing(continued))
+                throw new InvalidOperationException("The recording is being transcribed: it can be continued when that ends.");
+            Directory.CreateDirectory(Settings.Output.Directory);
+            session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l));
+            session.SetMicGain((float)Settings.Audio.MicGain);
+            // live transcription waits to be asked for (a button, or the MCP server for the user):
+            // it keeps the Worker and its models in memory for the whole meeting
+            if (Settings.Audio.MicMuteOnStart) session.SetMicMuted(true);
+            if (session.IsContinuation) NotifyRecordingChanged(session.Folder.Directory);
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false });
+        }
+        finally
+        {
+            recordingGate.Release();
+        }
+    }
+
+    /// Live transcription of the recording in progress, on or off. On: a run starts (or carries
+    /// on from where an earlier one was turned off), catching up from the start of the recording.
+    /// Off: the run stops at its next batch; what it produced still spares the job that work.
+    public async Task SetLiveTranscriptionAsync(bool on)
+    {
+        await recordingGate.WaitAsync();
+        try
+        {
+            if (session is null) throw new InvalidOperationException("Nothing is being recorded.");
+            var dir = session.Folder.Directory;
+            LiveTranscription? current;
+            lock (live) live.TryGetValue(dir, out current);
+            if (!on)
+            {
+                current?.Stop();
+                Update(s => s with { LiveTranscribing = false });
+                return;
+            }
+            if (Worker is not { } w) throw new InvalidOperationException("Live transcription is not available.");
+            if (current is { Stopped: false }) return;
+            var resume = current is { Failed: null } ? current.Snapshot : null;
+            var run = new LiveTranscription(dir, session.CaptureDirectory, session.Offset, ct => w.AcquireAsync(ct),
+                Settings.Transcription.Language, JobRunner.DeviceFor(Settings), resume);
+            run.Updated += u => LiveTranscript?.Invoke(this, u);
+            _ = run.Running.ContinueWith(_ =>
+            {
+                if (run.Failed is not { } e) return;
+                HostLog.Write("live transcription failed, the recording will be transcribed after Stop: " + e.Message);
+                Update(s => string.Equals(s.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase) ? s with { LiveTranscribing = false } : s);
+            }, TaskScheduler.Default);
+            lock (live) live[dir] = run;
+            Update(s => s with { LiveTranscribing = true });
+        }
+        finally
+        {
+            recordingGate.Release();
+        }
+    }
+
+    public async Task<string?> StopRecordingAsync()
+    {
+        await recordingGate.WaitAsync();
+        try
+        {
+            if (session is null) return null;
+            Update(s => s with { Recording = RecordingStatus.Stopping });
+            var current = session;
+            session = null;
+            LiveTranscription? liveRun;
+            lock (live) live.TryGetValue(current.Folder.Directory, out liveRun);
+            liveRun?.Stop();
+            bool kept;
+            try
+            {
+                kept = await current.StopAsync(Settings.General.MinRecordingLength);
+            }
+            finally
+            {
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false });
+                meetingWatcher = null;
+            }
+            if (!kept)
+            {
+                lock (live) live.Remove(current.Folder.Directory);
+                if (current.IsContinuation) NotifyRecordingChanged(current.Folder.Directory); // as it was before the part
+                return null;
+            }
+            var dir = current.Folder.Directory;
+            NotifyRecordingChanged(dir);
+            var duration = current.Folder.ReadMetadata()?.Duration ?? 0;
+            if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) Enqueue(dir);
+            return dir;
+        }
+        finally
+        {
+            recordingGate.Release();
+        }
+    }
+
+    public static readonly TimeSpan MeetingEndCountdown = TimeSpan.FromSeconds(60);
+    MeetingEndWatcher? meetingWatcher;
+
+    /// Polled every 2 s while recording. Func: the apps on the microphone now (the registry).
+    public async Task CheckMeetingEndAsync(Func<IReadOnlySet<string>> appsUsingMic)
+    {
+        var s = State;
+        if (s.Recording != RecordingStatus.Recording || !Settings.General.MeetingEndPrompt)
+        {
+            meetingWatcher = null;
+            return;
+        }
+        if (s.MeetingEnd is { } prompt)
+        {
+            if (DateTime.UtcNow >= prompt.DeadlineUtc) await StopRecordingAsync(); // nobody answered
+            return;
+        }
+        meetingWatcher ??= new MeetingEndWatcher(MeetingEndWatcher.DefaultGrace);
+        if (meetingWatcher.Update(appsUsingMic(), DateTime.UtcNow) is { } ended)
+            Update(st => st with { MeetingEnd = new MeetingEndPrompt(ended, DateTime.UtcNow + MeetingEndCountdown) });
+    }
+
+    public async Task AnswerMeetingEndAsync(bool keepRecording)
+    {
+        Update(s => s with { MeetingEnd = null });
+        if (!keepRecording) await StopRecordingAsync();
+    }
+
+    /// Queued or being transcribed.
+    bool IsProcessing(string dir) =>
+        string.Equals(State.CurrentJob?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase)
+        || Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
+
+    /// Everything live transcription produced for the recording in progress.
+    public LiveUpdate? CurrentLiveTranscript()
+    {
+        var dir = State.RecordingDirectory;
+        if (dir is null) return null;
+        LiveTranscription? run;
+        lock (live) live.TryGetValue(dir, out run);
+        return run is null ? null : new LiveUpdate(dir, 0, run.Result.Segments);
+    }
+
+    /// "Me" of a recording: saved by its job; worked out here for recordings processed before
+    /// (or by the Python app), with the Worker comparing the microphone and system tracks.
+    public async Task<string?> GetSelfSpeakerAsync(string dir, CancellationToken ct)
+    {
+        var rec = new RecordingFolder(dir);
+        var (computed, speaker) = SelfSpeaker.Read(rec);
+        if (computed) return speaker;
+        if (Worker is null || rec.ReadTranscript() is not { } transcript) return null;
+        if (string.Equals(State.CurrentJob?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase)) return null; // its job will save it
+        var segs = transcript.Segments;
+        if (segs.Count == 0 || segs.All(s => s.Speaker.Length == 0)) return null;
+        using var lease = await Worker.AcquireAsync(ct);
+        var self = await JobRunner.PickSelfAsync(lease.Api, rec, segs.Select(s => (s.Start, s.End)).ToList(), segs.Select(s => s.Speaker).ToList(), ct);
+        SelfSpeaker.Write(rec, self);
+        return self;
+    }
+
+    public void SetMicMuted(bool muted) => session?.SetMicMuted(muted);
+    public void SetMicGain(float gain) => session?.SetMicGain(gain);
+
+    /// Polled while recording: per-app capture of Teams or Zoom records silence (they opt out).
+    public void RefreshSilentWarning()
+    {
+        if (session is not { } s) return;
+        if (DateTime.UtcNow - s.StartedUtc > TimeSpan.FromSeconds(15) && s.SystemSilent != State.SystemAudioSilent)
+            Update(st => st with { SystemAudioSilent = s.SystemSilent });
+        if (s.MicStalled != State.MicStalled)
+        {
+            HostLog.Write(s.MicStalled ? "warning: the microphone stopped delivering audio" : "the microphone is delivering audio again");
+            Update(st => st with { MicStalled = s.MicStalled });
+        }
+    }
+
+    public void Enqueue(string dir)
+    {
+        Queue.Enqueue(dir);
+        Update(s => s);
+    }
+
+    IEnumerable<string> TranscribedRecordings() =>
+        Directory.Exists(Settings.Output.Directory)
+            ? Directory.GetDirectories(Settings.Output.Directory, RecordingFolder.Prefix + "*")
+                .Where(d => File.Exists(Path.Combine(d, RecordingFolder.TranscriptFile)))
+            : [];
+
+    /// Semantic search embeds only segments not in a recording's cache yet (new or edited
+    /// text), and writes the cache back: the Host is the only writer of recording folders.
+    public async Task<IReadOnlyList<SearchHit>> SearchAsync(string query, bool semantic, CancellationToken ct)
+    {
+        if (!semantic || Worker is null) return await Task.Run(() => TranscriptSearch.Text(TranscribedRecordings(), query), ct);
+        using var lease = await Worker.AcquireAsync(ct);
+        var api = lease.Api;
+        var q = await api.EmbedAsync([query], ct);
+        var all = new List<(string, int, double, string, float[])>();
+        foreach (var dir in TranscribedRecordings())
+        {
+            var rec = new RecordingFolder(dir);
+            var segs = rec.ReadTranscript()?.Segments ?? [];
+            var cache = EmbeddingCache.Load(rec, q.ModelId);
+            var hashes = segs.Select(s => EmbeddingCache.Hash(s.Text)).ToList();
+            var missing = hashes.Select((h, i) => (h, i)).Where(x => !cache.ContainsKey(x.h)).ToList();
+            if (missing.Count > 0)
+            {
+                var vectors = await api.EmbedAsync(missing.Select(m => segs[m.i].Text).ToList(), ct);
+                for (var k = 0; k < missing.Count; k++) cache[missing[k].h] = vectors.Vectors[k];
+            }
+            // keep only the current segments' vectors: edits drop the old ones
+            var current = hashes.Distinct().ToDictionary(h => h, h => cache[h], StringComparer.Ordinal);
+            if (missing.Count > 0 || current.Count != cache.Count) EmbeddingCache.Save(rec, q.ModelId, current);
+            for (var i = 0; i < segs.Count; i++) all.Add((dir, i, segs[i].Start, segs[i].Text, current[hashes[i]]));
+        }
+        return TranscriptSearch.Semantic(all, q.Vectors[0]);
+    }
+
+    public void SaveSpeakerNames(string dir, IReadOnlyDictionary<string, string> names)
+    {
+        var rec = new RecordingFolder(dir);
+        rec.WriteSpeakerNames(names);
+        if (rec.ReadTranscript() is { } t) rec.SaveTranscript(t);
+        // only names the user typed train voice profiles (untouched auto-fills never do)
+        if (Settings.Diarization.VoiceProfiles) RecordingVoices.TrainFromNames(rec, names, VoiceProfiles);
+        NotifyRecordingChanged(dir);
+    }
+
+    public void EditSegment(string dir, int index, string text)
+    {
+        var rec = new RecordingFolder(dir);
+        var t = rec.ReadTranscript() ?? throw new FileNotFoundException("The recording has no transcript.");
+        var segments = t.Segments;
+        if (index < 0 || index >= segments.Count) throw new ArgumentOutOfRangeException(nameof(index));
+        var s = segments[index];
+        if (s.OriginalText is null && s.Text != text) s.OriginalText = s.Text;
+        s.Text = text;
+        rec.SaveTranscript(t);
+        NotifyRecordingChanged(dir);
+    }
+
+    public void SaveNotes(string dir, string notes)
+    {
+        AtomicFile.WriteAllText(new RecordingFolder(dir).PathOf(RecordingFolder.NotesFile), notes);
+        NotifyRecordingChanged(dir);
+    }
+
+    public IReadOnlyList<VoiceProfileInfo> ListVoiceProfiles() =>
+        VoiceProfiles.Summary().Select(p => new VoiceProfileInfo(p.Name, p.Recordings)).ToList();
+
+    public void DeleteVoiceProfile(string name) => VoiceProfiles.DeleteProfile(name);
+
+    /// Help > System status: what works, what is missing and what to do about it.
+    public async Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync(CancellationToken ct)
+    {
+        var checks = new List<StatusCheck>();
+        void Add(string key, CheckLevel level, string detail, params string[] args) => checks.Add(new(key, level, detail, args));
+
+        var mics = Platform.Windows.AudioDevices.Microphones();
+        if (mics.Count > 0) Add("check.mic", CheckLevel.Ok, "check.value", string.Join(", ", mics.Select(m => m.Name)));
+        else Add("check.mic", CheckLevel.Error, "check.mic.none");
+        var outputs = Platform.Windows.AudioDevices.Outputs();
+        if (outputs.Count > 0) Add("check.output", CheckLevel.Ok, "check.value", string.Join(", ", outputs.Select(o => o.Name)));
+        else Add("check.output", CheckLevel.Warning, "check.output.none");
+        var build = Environment.OSVersion.Version.Build.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (Environment.OSVersion.Version.Build >= 22000) Add("check.windows", CheckLevel.Ok, "check.windows.11", build);
+        else Add("check.windows", CheckLevel.Warning, "check.windows.10", build);
+        var dir = Settings.Output.Directory;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var probe = Path.Combine(dir, ".write-test");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            Add("check.folder", CheckLevel.Ok, "check.value", dir);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Add("check.folder", CheckLevel.Error, "check.folder.denied", dir, e.Message);
+        }
+
+        if (Worker is null) return checks;
+        try
+        {
+            using var lease = await Worker.AcquireAsync(ct);
+            var api = lease.Api;
+            var devices = await api.GetDevicesAsync(ct);
+            List<string> Named(string kind) => devices.Where(d => d.StartsWith(kind + ":", StringComparison.Ordinal)).Select(d => d[(kind.Length + 1)..]).ToList();
+            var nvidia = Named("CUDA");
+            var intel = Named("GPU");
+            switch (nvidia.Count > 0, intel.Count > 0)
+            {
+                case (true, true): Add("check.gpu", CheckLevel.Ok, "check.gpu.both", string.Join(", ", nvidia), string.Join(", ", intel)); break;
+                case (true, false): Add("check.gpu", CheckLevel.Ok, "check.gpu.nvidia", string.Join(", ", nvidia)); break;
+                case (false, true): Add("check.gpu", CheckLevel.Ok, "check.gpu.ok", string.Join(", ", intel)); break;
+                default: Add("check.gpu", CheckLevel.Warning, "check.gpu.none"); break;
+            }
+            var models = await api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), ct);
+            bool Has(string n) => models.Models.Any(m => m.Name == n && m.Present);
+            // what the first transcription would download: the model, and on NVIDIA the CUDA runtime
+            var missing = models.Models.Where(m => m.Name is "whisper" or "nvidia" && !m.Present).Sum(m => m.Bytes);
+            if (missing == 0) Add("check.whisper", CheckLevel.Ok, "check.whisper.ok");
+            else Add("check.whisper", CheckLevel.Warning, "check.whisper.download", FormatSize(missing));
+            var token = HuggingFaceToken is not null;
+            switch (Settings.Diarization.Enabled, Has("plda"), token)
+            {
+                case (false, _, _): Add("check.speakers", CheckLevel.Warning, "check.speakers.off"); break;
+                case (true, true, _): Add("check.speakers", CheckLevel.Ok, "check.speakers.ok"); break;
+                case (true, false, true): Add("check.speakers", CheckLevel.Ok, "check.speakers.download"); break;
+                default: Add("check.speakers", CheckLevel.Warning, "check.speakers.no_token"); break;
+            }
+            Add("check.search", CheckLevel.Ok, Has("search") ? "check.search.ok" : "check.search.download");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Add("check.worker", CheckLevel.Error, "check.worker.failed", e.Message);
+        }
+        return checks;
+    }
+
+    /// "800 MB", "2.2 GB" (decimal units, as download sizes are usually given).
+    internal static string FormatSize(long bytes) => bytes >= 1_000_000_000
+        ? (bytes / 1e9).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture) + " GB"
+        : (bytes / 1e6).ToString("0", System.Globalization.CultureInfo.CurrentCulture) + " MB";
+
+    public void Rename(string dir, string name)
+    {
+        var rec = new RecordingFolder(dir);
+        var meta = rec.ReadMetadata() ?? throw new FileNotFoundException("The recording has no metadata.");
+        meta.Name = name.Trim().Length == 0 ? null : name.Trim();
+        rec.WriteMetadata(meta);
+        NotifyRecordingChanged(dir);
+    }
+
+    public void SetTags(string dir, IReadOnlyList<string> tags)
+    {
+        var rec = new RecordingFolder(dir);
+        var meta = rec.ReadMetadata() ?? throw new FileNotFoundException("The recording has no metadata.");
+        meta.Tags = RecordingMetadata.CleanTags(tags);
+        rec.WriteMetadata(meta);
+        NotifyRecordingChanged(dir);
+    }
+
+    public void Delete(IReadOnlyList<string> dirs)
+    {
+        foreach (var dir in dirs)
+        {
+            if (string.Equals(dir, State.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) continue; // still recording
+            if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
+            Queue.Complete(dir);
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            NotifyRecordingChanged(dir);
+        }
+        Update(s => s);
+    }
+
+    public async Task ShutdownAsync()
+    {
+        await StopRecordingAsync();
+        exit.Cancel();
+    }
+
+    public CancellationToken Exiting => exit.Token;
+
+    int uiConnections;
+    readonly Queue<DateTime> uiRelaunches = new();
+
+    /// Starts the UI again; set by Program (tests leave it null).
+    public Action? RelaunchUi { get; set; }
+
+    public void UiConnected() => Interlocked.Increment(ref uiConnections);
+
+    /// A UI that went away without saying goodbye crashed: it is started again (at most 3 times
+    /// in 10 minutes, so a UI that cannot start does not loop), and the recording goes on.
+    public void UiDisconnected(bool cleanly)
+    {
+        if (Interlocked.Decrement(ref uiConnections) > 0 || cleanly || exit.IsCancellationRequested || RelaunchUi is null) return;
+        lock (uiRelaunches)
+        {
+            while (uiRelaunches.Count > 0 && DateTime.UtcNow - uiRelaunches.Peek() > TimeSpan.FromMinutes(10)) uiRelaunches.Dequeue();
+            if (uiRelaunches.Count >= 3) return;
+            uiRelaunches.Enqueue(DateTime.UtcNow);
+        }
+        _ = Task.Delay(2000).ContinueWith(_ => RelaunchUi?.Invoke(), TaskScheduler.Default);
+    }
+
+    /// Recordings the Host was writing when it died: their provisional metadata has no end. The
+    /// tracks on disk (flushed every 5 s) are mixed and the recording queued, marked recovered.
+    public async Task RecoverAsync()
+    {
+        var root = Settings.Output.Directory;
+        if (!Directory.Exists(root)) return;
+        foreach (var dir in Directory.GetDirectories(root, RecordingFolder.Prefix + "*"))
+        {
+            var rec = new RecordingFolder(dir);
+            if (rec.ReadMetadata() is not { IsOpen: true } meta) continue;
+            if (meta.IsContinuing)
+            {
+                await Task.Run(() => RecoverPart(rec, meta));
+                continue;
+            }
+            var files = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (track, file) in new[] { ("mic", Audio.RecordingCapture.MicFile), ("system", Audio.RecordingCapture.SystemFile) })
+                if (File.Exists(rec.PathOf(file))) files[track] = rec.PathOf(file);
+            var combined = rec.PathOf(Audio.RecordingCapture.CombinedFile);
+            await Task.Run(() =>
+            {
+                if (Audio.WavMixer.Mix(files.Values.ToList(), combined, Audio.WavMixer.Normalize.Always)) files["combined"] = combined;
+            });
+            var duration = files.TryGetValue("combined", out var c) ? Audio.AudioFile.ReadWav(c).Samples.Length / (double)Audio.AudioFile.SpeechRate : 0;
+            meta.Stop(File.GetLastWriteTime(dir), duration, files);
+            meta.Node["recovered"] = true;
+            rec.WriteMetadata(meta);
+            if (files.Count > 0 && !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))) Enqueue(dir);
+        }
+    }
+
+    /// A continued part the Host was writing when it died: its tracks are mixed and joined as at
+    /// Stop, and the new part queued. Without audio in it, the recording is as before it.
+    void RecoverPart(RecordingFolder rec, Core.Recordings.RecordingMetadata meta)
+    {
+        var partDir = RecordingSession.PartDirectory(rec, meta.Parts.Count);
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (track, file) in new[] { ("mic", Audio.RecordingCapture.MicFile), ("system", Audio.RecordingCapture.SystemFile) })
+            if (File.Exists(Path.Combine(partDir, file))) files[track] = Path.Combine(partDir, file);
+        var combined = Path.Combine(partDir, Audio.RecordingCapture.CombinedFile);
+        if (Audio.WavMixer.Mix(files.Values.ToList(), combined, Audio.WavMixer.Normalize.Always)) files["combined"] = combined;
+        if (files.Count == 0)
+        {
+            RecordingSession.TryDelete(partDir);
+            meta.DropPart();
+            rec.WriteMetadata(meta);
+            return;
+        }
+        RecordingSession.FinishPart(rec, meta, partDir, files, File.GetLastWriteTime(combined));
+        meta.Node["recovered"] = true;
+        rec.WriteMetadata(meta);
+        Enqueue(rec.Directory);
+    }
+}

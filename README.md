@@ -1,0 +1,189 @@
+# Witnix: private, offline meeting recorder and transcription for Windows
+
+**Record Teams, Zoom or any call, transcribe it locally with Whisper, see who said what, and ask Claude, Copilot or Cursor about it via MCP. No cloud, no bot.**
+
+[![License: MIT](https://img.shields.io/github/license/raphaelm22/Witnix)](LICENSE)
+[![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4?logo=windows&logoColor=white)](#requirements)
+[![CI](https://img.shields.io/github/actions/workflow/status/raphaelm22/Witnix/ci.yml?branch=main&label=CI)](https://github.com/raphaelm22/Witnix/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/raphaelm22/Witnix?include_prereleases&sort=semver)](https://github.com/raphaelm22/Witnix/releases)
+
+> **Witnix is a fork of [TalkTrack](https://github.com/ObscureAintSecure/TalkTrack)** by ObscureAintSecure, a Python app, rewritten here in .NET under a new name. The design, file formats and algorithms come from that project, and full credit for them goes to its author. See [Credits](#credits).
+
+![Witnix main window in the dark theme: the list of recorded meetings, a meeting transcript as one card per speaker turn, and the audio waveform player](docs/screenshots/main-dark.png)
+
+## What is Witnix?
+
+Witnix is a free, open-source Windows app that records your calls and turns them into searchable transcripts on your own PC. It captures your microphone and the system audio, transcribes with Whisper on an NVIDIA GPU, an Intel GPU or the CPU, tells the speakers apart, and remembers known voices across meetings, so names stay put. Nothing is sent to a transcription service: the audio and the text stay on your disk.
+
+Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-meetings-with-claude-copilot-and-cursor-mcp), so Claude, GitHub Copilot, Cursor and other AI tools can answer questions about your meetings, quote them and write minutes. It reads your recordings and changes nothing; its only action is turning on live transcription of the meeting being recorded, after asking you.
+
+**Website:** [raphaelm22.github.io/Witnix](https://raphaelm22.github.io/Witnix/)
+
+> **Status: v1 feature-complete, not released yet.** See the [architecture](docs/arquitetura/README.md) (in Portuguese).
+
+## Contents
+
+- [Screenshots](#screenshots)
+- [Features](#features)
+- [How it works](#how-it-works)
+- [Privacy: your meetings stay on your PC](#privacy-your-meetings-stay-on-your-pc)
+- [Use your meetings with Claude, Copilot and Cursor (MCP)](#use-your-meetings-with-claude-copilot-and-cursor-mcp)
+- [Comparison with TalkTrack](#comparison-with-talktrack)
+- [Measured performance](#measured-performance)
+- [Using it next to TalkTrack](#using-it-next-to-talktrack)
+- [Requirements](#requirements)
+- [FAQ](#faq)
+- [Building from source](#building-from-source)
+- [Credits](#credits)
+- [License](#license)
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Witnix in the light theme, showing a meeting transcript with speaker names and the notes panel](docs/screenshots/main-light.png) | ![Witnix recording a meeting live: microphone and system audio level meters, and the transcript appearing while the call goes on](docs/screenshots/recording-live-text.png) |
+| Light theme (Hero) | Recording, with live transcription |
+| ![Search across all recorded meetings by text or by meaning, search hits listed with their meeting and timestamp](docs/screenshots/search.png) | ![Witnix settings page with one-click MCP setup for AI coding assistants and chat apps](docs/screenshots/settings-mcp.png) |
+| Search across meetings | MCP setup in the settings |
+
+## Features
+
+**Recording**
+- Records the microphone (one or two) and the system audio, or only chosen apps (Windows 11).
+- Asks whether to stop when the meeting app releases the microphone.
+- A meeting paused and resumed stays one recording: continue it from its header, or say so when Start is pressed soon after it stopped. Only the new part is transcribed, its speakers are matched by voice to the earlier ones (names kept), and the conversation and the waveform show where each part starts.
+- Keeps running in the tray when the window is closed; updates from the GitHub releases.
+
+**Transcription and speakers**
+- Transcribes with Whisper large-v3-turbo on an NVIDIA GPU (CUDA, through whisper.cpp), an Intel GPU (OpenVINO), or the CPU; optionally while recording, so the text is ready seconds after Stop.
+- Tells who spoke (pyannote community-1, reimplemented in .NET) and recognises known voices across meetings (opt-in).
+- The transcript as one card per turn: what each person said as one paragraph, with one play button; click a sentence to listen from there, double-click it to correct it. Initials avatars, and your own turns marked (told apart by the microphone track).
+
+**Reviewing meetings**
+- A player for the whole recording: the waveform to click anywhere in, 15 s back and forward, 1x to 2x without the voices going higher, and the line being heard highlighted. Any line plays from there.
+- Transcript editing, find and replace, undo; a filter for words or one person's turns; notes beside the conversation; export to TXT.
+- Your own tags on recordings, to list one kind of meeting from the sidebar (and from the MCP server).
+- Search across recordings, by text or by meaning.
+
+**AI assistants**
+- An MCP server, so AI tools can answer questions about your meetings, quote them and write minutes. See [below](#use-your-meetings-with-claude-copilot-and-cursor-mcp).
+
+**App**
+- Settings in the VS Code style: categories, a search box, changes applied as you make them, voice profiles and system status in the same place, and a step by step for the Hugging Face token that checks it works.
+- Portuguese (Brazil) and English, following Windows or chosen in the settings. A language is one JSON file in `src/Witnix.App/Assets/i18n`.
+- Two themes, Dracula (dark, the default) and Hero (light), or following Windows, chosen in the settings.
+
+## How it works
+
+1. **Record.** Press Start. Witnix records your microphone and the system audio (what you hear from the call) as separate tracks. On Windows 11 it can capture only chosen apps instead.
+2. **Transcribe.** After Stop, or while recording if you turn live transcription on, Whisper large-v3-turbo turns speech into text. It runs on an NVIDIA GPU (whisper.cpp with CUDA), an Intel GPU (OpenVINO) or the CPU.
+3. **Identify speakers.** Speaker diarization (pyannote community-1, reimplemented in .NET) splits the conversation by speaker. With voice profiles on, people you have named before are recognised in later meetings.
+4. **Review and search.** Play, correct, tag, annotate and export the transcript, and search all meetings by text or by meaning.
+5. **Ask your AI.** The MCP server lets AI tools read your meetings.
+
+The app runs as three processes (UI, capture, inference), so a GPU driver hang cannot take the recording with it.
+
+## Privacy: your meetings stay on your PC
+
+- **Transcription and diarization run locally.** The audio is never uploaded to a transcription or AI service.
+- **No bot joins the call.** Witnix records the audio your PC plays and captures, like any recorder on your machine.
+- **What does use the network:** downloading the models on first use (from Hugging Face and the Witnix releases; on an NVIDIA GPU also the CUDA runtime from nuget.org and NVIDIA's redistributable archive), checking your Hugging Face token, and checking for updates on GitHub. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for where each model comes from.
+- **No telemetry, no Witnix account.** The app sends no usage data anywhere.
+- **Voice profiles are opt-in**, because voice embeddings are biometric data. You can manage and delete them in the settings.
+- **The Hugging Face token lives in the Windows Credential Manager**, not in a settings file.
+- **The MCP server only reads your recordings** (its one action is turning on live transcription, after asking you) and runs locally, started by your AI tool. What the AI tool then does with the text it reads depends on that tool.
+
+## Use your meetings with Claude, Copilot and Cursor (MCP)
+
+Witnix includes an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server, so AI tools can answer questions about your meetings, quote them and write minutes.
+
+- **One-click setup** from the settings for Claude Code and Claude Desktop, VS Code (GitHub Copilot), Cursor, Windsurf, Codex and Gemini CLI. Any other MCP client takes the copied configuration.
+- **Reads, never edits.** The AI can list, search and read your recordings, including by your tags.
+- **Live meetings.** While a meeting is being recorded, the AI can read it so far (`get_transcript('live')`) once live transcription is on; when it is off, the AI is told to ask you first and can turn it on for you (`start_live_transcription`).
+
+Example questions: "What did we decide in yesterday's planning meeting?", "List the action items from my last call with the design team", "Write minutes for this meeting".
+
+## Comparison with TalkTrack
+
+- **No Python.** One installer with an auto-updater, instead of a clone and a virtual environment.
+- **Faster after Stop.** Speaker diarization runs segmentation on the CPU and speaker embeddings on the Intel GPU at the same time: 1.7–2x faster than TalkTrack on the same meetings, with the same result.
+- **A crash never costs the recording.** The UI, the capture and the inference run in three processes, so a GPU driver hang cannot take the recording with it.
+- **The Hugging Face token lives in the Windows Credential Manager**, not in a settings file.
+
+## Measured performance
+
+On one laptop (Intel Core Ultra 7 265U, integrated Intel Graphics, 32 GB), real Teams meetings in Portuguese, same models in both apps. One machine and a handful of meetings, so read these as an indication, not a benchmark.
+
+| | TalkTrack | Witnix |
+|---|---|---|
+| Speaker diarization, 15 min meeting | 54 s | 32 s |
+| Speaker diarization, 40 min | 163 s | 89 s |
+| Speaker diarization, 50 min | 209 s | 106 s |
+| Transcription, 15 min, Intel GPU | 129 s | 129 s (same engine, within noise) |
+| Transcription, 15 min, CPU only | 700 s (faster-whisper int8) | 265 s (OpenVINO) |
+| Installed size | 2.0 GB (virtual environment) | 248 MB (installer: 104 MB) |
+
+- Most of the time after Stop is still Whisper, and there the two apps run the same OpenVINO engine: **transcription on the GPU is not faster**. The gain comes from diarization, and from transcribing while recording.
+- The result is the same: transcripts differ by 0–0.1% of words, speaker labels agree on 99.1–99.7% of the audio frames, and known voices get the same scores.
+- With live transcription on, the text of a 15 min meeting is ready about 9 s after Stop, instead of 129 s. It costs some accuracy: 6.9% of words differ from a transcription of the whole file. It is turned on per meeting, with the "Transcribe now" button in the recording view (or by an AI assistant through the MCP server, after asking you), because it keeps the Worker and its models in memory for as long as the meeting lasts; turned on late, it catches up from the start, and it can be turned off again.
+- The Worker runs below normal CPU priority and low memory priority, so the meeting app and the capture come first, and its pages are the first to be paged out when RAM is short.
+- Peak memory while processing is 2.1–3.1 GB.
+- On an NVIDIA GPU (another laptop: GeForce RTX 5070 Laptop, Core Ultra 7 255HX) the same 15 min take about 20 s instead of 129 s, and a 112 min meeting 76 s. It runs whisper.cpp instead of OpenVINO, so the text is not identical: on 15 min, 3.6% of words differ from the Intel GPU's, nearly all of them filler words ("tá", "né"), contractions ("pra"/"para") and the spelling of names (the same OpenVINO engine on two machines: 0.9%). Speaker diarization uses the NVIDIA GPU for its speaker embedder (ONNX Runtime with DirectML, the same result as OpenVINO): the 112 min meeting diarized in 163 s, against 304 s on that laptop's Intel iGPU and 560 s on its CPU.
+
+## Using it next to TalkTrack
+
+Witnix reads and writes the same recordings folder and the same voice profiles (`~/.talktrack/voice_profiles.json`) as TalkTrack, so you can switch back and forth. Its own settings live in `~/.witnix/`, imported once from TalkTrack's.
+
+**Don't run both apps at the same time.** TalkTrack treats a recording folder without `metadata.json` as a crash leftover, and both apps update the voice profiles file.
+
+## Requirements
+
+- Windows 10 or 11 (per-app capture needs Windows 11).
+- A GPU is optional: without one everything runs on the CPU, slower.
+  - NVIDIA: a driver for CUDA 13 or newer and a Turing GPU (GeForce RTX 20 series) or newer. Nothing else to install: the CUDA build of whisper.cpp and NVIDIA's cuBLAS (~570 MB) and the model (~1.6 GB) are downloaded on the first transcription. Chosen automatically, or in Settings > Transcription.
+  - Intel: the integrated or Arc GPU, through OpenVINO (shipped).
+- For speaker diarization, a free Hugging Face token with the terms of [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) accepted, as in TalkTrack. Settings > Speakers walks through it and checks the token.
+
+## FAQ
+
+**Does Witnix work offline?**
+Transcription, speaker diarization, search and the MCP server all run on your PC. An internet connection is needed to download the models the first time (and, for full speaker diarization, to use your Hugging Face token) and to check for updates.
+
+**Does it upload my audio or transcripts?**
+No. Recordings and transcripts are files in your recordings folder, processed locally. The only downloads are models, runtimes and updates (see [Privacy](#privacy-your-meetings-stay-on-your-pc)). If you connect an AI tool through MCP, that tool reads the transcripts you let it read.
+
+**Does it work with Microsoft Teams, Zoom and Google Meet?**
+Witnix records the microphone and the system audio, so it does not depend on the meeting app and needs no bot in the call. It has been used with real Teams meetings (the measurements above); Zoom, Google Meet and other call apps go through the same system-audio capture and are expected to work, but have not been tested. Per-app capture (Windows 11) records only the apps you choose; for Teams and Zoom, recording the system audio is the reliable choice.
+
+**Do I need a GPU?**
+No. Without a GPU everything runs on the CPU, slower (a 15 min meeting: 265 s of transcription on the CPU, 129 s on an Intel GPU, about 20 s on an NVIDIA RTX 5070 Laptop). NVIDIA (RTX 20 series or newer) and Intel integrated or Arc GPUs are supported.
+
+**Which languages does it transcribe?**
+Whisper large-v3-turbo is a multilingual model. In the settings you can let it detect the language spoken in the meeting or pick one (Portuguese, English, Spanish, French, German, Italian). The measurements above are from meetings in Portuguese. The app itself is in English and Portuguese (Brazil).
+
+**Is Witnix free?**
+Yes. It is open source under the MIT license. Full speaker diarization needs a free Hugging Face account.
+
+**Can I use it alongside TalkTrack?**
+Yes, but not at the same time. See [Using it next to TalkTrack](#using-it-next-to-talktrack).
+
+## Building from source
+
+```
+dotnet build Witnix.slnx
+dotnet test --solution Witnix.slnx
+pwsh build/pack.ps1          # installer in artifacts/releases
+```
+
+`WITNIX_RECORDINGS=<folder>` makes the contract tests also read a real TalkTrack recordings folder (read only; nothing from it is copied).
+
+## Credits
+
+Witnix is a fork of [TalkTrack](https://github.com/ObscureAintSecure/TalkTrack), created by [ObscureAintSecure](https://github.com/ObscureAintSecure) and released under the MIT license. The idea, the recording and transcript file formats, and the algorithms (batch planning, time mapping, voice-profile matching, live transcription, meeting-end detection, diarization pipeline) were ported from its Python source. This is a derivative work, not an original one, and it keeps TalkTrack's copyright notice (see [LICENSE](LICENSE)).
+
+Witnix has its own name and is not affiliated with or endorsed by the TalkTrack project. Models and libraries it uses are listed with their licenses in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## License
+
+MIT. Copyright (c) 2026 Raphael Nunes. Portions derived from TalkTrack, Copyright (c) 2026 ObscureAintSecure. See [LICENSE](LICENSE).

@@ -1,0 +1,50 @@
+{
+  "name": "witnix-line",
+  "grid": 24,
+  "live": 20,
+  "paint": "stroke",
+  "prefix": "wx",
+  "stroke": { "width": 1.5, "linecap": "round", "linejoin": "round" },
+  "radius": { "outer": 2.5, "inner": 1 },
+  "tones": {
+    "line": { "fallbackOpacity": 1 }
+  },
+  "palette": {
+    "light": {
+      "default":  { "line": { "hex": "#4A4A58", "token": "TextMuted" } },
+      "hover":    { "line": { "hex": "#16161D", "token": "Text" } },
+      "active":   { "line": { "hex": "#5B3FD1", "token": "Accent" } },
+      "disabled": { "line": "#A9A9B6" }
+    },
+    "dark": {
+      "default":  { "line": { "hex": "#BBBFD3", "token": "TextMuted" } },
+      "hover":    { "line": { "hex": "#F4F4F0", "token": "Text" } },
+      "active":   { "line": { "hex": "#BD93F9", "token": "Accent" } },
+      "disabled": { "line": "#5B5F78" }
+    }
+  },
+  "sizes": [16, 20, 24],
+  "darkMode": "class",
+  "darkSelector": [".dark"],
+  "context": {
+    "font": "Inter, 'Segoe UI', sans-serif",
+    "radius": 8,
+    "brand": "#5B3FD1",
+    "onBrand": "#FFFFFF",
+    "surface": "#FFFFFF",
+    "sidebar": "#F4F4F7",
+    "text": "#16161D",
+    "border": "#E3E3EA",
+    "surfaceDark": "#1D1E27",
+    "sidebarDark": "#17181F",
+    "textDark": "#F4F4F0",
+    "borderDark": "#2E3040"
+  },
+  "rationale": [
+    { "decision": "outline style, one tone", "because": "the app's generic icons are Segoe Fluent Icons, a single-weight rounded line font; the new icons sit next to them as one family", "source": "src/Witnix.App/App.axaml:17" },
+    { "decision": "stroke 1.5 on a 24 grid", "because": "Segoe Fluent draws ~1 px lines at 16 px; 1.5 / 24 × 16 = 1 px", "source": "src/Witnix.App/App.axaml:17" },
+    { "decision": "round caps and joins, outer radius 2.5", "because": "Segoe Fluent's terminals are round; UI controls use 8 px corners (RadiusMd), soft rather than sharp", "source": "src/Witnix.App/App.axaml:22" },
+    { "decision": "colors from TextMuted / Text / Accent", "because": "icons follow the same default/hover/active text roles as the Segoe glyphs; in the app they inherit Foreground", "source": "src/Witnix.App/App.axaml:44" },
+    { "decision": "only product concepts, no generic icons", "because": "close, search, play, settings and friends stay on Segoe; this set covers what the font has no metaphor for", "source": "src/Witnix.App/Views/MainWindow.axaml" }
+  ]
+}

@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # only superseded PR runs are cancelled; every push to main is verified
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build Witnix.slnx -c Release
+      # real-recordings contract tests skip themselves without WITNIX_RECORDINGS
+      - run: dotnet test --solution Witnix.slnx -c Release --no-build
+
+  pack:
+    runs-on: windows-latest
+    needs: build-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: pwsh build/pack.ps1 -Version 0.1.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: artifacts/releases/*Setup.exe

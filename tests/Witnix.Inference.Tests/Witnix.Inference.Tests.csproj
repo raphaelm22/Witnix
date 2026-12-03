@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Witnix.Inference\Witnix.Inference.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,618 @@
+using System.Collections.ObjectModel;
+using Avalonia.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Witnix.App.Localization;
+using Witnix.App.Theming;
+using Witnix.Contracts;
+using Witnix.Core.Recordings;
+using Witnix.Core.VoiceProfiles;
+
+namespace Witnix.App.ViewModels;
+
+/// The recording shown on the right: header, tags, people, the player, the conversation and
+/// the notes. Reads the folder; every change goes through the Host, the only writer.
+public sealed partial class RecordingViewModel : ObservableObject
+{
+    readonly IHostApi host;
+    readonly Func<IReadOnlyList<string>> knownNames;
+    readonly Func<IReadOnlyList<string>> knownTags;
+    readonly IAudioPlayer? audioPlayer;
+
+    public RecordingFolder Folder { get; }
+
+    /// Every segment, in order.
+    public ObservableCollection<SegmentViewModel> Segments { get; } = [];
+
+    /// The segments the conversation shows: all of them, or those the filter keeps.
+    public ObservableCollection<SegmentViewModel> Shown { get; } = [];
+
+    /// Shown, grouped by who spoke: what the conversation lists.
+    public ObservableCollection<TurnViewModel> Turns { get; } = [];
+    public ObservableCollection<SpeakerViewModel> Speakers { get; } = [];
+    public ObservableCollection<TagChip> Tags { get; } = [];
+
+    /// The list row of this recording (status for the header's badge).
+    [ObservableProperty] public partial RecordingItem? Item { get; set; }
+
+    /// The stretches recorded (more than one: the meeting was paused and continued).
+    public IReadOnlyList<RecordingPart> Parts { get; private set; } = [];
+
+    /// "2 partes" in the header, empty for one part.
+    [ObservableProperty] public partial string PartsText { get; set; } = "";
+
+    /// Stopped with WAV audio: another part can be recorded after it. The button also needs
+    /// nothing else being recorded or transcribed (MainViewModel sets CanContinue).
+    [ObservableProperty] public partial bool CanBeContinued { get; set; }
+
+    [ObservableProperty] public partial bool CanContinue { get; set; }
+
+    /// While recording there is no audio to play yet: a new player comes when it stops.
+    [ObservableProperty] public partial PlayerViewModel Player { get; private set; }
+
+    [ObservableProperty] public partial string DateText { get; set; } = "";
+    [ObservableProperty] public partial string TimeText { get; set; } = "";
+    [ObservableProperty] public partial string PeopleText { get; set; } = "";
+    [ObservableProperty] public partial string CountsText { get; set; } = "";
+    [ObservableProperty] public partial string NewTag { get; set; } = "";
+
+    /// Words typed in "filter this conversation"; FilterSpeaker keeps one person's turns.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFilter))]
+    public partial string Filter { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFilter), nameof(HasSpeakerFilter), nameof(SpeakerFilterText))]
+    public partial SpeakerViewModel? FilterSpeaker { get; set; }
+
+    public bool HasFilter => Filter.Trim().Length > 0 || FilterSpeaker is not null;
+    public bool HasSpeakerFilter => FilterSpeaker is not null;
+    public string SpeakerFilterText => FilterSpeaker is { } s ? Tr.Format("filter.only", s.DisplayName) : "";
+    [ObservableProperty] public partial bool NothingMatches { get; set; }
+
+    /// A wide window shows the notes beside the conversation; a narrow one, as a tab.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin))]
+    public partial bool Wide { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes))]
+    public partial bool NotesTab { get; set; }
+
+    public bool ShowTabs => !Wide;
+    public bool ShowConversation => Wide || !NotesTab;
+    public bool ShowNotes => Wide || NotesTab;
+    public int NotesColumn => Wide ? 1 : 0;
+    public double NotesWidth => Wide ? 340 : double.NaN;
+    public Avalonia.Thickness NotesMargin => Wide ? new(14, 0, 0, 16) : new(0, 4, 0, 16);
+
+    [ObservableProperty] public partial string Name { get; set; } = "";
+    [ObservableProperty] public partial string DefaultName { get; set; } = "";
+    [ObservableProperty] public partial string Details { get; set; } = "";
+    [ObservableProperty] public partial bool HasTranscript { get; set; }
+    [ObservableProperty] public partial bool IsOpen { get; set; }
+    [ObservableProperty] public partial string EmptyMessage { get; set; } = "";
+    [ObservableProperty] public partial SegmentViewModel? Playing { get; set; }
+    [ObservableProperty] public partial string Notes { get; set; } = "";
+    [ObservableProperty] public partial bool FindVisible { get; set; }
+    [ObservableProperty] public partial string FindText { get; set; } = "";
+    [ObservableProperty] public partial string ReplaceText { get; set; } = "";
+    [ObservableProperty] public partial string FindStatus { get; set; } = "";
+    [ObservableProperty] public partial SegmentViewModel? Found { get; set; }
+
+    /// The recording in progress (or just stopped, until its transcript is saved): the
+    /// conversation shows the live text, levels and time.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowEmpty), nameof(ShowTranscript))]
+    public partial LiveSession? Live { get; set; }
+
+    /// A part is being recorded after the transcript, or waits for its own: the live text is
+    /// what is new, until the job adds it to the transcript.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowTranscript))]
+    public partial bool PartPending { get; set; }
+
+    public bool ShowLive => Live is not null && (!HasTranscript || PartPending);
+    public bool ShowEmpty => !HasTranscript && Live is null;
+    public bool ShowTranscript => HasTranscript && !ShowLive;
+    public bool HasPeople => Speakers.Count > 0;
+
+    /// Asks the view to bring a segment into view (next turn of a speaker, search hit).
+    public event Action<SegmentViewModel>? ScrollRequested;
+
+    string savedNotes = "";
+    string? self;
+    bool selfAsked;
+
+    // edits made here, for undo and redo: (segment, text before, text after)
+    readonly Stack<(int Index, string Before, string After)> undo = new();
+    readonly Stack<(int Index, string Before, string After)> redo = new();
+
+    public RecordingViewModel(IHostApi host, string directory, IAudioPlayer? player, Func<IReadOnlyList<string>>? knownNames = null,
+        Func<IReadOnlyList<string>>? knownTags = null)
+    {
+        this.host = host;
+        this.knownNames = knownNames ?? (() => []);
+        this.knownTags = knownTags ?? (() => []);
+        audioPlayer = player;
+        Folder = new RecordingFolder(directory);
+        Player = NewPlayer(Folder.ReadMetadata());
+        Reload();
+    }
+
+    public IReadOnlyList<string> KnownNames => knownNames();
+
+    /// Tags used on any recording, for the "+ tag" box to suggest.
+    public IReadOnlyList<string> KnownTags => knownTags();
+
+    string? AudioOf(RecordingMetadata? meta) =>
+        meta?.IsOpen == true ? null : Folder.AudioPath("combined") ?? Folder.AudioPath("mic") ?? Folder.AudioPath("system");
+
+    PlayerViewModel NewPlayer(RecordingMetadata? meta)
+    {
+        var p = new PlayerViewModel(this, audioPlayer, AudioOf(meta), meta?.Duration ?? 0);
+        if (meta?.Duration is > 0 && meta.Parts.Count > 1) p.PartMarks = meta.Parts.Skip(1).Select(x => x.Offset / meta.Duration.Value).ToArray();
+        _ = p.LoadAsync();
+        return p;
+    }
+
+    /// Another recording is shown: playback stops.
+    public void Detach() => Player.Detach();
+
+    partial void OnHasTranscriptChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowLive));
+        OnPropertyChanged(nameof(ShowEmpty));
+        OnPropertyChanged(nameof(ShowTranscript));
+    }
+
+    /// Re-reads the folder (the Host saved something). Text being edited is not overwritten.
+    public void Reload()
+    {
+        var meta = Folder.ReadMetadata();
+        var started = meta?.StartedAt ?? Directory.GetCreationTime(Folder.Directory);
+        Name = meta?.Name ?? "";
+        DefaultName = RecordingItem.DefaultTitle(started);
+        IsOpen = meta?.IsOpen == true;
+        // being recorded when opened, or continued since: now there is (more) audio to play
+        if (AudioOf(meta) is { } audio && (audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten))
+        {
+            Player.Detach();
+            Player = NewPlayer(meta);
+        }
+        Parts = meta?.Parts ?? [];
+        PartPending = meta is { IsContinuing: true } or { TranscribeFrom: not null };
+        CanBeContinued = Folder.CanBeContinued();
+        PartsText = Parts.Count > 1 ? Tr.Plural("recording.parts", Parts.Count) : "";
+        if (meta?.Duration is > 0 && Parts.Count > 1)
+            Player.PartMarks = Parts.Skip(1).Select(p => p.Offset / meta.Duration.Value).ToArray();
+
+        SetTags(meta?.Tags ?? []);
+
+        var notesPath = Folder.PathOf(RecordingFolder.NotesFile);
+        var notes = File.Exists(notesPath) ? File.ReadAllText(notesPath) : "";
+        if (Notes == savedNotes) Notes = notes; // unsaved typing is kept
+        savedNotes = notes;
+
+        var names = Folder.ReadSpeakerNames();
+        var matches = RecordingVoices.LoadMatches(Folder);
+        var transcript = Folder.ReadTranscript();
+        HasTranscript = transcript is not null;
+        EmptyMessage = IsOpen ? Tr.Get("conversation.recording") : Tr.Get("conversation.empty");
+        if (transcript is null)
+        {
+            Segments.Clear();
+            Speakers.Clear();
+            RebuildShown();
+            SetDetails(started, meta?.Duration, 0);
+            OnPropertyChanged(nameof(HasPeople));
+            return;
+        }
+
+        var (computed, savedSelf) = SelfSpeaker.Read(Folder);
+        self = savedSelf;
+        if (!computed && !selfAsked)
+        {
+            selfAsked = true;
+            _ = AskSelfAsync();
+        }
+
+        var labels = transcript.Segments.Select(s => s.Speaker).Where(s => s.Length > 0).Distinct().Order(StringComparer.Ordinal).ToList();
+
+        // speakers: keep the rows (and what is being typed) when the set did not change
+        if (!Speakers.Select(s => s.Label).SequenceEqual(labels))
+        {
+            Speakers.Clear();
+            foreach (var l in labels) Speakers.Add(new SpeakerViewModel(this, l, names.GetValueOrDefault(l, ""), ColorOf(l, labels)));
+        }
+        foreach (var sp in Speakers)
+        {
+            sp.SetFromDisk(names.GetValueOrDefault(sp.Label, ""));
+            sp.IsMe = sp.Label == self;
+            sp.RecognisedByVoice = matches.TryGetValue(sp.Label, out var m) && m.Name == sp.Name;
+            sp.Turns = transcript.Segments.Count(s => s.Speaker == sp.Label);
+        }
+        OnPropertyChanged(nameof(HasPeople));
+
+        var segs = transcript.Segments;
+        if (Segments.Count != segs.Count)
+        {
+            Segments.Clear();
+            for (var i = 0; i < segs.Count; i++) Segments.Add(new SegmentViewModel(this, i));
+        }
+        for (var i = 0; i < segs.Count; i++)
+        {
+            var s = segs[i];
+            Segments[i].SetFromDisk(s.Start, s.End, Speakers.FirstOrDefault(sp => sp.Label == s.Speaker), s.Text, s.OriginalText is not null);
+        }
+        if (FilterSpeaker is { } only) FilterSpeaker = Speakers.FirstOrDefault(sp => sp.Label == only.Label);
+        RebuildShown();
+        SetDetails(started, meta?.Duration, segs.Sum(s => SegmentViewModel.Words(s.Text)));
+    }
+
+    void SetDetails(DateTime started, double? duration, int words)
+    {
+        var people = Speakers.Count(s => s.CanBeNamed);
+        var length = !IsOpen && duration is { } d ? RecordingItem.FormatDuration(d) : null;
+        var parts = new List<string> { started.ToString(Tr.Get("recording.date_format"), Tr.Culture) };
+        if (length is not null) parts.Add(length);
+        if (people > 0) parts.Add(Tr.Plural("recording.people", people));
+        Details = string.Join(" · ", parts);
+        DateText = started.ToString(Tr.Get("recording.day_format"), Tr.Culture);
+        TimeText = started.ToString("t", Tr.Culture) + (length is null ? "" : " · " + length) + (PartsText.Length > 0 ? " · " + PartsText : "");
+        PeopleText = people > 0 ? Tr.Plural("recording.people", people) : "";
+        CountsText = words > 0 ? Tr.Plural("filter.words", words) : "";
+    }
+
+    static IBrush ColorOf(string label, List<string> labels) =>
+        label == "Unknown" ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(labels.IndexOf(label));
+
+    /// A turn is one card: it starts (avatar and name) when the speaker changes, or after a
+    /// pause of a minute, among the segments shown. Turns that stay the same are kept, so a
+    /// correction being typed is not interrupted.
+    void MarkTurns()
+    {
+        for (var i = 0; i < Shown.Count; i++)
+            Shown[i].StartsTurn = i == 0 || Shown[i - 1].Speaker != Shown[i].Speaker || Shown[i].Start - Shown[i - 1].End > 60
+                                  || PartOf(Shown[i - 1].Start) != PartOf(Shown[i].Start);
+        for (var i = 0; i < Shown.Count; i++)
+            Shown[i].EndsTurn = i == Shown.Count - 1 || Shown[i + 1].StartsTurn;
+
+        var groups = new List<List<SegmentViewModel>>();
+        foreach (var s in Shown)
+        {
+            if (s.StartsTurn) groups.Add([]);
+            groups[^1].Add(s);
+        }
+        var breaks = groups.Select((g, i) => i == 0 && PartOf(g[0].Start) == 0 ? null
+            : i > 0 && PartOf(groups[i - 1][0].Start) == PartOf(g[0].Start) ? null
+            : PartBreak(PartOf(g[0].Start))).ToList();
+        if (groups.Count == Turns.Count && groups.Zip(Turns).All(p => p.First.SequenceEqual(p.Second.Segments))
+            && breaks.SequenceEqual(Turns.Select(t => t.PartBreak))) return;
+        Turns.Clear();
+        for (var i = 0; i < groups.Count; i++) Turns.Add(new TurnViewModel(this, groups[i]) { PartBreak = breaks[i] });
+    }
+
+    /// Which part (0 for the first) a time of the audio is in.
+    int PartOf(double seconds)
+    {
+        var part = 0;
+        for (var i = 1; i < Parts.Count; i++)
+            if (seconds >= Parts[i].Offset - 0.05) part = i;
+        return part;
+    }
+
+    /// The divider above a part's first turn: "Parte 2 · 14:32 · pausa de 12 min".
+    string? PartBreak(int part)
+    {
+        if (part == 0 || part >= Parts.Count) return null;
+        var p = Parts[part];
+        var text = Tr.Format("recording.part", part + 1, p.StartedAt.ToString("t", Tr.Culture));
+        if (Parts[part - 1].StoppedAt is { } stopped && p.StartedAt - stopped is { TotalSeconds: >= 30 } pause)
+            text += " · " + Tr.Format("recording.pause", RecordingItem.FormatDuration(pause.TotalSeconds));
+        return text;
+    }
+
+    partial void OnFilterChanged(string value) => RebuildShown();
+
+    partial void OnFilterSpeakerChanged(SpeakerViewModel? oldValue, SpeakerViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.IsFilter = false;
+        if (newValue is not null) newValue.IsFilter = true;
+        RebuildShown();
+    }
+
+    /// The conversation with the filter applied (words ignoring case and accents, and/or one
+    /// speaker). Rows that stay keep their place, so editing is not interrupted.
+    void RebuildShown()
+    {
+        var words = Core.Search.TranscriptSearch.Fold(Filter.Trim());
+        var wanted = Segments.Where(s => (FilterSpeaker is null || s.Speaker == FilterSpeaker.Label)
+                                         && (words.Length == 0 || s.Folded.Contains(words, StringComparison.Ordinal))).ToList();
+        if (!wanted.SequenceEqual(Shown))
+        {
+            Shown.Clear();
+            foreach (var s in wanted) Shown.Add(s);
+        }
+        NothingMatches = HasFilter && Shown.Count == 0 && Segments.Count > 0;
+        MarkTurns();
+    }
+
+    [RelayCommand]
+    void ClearFilter()
+    {
+        Filter = "";
+        FilterSpeaker = null;
+    }
+
+    internal void ToggleOnly(SpeakerViewModel speaker) => FilterSpeaker = FilterSpeaker == speaker ? null : speaker;
+
+    /// A segment the filter hides is about to be shown (find, search, next turn): the filter goes.
+    void EnsureShown(SegmentViewModel segment)
+    {
+        if (!Shown.Contains(segment)) ClearFilter();
+    }
+
+    [RelayCommand]
+    void ShowConversationTab() => NotesTab = false;
+
+    [RelayCommand]
+    void ShowNotesTab() => NotesTab = true;
+
+    void SetTags(IReadOnlyList<string> tags)
+    {
+        if (tags.SequenceEqual(Tags.Select(t => t.Name))) return;
+        Tags.Clear();
+        foreach (var t in tags) Tags.Add(new TagChip(t, RemoveTagAsync));
+    }
+
+    /// The "+ tag" box: Enter adds what was typed.
+    [RelayCommand]
+    async Task AddTagAsync()
+    {
+        var tags = RecordingMetadata.CleanTags(Tags.Select(t => t.Name).Append(NewTag));
+        NewTag = "";
+        await SaveTagsAsync(tags);
+    }
+
+    Task RemoveTagAsync(string tag) => SaveTagsAsync(Tags.Select(t => t.Name).Where(t => t != tag).ToList());
+
+    async Task SaveTagsAsync(List<string> tags)
+    {
+        if (tags.SequenceEqual(Tags.Select(t => t.Name))) return;
+        SetTags(tags);
+        await host.SetTagsAsync(Folder.Directory, tags);
+    }
+
+    /// "Me" for recordings processed before this app knew it: the Host works it out once.
+    async Task AskSelfAsync()
+    {
+        try
+        {
+            var found = await host.GetSelfSpeakerAsync(Folder.Directory);
+            if (found == self) return;
+            self = found;
+            foreach (var sp in Speakers) sp.IsMe = sp.Label == self;
+            RefreshSpeakerNames();
+        }
+        catch (Exception)
+        {
+            // the balloons just stay on the left
+        }
+    }
+
+    /// Names and avatars on the balloons, from the speakers as they are now (after typing).
+    internal void RefreshSpeakerNames()
+    {
+        foreach (var sp in Speakers) sp.RefreshTexts();
+        foreach (var s in Segments)
+            if (Speakers.FirstOrDefault(sp => sp.Label == s.Speaker) is { } sp)
+            {
+                s.SpeakerName = sp.DisplayName;
+                s.Initials = sp.Initials;
+                s.SpeakerColor = sp.Color;
+                s.IsMe = sp.IsMe;
+            }
+    }
+
+    /// The theme changed: avatar colors come from it.
+    public void RefreshColors()
+    {
+        var labels = Speakers.Select(s => s.Label).ToList();
+        foreach (var sp in Speakers) sp.Color = ColorOf(sp.Label, labels);
+        RefreshSpeakerNames();
+    }
+
+    partial void OnFoundChanged(SegmentViewModel? oldValue, SegmentViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.IsFound = false;
+        if (newValue is not null) newValue.IsFound = true;
+    }
+
+    partial void OnPlayingChanged(SegmentViewModel? oldValue, SegmentViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.IsPlaying = oldValue.IsCurrent = false;
+    }
+
+    /// The player moved: the segment under the playhead is highlighted (-1: none).
+    internal void ShowPlaying(double seconds, bool playing)
+    {
+        var at = seconds < 0 ? null : Segments.LastOrDefault(s => s.Start <= seconds + 0.05 && seconds < s.End + 1.5);
+        Playing = at;
+        if (at is null) return;
+        at.IsCurrent = true;
+        at.IsPlaying = playing;
+    }
+
+    [RelayCommand]
+    async Task RenameAsync()
+    {
+        await host.RenameRecordingAsync(Folder.Directory, Name);
+    }
+
+    internal async Task SaveSpeakerNamesAsync()
+    {
+        var names = Speakers.Where(s => s.Name.Trim().Length > 0).ToDictionary(s => s.Label, s => s.Name.Trim(), StringComparer.Ordinal);
+        await host.SaveSpeakerNamesAsync(Folder.Directory, names);
+    }
+
+    /// A typed edit: saved, and undoable.
+    internal async Task SaveSegmentAsync(int index, string before, string text)
+    {
+        undo.Push((index, before, text));
+        redo.Clear();
+        await host.EditSegmentAsync(Folder.Directory, index, text);
+    }
+
+    async Task ApplyAsync(int index, string text)
+    {
+        Segments[index].SetTextSaved(text);
+        await host.EditSegmentAsync(Folder.Directory, index, text);
+    }
+
+    [RelayCommand]
+    async Task UndoAsync()
+    {
+        if (!undo.TryPop(out var e)) return;
+        redo.Push(e);
+        await ApplyAsync(e.Index, e.Before);
+    }
+
+    [RelayCommand]
+    async Task RedoAsync()
+    {
+        if (!redo.TryPop(out var e)) return;
+        undo.Push(e);
+        await ApplyAsync(e.Index, e.After);
+    }
+
+    [RelayCommand]
+    async Task SaveNotesAsync()
+    {
+        if (Notes == savedNotes) return;
+        savedNotes = Notes;
+        await host.SaveNotesAsync(Folder.Directory, Notes);
+    }
+
+    [RelayCommand]
+    void ToggleFind()
+    {
+        FindVisible = !FindVisible;
+        if (!FindVisible)
+        {
+            FindStatus = "";
+            Found = null;
+        }
+    }
+
+    /// Ctrl+F: the next segment containing FindText (ignoring case and accents), wrapping around.
+    [RelayCommand]
+    void FindNext()
+    {
+        var q = Core.Search.TranscriptSearch.Fold(FindText);
+        if (q.Length == 0) return;
+        var matches = Segments.Where(s => Core.Search.TranscriptSearch.Fold(s.Text).Contains(q, StringComparison.Ordinal)).ToList();
+        if (matches.Count == 0)
+        {
+            FindStatus = Tr.Get("find.none");
+            Found = null;
+            return;
+        }
+        Found = matches.FirstOrDefault(m => m.Index > (Found?.Index ?? -1)) ?? matches[0];
+        EnsureShown(Found);
+        FindStatus = Tr.Format("find.position", matches.IndexOf(Found) + 1, matches.Count);
+        ScrollRequested?.Invoke(Found);
+    }
+
+    [RelayCommand]
+    async Task ReplaceAsync()
+    {
+        if (Found is null || FindText.Length == 0)
+        {
+            FindNext();
+            return;
+        }
+        var replaced = ReplaceIn(Found.Text);
+        if (replaced != Found.Text)
+        {
+            var before = Found.Text;
+            Found.SetTextSaved(replaced);
+            await SaveSegmentAsync(Found.Index, before, replaced);
+        }
+        FindNext();
+    }
+
+    [RelayCommand]
+    async Task ReplaceAllAsync()
+    {
+        if (FindText.Length == 0) return;
+        var count = 0;
+        foreach (var s in Segments.ToList())
+        {
+            var replaced = ReplaceIn(s.Text);
+            if (replaced == s.Text) continue;
+            var before = s.Text;
+            s.SetTextSaved(replaced);
+            await SaveSegmentAsync(s.Index, before, replaced);
+            count++;
+        }
+        FindStatus = Tr.Plural("find.replaced", count);
+    }
+
+    string ReplaceIn(string text) => text.Replace(FindText, ReplaceText, StringComparison.CurrentCultureIgnoreCase);
+
+    /// The transcript as the Python app exports TXT: "[start -> end] [speaker] text".
+    public string ExportText() => Folder.ReadTranscript() is { } t ? t.ToText(Folder.ReadSpeakerNames()) : "";
+
+    /// A sentence clicked: plays from there on, or pauses when it is the one playing.
+    internal void TogglePlay(SegmentViewModel segment)
+    {
+        if (Playing == segment && Player.IsPlaying) Player.Pause();
+        else Player.PlayFrom(segment.Start);
+    }
+
+    /// The next turn of a speaker after the given segment, for "go to their next turn".
+    public SegmentViewModel? NextTurn(string label, int after) =>
+        Segments.Skip(after + 1).FirstOrDefault(s => s.Speaker == label) ?? Segments.FirstOrDefault(s => s.Speaker == label);
+
+    internal void GoToNextTurn(SpeakerViewModel speaker)
+    {
+        if (NextTurn(speaker.Label, Found?.Index ?? -1) is not { } next) return;
+        EnsureShown(next);
+        Found = next;
+        ScrollRequested?.Invoke(next);
+    }
+
+    /// Shows a segment (a search hit) as found.
+    public void Reveal(SegmentViewModel segment)
+    {
+        EnsureShown(segment);
+        Found = segment;
+        ScrollRequested?.Invoke(segment);
+    }
+}
+
+/// A tag in the recording's header, with its remove button.
+public sealed partial class TagChip(string name, Func<string, Task> remove) : ObservableObject
+{
+    public string Name { get; } = name;
+    public string Label => "#" + Name;
+
+    [RelayCommand]
+    Task Remove() => remove(Name);
+}
+
+/// The app's audio output (one for all recordings).
+public interface IAudioPlayer
+{
+    /// Playback reached the end of the audio.
+    event Action? Ended;
+
+    /// Seconds into the file being played.
+    double Position { get; }
+
+    double Speed { get; set; }
+
+    void Play(string path, double fromSeconds);
+    void Pause();
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- proxies generated at compile time (NativeAOT) -->
+    <EnableStreamJsonRpcInterceptors>true</EnableStreamJsonRpcInterceptors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="StreamJsonRpc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Witnix.Core\Witnix.Core.csproj" />
+  </ItemGroup>
+</Project>

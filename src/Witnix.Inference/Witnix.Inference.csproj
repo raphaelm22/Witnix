@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <OpenVinoDir>$(MSBuildThisFileDirectory)..\..\third_party\openvino\</OpenVinoDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
+    <PackageReference Include="Whisper.net" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Witnix.Core\Witnix.Core.csproj" />
+  </ItemGroup>
+  <!-- OpenVINO GenAI runtime (build/fetch-openvino.ps1), copied next to the app in openvino\ -->
+  <ItemGroup Condition="Exists('$(OpenVinoDir)VERSION')">
+    <None Include="$(OpenVinoDir)*.*" Link="openvino\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- DirectML.dll next to the app, not Windows' older copy: the package copies it only for x64
+       platform targets, and these projects are AnyCPU -->
+  <ItemGroup Condition="'$(Microsoft_AI_DirectML_Bin_Dir_Windows_x64)' != ''">
+    <None Include="$(Microsoft_AI_DirectML_Bin_Dir_Windows_x64)\DirectML.dll" Link="DirectML.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Witnix.Inference.Tests" />
+  </ItemGroup>
+</Project>

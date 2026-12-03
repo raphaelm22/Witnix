@@ -1,0 +1,6 @@
+# Copied from docs/ by copy-assets.ps1 / copy-assets.sh and by the Pages workflow; docs/ is the source.
+/favicon.ico
+/img/icon.svg
+/img/*.png
+!/img/og.png
+!/img/apple-touch-icon.png

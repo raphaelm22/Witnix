@@ -1,0 +1,268 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.IO.Compression;
+using System.Text.Json.Nodes;
+using Witnix.Contracts;
+using Witnix.Inference.Nvidia;
+
+namespace Witnix.Worker.Models;
+
+/// Where each model comes from and where it lives on disk. Models already in the Hugging Face
+/// cache (the Python app downloads Whisper and community-1 there) are used in place; anything
+/// missing is downloaded into ~/.witnix/models, resumably, and checked against its
+/// hash before it is used. On an NVIDIA GPU, Whisper runs on whisper.cpp's CUDA build, which is
+/// not shipped with the app: it is downloaded with NVIDIA's cuBLAS into ~/.witnix/runtimes.
+sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFaceCache, HttpClient http)
+{
+    // pinned revisions: a model update upstream never changes what this build runs
+    const string WhisperRepo = "OpenVINO/whisper-large-v3-turbo-int8-ov";
+    const string WhisperRevision = "b568445dd5dc8c695bde596f8acbb4694fd6ba64";
+    const string SegmentationRepo = "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0";
+    const string SegmentationRevision = "9403a6902bb58e3d5ae8c7e77c3422de279db2e0";
+    const string SegmentationSha256 = "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079";
+    const string CommunityRepo = "pyannote/speaker-diarization-community-1";
+    // built from the public WeSpeaker model by tools/build_public_embedder.py, published with the releases
+    const string EmbedderUrl = "https://github.com/raphaelm22/Witnix/releases/download/models-1/wespeaker-chunk-embedder.onnx";
+    const string EmbedderSha256 = "8fbe530bc5ebbaef391a93b90d2f152a8a64293e50f2347052e2ff26444ca9f3";
+    const string MiniLmRepo = "sentence-transformers/all-MiniLM-L6-v2";
+    const string MiniLmRevision = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41";
+    const string MiniLmModelSha256 = "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452";
+    const string MiniLmVocabSha256 = "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3";
+    static readonly string[] PldaFiles = ["plda/xvec_transform.npz", "plda/plda.npz"];
+    // the same large-v3-turbo, converted for whisper.cpp
+    const string GgmlRepo = "ggerganov/whisper.cpp";
+    const string GgmlRevision = "5359861c739e955e79d9a303bcbc70fb988958b1";
+    const string GgmlFile = "ggml-large-v3-turbo.bin";
+    const string GgmlSha256 = "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69";
+    const long GgmlBytes = 1_624_555_275;
+    // whisper.cpp's CUDA 13 build; its version must match the Whisper.net package (Directory.Packages.props)
+    const string CudaRuntimeVersion = "1.9.1";
+    const string CudaRuntimeUrl = "https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.cuda.windows/1.9.1/whisper.net.runtime.cuda.windows.1.9.1.nupkg";
+    const string CudaRuntimeSha256 = "3b765c9690c114825af1e9fd48e8f2e6f8b798c314d29e27e09640da479dfceb";
+    const long CudaRuntimeBytes = 142_586_522;
+    // cuBLAS, which the CUDA build loads, from NVIDIA's redistributable archive (redistrib_13.5.0.json)
+    const string CuBlasVersion = "13.10.0.20";
+    const string CuBlasUrl = "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-13.10.0.20-archive.zip";
+    const string CuBlasSha256 = "468d90ff5680fd08fd9130e6e443c6e0c934f2f98b6ae4189960b9d9039e8969";
+    const long CuBlasBytes = 426_404_439;
+
+    public string VadPath { get; } = Path.Combine(AppContext.BaseDirectory, "models", "silero_vad_v6.onnx");
+    public string SegmentationPath => Path.Combine(modelsDir, "segmentation-3.0", "model.onnx");
+    public string EmbedderPath => Path.Combine(modelsDir, "wespeaker-chunk-embedder.onnx");
+    public string MiniLmModelPath => Path.Combine(modelsDir, "all-MiniLM-L6-v2", "model.onnx");
+    public string MiniLmVocabPath => Path.Combine(modelsDir, "all-MiniLM-L6-v2", "vocab.txt");
+    string OwnWhisperDir => Path.Combine(modelsDir, "whisper-large-v3-turbo-int8-ov");
+    string OwnPldaDir => Path.Combine(modelsDir, "community-1");
+    public string GgmlPath => Path.Combine(modelsDir, "whisper-ggml", GgmlFile);
+
+    /// whisper.cpp's CUDA runtime and cuBLAS, in runtimes\cuda\win-x64 under this folder.
+    public string NvidiaRuntimeRoot => Path.Combine(runtimesDir, $"nvidia-whisper-{CudaRuntimeVersion}-cublas-{CuBlasVersion}");
+
+    public bool NvidiaRuntimeReady => File.Exists(Path.Combine(NvidiaRuntimeRoot, ".complete"))
+        && CppWhisper.RuntimeFiles.All(f => File.Exists(Path.Combine(NvidiaRuntimeRoot, f)));
+
+    /// A complete Whisper folder: the HF cache snapshot when the Python app downloaded it. Files
+    /// only appear once downloaded and verified, so their presence means complete.
+    public string? WhisperDir =>
+        new[] { Snapshot(WhisperRepo, WhisperRevision), OwnWhisperDir }.FirstOrDefault(IsWhisperDir);
+
+    public (string Transform, string Plda)? PldaPaths
+    {
+        get
+        {
+            foreach (var root in new[] { AnySnapshot(CommunityRepo), OwnPldaDir })
+            {
+                if (root is null) continue;
+                var t = Path.Combine(root, "plda", "xvec_transform.npz");
+                var p = Path.Combine(root, "plda", "plda.npz");
+                if (File.Exists(t) && File.Exists(p)) return (t, p);
+            }
+            return null;
+        }
+    }
+
+    /// What transcribing on `device` needs, then the rest. "whisper" is the model of the device's
+    /// engine; "nvidia" (the CUDA runtime) is listed only for an NVIDIA GPU.
+    public ModelsStatus Status(Device device) => new([
+        .. InferenceEngine.ResolveDevice(device) == "NVIDIA"
+            ? new ModelState[] { new("whisper", File.Exists(GgmlPath), GgmlBytes, false), new("nvidia", NvidiaRuntimeReady, CudaRuntimeBytes + CuBlasBytes, false) }
+            : [new("whisper", WhisperDir is not null, 828_096_445, false)],
+        new("vad", File.Exists(VadPath), 1_245_151, false),
+        new("segmentation", File.Exists(SegmentationPath), 5_992_913, false),
+        new("embedder", File.Exists(EmbedderPath), 26_539_657, false),
+        new("plda", PldaPaths is not null, 0, true),
+        new("search", File.Exists(MiniLmModelPath) && File.Exists(MiniLmVocabPath), 90_636_722, false),
+    ]);
+
+    /// The semantic search model (all-MiniLM-L6-v2, Apache-2.0), downloaded on the first search.
+    public async Task EnsureSearchAsync(Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        if (!File.Exists(MiniLmModelPath))
+            await DownloadAsync(HfUrl(MiniLmRepo, MiniLmRevision, "onnx/model.onnx"), MiniLmModelPath, MiniLmModelSha256, null, "search model", progress, ct);
+        if (!File.Exists(MiniLmVocabPath))
+            await DownloadAsync(HfUrl(MiniLmRepo, MiniLmRevision, "vocab.txt"), MiniLmVocabPath, MiniLmVocabSha256, null, "search vocabulary", progress, ct);
+    }
+
+    public async Task EnsureAsync(bool diarization, string? token, Device device, Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        await EnsureWhisperAsync(InferenceEngine.ResolveDevice(device), progress, ct);
+        if (!diarization) return;
+        if (!File.Exists(SegmentationPath))
+            await DownloadAsync(HfUrl(SegmentationRepo, SegmentationRevision, "model.onnx"), SegmentationPath, SegmentationSha256, null, "segmentation", progress, ct);
+        if (!File.Exists(EmbedderPath))
+            await DownloadAsync(EmbedderUrl, EmbedderPath, EmbedderSha256, null, "embedder", progress, ct);
+        if (PldaPaths is null)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+                throw new InvalidOperationException("Speaker diarization needs a Hugging Face token with the pyannote/speaker-diarization-community-1 terms accepted.");
+            await DownloadRepoAsync(CommunityRepo, "main", OwnPldaDir, PldaFiles, token, progress, ct);
+        }
+    }
+
+    /// The Whisper model for an engine device ("NVIDIA", "GPU" or "CPU"), and for NVIDIA the
+    /// CUDA runtime too.
+    public async Task EnsureWhisperAsync(string device, Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        if (device != "NVIDIA")
+        {
+            if (WhisperDir is null) await DownloadRepoAsync(WhisperRepo, WhisperRevision, OwnWhisperDir, null, null, progress, ct);
+            return;
+        }
+        if (!File.Exists(GgmlPath))
+            await DownloadAsync(HfUrl(GgmlRepo, GgmlRevision, GgmlFile), GgmlPath, GgmlSha256, null, "whisper (whisper.cpp)", progress, ct);
+        if (!NvidiaRuntimeReady) await DownloadNvidiaRuntimeAsync(progress, ct);
+    }
+
+    /// whisper.cpp's CUDA DLLs from the Whisper.net NuGet package and cuBLAS from NVIDIA's
+    /// archive, each checked against its pinned SHA-256; only the DLLs are kept.
+    async Task DownloadNvidiaRuntimeAsync(Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        var root = NvidiaRuntimeRoot;
+        var dir = Path.Combine(root, CppWhisper.RuntimeSubdirectory);
+        var downloads = Path.Combine(runtimesDir, "downloads");
+        var nupkg = Path.Combine(downloads, $"whisper.net.runtime.cuda.windows.{CudaRuntimeVersion}.nupkg");
+        var cublas = Path.Combine(downloads, $"libcublas-{CuBlasVersion}.zip");
+        if (!File.Exists(nupkg)) await DownloadAsync(CudaRuntimeUrl, nupkg, CudaRuntimeSha256, null, "whisper.cpp CUDA runtime", progress, ct);
+        if (!File.Exists(cublas)) await DownloadAsync(CuBlasUrl, cublas, CuBlasSha256, null, "NVIDIA cuBLAS", progress, ct);
+        Directory.CreateDirectory(dir);
+        Extract(nupkg, e => e.FullName.StartsWith("build/win-x64/", StringComparison.Ordinal) && e.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase), dir);
+        Extract(cublas, e => e.Name is "cublas64_13.dll" or "cublasLt64_13.dll" && e.FullName.Contains("/bin/", StringComparison.Ordinal), dir);
+        if (!CppWhisper.RuntimeFiles.All(f => File.Exists(Path.Combine(root, f))))
+            throw new InvalidDataException("The NVIDIA runtime archives did not hold the expected DLLs.");
+        await File.WriteAllTextAsync(Path.Combine(root, ".complete"), $"{CudaRuntimeVersion} {CuBlasVersion}", ct);
+        File.Delete(nupkg);
+        File.Delete(cublas);
+    }
+
+    static void Extract(string archive, Func<ZipArchiveEntry, bool> keep, string dir)
+    {
+        using var zip = ZipFile.OpenRead(archive);
+        foreach (var e in zip.Entries.Where(keep))
+        {
+            // entry names flattened to the file name: nothing can land outside `dir`
+            var target = Path.Combine(dir, Path.GetFileName(e.FullName));
+            e.ExtractToFile(target + ".part", overwrite: true);
+            File.Move(target + ".part", target, overwrite: true);
+        }
+    }
+
+    /// Downloads a repo's files (or just `only`) at a revision, verifying LFS files by SHA-256
+    /// and the others by size, then marks the folder complete.
+    async Task DownloadRepoAsync(string repo, string revision, string dest, string[]? only, string? token,
+        Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"https://huggingface.co/api/models/{repo}/tree/{revision}?recursive=1");
+        if (token is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var res = await http.SendAsync(req, ct);
+        if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new UnauthorizedAccessException($"Hugging Face refused access to {repo}: check the token and accept the model's terms.");
+        res.EnsureSuccessStatusCode();
+        var entries = JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))!.AsArray()
+            .Select(e => e!.AsObject())
+            .Where(e => e["type"]?.GetValue<string>() == "file")
+            .Where(e => only is null || only.Contains(e["path"]!.GetValue<string>()))
+            .ToList();
+        foreach (var e in entries)
+        {
+            var path = e["path"]!.GetValue<string>();
+            var sha = e["lfs"]?["oid"]?.GetValue<string>();
+            var size = e["size"]?.GetValue<long>();
+            var target = Path.Combine(dest, path.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(target) && new FileInfo(target).Length == size) continue;
+            await DownloadAsync(HfUrl(repo, revision, path), target, sha, token, repo + "/" + path, progress, ct);
+        }
+        await File.WriteAllTextAsync(Path.Combine(dest, ".complete"), revision, ct);
+    }
+
+    /// Resumable download into "<target>.part", renamed only once the hash (or size) checks out.
+    async Task DownloadAsync(string url, string target, string? sha256, string? token, string label,
+        Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var part = target + ".part";
+        var have = File.Exists(part) ? new FileInfo(part).Length : 0;
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        if (token is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (have > 0) req.Headers.Range = new RangeHeaderValue(have, null);
+        using var res = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new UnauthorizedAccessException($"Access refused downloading {label}.");
+        if (res.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable) have = 0; // already whole, verify below
+        else
+        {
+            res.EnsureSuccessStatusCode();
+            if (res.StatusCode != HttpStatusCode.PartialContent) have = 0; // server ignored the range: start over
+            var total = have + (res.Content.Headers.ContentLength ?? 0);
+            await using var src = await res.Content.ReadAsStreamAsync(ct);
+            await using var dst = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write);
+            var buffer = new byte[1 << 20];
+            int read;
+            long done = have, reported = 0;
+            while ((read = await src.ReadAsync(buffer, ct)) > 0)
+            {
+                await dst.WriteAsync(buffer.AsMemory(0, read), ct);
+                done += read;
+                if (done - reported >= 8 << 20 || done == total)
+                {
+                    progress(new WorkerProgress(WorkerStage.Download, done, total, label));
+                    reported = done;
+                }
+            }
+        }
+        if (sha256 is not null)
+        {
+            await using var fs = File.OpenRead(part);
+            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(fs, ct));
+            if (hash != sha256)
+            {
+                File.Delete(part);
+                throw new InvalidDataException($"{label}: SHA-256 mismatch, the download was discarded.");
+            }
+        }
+        File.Move(part, target, overwrite: true);
+    }
+
+    static string HfUrl(string repo, string revision, string path) => $"https://huggingface.co/{repo}/resolve/{revision}/{path}";
+
+    string? Snapshot(string repo, string revision)
+    {
+        var dir = Path.Combine(huggingFaceCache, "models--" + repo.Replace("/", "--"), "snapshots", revision);
+        return Directory.Exists(dir) ? dir : null;
+    }
+
+    string? AnySnapshot(string repo)
+    {
+        var dir = Path.Combine(huggingFaceCache, "models--" + repo.Replace("/", "--"), "snapshots");
+        return Directory.Exists(dir) ? Directory.GetDirectories(dir).FirstOrDefault() : null;
+    }
+
+    static bool IsWhisperDir(string? d) => d is not null
+        && new[] { "openvino_encoder_model.xml", "openvino_encoder_model.bin", "openvino_decoder_model.xml", "openvino_decoder_model.bin",
+                   "openvino_tokenizer.xml", "openvino_detokenizer.xml", "generation_config.json" }.All(f => File.Exists(Path.Combine(d, f)));
+
+    public static string DefaultHuggingFaceCache =>
+        Environment.GetEnvironmentVariable("HF_HUB_CACHE")
+        ?? (Environment.GetEnvironmentVariable("HF_HOME") is { } home ? Path.Combine(home, "hub") : null)
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "huggingface", "hub");
+}

@@ -1,0 +1,778 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Witnix.App.Localization;
+using Witnix.App.Theming;
+using Witnix.Contracts;
+using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
+
+namespace Witnix.App.ViewModels;
+
+/// The main window: the record button and its devices, the recordings list, the job status and
+/// the recording shown on the right. Host events arrive on RPC threads; `post` puts them on
+/// the UI thread.
+public sealed partial class MainViewModel : ObservableObject, ISettingsStore
+{
+    readonly IHostApi host;
+    readonly Action<Action> post;
+    readonly IAudioPlayer? player;
+    AppSettings settings = new();
+
+    public ObservableCollection<RecordingItem> Recordings { get; } = [];
+
+    /// The list as shown: date headings and recordings, newest first.
+    public ObservableCollection<ListEntry> Entries { get; } = [];
+
+    public ObservableCollection<AudioEndpoint> Microphones { get; } = [];
+    public ObservableCollection<AudioEndpoint> Outputs { get; } = [];
+    public ObservableCollection<AudioEndpoint> SecondMicrophones { get; } = [];
+    static AudioEndpoint NoSecondMic => new("", Tr.Get("devices.no_second_mic"), false);
+
+    /// Every tag in the library with how many recordings have it; one can filter the list.
+    public ObservableCollection<TagFilter> TagFilters { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowingAll), nameof(ListTitle))]
+    public partial string? ActiveTag { get; set; }
+
+    public bool ShowingAll => ActiveTag is null;
+    public bool HasTags => TagFilters.Count > 0;
+    public string ListTitle => ActiveTag is { } t ? "#" + t : Tr.Get("list.title");
+    public string AllCount => Recordings.Count.ToString(Tr.Culture);
+
+    /// The window is wide enough for the notes beside the conversation.
+    [ObservableProperty] public partial bool Wide { get; set; } = true;
+
+    [ObservableProperty] public partial RecordingItem? SelectedItem { get; set; }
+    [ObservableProperty] public partial RecordingViewModel? Selected { get; set; }
+    [ObservableProperty] public partial AudioEndpoint? Microphone { get; set; }
+    [ObservableProperty] public partial AudioEndpoint? Output { get; set; }
+    [ObservableProperty] public partial AudioEndpoint? Microphone2 { get; set; }
+    [ObservableProperty] public partial double MicGain { get; set; } = 1;
+    [ObservableProperty] public partial string MicGainText { get; set; } = "1,0x";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowOutput), nameof(SourceSummary))]
+    public partial bool CaptureSystem { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowOutput), nameof(SourceSummary))]
+    public partial bool PerApp { get; set; }
+
+    /// The output device matters only when capturing the whole system.
+    public bool ShowOutput => CaptureSystem && !PerApp;
+    [ObservableProperty] public partial string? AppWarning { get; set; }
+    public ObservableCollection<AppChoice> Apps { get; } = [];
+
+    /// What will be recorded, under the record button: "Headset + system audio".
+    public string SourceSummary =>
+        (Microphone?.Name ?? Tr.Get("devices.no_mic")) + (CaptureSystem ? " + " + Tr.Get(PerApp ? "devices.apps" : "devices.system") : "");
+
+    partial void OnMicrophoneChanged(AudioEndpoint? value) => OnPropertyChanged(nameof(SourceSummary));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsIdle))]
+    public partial bool IsRecording { get; set; }
+
+    public bool IsIdle => !IsRecording;
+    [ObservableProperty] public partial bool IsBusy { get; set; }
+    [ObservableProperty] public partial string RecordButtonText { get; set; } = "";
+    [ObservableProperty] public partial string Elapsed { get; set; } = "00:00";
+    [ObservableProperty] public partial bool MicMuted { get; set; }
+
+    /// The recording in progress, or the one just stopped until its transcript arrives.
+    [ObservableProperty] public partial LiveSession? Live { get; set; }
+
+    [ObservableProperty] public partial string SearchText { get; set; } = "";
+    [ObservableProperty] public partial bool SemanticSearch { get; set; }
+    [ObservableProperty] public partial bool Searching { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowingList))]
+    public partial bool ShowingResults { get; set; }
+
+    public bool ShowingList => !ShowingResults;
+    [ObservableProperty] public partial string SearchStatus { get; set; } = "";
+    public ObservableCollection<SearchResult> SearchResults { get; } = [];
+
+    [ObservableProperty] public partial string JobText { get; set; } = "";
+    [ObservableProperty] public partial string JobDetail { get; set; } = "";
+    [ObservableProperty] public partial double JobProgress { get; set; }
+    [ObservableProperty] public partial bool JobIndeterminate { get; set; }
+    [ObservableProperty] public partial bool HasJob { get; set; }
+    [ObservableProperty] public partial string? Error { get; set; }
+    [ObservableProperty] public partial string? Warning { get; set; }
+    /// The updates button; set by the window once the app is installed and connected.
+    [ObservableProperty] public partial UpdateViewModel? Updates { get; set; }
+    [ObservableProperty] public partial MeetingEndPrompt? MeetingEnd { get; set; }
+    [ObservableProperty] public partial string MeetingEndText { get; set; } = "";
+
+    public bool HasRecordings => Recordings.Count > 0;
+
+    DateTime? recordingStartedUtc;
+    HostState? lastState;
+    List<string> knownNames = [];
+
+    public MainViewModel(IHostApi host, Action<Action> post, IAudioPlayer? player)
+    {
+        this.host = host;
+        this.post = post;
+        this.player = player;
+        RecordButtonText = Tr.Get("record.start");
+        host.StateChanged += (_, s) => post(() => Apply(s));
+        host.Levels += (_, l) => post(() => OnLevels(l));
+        host.RecordingChanged += (_, dir) => post(() => OnRecordingChanged(dir));
+        host.LiveTranscript += (_, u) => post(() =>
+        {
+            if (Live is { } live && string.Equals(live.Directory, u.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) live.Add(u);
+        });
+        Themes.Changed += () => post(() => Selected?.RefreshColors());
+        Tr.Instance.Changed += () => post(OnLanguageChanged);
+    }
+
+    public async Task LoadAsync()
+    {
+        settings = await host.GetSettingsAsync();
+        var devices = await host.ListDevicesAsync();
+        Microphones.Clear();
+        foreach (var m in devices.Microphones.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name))) Microphones.Add(m);
+        Outputs.Clear();
+        foreach (var o in devices.Outputs.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name))) Outputs.Add(o);
+        Microphone = Microphones.FirstOrDefault(m => m.Name == settings.Audio.LastMic) ?? Microphones.FirstOrDefault(m => m.IsDefault) ?? Microphones.FirstOrDefault();
+        Output = Outputs.FirstOrDefault(o => o.IsDefault) ?? Outputs.FirstOrDefault();
+        FillSecondMicrophones();
+        Microphone2 = (settings.Audio.MicCount == 2 ? SecondMicrophones.FirstOrDefault(m => m.Name == settings.Audio.LastMic2) : null) ?? SecondMicrophones[0];
+        MicGain = settings.Audio.MicGain;
+        PerApp = settings.Audio.CaptureMode == CaptureMode.PerApp;
+        await RefreshAppsAsync();
+        ReloadRecordings();
+        Apply(await host.GetStateAsync());
+        await LoadKnownNamesAsync();
+        if (Live is { } live && await host.GetLiveTranscriptAsync() is { } sofar) live.Add(sofar);
+    }
+
+    void FillSecondMicrophones()
+    {
+        var keep = Microphone2?.Id;
+        SecondMicrophones.Clear();
+        SecondMicrophones.Add(NoSecondMic);
+        foreach (var m in Microphones) SecondMicrophones.Add(m);
+        Microphone2 = SecondMicrophones.FirstOrDefault(m => m.Id == keep) ?? SecondMicrophones[0];
+    }
+
+    /// Names for the speaker box to suggest: voice profiles and names given in any recording.
+    async Task LoadKnownNamesAsync()
+    {
+        var names = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        try
+        {
+            foreach (var p in await host.ListVoiceProfilesAsync()) names.Add(p.Name);
+        }
+        catch (Exception) { /* suggestions only */ }
+        await Task.Run(() =>
+        {
+            foreach (var r in Recordings.ToList())
+                foreach (var n in new RecordingFolder(r.Directory).ReadSpeakerNames().Values)
+                    if (n.Trim().Length > 0)
+                        lock (names) names.Add(n.Trim());
+        });
+        knownNames = names.Order(StringComparer.CurrentCulture).ToList();
+    }
+
+    public void ReloadRecordings()
+    {
+        var keep = SelectedItem?.Directory;
+        Recordings.Clear();
+        var root = settings.Output.Directory;
+        if (Directory.Exists(root))
+            foreach (var item in Directory.GetDirectories(root, RecordingFolder.Prefix + "*")
+                         .Select(RecordingItem.Read).OfType<RecordingItem>().OrderByDescending(r => r.StartedAt))
+                Recordings.Add(item);
+        UpdateQueueStatus();
+        RebuildTags();
+        RebuildEntries();
+        SelectedItem = Recordings.FirstOrDefault(r => r.Directory == keep) ?? Entries.OfType<RecordingItem>().FirstOrDefault();
+        OnPropertyChanged(nameof(HasRecordings));
+        OnPropertyChanged(nameof(AllCount));
+    }
+
+    /// The tags of every recording, most used first; the first spelling seen wins.
+    void RebuildTags()
+    {
+        var counts = Recordings.SelectMany(r => r.Tags).GroupBy(t => t, StringComparer.CurrentCultureIgnoreCase)
+            .Select(g => (Name: g.First(), Count: g.Count()))
+            .OrderByDescending(t => t.Count).ThenBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (!counts.SequenceEqual(TagFilters.Select(t => (t.Name, t.Count))))
+        {
+            TagFilters.Clear();
+            foreach (var (name, count) in counts) TagFilters.Add(new TagFilter(name, count, FilterByTag));
+            OnPropertyChanged(nameof(HasTags));
+        }
+        if (ActiveTag is { } active && !TagFilters.Any(t => SameTag(t.Name, active))) ActiveTag = null;
+        foreach (var t in TagFilters) t.IsActive = ActiveTag is { } a && SameTag(t.Name, a);
+    }
+
+    static bool SameTag(string a, string b) => string.Equals(a, b, StringComparison.CurrentCultureIgnoreCase);
+
+    bool Visible(RecordingItem r) => ActiveTag is not { } tag || r.Tags.Any(t => SameTag(t, tag));
+
+    partial void OnActiveTagChanged(string? value)
+    {
+        foreach (var t in TagFilters) t.IsActive = value is not null && SameTag(t.Name, value);
+        RebuildEntries();
+        if (SelectedItem is null || !Visible(SelectedItem)) SelectedItem = Entries.OfType<RecordingItem>().FirstOrDefault();
+    }
+
+    /// A tag in the sidebar: shows only its recordings, or all again when it was the one.
+    void FilterByTag(TagFilter tag) => ActiveTag = ActiveTag is { } a && SameTag(a, tag.Name) ? null : tag.Name;
+
+    [RelayCommand]
+    void ShowAll()
+    {
+        ClearSearch();
+        ActiveTag = null;
+    }
+
+    /// "Recording now" in the sidebar: the recording in progress.
+    [RelayCommand]
+    void ShowLive()
+    {
+        if (Recordings.FirstOrDefault(r => r.IsRecording) is not { } item) return;
+        ClearSearch();
+        if (!Visible(item)) ActiveTag = null;
+        SelectedItem = item;
+    }
+
+    partial void OnWideChanged(bool value)
+    {
+        if (Selected is { } s) s.Wide = value;
+    }
+
+    bool rebuilding;
+
+    /// Headings between recordings of different days: Today, Yesterday, the weekday, Last week, the month.
+    void RebuildEntries()
+    {
+        var wanted = new List<ListEntry>();
+        string? group = null;
+        foreach (var r in Recordings.Where(Visible))
+        {
+            var title = RecordingGroup.TitleFor(r.StartedAt, DateTime.Now, Tr.Culture);
+            if (title != group)
+            {
+                wanted.Add(new RecordingGroup(title));
+                group = title;
+            }
+            wanted.Add(r);
+        }
+        // the same rows (a language change): only the headings change, the selection stays
+        if (wanted.Count == Entries.Count && wanted.Zip(Entries).All(p => p.First is RecordingGroup ? p.Second is RecordingGroup : ReferenceEquals(p.First, p.Second)))
+        {
+            for (var i = 0; i < wanted.Count; i++)
+                if (Entries[i] is RecordingGroup g) g.Title = ((RecordingGroup)wanted[i]).Title;
+            return;
+        }
+        // the list clears the selection while its rows are replaced: it is put back after
+        var keep = SelectedItem;
+        rebuilding = true;
+        try
+        {
+            Entries.Clear();
+            foreach (var e in wanted) Entries.Add(e);
+        }
+        finally
+        {
+            rebuilding = false;
+        }
+        SelectedItem = keep is not null && wanted.Contains(keep) ? keep : null;
+    }
+
+    partial void OnSelectedItemChanged(RecordingItem? value)
+    {
+        if (rebuilding) return;
+        // the same recording (the list was reloaded): the open view keeps what is being typed
+        if (value is not null && Selected is { } open && string.Equals(open.Folder.Directory, value.Directory, StringComparison.OrdinalIgnoreCase)) return;
+        Selected?.Detach();
+        Selected = value is null ? null : new RecordingViewModel(host, value.Directory, player, () => knownNames, () => TagFilters.Select(t => t.Name).ToList())
+        {
+            Item = value,
+            Wide = Wide,
+        };
+        AttachLive();
+        UpdateCanContinue();
+    }
+
+    /// The live view's button: live transcription on or off, with the Host's refusal shown.
+    async Task SetLiveTranscriptionAsync(bool on)
+    {
+        try
+        {
+            await host.SetLiveTranscriptionAsync(on);
+        }
+        catch (Exception e)
+        {
+            Error = e.Message;
+        }
+    }
+
+    /// The live view goes to the recording it belongs to.
+    void AttachLive()
+    {
+        if (Selected is { } rec)
+            rec.Live = Live is { } live && string.Equals(live.Directory, rec.Folder.Directory, StringComparison.OrdinalIgnoreCase) ? live : null;
+    }
+
+    partial void OnLiveChanged(LiveSession? value) => AttachLive();
+
+    void OnRecordingChanged(string dir)
+    {
+        var item = Recordings.FirstOrDefault(r => string.Equals(r.Directory, dir, StringComparison.OrdinalIgnoreCase));
+        if (item is null)
+        {
+            if (Directory.Exists(dir)) ReloadRecordings(); // a new recording
+            return;
+        }
+        var tags = item.Tags;
+        if (!item.Refresh()) // deleted
+        {
+            var next = NextAfter(item);
+            Recordings.Remove(item);
+            RebuildTags();
+            RebuildEntries();
+            if (SelectedItem == item) SelectedItem = next;
+            OnPropertyChanged(nameof(HasRecordings));
+            OnPropertyChanged(nameof(AllCount));
+            return;
+        }
+        UpdateQueueStatus();
+        if (!tags.SequenceEqual(item.Tags))
+        {
+            RebuildTags();
+            RebuildEntries();
+        }
+        if (Selected?.Folder.Directory == item.Directory) Selected.Reload();
+        // the live view stays until the transcript replaces it
+        if (Live is { IsRecording: false } live && string.Equals(live.Directory, dir, StringComparison.OrdinalIgnoreCase)
+            && File.Exists(Path.Combine(dir, RecordingFolder.TranscriptFile)) && new RecordingFolder(dir).ReadMetadata() is not { TranscribeFrom: not null })
+            Live = null;
+        UpdateCanContinue();
+    }
+
+    /// The header's "Continue recording": the open recording is stopped with WAV audio, and
+    /// nothing is being recorded nor is it being transcribed.
+    void UpdateCanContinue()
+    {
+        if (Selected is not { } rec) return;
+        var item = Recordings.FirstOrDefault(r => string.Equals(r.Directory, rec.Folder.Directory, StringComparison.OrdinalIgnoreCase));
+        rec.CanContinue = rec.CanBeContinued && !IsRecording && item is { IsWorking: false };
+    }
+
+    RecordingItem? NextAfter(RecordingItem item)
+    {
+        var i = Recordings.IndexOf(item);
+        return Recordings.ElementAtOrDefault(i + 1) ?? Recordings.ElementAtOrDefault(i - 1);
+    }
+
+    void Apply(HostState s)
+    {
+        var wasRecordingDir = lastState?.RecordingDirectory;
+        lastState = s;
+        IsRecording = s.Recording != RecordingStatus.Idle;
+        RecordButtonText = s.Recording switch
+        {
+            RecordingStatus.Recording => Tr.Get("record.stop"),
+            RecordingStatus.Stopping => Tr.Get("record.stopping"),
+            _ => Tr.Get("record.start"),
+        };
+        recordingStartedUtc = s.RecordingStartedUtc;
+        if (!IsRecording) Elapsed = "00:00";
+
+        // a new recording: it appears in the list, selected, with the live view
+        if (s.RecordingDirectory is { } dir && !string.Equals(dir, wasRecordingDir, StringComparison.OrdinalIgnoreCase))
+        {
+            Live = new LiveSession(dir, SetLiveTranscriptionAsync);
+            if (!Recordings.Any(r => string.Equals(r.Directory, dir, StringComparison.OrdinalIgnoreCase)) && Directory.Exists(dir)) ReloadRecordings();
+            SelectedItem = Recordings.FirstOrDefault(r => string.Equals(r.Directory, dir, StringComparison.OrdinalIgnoreCase)) ?? SelectedItem;
+        }
+        if (s.RecordingDirectory is { } current && Live is { } open && string.Equals(open.Directory, current, StringComparison.OrdinalIgnoreCase))
+            open.Transcribing = s.LiveTranscribing;
+        if (s.RecordingDirectory is null && Live is { IsRecording: true } live)
+        {
+            live.IsRecording = false;
+            live.MicLevel = live.SystemLevel = 0;
+            // nothing to wait for without live text: the usual "processing" view takes over
+            if (!live.HasLines) Live = null;
+        }
+
+        Warning = s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : null;
+        Error = s.LastError;
+        MeetingEnd = s.MeetingEnd;
+        UpdateMeetingEndText();
+        HasJob = s.CurrentJob is not null;
+        if (s.CurrentJob is { } j)
+        {
+            var name = Recordings.FirstOrDefault(r => string.Equals(r.Directory, j.RecordingDirectory, StringComparison.OrdinalIgnoreCase))?.FullTitle
+                       ?? Path.GetFileName(j.RecordingDirectory);
+            var count = j.Total > 0 ? $" {j.Done}/{j.Total}" : "";
+            var device = j.Device is null ? "" : $" · {j.Device}";
+            JobText = $"{Tr.Get("stage." + j.Stage)}{count}{device}";
+            JobDetail = s.QueuedJobs.Count > 1 ? $"{name} · {Tr.Plural("job.queued", s.QueuedJobs.Count - 1)}" : name;
+            JobProgress = j.Total > 0 ? 100.0 * j.Done / j.Total : 0;
+            JobIndeterminate = j.Total <= 0;
+        }
+        else
+        {
+            JobText = s.QueuedJobs.Count > 0 ? Tr.Plural("job.queued", s.QueuedJobs.Count) : "";
+            JobDetail = "";
+            JobProgress = 0;
+            JobIndeterminate = false;
+        }
+        UpdateQueueStatus();
+        UpdateCanContinue();
+    }
+
+    void UpdateQueueStatus()
+    {
+        if (lastState is null) return;
+        foreach (var r in Recordings)
+        {
+            var running = string.Equals(lastState.CurrentJob?.RecordingDirectory, r.Directory, StringComparison.OrdinalIgnoreCase);
+            var queued = lastState.QueuedJobs.Any(q => string.Equals(q, r.Directory, StringComparison.OrdinalIgnoreCase));
+            if (running) r.SetWorking(Tr.Get("status.processing"));
+            else if (queued) r.SetWorking(Tr.Get("status.queued"));
+            else r.Refresh();
+        }
+    }
+
+    void OnLanguageChanged()
+    {
+        if (lastState is { } s) Apply(s);
+        foreach (var r in Recordings) r.Refresh();
+        UpdateQueueStatus();
+        RebuildEntries();
+        OnPropertyChanged(nameof(ListTitle));
+        OnPropertyChanged(nameof(SourceSummary));
+        FillSecondMicrophones();
+        foreach (var a in Apps) a.Refresh();
+        UpdateAppWarning();
+        Selected?.Reload();
+        Selected?.RefreshSpeakerNames();
+    }
+
+    void OnLevels(LevelUpdate l)
+    {
+        if (Live is not { IsRecording: true } live) return;
+        live.MicLevel = Meter(l.Mic);
+        live.SystemLevel = Meter(l.System);
+        // the waveform on a square-root scale: speech moves it, unlike the dB meters that sit near the top
+        live.Levels.Add((float)Math.Min(1, Math.Sqrt(Math.Max(l.Mic, l.System))));
+    }
+
+    void UpdateMeetingEndText()
+    {
+        if (MeetingEnd is not { } m) return;
+        var left = Math.Max(0, (int)Math.Ceiling((m.DeadlineUtc - DateTime.UtcNow).TotalSeconds));
+        MeetingEndText = Tr.Format("meeting_end.text", string.Join(", ", m.Apps), left);
+    }
+
+    [RelayCommand]
+    Task KeepRecordingAsync() => host.AnswerMeetingEndAsync(keepRecording: true);
+
+    [RelayCommand]
+    Task StopNowAsync() => host.AnswerMeetingEndAsync(keepRecording: false);
+
+    int ticks;
+
+    /// The apps that play audio, keeping what is checked (by name, as saved in the settings).
+    public async Task RefreshAppsAsync()
+    {
+        IReadOnlyList<AudioAppInfo> found;
+        try
+        {
+            found = await host.ListAppsAsync();
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        var checkedNames = Apps.Count > 0
+            ? Apps.Where(a => a.Selected).Select(a => a.Info.Name).ToHashSet()
+            : settings.Audio.SelectedApps.ToHashSet();
+        Apps.Clear();
+        foreach (var info in found) Apps.Add(new AppChoice(info, checkedNames.Contains(info.Name), UpdateAppWarning));
+        UpdateAppWarning();
+    }
+
+    void UpdateAppWarning() => AppWarning = PerApp && Apps.Any(a => a.Selected && a.Info.Conferencing)
+        ? Tr.Get("warning.conferencing_per_app")
+        : null;
+
+    partial void OnPerAppChanged(bool value) => UpdateAppWarning();
+
+    /// Called every second by the view.
+    public void Tick()
+    {
+        UpdateMeetingEndText();
+        if (++ticks % 3 == 0 && PerApp && CaptureSystem && !IsRecording) _ = RefreshAppsAsync();
+        if (recordingStartedUtc is { } t)
+        {
+            var e = DateTime.UtcNow - t;
+            Elapsed = e.TotalHours >= 1 ? e.ToString(@"h\:mm\:ss") : e.ToString(@"mm\:ss");
+            if (Live is { IsRecording: true } live) live.Elapsed = Elapsed;
+        }
+    }
+
+    /// Start this long after a recording stopped offers to continue it (a pause in the meeting).
+    public static readonly TimeSpan ContinueOffer = TimeSpan.FromMinutes(30);
+
+    /// Asks whether Start continues this recording (true), starts a new one (false), or does
+    /// nothing (null). Set by the window; without it, Start always starts a new recording.
+    public Func<RecordingItem, Task<bool?>>? AskContinue { get; set; }
+
+    /// The recording stopped last, if that was within ContinueOffer and it can be continued.
+    RecordingItem? RecentToContinue()
+    {
+        var recent = Recordings.Where(r => r.StoppedAt is not null && !r.IsRecording).MaxBy(r => r.StoppedAt);
+        return recent is { StoppedAt: { } stopped, IsWorking: false } && DateTime.Now - stopped <= ContinueOffer
+               && new RecordingFolder(recent.Directory).CanBeContinued() ? recent : null;
+    }
+
+    [RelayCommand]
+    async Task ToggleRecordAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            if (lastState?.Recording == RecordingStatus.Recording)
+            {
+                var dir = await host.StopRecordingAsync();
+                if (dir is null) Warning = Tr.Format("warning.discarded", settings.General.MinRecordingLength);
+            }
+            else if (lastState?.Recording != RecordingStatus.Stopping)
+            {
+                string? continued = null;
+                if (RecentToContinue() is { } recent && AskContinue is { } ask)
+                {
+                    var answer = await ask(recent);
+                    if (answer is null) return;
+                    if (answer.Value) continued = recent.Directory;
+                }
+                await StartAsync(continued);
+            }
+        }
+        catch (Exception e)
+        {
+            Error = Tr.Format("error.record", e.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// The header's "Continue recording": another part of the open recording.
+    [RelayCommand]
+    async Task ContinueRecordingAsync()
+    {
+        if (IsBusy || Selected is not { CanContinue: true } rec) return;
+        IsBusy = true;
+        try
+        {
+            await StartAsync(rec.Folder.Directory);
+        }
+        catch (Exception e)
+        {
+            Error = Tr.Format("error.record", e.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    async Task StartAsync(string? continueDirectory)
+    {
+        var mic2 = Microphone2 is { Id.Length: > 0 } m2 && m2.Id != Microphone?.Id ? m2 : null;
+        var chosen = Apps.Where(a => a.Selected).ToList();
+        if (CaptureSystem && PerApp && chosen.Count == 0)
+        {
+            Error = Tr.Get("error.choose_app");
+            return;
+        }
+        await host.StartRecordingAsync(new StartRecording(Microphone?.Id, mic2?.Id, Output?.Id, CaptureSystem,
+            PerApp ? chosen.SelectMany(a => a.Info.ProcessIds).ToList() : null, PerApp ? string.Join(", ", chosen.Select(a => a.Info.Name)) : null,
+            continueDirectory));
+        var mode = PerApp ? CaptureMode.PerApp : CaptureMode.Device;
+        var names = chosen.Select(a => a.Info.Name).ToList();
+        if (settings.Audio.CaptureMode != mode || (PerApp && !settings.Audio.SelectedApps.SequenceEqual(names)))
+        {
+            settings.Audio.CaptureMode = mode;
+            if (PerApp) settings.Audio.SelectedApps = names;
+            await host.SaveSettingsAsync(settings);
+        }
+        // remember the choice, as the Python app does
+        var count = mic2 is null ? 1 : 2;
+        if (settings.Audio.LastMic != Microphone?.Name || settings.Audio.MicCount != count || (mic2 is not null && settings.Audio.LastMic2 != mic2.Name))
+        {
+            settings.Audio.LastMic = Microphone?.Name ?? "";
+            settings.Audio.MicCount = count;
+            if (mic2 is not null) settings.Audio.LastMic2 = mic2.Name;
+            await host.SaveSettingsAsync(settings);
+        }
+    }
+
+    partial void OnMicMutedChanged(bool value) => _ = host.SetMicMutedAsync(value);
+
+    CancellationTokenSource? gainSave;
+
+    /// Applied at once to a recording in progress; saved half a second after the slider stops.
+    partial void OnMicGainChanged(double value)
+    {
+        MicGainText = value.ToString("0.0", Tr.Culture) + "x";
+        _ = host.SetMicGainAsync((float)value);
+        gainSave?.Cancel();
+        var cts = gainSave = new CancellationTokenSource();
+        _ = Task.Delay(500, cts.Token).ContinueWith(async t =>
+        {
+            if (t.IsCanceled || Math.Abs(settings.Audio.MicGain - value) < 1e-6) return;
+            settings.Audio.MicGain = value;
+            await host.SaveSettingsAsync(settings);
+        }, TaskScheduler.Default);
+    }
+
+    public bool CloseToTray => settings.General.CloseToTray;
+
+    [RelayCommand]
+    async Task SearchAsync()
+    {
+        var q = SearchText.Trim();
+        if (q.Length == 0)
+        {
+            ClearSearch();
+            return;
+        }
+        Searching = true;
+        SearchStatus = Tr.Get(SemanticSearch ? "search.searching_meaning" : "search.searching");
+        ShowingResults = true;
+        try
+        {
+            var hits = await host.SearchAsync(q, SemanticSearch);
+            SearchResults.Clear();
+            foreach (var h in hits)
+            {
+                var title = Recordings.FirstOrDefault(r => string.Equals(r.Directory, h.RecordingDirectory, StringComparison.OrdinalIgnoreCase))?.FullTitle
+                            ?? Path.GetFileName(h.RecordingDirectory);
+                SearchResults.Add(new SearchResult(h, title));
+            }
+            SearchStatus = hits.Count == 0 ? Tr.Get("search.none") : Tr.Plural("search.results", hits.Count);
+        }
+        catch (Exception e)
+        {
+            SearchStatus = Tr.Format("search.failed", e.Message);
+        }
+        finally
+        {
+            Searching = false;
+        }
+    }
+
+    [RelayCommand]
+    void ClearSearch()
+    {
+        SearchText = "";
+        SearchResults.Clear();
+        SearchStatus = "";
+        ShowingResults = false;
+    }
+
+    /// Opens the recording of a search result and shows the segment.
+    public SegmentViewModel? Open(SearchResult result)
+    {
+        SelectedItem = Recordings.FirstOrDefault(r => string.Equals(r.Directory, result.Hit.RecordingDirectory, StringComparison.OrdinalIgnoreCase));
+        return Selected?.Segments.ElementAtOrDefault(result.Hit.SegmentIndex);
+    }
+
+    public Task DeleteAsync(IReadOnlyList<RecordingItem> items) => host.DeleteRecordingsAsync(items.Select(i => i.Directory).ToList());
+
+    public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => host.ListVoiceProfilesAsync();
+    public Task DeleteVoiceProfileAsync(string name) => host.DeleteVoiceProfileAsync(name);
+    public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync() => host.GetSystemStatusAsync();
+
+    [RelayCommand]
+    Task CancelJobAsync() => host.CancelJobAsync();
+
+    [RelayCommand]
+    async Task ReprocessAsync()
+    {
+        if (SelectedItem is { } item) await host.EnqueueAsync(item.Directory);
+    }
+
+    [RelayCommand]
+    void DismissError() => Error = null;
+
+    [RelayCommand]
+    void DismissWarning() => Warning = null;
+
+    public async Task<AppSettings> GetSettingsAsync() => settings = await host.GetSettingsAsync();
+
+    AppSettings ISettingsStore.Current => settings;
+
+    Task ISettingsStore.SaveAsync(AppSettings updated) => SaveSettingsAsync(updated);
+    Task ISettingsStore.SaveTokenAsync(string? token) => host.SetHuggingFaceTokenAsync(token);
+    Task<TokenCheck> ISettingsStore.CheckTokenAsync(string? token) => host.CheckHuggingFaceTokenAsync(token);
+
+    public async Task SaveSettingsAsync(AppSettings updated)
+    {
+        await host.SaveSettingsAsync(updated);
+        var folderChanged = updated.Output.Directory != settings.Output.Directory;
+        settings = updated;
+        ApplyLook(updated);
+        if (folderChanged) ReloadRecordings();
+    }
+
+    /// Theme and language from the settings.
+    public static void ApplyLook(AppSettings s)
+    {
+        Themes.Apply(s.Ui.Theme);
+        if (!string.Equals(Tr.Instance.Language, ResolvedLanguage(s.Ui.Language), StringComparison.OrdinalIgnoreCase)) Tr.Instance.Use(s.Ui.Language);
+    }
+
+    static string ResolvedLanguage(string? code) => code ?? System.Globalization.CultureInfo.CurrentUICulture.Name;
+
+    public Task<bool> HasTokenAsync() => host.HasHuggingFaceTokenAsync();
+
+    // a meter on a dB scale: -60 dB at the bottom, 0 dB at the top
+    static double Meter(float peak) => peak <= 0 ? 0 : Math.Clamp((20 * Math.Log10(peak) + 60) / 60, 0, 1) * 100;
+}
+
+/// An app in the per-app list, checked or not.
+public sealed partial class AppChoice(AudioAppInfo info, bool selected, Action changed) : ObservableObject
+{
+    public AudioAppInfo Info { get; } = info;
+    public string Label => Info.Active ? Info.Name + " · " + Tr.Get("devices.playing") : Info.Name;
+
+    [ObservableProperty] public partial bool Selected { get; set; } = selected;
+
+    partial void OnSelectedChanged(bool value) => changed();
+
+    internal void Refresh() => OnPropertyChanged(nameof(Label));
+}
+
+/// A tag in the sidebar, with how many recordings have it.
+public sealed partial class TagFilter(string name, int count, Action<TagFilter> toggle) : ObservableObject
+{
+    public string Name { get; } = name;
+    public int Count { get; } = count;
+    public string Label => "#" + Name;
+
+    [ObservableProperty] public partial bool IsActive { get; set; }
+
+    [RelayCommand]
+    void Toggle() => toggle(this);
+}
+
+/// A search hit as the list shows it.
+public sealed record SearchResult(Core.Search.SearchHit Hit, string RecordingTitle)
+{
+    public string Time => SegmentViewModel.Format(Hit.Start);
+}

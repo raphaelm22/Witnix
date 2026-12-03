@@ -1,0 +1,1018 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Witnix.App.Localization;
+using Witnix.App.Theming;
+using Witnix.App.ViewModels;
+using Witnix.App.Views;
+using Witnix.Contracts;
+using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
+
+namespace Witnix.App.Tests;
+
+public static class TestApp
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+        .UseSkia()
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+        .WithInterFont();
+}
+
+/// One headless app per test process, shared by every class that shows windows.
+static class UiSession
+{
+    public static readonly HeadlessUnitTestSession Instance = HeadlessUnitTestSession.StartNew(typeof(TestApp));
+}
+
+/// A Host that records the calls it gets.
+sealed class FakeHost(string recordingsDir) : IHostApi
+{
+    public readonly List<string> Calls = [];
+    public HostState State = new(RecordingStatus.Idle, null, null, [], null, null, false);
+    public AppSettings Settings = new() { Output = { Directory = recordingsDir } };
+
+    public event EventHandler<HostState>? StateChanged;
+    public event EventHandler<LevelUpdate>? Levels;
+    public event EventHandler<string>? RecordingChanged;
+    public event EventHandler<LiveUpdate>? LiveTranscript;
+
+    public string? Self;
+    public LiveUpdate? LiveSoFar { get; set; }
+
+    public void Raise(HostState s) { State = s; StateChanged?.Invoke(this, s); }
+    public void RaiseChanged(string dir) => RecordingChanged?.Invoke(this, dir);
+    public void RaiseLevels(LevelUpdate l) => Levels?.Invoke(this, l);
+    public void RaiseLive(LiveUpdate u) => LiveTranscript?.Invoke(this, u);
+
+    public Task<HostHello> HelloAsync(int v, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
+    public Task<HostState> GetStateAsync(CancellationToken ct = default) => Task.FromResult(State);
+    public AudioDevices Devices = new([new("mic1", "Microfone (Headset)", true)], [new("out1", "Alto-falantes", true)]);
+    public Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default) => Task.FromResult(Devices);
+    public Task<IReadOnlyList<AudioAppInfo>> ListAppsAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<AudioAppInfo>>([new("Microsoft Teams", [10, 11], true, true), new("Spotify", [20], false, false)]);
+    public Task StartRecordingAsync(StartRecording r, CancellationToken ct = default)
+    {
+        Calls.Add($"start {r.MicDeviceId} {r.OutputDeviceId} {r.CaptureSystem}" + (r.ContinueDirectory is { } c ? " continue " + Path.GetFileName(c) : ""));
+        return Task.CompletedTask;
+    }
+    public Task<string?> StopRecordingAsync(CancellationToken ct = default) { Calls.Add("stop"); return Task.FromResult<string?>(null); }
+    public Task SetMicMutedAsync(bool m, CancellationToken ct = default) { Calls.Add($"mute {m}"); return Task.CompletedTask; }
+    public Task SetMicGainAsync(float g, CancellationToken ct = default) => Task.CompletedTask;
+    public Task AnswerMeetingEndAsync(bool keep, CancellationToken ct = default) { Calls.Add($"meeting-end keep={keep}"); return Task.CompletedTask; }
+    public Task EnqueueAsync(string d, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d)); return Task.CompletedTask; }
+    public Task CancelJobAsync(CancellationToken ct = default) { Calls.Add("cancel"); return Task.CompletedTask; }
+    public Task<IReadOnlyList<Witnix.Core.Search.SearchHit>> SearchAsync(string q, bool semantic, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<Witnix.Core.Search.SearchHit>>(Witnix.Core.Search.TranscriptSearch.Text(Directory.GetDirectories(recordingsDir), q));
+    public Task SaveSpeakerNamesAsync(string d, IReadOnlyDictionary<string, string> n, CancellationToken ct = default)
+    {
+        Calls.Add("names " + string.Join(",", n.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}")));
+        return Task.CompletedTask;
+    }
+    public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
+    public Task SaveNotesAsync(string d, string n, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
+    public Task<string?> GetSelfSpeakerAsync(string d, CancellationToken ct = default) => Task.FromResult(Self);
+    public Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default) => Task.FromResult(LiveSoFar);
+    public Task SetLiveTranscriptionAsync(bool on, CancellationToken ct = default) { Calls.Add(on ? "live on" : "live off"); return Task.CompletedTask; }
+    public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<VoiceProfileInfo>>([new("Ana", 3), new("Bruno", 1)]);
+    public Task DeleteVoiceProfileAsync(string n, CancellationToken ct = default) { Calls.Add("delete-voice " + n); return Task.CompletedTask; }
+    public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<StatusCheck>>([new("check.mic", CheckLevel.Ok, "check.value", ["Headset"]), new("check.gpu", CheckLevel.Warning, "check.gpu.none", [])]);
+    public Task RenameRecordingAsync(string d, string n, CancellationToken ct = default) { Calls.Add("rename " + n); return Task.CompletedTask; }
+    public Task SetTagsAsync(string d, IReadOnlyList<string> t, CancellationToken ct = default) { Calls.Add("tags " + string.Join(",", t)); return Task.CompletedTask; }
+    public Task DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); return Task.CompletedTask; }
+    public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);
+    public Task SaveSettingsAsync(AppSettings s, CancellationToken ct = default) { Settings = s; Calls.Add("settings"); return Task.CompletedTask; }
+    public bool HasToken = true;
+    public TokenCheck Check = TokenCheck.Ok;
+    public Task<bool> HasHuggingFaceTokenAsync(CancellationToken ct = default) => Task.FromResult(HasToken);
+    public Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default)
+    {
+        Calls.Add("check " + (token ?? "saved"));
+        return Task.FromResult(Check);
+    }
+    public Task SetHuggingFaceTokenAsync(string? t, CancellationToken ct = default) { Calls.Add("token"); return Task.CompletedTask; }
+    public Task ShutdownAsync(CancellationToken ct = default) => Task.CompletedTask;
+}
+
+/// An audio output that notes what it is asked; the test moves the time.
+sealed class FakePlayer : IAudioPlayer
+{
+    public readonly List<string> Calls = [];
+    public event Action? Ended;
+    public double Position { get; set; }
+    public double Speed { get; set; } = 1;
+
+    public void Play(string path, double fromSeconds)
+    {
+        Calls.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"play {Path.GetFileName(path)} {fromSeconds:0.0} {Speed:0.##}x"));
+        Position = fromSeconds;
+    }
+
+    public void Pause() => Calls.Add("pause");
+    public void End() => Ended?.Invoke();
+}
+
+/// Where the settings window saves, as the main window would through the Host.
+sealed class FakeSettingsStore : ISettingsStore
+{
+    public AppSettings Current { get; set; } = new();
+    public readonly List<string> Calls = [];
+    public TokenCheck Check = TokenCheck.Ok;
+    public readonly List<VoiceProfileInfo> Profiles = [new("Ana Souza", 3), new("Bruno", 1)];
+
+    public Task SaveAsync(AppSettings settings)
+    {
+        Current = settings;
+        Calls.Add("save");
+        return Task.CompletedTask;
+    }
+
+    public Task SaveTokenAsync(string? token)
+    {
+        Calls.Add("token " + (token ?? "removed"));
+        return Task.CompletedTask;
+    }
+
+    public Task<TokenCheck> CheckTokenAsync(string? token)
+    {
+        Calls.Add("check " + (token ?? "saved"));
+        return Task.FromResult(Check);
+    }
+
+    public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => Task.FromResult<IReadOnlyList<VoiceProfileInfo>>(Profiles.ToList());
+
+    public Task DeleteVoiceProfileAsync(string name)
+    {
+        Profiles.RemoveAll(p => p.Name == name);
+        Calls.Add("delete " + name);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync() => Task.FromResult<IReadOnlyList<StatusCheck>>(
+        [new("check.mic", CheckLevel.Ok, "check.value", ["Microfone USB"]), new("check.gpu", CheckLevel.Warning, "check.gpu.none", [])]);
+}
+
+public class MainWindowTests : IDisposable
+{
+    static readonly HeadlessUnitTestSession Session = UiSession.Instance;
+    readonly string root = Directory.CreateTempSubdirectory("tt-ui-").FullName;
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    string MakeRecording(string name, DateTime started, string? title, bool transcript, params string[] tags)
+    {
+        var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, name)).FullName);
+        var meta = RecordingMetadata.Start(rec, started);
+        meta.Stop(started.AddMinutes(42), 42 * 60 + 7, new Dictionary<string, string>());
+        meta.Name = title;
+        meta.Tags = tags;
+        rec.WriteMetadata(meta);
+        if (transcript)
+        {
+            WriteSpeech(rec.PathOf("combined_audio.wav"), 36);
+            var t = Transcript.Create("pt", 2527);
+            t.Add(0.5, 6.2, "Bom dia, pessoal. Vamos começar pela revisão da sprint?", "SPEAKER_00");
+            t.Add(6.4, 14.9, "Bom dia! Do meu lado, terminei a integração do checkout e subi o PR ontem à noite.", "SPEAKER_01");
+            t.Add(15.2, 19.8, "Ótimo. Alguém viu o alerta de latência no catálogo?", "SPEAKER_00");
+            t.Add(20.1, 31.0, "Vi sim, era o cache expirando junto. Já ajustei o TTL com um jitter de dez por cento.", "SPEAKER_02");
+            t.Add(31.5, 35.0, "Perfeito, obrigado.", "SPEAKER_00");
+            rec.WriteSpeakerNames(new Dictionary<string, string> { ["SPEAKER_00"] = "Ana", ["SPEAKER_01"] = "Bruno" });
+            rec.SaveTranscript(t);
+        }
+        return rec.Directory;
+    }
+
+    /// Something like speech for the player: a low tone whose loudness comes and goes.
+    static void WriteSpeech(string path, double seconds)
+    {
+        const int rate = 16000;
+        var n = (int)(seconds * rate);
+        using var w = new BinaryWriter(File.Create(path));
+        w.Write("RIFF"u8);
+        w.Write(36 + n * 2);
+        w.Write("WAVEfmt "u8);
+        w.Write(16);
+        w.Write((short)1);
+        w.Write((short)1);
+        w.Write(rate);
+        w.Write(rate * 2);
+        w.Write((short)2);
+        w.Write((short)16);
+        w.Write("data"u8);
+        w.Write(n * 2);
+        for (var i = 0; i < n; i++)
+        {
+            var t = (double)i / rate;
+            var loudness = Math.Abs(Math.Sin(t * 1.7)) * (0.3 + 0.7 * Math.Abs(Math.Sin(t * 0.31)));
+            w.Write((short)(loudness * 12000 * Math.Sin(2 * Math.PI * 180 * t)));
+        }
+    }
+
+    async Task<(MainWindow Window, MainViewModel Vm, FakeHost Host)> OpenAsync(string? self = null, IAudioPlayer? player = null)
+    {
+        MakeRecording("recording_20261021_090000", new DateTime(2026, 10, 21, 9, 0, 0), null, transcript: false, "1-on-1");
+        MakeRecording("recording_20261023_100000", new DateTime(2026, 10, 23, 10, 0, 0), "Daily do time", transcript: true, "Produto");
+        Tr.Instance.Use("pt-BR"); // the tests read Portuguese texts
+        var host = new FakeHost(root) { Self = self };
+        var vm = new MainViewModel(host, a => Dispatcher.UIThread.Post(a), player);
+        await vm.LoadAsync();
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        await WaveformAsync(vm.Selected);
+        return (window, vm, host);
+    }
+
+    /// The waveform is read in the background.
+    static async Task WaveformAsync(RecordingViewModel? rec)
+    {
+        for (var i = 0; i < 200 && rec is { Player: { HasAudio: true, Peaks: null } }; i++)
+        {
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Fact]
+    public Task Shows_the_newest_recording_with_speakers_and_transcript() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        host.Raise(host.State with { CurrentJob = new JobState(Path.Combine(root, "recording_20261021_090000"), JobStages.Transcribing, 3, 7, "GPU"), QueuedJobs = [Path.Combine(root, "recording_20261021_090000")] });
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(2, vm.Recordings.Count);
+        Assert.Equal("Daily do time", vm.SelectedItem!.Title);
+        Assert.Equal(["SPEAKER_00", "SPEAKER_01", "SPEAKER_02"], vm.Selected!.Speakers.Select(s => s.Label));
+        Assert.Equal("Ana", vm.Selected.Segments[0].SpeakerName);
+        Assert.Equal("Pessoa 3", vm.Selected.Segments[3].SpeakerName);
+        Assert.Equal("P3", vm.Selected.Segments[3].Initials);
+        Assert.Equal("Processando", vm.Recordings[1].Status);
+        Assert.Equal("Gravação das 09:00", vm.Recordings[1].Title);
+        Assert.Equal("42 min", vm.Recordings[1].Subtitle);
+        Assert.Equal("10:00 · 42 min", vm.Recordings[0].Subtitle);
+        Assert.Equal("Transcrevendo 3/7 · GPU", vm.JobText);
+        Assert.Equal("Gravação de 21/10/2026 09:00", vm.JobDetail);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Editing_a_line_saves_it_when_the_box_loses_focus() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var seg = vm.Selected!.Segments[1];
+        seg.Text = "Bom dia! Terminei a integração do checkout.";
+        await seg.CommitCommand.ExecuteAsync(null);
+        await seg.CommitCommand.ExecuteAsync(null); // unchanged: no second save
+        Assert.Equal(["edit 1 Bom dia! Terminei a integração do checkout."], host.Calls);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Naming_a_speaker_saves_all_names_after_typing_stops() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var speaker = vm.Selected!.Speakers[2];
+        speaker.Name = "C";
+        speaker.Name = "Célia";
+        for (var i = 0; i < 100 && host.Calls.Count == 0; i++)
+        {
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.Equal(["names SPEAKER_00=Ana,SPEAKER_01=Bruno,SPEAKER_02=Célia"], host.Calls);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Record_starts_with_the_chosen_devices_and_stop_stops() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-75) });
+        Dispatcher.UIThread.RunJobs();
+        vm.Tick();
+        Assert.Equal("Parar", vm.RecordButtonText);
+        Assert.Equal("01:15", vm.Elapsed);
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        Assert.Equal(["start mic1 out1 True", "settings", "stop"], host.Calls);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Meeting_end_opens_a_prompt_with_a_countdown_and_answers_the_host() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingStartedUtc = DateTime.UtcNow,
+            MeetingEnd = new MeetingEndPrompt(["Microsoft Teams"], DateTime.UtcNow.AddSeconds(45)) });
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.StartsWith("Microsoft Teams soltou o microfone. A gravação para sozinha em 4", vm.MeetingEndText);
+        await vm.KeepRecordingCommand.ExecuteAsync(null);
+        Assert.Contains("meeting-end keep=True", host.Calls);
+
+        host.Raise(host.State with { MeetingEnd = null });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(vm.MeetingEnd);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Search_lists_hits_and_opens_the_recording_at_the_segment() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        vm.SelectedItem = vm.Recordings[1];
+        vm.SearchText = "catalogo"; // no accent: still finds "catálogo"
+        await vm.SearchCommand.ExecuteAsync(null);
+        Assert.True(vm.ShowingResults);
+        var hit = Assert.Single(vm.SearchResults);
+        Assert.Equal("Daily do time", hit.RecordingTitle);
+        var segment = vm.Open(hit);
+        Assert.Equal("Daily do time", vm.SelectedItem!.Title);
+        Assert.Equal(2, segment!.Index);
+        vm.ClearSearchCommand.Execute(null);
+        Assert.False(vm.ShowingResults);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Replace_all_then_undo_and_redo_go_through_the_host() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var rec = vm.Selected!;
+        rec.FindText = "bom dia";
+        rec.ReplaceText = "Olá";
+        await rec.ReplaceAllCommand.ExecuteAsync(null);
+        Assert.Equal("2 trechos alterados", rec.FindStatus);
+        Assert.StartsWith("Olá, pessoal", rec.Segments[0].Text);
+
+        await rec.UndoCommand.ExecuteAsync(null);
+        Assert.StartsWith("Bom dia! Do meu lado", rec.Segments[1].Text);
+        await rec.RedoCommand.ExecuteAsync(null);
+        Assert.StartsWith("Olá! Do meu lado", rec.Segments[1].Text);
+        Assert.Equal(4, host.Calls.Count(c => c.StartsWith("edit ")));
+        window.Close();
+    });
+
+    [Fact]
+    public Task Notes_save_and_export_has_names() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var rec = vm.Selected!;
+        rec.Notes = "[10:05] decidir o TTL";
+        await rec.SaveNotesCommand.ExecuteAsync(null);
+        await rec.SaveNotesCommand.ExecuteAsync(null); // unchanged: saved once
+        Assert.Equal(["notes [10:05] decidir o TTL"], host.Calls);
+        Assert.StartsWith("[00:00:00 -> 00:00:06] [Ana] Bom dia", rec.ExportText());
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_speaker_label_jumps_to_their_next_turn() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        var rec = vm.Selected!;
+        Assert.Equal(2, rec.NextTurn("SPEAKER_00", 0)!.Index);
+        Assert.Equal(4, rec.NextTurn("SPEAKER_00", 2)!.Index);
+        Assert.Equal(0, rec.NextTurn("SPEAKER_00", 4)!.Index); // wraps around
+        Assert.Equal(3, rec.NextTurn("SPEAKER_02", -1)!.Index);
+        window.Close();
+    });
+
+    /// Runs an async test body on the UI thread and waits for all of it.
+    static Task Ui(Func<Task> body) => Session.Dispatch(async () =>
+    {
+        await body();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    static void Screenshot(Window window, string name)
+    {
+        var dir = Environment.GetEnvironmentVariable("WITNIX_SCREENSHOTS");
+        if (dir is null) return;
+        Dispatcher.UIThread.RunJobs();
+        var shot = window.CaptureRenderedFrame();
+        Assert.NotNull(shot);
+#pragma warning disable CS0618 // the encoder-options overload adds nothing for a test screenshot
+        shot.Save(Path.Combine(dir, name + ".png"));
+#pragma warning restore CS0618
+    }
+
+    [Fact]
+    public Task Me_is_marked_and_each_turn_is_a_card() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync(self: "SPEAKER_01");
+        var rec = vm.Selected!;
+        await Task.Yield();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.Segments[1].IsMe);
+        Assert.False(rec.Segments[0].IsMe);
+        Assert.True(rec.Speakers.Single(s => s.Label == "SPEAKER_01").IsMe);
+        Assert.Equal(["AN", "BR", "AN", "P3", "AN"], rec.Segments.Select(s => s.Initials));
+        Assert.Equal("sexta-feira, 23 de outubro de 2026 · 10:00 · 42 min · 3 pessoas", rec.Details);
+        Assert.All(rec.Segments, s => Assert.True(s.StartsTurn && s.EndsTurn)); // every segment changes speaker here
+        Assert.Equal("sexta-feira, 23 de outubro de 2026", rec.DateText);
+        Assert.Equal("10:00 · 42 min", rec.TimeText);
+        Assert.Equal("Transcrita", rec.Item!.Badge);
+        Assert.Equal(["Produto"], rec.Tags.Select(t => t.Name));
+        Assert.True(rec.Player.HasAudio);
+        Assert.NotNull(rec.Player.Peaks);
+        Assert.Equal(36, rec.Player.Duration, 1);
+
+        foreach (var theme in new[] { ThemeChoice.Dracula, ThemeChoice.Hero })
+        {
+            Themes.Apply(theme);
+            Dispatcher.UIThread.RunJobs();
+            Screenshot(window, "conversation-" + theme.ToString().ToLowerInvariant());
+        }
+        Themes.Apply(ThemeChoice.Dracula);
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_player_plays_from_a_line_follows_the_audio_and_changes_speed() => Ui(async () =>
+    {
+        var output = new FakePlayer();
+        var (window, vm, _) = await OpenAsync(player: output);
+        var rec = vm.Selected!;
+        var p = rec.Player;
+
+        rec.Segments[3].PlayCommand.Execute(null);
+        Assert.Equal("play combined_audio.wav 20.1 1x", output.Calls[^1]);
+        Assert.True(p.IsPlaying);
+        Assert.True(rec.Segments[3].IsCurrent && rec.Segments[3].IsPlaying);
+
+        output.Position = 32;
+        p.Tick();
+        Assert.True(rec.Segments[4].IsCurrent);
+        Assert.False(rec.Segments[3].IsCurrent);
+        Assert.Equal("00:32", p.PositionText);
+
+        p.SpeedOptions[2].ChooseCommand.Execute(null);
+        Assert.Equal(1.5, output.Speed);
+        Assert.True(p.SpeedOptions[2].IsActive);
+        Assert.False(p.SpeedOptions[0].IsActive);
+
+        rec.Segments[4].PlayCommand.Execute(null); // the line playing: pauses
+        Assert.Equal("pause", output.Calls[^1]);
+        Assert.False(p.IsPlaying);
+
+        p.SeekCommand.Execute(0.5); // paused: only moves the playhead
+        Assert.Equal(18, p.Position, 1);
+        Assert.True(rec.Segments[2].IsCurrent);
+        p.ForwardCommand.Execute(null);
+        Assert.Equal(33, p.Position, 1);
+
+        p.PlayPauseCommand.Execute(null);
+        Assert.Equal("play combined_audio.wav 33.0 1.5x", output.Calls[^1]);
+        output.End();
+        Assert.False(p.IsPlaying);
+        Assert.Equal(p.Duration, p.Position);
+
+        p.SpeedOptions[0].ChooseCommand.Execute(null); // the speed carries over to other recordings
+        window.Close();
+    });
+
+    [Fact]
+    public Task Until_it_has_loaded_the_window_shows_a_skeleton() => Ui(async () =>
+    {
+        var (window, _, _) = await OpenAsync();
+        Assert.False(window.FindControl<Grid>("Loading")!.IsVisible); // built with its data: loaded
+        Assert.True(window.FindControl<Grid>("Body")!.IsVisible);
+
+        window.FindControl<Grid>("Loading")!.IsVisible = true; // as the real window starts
+        window.FindControl<Grid>("Body")!.IsVisible = window.FindControl<Grid>("TopSearch")!.IsVisible = window.FindControl<StackPanel>("TopTools")!.IsVisible = false;
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "loading");
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_meeting_continued_after_a_break_shows_its_parts() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var rec = vm.Selected!;
+        // the daily, paused for 12 minutes after 20 s and continued for 16 s
+        var meta = rec.Folder.ReadMetadata()!;
+        var started = meta.StartedAt!.Value;
+        meta.Stop(started.AddSeconds(20), 20, meta.AudioFiles);
+        meta.BeginPart(started.AddSeconds(20).AddMinutes(12), 20);
+        meta.EndPart(started.AddSeconds(36).AddMinutes(12), 16, meta.AudioFiles);
+        meta.TranscribeFrom = null;
+        rec.Folder.WriteMetadata(meta);
+        host.RaiseChanged(rec.Folder.Directory);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("2 partes", rec.PartsText);
+        Assert.EndsWith("· 2 partes", rec.TimeText);
+        Assert.EndsWith("· 2 partes", vm.SelectedItem!.Subtitle);
+        // the turn at 20.1 s opens the second part
+        var divider = rec.Turns.Single(t => t.HasPartBreak);
+        Assert.Equal(3, divider.First.Index);
+        Assert.Equal($"Parte 2 · {started.AddSeconds(20).AddMinutes(12).ToString("t", Tr.Culture)} · pausa de 12 min", divider.PartBreak);
+        Assert.Equal([20.0 / 36], rec.Player.PartMarks!);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "conversation-parts");
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_stopped_meeting_can_be_continued_from_its_header_or_when_starting_soon_after() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var rec = vm.Selected!;
+        string LastStart() => host.Calls.Last(c => c.StartsWith("start ", StringComparison.Ordinal));
+        Assert.True(rec.CanContinue);
+        await vm.ContinueRecordingCommand.ExecuteAsync(null);
+        Assert.Equal("start mic1 out1 True continue recording_20261023_100000", LastStart());
+
+        // being transcribed: it can be continued when that ends
+        host.Raise(host.State with { CurrentJob = new JobState(rec.Folder.Directory, JobStages.Transcribing, 0, 0, null) });
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(rec.CanContinue);
+        host.Raise(host.State with { CurrentJob = null });
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.CanContinue);
+
+        // Start: these stopped long ago, so a new recording starts without asking
+        var asked = new List<string>();
+        bool? answer = true;
+        vm.AskContinue = r => { asked.Add(r.FullTitle); return Task.FromResult(answer); };
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        Assert.Empty(asked);
+        Assert.Equal("start mic1 out1 True", LastStart());
+
+        // stopped five minutes ago: Start asks
+        var meta = rec.Folder.ReadMetadata()!;
+        meta.Stop(DateTime.Now.AddMinutes(-5), meta.Duration!.Value, meta.AudioFiles);
+        rec.Folder.WriteMetadata(meta);
+        host.RaiseChanged(rec.Folder.Directory);
+        Dispatcher.UIThread.RunJobs();
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        Assert.Equal(["Daily do time"], asked);
+        Assert.Equal("start mic1 out1 True continue recording_20261023_100000", LastStart());
+        answer = false;
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        Assert.Equal("start mic1 out1 True", LastStart());
+        answer = null; // closed: nothing starts
+        var starts = host.Calls.Count(c => c.StartsWith("start ", StringComparison.Ordinal));
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        Assert.Equal(starts, host.Calls.Count(c => c.StartsWith("start ", StringComparison.Ordinal)));
+
+        // while recording, there is nothing to continue
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = rec.Folder.Directory, RecordingStartedUtc = DateTime.UtcNow });
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.Selected!.CanContinue);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_turn_is_what_one_person_said_with_one_play_button() => Ui(async () =>
+    {
+        var output = new FakePlayer();
+        var (window, vm, host) = await OpenAsync(player: output);
+        var rec = vm.Selected!;
+        Assert.Equal(5, rec.Turns.Count); // every segment changes speaker
+
+        // a conversation where people say several sentences in a row
+        var t = Transcript.Create("pt", 36);
+        t.Add(0.5, 4.0, "Bom dia, pessoal.", "SPEAKER_00");
+        t.Add(4.2, 9.0, "Vamos começar pela revisão da sprint?", "SPEAKER_00");
+        t.Add(9.5, 14.0, "Do meu lado, terminei a integração do checkout.", "SPEAKER_01");
+        t.Add(14.2, 18.0, "Subi o PR ontem à noite.", "SPEAKER_01");
+        t.Add(18.3, 22.0, "Falta só a revisão do time de pagamentos.", "SPEAKER_01");
+        t.Add(22.5, 26.0, "Ótimo, obrigado.", "SPEAKER_00");
+        rec.Folder.WriteTranscript(t);
+        rec.Reload();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["0,1", "2,3,4", "5"], rec.Turns.Select(u => string.Join(",", u.Segments.Select(s => s.Index))));
+        var bruno = rec.Turns[1];
+        Assert.Equal("00:09", bruno.First.Time);
+
+        var paragraphs = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TurnText>().ToList();
+        Assert.Equal(3, paragraphs.Count);
+        Assert.Equal("Do meu lado, terminei a integração do checkout. Subi o PR ontem à noite. Falta só a revisão do time de pagamentos.",
+            string.Concat(paragraphs[1].Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)));
+
+        bruno.PlayCommand.Execute(null); // from the start of the turn
+        Assert.Equal("play combined_audio.wav 9.5 1x", output.Calls[^1]);
+        output.Position = 15;
+        rec.Player.Tick();
+        Assert.True(bruno.IsPlaying && bruno.IsCurrent);
+        Assert.True(rec.Segments[3].IsCurrent);
+        var current = paragraphs[1].Inlines!.OfType<Avalonia.Controls.Documents.Run>().Where(r => r.Background is not null).Select(r => r.Text);
+        Assert.Equal(["Subi o PR ontem à noite."], current); // the sentence playing is tinted
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "conversation-turns");
+
+        bruno.PlayCommand.Execute(null);
+        Assert.Equal("pause", output.Calls[^1]);
+        bruno.PlayCommand.Execute(null); // paused inside the turn: goes on from there
+        Assert.Equal("play combined_audio.wav 15.0 1x", output.Calls[^1]);
+        bruno.PlaySentence(rec.Segments[4]); // a sentence clicked
+        Assert.Equal("play combined_audio.wav 18.3 1x", output.Calls[^1]);
+
+        bruno.Edit(rec.Segments[3]); // double click: corrected in the box under the paragraph
+        Assert.True(bruno.IsEditing);
+        rec.Segments[3].Text = "Subi o PR ontem.";
+        await bruno.CommitEditAsync();
+        Assert.Equal("edit 3 Subi o PR ontem.", host.Calls[^1]);
+        Assert.False(bruno.IsEditing);
+        Assert.True(bruno.Edited);
+        Assert.Contains("Subi o PR ontem. Falta", string.Concat(paragraphs[1].Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text)));
+
+        bruno.Edit(rec.Segments[2]);
+        rec.Segments[2].Text = "rascunho";
+        bruno.CancelEdit();
+        Assert.Equal("Do meu lado, terminei a integração do checkout.", rec.Segments[2].Text);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Tags_filter_the_list_and_are_added_and_removed_in_the_header() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        Assert.Equal(["1-on-1", "Produto"], vm.TagFilters.Select(t => t.Name));
+        Assert.Equal("2", vm.AllCount);
+
+        vm.TagFilters.Single(t => t.Name == "Produto").ToggleCommand.Execute(null);
+        Assert.Equal("#Produto", vm.ListTitle);
+        Assert.False(vm.ShowingAll);
+        Assert.Equal(["Daily do time"], vm.Entries.OfType<RecordingItem>().Select(r => r.Title));
+
+        vm.TagFilters.Single(t => t.Name == "1-on-1").ToggleCommand.Execute(null);
+        Assert.Equal(["Gravação das 09:00"], vm.Entries.OfType<RecordingItem>().Select(r => r.Title));
+        Assert.Equal("Gravação das 09:00", vm.SelectedItem!.Title); // the one shown is in the list
+        vm.ShowAllCommand.Execute(null);
+        Assert.Equal(2, vm.Entries.OfType<RecordingItem>().Count());
+
+        vm.SelectedItem = vm.Recordings.Single(r => r.Title == "Daily do time");
+        var rec = vm.Selected!;
+        Assert.Contains("Produto", rec.KnownTags);
+        rec.NewTag = " #Sprint ";
+        await rec.AddTagCommand.ExecuteAsync(null);
+        Assert.Equal("tags Produto,Sprint", host.Calls[^1]);
+        Assert.Equal(["Produto", "Sprint"], rec.Tags.Select(t => t.Name));
+        Assert.Equal("", rec.NewTag);
+        await rec.Tags[0].RemoveCommand.ExecuteAsync(null);
+        Assert.Equal("tags Sprint", host.Calls[^1]);
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_conversation_filters_by_words_and_by_person() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        var rec = vm.Selected!;
+        Assert.Equal("55 palavras", rec.CountsText);
+
+        rec.Filter = "CACHE";
+        Assert.Equal([3], rec.Shown.Select(s => s.Index));
+        Assert.True(rec.Shown[0].StartsTurn && rec.Shown[0].EndsTurn);
+
+        rec.Filter = "";
+        rec.Speakers.Single(s => s.Label == "SPEAKER_00").OnlyCommand.Execute(null);
+        Assert.Equal([0, 2, 4], rec.Shown.Select(s => s.Index));
+        Assert.Equal([true, false, false], rec.Shown.Select(s => s.StartsTurn)); // one person: one card
+        Assert.Single(rec.Turns);
+        Assert.Equal([false, false, true], rec.Shown.Select(s => s.EndsTurn));
+        Assert.Equal("Só Ana", rec.SpeakerFilterText);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "conversation-filtered");
+
+        rec.Filter = "nada disso";
+        Assert.True(rec.NothingMatches);
+
+        rec.Reveal(rec.Segments[1]); // a search hit the filter hides: the filter goes
+        Assert.False(rec.HasFilter);
+        Assert.Equal(5, rec.Shown.Count);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_narrow_window_turns_the_notes_into_a_tab() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        var rec = vm.Selected!;
+        Assert.True(rec.ShowConversation && rec.ShowNotes && !rec.ShowTabs);
+
+        window.Width = 1000;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.Wide);
+        Assert.True(rec.ShowTabs);
+        Assert.False(rec.ShowNotes);
+        rec.ShowNotesTabCommand.Execute(null);
+        Assert.True(rec.ShowNotes);
+        Assert.False(rec.ShowConversation);
+        Assert.Equal(0, rec.NotesColumn);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "narrow-notes");
+        window.Close();
+    });
+
+    [Fact]
+    public Task Initials_take_the_first_and_last_names() => Session.Dispatch(() =>
+    {
+        Assert.Equal("AS", SpeakerViewModel.InitialsOf("Ana Beatriz Souza"));
+        Assert.Equal("RA", SpeakerViewModel.InitialsOf("Raphael"));
+        Assert.Equal("P4", SpeakerViewModel.InitialsOf("Pessoa 4"));
+        Assert.Equal("ÉL", SpeakerViewModel.InitialsOf("élida  lima"));
+        Assert.Equal("?", SpeakerViewModel.InitialsOf("  "));
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Recordings_are_grouped_by_day() => Session.Dispatch(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var pt = Tr.Culture;
+        var today = new DateTime(2026, 10, 28); // a Wednesday
+        Assert.Equal("Hoje", RecordingGroup.TitleFor(today.AddHours(9), today, pt));
+        Assert.Equal("Ontem", RecordingGroup.TitleFor(today.AddDays(-1), today, pt));
+        Assert.Equal("Segunda-feira", RecordingGroup.TitleFor(today.AddDays(-2), today, pt));
+        Assert.Equal("Semana passada", RecordingGroup.TitleFor(today.AddDays(-5), today, pt));
+        Assert.Equal("Setembro de 2026", RecordingGroup.TitleFor(new DateTime(2026, 9, 2), today, pt));
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Recording_shows_the_live_text_then_the_transcript_replaces_it() => Ui(async () =>
+    {
+        var player = new FakePlayer();
+        var (window, vm, host) = await OpenAsync(player: player);
+        await vm.LoadAsync();
+        var dir = Path.Combine(root, "recording_20261023_110000");
+        var rec = new RecordingFolder(Directory.CreateDirectory(dir).FullName);
+        rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 10, 23, 11, 0, 0)));
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-95) });
+        Dispatcher.UIThread.RunJobs();
+
+        // a recording starts without live transcription: its button asks the Host for it
+        Assert.False(vm.Live!.Transcribing);
+        Assert.False(vm.Live.ShowText);
+        vm.Live.ToggleTranscribingCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("live on", host.Calls);
+        host.Raise(host.State with { LiveTranscribing = true });
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.Live.Transcribing);
+        Assert.True(vm.Live.WaitingForText);
+
+        Assert.Equal(rec.Directory, vm.SelectedItem!.Directory);
+        Assert.Equal("Gravando", vm.SelectedItem.Status);
+        Assert.True(vm.Selected!.ShowLive);
+        host.RaiseLive(new LiveUpdate(dir, 0, [new TranscriptSegment(1.2, 5.0, " Bom dia, vamos começar?"), new TranscriptSegment(5.5, 9, "Pode ser.")]));
+        host.RaiseLive(new LiveUpdate(dir, 1, [new TranscriptSegment(5.5, 9, "Pode ser.")])); // a repeat is skipped
+        for (var i = 0; i < 30; i++) host.RaiseLevels(new LevelUpdate(0.05f * (i % 10), 0.3f));
+        Dispatcher.UIThread.RunJobs();
+        vm.Tick();
+        Assert.Equal(["Bom dia, vamos começar?", "Pode ser."], vm.Live!.Lines.Select(l => l.Text));
+        Assert.Equal("01:35", vm.Live.Elapsed);
+        Assert.Equal(30, vm.Live.Levels.Count);
+        Screenshot(window, "recording-live");
+
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null });
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.Live!.IsRecording); // kept until the transcript arrives
+        var meta = rec.ReadMetadata()!;
+        meta.Stop(new DateTime(2026, 10, 23, 11, 1, 35), 95, new Dictionary<string, string>());
+        rec.WriteMetadata(meta);
+        WriteSpeech(rec.PathOf("combined_audio.wav"), 10);
+        var t = Transcript.Create("pt", 95);
+        t.Add(1.2, 5.0, "Bom dia, vamos começar?", "SPEAKER_00");
+        rec.SaveTranscript(t);
+        host.RaiseChanged(rec.Directory);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(vm.Live);
+        Assert.False(vm.Selected!.ShowLive);
+        Assert.True(vm.Selected.HasTranscript);
+
+        // opened while recording, it had nothing to play: now the turn's button plays the audio
+        vm.Selected.FilterSpeaker = vm.Selected.Speakers[0];
+        vm.Selected.Turns[0].PlayCommand.Execute(null);
+        Assert.Equal(["play combined_audio.wav 1.2 1x"], player.Calls);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Recording_without_live_text_shows_time_and_sound() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var dir = Path.Combine(root, "recording_20261023_120000");
+        var rec = new RecordingFolder(Directory.CreateDirectory(dir).FullName);
+        rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 10, 23, 12, 0, 0)));
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-1301) });
+        for (var i = 0; i < 200; i++) host.RaiseLevels(new LevelUpdate((float)Math.Abs(Math.Sin(i / 7.0)) * 0.6f, (float)Math.Abs(Math.Cos(i / 11.0)) * 0.4f));
+        Dispatcher.UIThread.RunJobs();
+        vm.Tick();
+        Assert.False(vm.Live!.Transcribing);
+        Assert.True(vm.Selected!.ShowLive);
+        Screenshot(window, "recording-quiet");
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_language_switches_without_restarting() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        try
+        {
+            Tr.Instance.Use("en");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Record", vm.RecordButtonText);
+            Assert.Equal("Person 3", vm.Selected!.Segments[3].SpeakerName);
+            Assert.Equal("Person 3", vm.Selected.Speakers[2].DisplayName);
+            Assert.Equal("Recording at 9:00 AM", vm.Recordings[1].Title);
+            Assert.Equal("No text", vm.Recordings[1].Status);
+            Assert.Contains(Tr.Instance.Available, l => l.Code == "pt-BR");
+            Screenshot(window, "english");
+        }
+        finally
+        {
+            Tr.Instance.Use("pt-BR");
+        }
+        window.Close();
+    });
+
+    [Fact]
+    public void Every_language_has_every_key()
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Witnix.App", "Assets", "i18n");
+        var files = Directory.GetFiles(dir, "*.json").ToDictionary(f => Path.GetFileNameWithoutExtension(f), f =>
+            System.Text.Json.JsonDocument.Parse(File.ReadAllText(f)).RootElement.EnumerateObject().Select(p => p.Name).ToHashSet());
+        var english = files["en"];
+        Assert.True(files.Count >= 2);
+        foreach (var (lang, keys) in files)
+        {
+            Assert.Empty(english.Except(keys).Select(k => lang + ": missing " + k));
+            Assert.Empty(keys.Except(english).Select(k => lang + ": extra " + k));
+        }
+    }
+
+    /// The settings pages as shown: the tags of the visible ones.
+    static List<string> VisiblePages(SettingsWindow window) =>
+        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<StackPanel>()
+            .Where(p => p.Classes.Contains("page") && p.IsVisible).Select(p => (string)p.Tag!).ToList();
+
+    [Fact]
+    public Task Settings_save_as_they_change_and_search_finds_them() => Ui(async () =>
+    {
+        Tr.Instance.Use("pt-BR");
+        Themes.Apply(ThemeChoice.Dracula);
+        var store = new FakeSettingsStore { Current = new AppSettings { Ui = { Theme = ThemeChoice.Dracula } } };
+        var vm = new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store, "0.6.0");
+        var window = new SettingsWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Igual ao Windows", "Dracula", "Hero"], vm.Themes.Select(t => t.Label));
+        Assert.Equal(["Aparência", "Gravações", "Transcrição", "Falantes", "Perfis de voz", "IA (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
+        Assert.Equal(["appearance"], VisiblePages(window));
+        Assert.Equal("Witnix 0.6.0", vm.VersionText);
+        Screenshot(window, "settings-appearance");
+
+        vm.Theme = vm.Themes.Single(t => t.Value == ThemeChoice.Hero); // shown at once, saved a moment later
+        Assert.Equal(Themes.Hero, Avalonia.Application.Current!.RequestedThemeVariant);
+        Assert.Empty(store.Calls);
+        store.Current.Audio.LastMic = "USB"; // saved meanwhile by the main window
+        vm.CloseToTray = false;
+        await vm.FlushAsync();
+        Assert.Equal(["save"], store.Calls);
+        Assert.Equal(ThemeChoice.Hero, store.Current.Ui.Theme);
+        Assert.False(store.Current.General.CloseToTray);
+        Assert.Equal("USB", store.Current.Audio.LastMic);
+        Screenshot(window, "settings-hero");
+        vm.Theme = vm.Themes.Single(t => t.Value == ThemeChoice.Dracula);
+
+        vm.RecordingsFolder = @"D:\Reunioes"; // the folder waits for its box to be left
+        await vm.FlushAsync();
+        Assert.Equal(2, store.Calls.Count);
+        await vm.CommitFolderCommand.ExecuteAsync(null);
+        Assert.Equal(@"D:\Reunioes", store.Current.Output.Directory);
+
+        vm.Category = vm.Categories.Single(c => c.Key == "transcription");
+        Assert.Equal(["transcription"], VisiblePages(window));
+
+        vm.Search = "idioma";
+        Assert.Equal(["appearance", "transcription"], VisiblePages(window));
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "settings-search");
+        vm.Search = "huggingface";
+        Assert.Equal(["speakers"], VisiblePages(window)); // found by its extra words
+        vm.Search = "nada parecido";
+        Assert.Empty(VisiblePages(window));
+        Assert.True(window.FindControl<TextBlock>("NothingFound")!.IsVisible);
+        vm.Search = "";
+        Assert.Equal(["transcription"], VisiblePages(window));
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_token_step_by_step_shows_until_a_working_token_is_saved() => Ui(async () =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var store = new FakeSettingsStore { Check = TokenCheck.Invalid };
+        var vm = new SettingsViewModel(store.Current.Clone(), hasToken: false, NoAiTools(), store);
+        var window = new SettingsWindow(vm);
+        window.Show();
+        vm.Category = vm.Categories.Single(c => c.Key == "speakers");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(store.Calls); // no token: nothing to ask
+        Assert.True(vm.ShowSteps && vm.ShowTokenBox);
+        Screenshot(window, "settings-token-steps");
+
+        vm.Token = "hf_errado";
+        await vm.SaveTokenCommand.ExecuteAsync(null);
+        Assert.Equal(["check hf_errado"], store.Calls); // not saved
+        Assert.False(vm.HasToken);
+        Assert.Contains("não reconheceu", vm.TokenMessage);
+
+        store.Check = TokenCheck.TermsNotAccepted;
+        vm.Token = "hf_bom";
+        await vm.SaveTokenCommand.ExecuteAsync(null);
+        Assert.Equal("token hf_bom", store.Calls[^1]);
+        Assert.True(vm.HasToken);
+        Assert.Equal("", vm.Token);
+        Assert.True(vm.ShowSteps && vm.TokenProblem && !vm.ShowTokenBox); // the terms are still missing
+        Assert.Contains("passo 2", vm.TokenMessage);
+
+        store.Check = TokenCheck.Ok;
+        await vm.CheckTokenCommand.ExecuteAsync(null);
+        Assert.Equal("check saved", store.Calls[^1]);
+        Assert.True(vm.TokenOk);
+        Assert.False(vm.ShowSteps);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "settings-token-ok");
+
+        await vm.RemoveTokenCommand.ExecuteAsync(null);
+        Assert.Equal("token removed", store.Calls[^1]);
+        Assert.True(vm.ShowSteps && vm.ShowTokenBox);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Voice_profiles_and_the_system_status_are_pages_of_the_settings() => Ui(async () =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var store = new FakeSettingsStore();
+        var vm = new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store);
+        var window = new SettingsWindow(vm);
+        window.Show();
+        vm.Category = vm.Categories.Single(c => c.Key == "voices");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Ana Souza", "Bruno"], vm.Profiles.Select(p => p.Name));
+        Assert.Equal("3 gravações", vm.Profiles[0].RecordingsText);
+        await vm.Profiles[1].DeleteCommand.ExecuteAsync(null);
+        Assert.Equal("delete Bruno", store.Calls[^1]);
+        Assert.Equal(["Ana Souza"], vm.Profiles.Select(p => p.Name));
+
+        vm.Category = vm.Categories.Single(c => c.Key == "system");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Microfone", "Aceleração"], vm.Checks.Select(c => c.Title));
+        Assert.Equal("Microfone USB", vm.Checks[0].Detail);
+        Screenshot(window, "settings-system");
+        window.Close();
+    });
+
+    /// MCP clients in an empty temporary profile: tests never touch the real tools' files.
+    static McpIntegrationViewModel NoAiTools(string? home = null)
+    {
+        home ??= Directory.CreateTempSubdirectory("home_").FullName;
+        return new McpIntegrationViewModel(Witnix.Core.Integrations.McpClient.All(home, Path.Combine(home, "AppData")), typeof(MainWindowTests).Assembly.Location);
+    }
+
+    [Fact]
+    public Task Ai_tools_found_are_installed_and_removed_from_settings() => Ui(async () =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var home = Directory.CreateTempSubdirectory("home_").FullName;
+        Directory.CreateDirectory(Path.Combine(home, ".cursor"));
+        File.WriteAllText(Path.Combine(home, ".claude.json"), "{}");
+        var mcp = NoAiTools(home);
+        var settings = new SettingsViewModel(new AppSettings(), hasToken: false, mcp);
+        var window = new SettingsWindow(settings);
+        window.Show();
+        settings.Category = settings.Categories.Single(c => c.Key == "ai");
+
+        var cursor = mcp.Clients.Single(c => c.Name == "Cursor");
+        Assert.Equal("Não instalado", cursor.StatusText);
+        Assert.False(mcp.Clients.Single(c => c.Name == "Windsurf").CanAct);
+
+        cursor.ActCommand.Execute(null);
+        Assert.Equal("Instalado", cursor.StatusText);
+        Assert.Equal("Remover", cursor.ActionText);
+        Assert.Contains(mcp.ServerExe.Replace("\\", "\\\\"), File.ReadAllText(Path.Combine(home, ".cursor", "mcp.json")));
+        Assert.StartsWith("Cursor: pronto", mcp.Message);
+        mcp.Clients.Single(c => c.Name == "Claude Code").ActCommand.Execute(null);
+
+        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<ScrollViewer>().First().ScrollToEnd();
+        Screenshot(window, "settings-ai");
+
+        cursor.ActCommand.Execute(null);
+        Assert.Equal("Não instalado", cursor.StatusText);
+        window.Close();
+        Directory.Delete(home, recursive: true);
+        await Task.CompletedTask;
+    });
+}

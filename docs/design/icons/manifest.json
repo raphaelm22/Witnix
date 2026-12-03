@@ -1,0 +1,400 @@
+{
+  "name": "witnix-icons",
+  "style": "witnix-line",
+  "framework": "svg",
+  "grid": 24,
+  "icons": [
+    {
+      "name": "semantic-search",
+      "label": "Search by meaning",
+      "group": "search",
+      "tags": [
+        "smart",
+        "ai",
+        "meaning",
+        "semantic"
+      ],
+      "component": "SemanticSearchIcon"
+    },
+    {
+      "name": "search-empty",
+      "label": "No results",
+      "group": "empty",
+      "tags": [
+        "nothing",
+        "none",
+        "filter"
+      ],
+      "component": "SearchEmptyIcon"
+    },
+    {
+      "name": "transcribe",
+      "label": "Transcribe",
+      "group": "transcript",
+      "tags": [
+        "speech",
+        "text",
+        "reprocess",
+        "audio to text"
+      ],
+      "component": "TranscribeIcon"
+    },
+    {
+      "name": "transcript-empty",
+      "label": "No transcript yet",
+      "group": "empty",
+      "tags": [
+        "document",
+        "waiting",
+        "text"
+      ],
+      "component": "TranscriptEmptyIcon"
+    },
+    {
+      "name": "part-break",
+      "label": "Paused and continued",
+      "group": "transcript",
+      "tags": [
+        "pause",
+        "resume",
+        "part",
+        "continue"
+      ],
+      "component": "PartBreakIcon"
+    },
+    {
+      "name": "voice-check",
+      "label": "Recognized by voice",
+      "group": "speakers",
+      "tags": [
+        "voice",
+        "profile",
+        "match",
+        "recognized"
+      ],
+      "component": "VoiceCheckIcon"
+    },
+    {
+      "name": "speakers",
+      "label": "Who spoke",
+      "group": "speakers",
+      "tags": [
+        "people",
+        "diarization",
+        "voices"
+      ],
+      "component": "SpeakersIcon"
+    },
+    {
+      "name": "record-start",
+      "label": "Start recording",
+      "group": "empty",
+      "tags": [
+        "microphone",
+        "capture",
+        "meeting",
+        "first run"
+      ],
+      "component": "RecordStartIcon"
+    },
+    {
+      "name": "search",
+      "label": "Search",
+      "group": "actions",
+      "tags": [
+        "find",
+        "lookup"
+      ],
+      "component": "SearchIcon"
+    },
+    {
+      "name": "mic",
+      "label": "Microphone",
+      "group": "recording",
+      "tags": [
+        "record",
+        "audio",
+        "voice"
+      ],
+      "component": "MicIcon"
+    },
+    {
+      "name": "mic-off",
+      "label": "Microphone muted",
+      "group": "recording",
+      "tags": [
+        "mute",
+        "silence"
+      ],
+      "component": "MicOffIcon"
+    },
+    {
+      "name": "record",
+      "label": "Record",
+      "group": "recording",
+      "tags": [
+        "rec",
+        "capture"
+      ],
+      "component": "RecordIcon"
+    },
+    {
+      "name": "recordings",
+      "label": "Recordings",
+      "group": "navigation",
+      "tags": [
+        "library",
+        "all",
+        "list"
+      ],
+      "component": "RecordingsIcon"
+    },
+    {
+      "name": "settings",
+      "label": "Settings",
+      "group": "navigation",
+      "tags": [
+        "preferences",
+        "options",
+        "sliders"
+      ],
+      "component": "SettingsIcon"
+    },
+    {
+      "name": "chevron-down",
+      "label": "Expand",
+      "group": "navigation",
+      "tags": [
+        "more",
+        "dropdown"
+      ],
+      "component": "ChevronDownIcon"
+    },
+    {
+      "name": "x",
+      "label": "Close",
+      "group": "actions",
+      "tags": [
+        "dismiss",
+        "clear",
+        "remove"
+      ],
+      "component": "XIcon"
+    },
+    {
+      "name": "more",
+      "label": "More actions",
+      "group": "actions",
+      "tags": [
+        "menu",
+        "ellipsis",
+        "overflow"
+      ],
+      "component": "MoreIcon"
+    },
+    {
+      "name": "filter",
+      "label": "Filter",
+      "group": "actions",
+      "tags": [
+        "funnel",
+        "narrow"
+      ],
+      "component": "FilterIcon"
+    },
+    {
+      "name": "check",
+      "label": "Done",
+      "group": "status",
+      "tags": [
+        "ok",
+        "saved",
+        "success"
+      ],
+      "component": "CheckIcon"
+    },
+    {
+      "name": "x-circle",
+      "label": "Failed",
+      "group": "status",
+      "tags": [
+        "error",
+        "fail"
+      ],
+      "component": "XCircleIcon"
+    },
+    {
+      "name": "alert-circle",
+      "label": "Error",
+      "group": "status",
+      "tags": [
+        "problem",
+        "danger"
+      ],
+      "component": "AlertCircleIcon"
+    },
+    {
+      "name": "alert-triangle",
+      "label": "Warning",
+      "group": "status",
+      "tags": [
+        "caution",
+        "attention"
+      ],
+      "component": "AlertTriangleIcon"
+    },
+    {
+      "name": "calendar",
+      "label": "Date",
+      "group": "meta",
+      "tags": [
+        "day",
+        "when"
+      ],
+      "component": "CalendarIcon"
+    },
+    {
+      "name": "clock",
+      "label": "Time",
+      "group": "meta",
+      "tags": [
+        "duration",
+        "hour",
+        "timestamp"
+      ],
+      "component": "ClockIcon"
+    },
+    {
+      "name": "play",
+      "label": "Play",
+      "group": "player",
+      "tags": [
+        "start",
+        "listen"
+      ],
+      "component": "PlayIcon"
+    },
+    {
+      "name": "pause",
+      "label": "Pause",
+      "group": "player",
+      "tags": [
+        "stop",
+        "hold"
+      ],
+      "component": "PauseIcon"
+    },
+    {
+      "name": "rewind",
+      "label": "Back 15 seconds",
+      "group": "player",
+      "tags": [
+        "back",
+        "replay"
+      ],
+      "component": "RewindIcon"
+    },
+    {
+      "name": "forward",
+      "label": "Forward 15 seconds",
+      "group": "player",
+      "tags": [
+        "skip",
+        "ahead"
+      ],
+      "component": "ForwardIcon"
+    },
+    {
+      "name": "arrow-right",
+      "label": "Next",
+      "group": "navigation",
+      "tags": [
+        "next turn",
+        "go"
+      ],
+      "component": "ArrowRightIcon"
+    },
+    {
+      "name": "key",
+      "label": "Access token",
+      "group": "settings",
+      "tags": [
+        "token",
+        "secret",
+        "credential"
+      ],
+      "component": "KeyIcon"
+    },
+    {
+      "name": "appearance",
+      "label": "Appearance",
+      "group": "settings",
+      "tags": [
+        "theme",
+        "dark",
+        "light"
+      ],
+      "component": "AppearanceIcon"
+    },
+    {
+      "name": "voice-profile",
+      "label": "Voice profile",
+      "group": "speakers",
+      "tags": [
+        "person",
+        "voice",
+        "known"
+      ],
+      "component": "VoiceProfileIcon"
+    },
+    {
+      "name": "ai",
+      "label": "AI tools",
+      "group": "settings",
+      "tags": [
+        "mcp",
+        "assistant",
+        "sparkles"
+      ],
+      "component": "AiIcon"
+    },
+    {
+      "name": "system",
+      "label": "System status",
+      "group": "settings",
+      "tags": [
+        "diagnostics",
+        "health",
+        "gpu"
+      ],
+      "component": "SystemIcon"
+    },
+    {
+      "name": "window-minimize",
+      "label": "Minimize",
+      "group": "window",
+      "tags": [
+        "minimize"
+      ],
+      "component": "WindowMinimizeIcon"
+    },
+    {
+      "name": "window-maximize",
+      "label": "Maximize",
+      "group": "window",
+      "tags": [
+        "maximize"
+      ],
+      "component": "WindowMaximizeIcon"
+    },
+    {
+      "name": "window-restore",
+      "label": "Restore",
+      "group": "window",
+      "tags": [
+        "restore"
+      ],
+      "component": "WindowRestoreIcon"
+    }
+  ]
+}

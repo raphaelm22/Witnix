@@ -1,0 +1,444 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Input.Platform;
+using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using Witnix.App.Localization;
+using Witnix.App.ViewModels;
+
+namespace Witnix.App.Views;
+
+public sealed partial class MainWindow : Window
+{
+    readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    // the playhead and the highlighted line follow the audio
+    readonly DispatcherTimer playback = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    HostConnection? connection;
+    PlayerAdapter? player;
+    // made when connecting: Velopack needs the app's startup hook, which tests do not run
+    Updates? updates;
+
+    MainViewModel? Vm => DataContext as MainViewModel;
+
+    /// The real window: connects to the Host (starting it when needed).
+    public MainWindow()
+    {
+        InitializeComponent();
+        Opened += async (_, _) => await ConnectAsync();
+        Closing += OnClosing;
+        Closed += async (_, _) =>
+        {
+            clock.Stop();
+            playback.Stop();
+            player?.Dispose();
+            if (connection is not null) await connection.DisposeAsync();
+        };
+        clock.Tick += (_, _) => Vm?.Tick();
+        clock.Start();
+        playback.Tick += (_, _) => Vm?.Selected?.Player.Tick();
+        playback.Start();
+    }
+
+    /// Below this width the notes become a tab instead of a column beside the conversation.
+    const double WideWidth = 1200;
+
+    /// For tests and previews: an already built view model.
+    public MainWindow(MainViewModel vm) : this()
+    {
+        DataContext = vm;
+        Watch(vm);
+        ShowLoaded();
+    }
+
+    MeetingEndWindow? meetingEndWindow;
+
+    void Watch(MainViewModel vm)
+    {
+        vm.Wide = ClientSize.Width >= WideWidth;
+        vm.AskContinue ??= AskContinueAsync;
+        vm.PropertyChanged += OnVmChanged;
+        WatchRecording(vm.Selected);
+        WatchLive(vm.Live);
+    }
+
+    void OnVmChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        switch (e.PropertyName)
+        {
+            // "Did the meeting end?" stays on top of the meeting app, which is where the user is
+            case nameof(MainViewModel.MeetingEnd) when vm.MeetingEnd is not null && meetingEndWindow is null:
+                meetingEndWindow = new MeetingEndWindow { DataContext = vm };
+                meetingEndWindow.Closed += (_, _) => meetingEndWindow = null;
+                meetingEndWindow.Show();
+                break;
+            case nameof(MainViewModel.MeetingEnd) when vm.MeetingEnd is null:
+                meetingEndWindow?.Close();
+                break;
+            case nameof(MainViewModel.IsRecording):
+                RecordingChanged?.Invoke(vm.IsRecording);
+                break;
+            case nameof(MainViewModel.Selected):
+                WatchRecording(vm.Selected);
+                break;
+            case nameof(MainViewModel.Live):
+                WatchLive(vm.Live);
+                break;
+        }
+    }
+
+    RecordingViewModel? watchedRecording;
+
+    /// The recording asks to bring a segment into view (next turn, find, search hit).
+    void WatchRecording(RecordingViewModel? rec)
+    {
+        if (watchedRecording is not null) watchedRecording.ScrollRequested -= ScrollTo;
+        watchedRecording = rec;
+        if (rec is not null) rec.ScrollRequested += ScrollTo;
+    }
+
+    LiveSession? watchedLive;
+
+    /// Live text keeps the newest line in view.
+    void WatchLive(LiveSession? live)
+    {
+        if (watchedLive is not null) watchedLive.Lines.CollectionChanged -= OnLiveLines;
+        watchedLive = live;
+        if (live is not null) live.Lines.CollectionChanged += OnLiveLines;
+    }
+
+    void OnLiveLines(object? sender, NotifyCollectionChangedEventArgs e) =>
+        Dispatcher.UIThread.Post(() => this.FindDescendant<ScrollViewer>("LiveScroll")?.ScrollToEnd(), DispatcherPriority.Background);
+
+    void ScrollTo(SegmentViewModel segment) => Dispatcher.UIThread.Post(() =>
+    {
+        if (this.FindDescendant<ListBox>("Transcript") is not { } list || segment.Turn is not { } turn) return;
+        list.ScrollIntoView(turn);
+    }, DispatcherPriority.Background);
+
+    async Task ConnectAsync()
+    {
+        if (DataContext is not null) return;
+        try
+        {
+            connection = new HostConnection();
+            await connection.ConnectAsync();
+            player = new PlayerAdapter();
+            var vm = new MainViewModel(connection.Api!, a => Dispatcher.UIThread.Post(a), player);
+            DataContext = vm;
+            Watch(vm);
+            await vm.LoadAsync();
+            MainViewModel.ApplyLook(await vm.GetSettingsAsync());
+            ShowLoaded();
+            var updates = this.updates = new Updates();
+            var updateVm = vm.Updates = new UpdateViewModel(updates, () => _ = QuitAsync(restart: true), a => Dispatcher.UIThread.Post(a));
+            // in the background: the window is usable while it checks
+            _ = Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                await updateVm.CheckCommand.ExecuteAsync(null);
+                if (updateVm.IsReady) vm.Warning = Tr.Format("update.ready", updates.ReadyVersion);
+            });
+        }
+        catch (Exception e)
+        {
+            Content = new TextBlock { Text = Tr.Format("error.start", e.Message), Margin = new Avalonia.Thickness(24), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        }
+    }
+
+    /// The skeleton goes, the window shows what was read.
+    void ShowLoaded()
+    {
+        Loading.IsVisible = false;
+        Body.IsVisible = TopSearch.IsVisible = TopTools.IsVisible = true;
+    }
+
+    bool quitting;
+
+    /// Raised when recording starts or stops (the tray shows it).
+    public event Action<bool>? RecordingChanged;
+
+    public void ShowFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    public async Task ToggleRecordFromTrayAsync()
+    {
+        if (Vm is { } vm) await vm.ToggleRecordCommand.ExecuteAsync(null);
+    }
+
+    /// "Quit" in the tray or the app menu.
+    public void Quit() => _ = QuitAsync();
+
+    void OnMinimize(object? sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    void OnMaximize(object? sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    void OnCloseWindow(object? sender, RoutedEventArgs e) => Close();
+
+    protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        // maximize and restore have different icons
+        if (change.Property == WindowStateProperty && this.FindControl<IconView>("MaximizeIcon") is { } icon)
+            icon.Data = Theming.Themes.Icon(WindowState == WindowState.Maximized ? "window-restore" : "window-maximize");
+        if (change.Property == ClientSizeProperty && Vm is { } vm) vm.Wide = ClientSize.Width >= WideWidth;
+    }
+
+    /// Closing the window keeps the app in the tray (recording and processing go on), unless
+    /// that is turned off in the settings; then it quits.
+    void OnClosing(object? sender, WindowClosingEventArgs e)
+    {
+        if (quitting) return;
+        e.Cancel = true;
+        if (Vm?.CloseToTray != false && e.CloseReason == WindowCloseReason.WindowClosing)
+        {
+            Hide();
+            return;
+        }
+        _ = QuitAsync();
+    }
+
+    /// Quitting stops the Host too (pending jobs stay queued on disk and resume next time). A
+    /// recording in progress is stopped and saved first, after asking.
+    async Task QuitAsync(bool restart = false)
+    {
+        if (Vm?.IsRecording == true)
+        {
+            ShowFromTray();
+            var ok = await new ConfirmWindow(Tr.Get("quit.title"), Tr.Get("quit.recording"), Tr.Get("quit.confirm")).ShowDialog<bool>(this);
+            if (!ok) return;
+        }
+        if (connection?.Api is { } api)
+        {
+            try
+            {
+                await api.ShutdownAsync();
+            }
+            catch (Exception) { /* the Host is gone already */ }
+        }
+        updates?.ApplyOnExit(restart);
+        quitting = true;
+        Close();
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+            desktop.Shutdown();
+    }
+
+    void OnUpdatesOpened(object? sender, EventArgs e) => Vm?.Updates?.OnOpened();
+
+    async void OnSettings(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        var settings = new SettingsViewModel(await vm.GetSettingsAsync(), await vm.HasTokenAsync(), store: vm, version: updates?.CurrentVersion);
+        await new SettingsWindow(settings).ShowDialog(this);
+    }
+
+    async void OnRenameLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.Selected is { } r) await r.RenameCommand.ExecuteAsync(null);
+    }
+
+    /// The box correcting a sentence: Enter saves, Esc gives up.
+    async void OnEditKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (sender is not Control { DataContext: TurnViewModel turn }) return;
+        if (e.Key == Avalonia.Input.Key.Enter)
+        {
+            e.Handled = true;
+            await turn.CommitEditAsync();
+        }
+        else if (e.Key == Avalonia.Input.Key.Escape)
+        {
+            e.Handled = true;
+            turn.CancelEdit();
+        }
+    }
+
+    async void OnEditLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: TurnViewModel turn }) await turn.CommitEditAsync();
+    }
+
+    async void OnContinueRecording(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is { } vm) await vm.ContinueRecordingCommand.ExecuteAsync(null);
+    }
+
+    /// Start soon after a recording stopped: continue it (a pause in the meeting) or start a
+    /// new one. From the tray, with the window hidden, a new one is started.
+    async Task<bool?> AskContinueAsync(RecordingItem recent)
+    {
+        if (!IsVisible) return false;
+        var ask = new ChoiceWindow(Tr.Get("continue.title"),
+            Tr.Format("continue.message", recent.FullTitle, recent.StoppedAt!.Value.ToString("t", Tr.Culture)),
+            Tr.Get("continue.yes"), Tr.Get("continue.new"));
+        return await ask.ShowDialog<bool?>(this);
+    }
+
+    async void OnReprocess(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is { } vm) await vm.ReprocessCommand.ExecuteAsync(null);
+    }
+
+    async void OnDelete(object? sender, RoutedEventArgs e) => await DeleteSelectedAsync();
+
+    /// Deletes every selected recording (Ctrl/Shift+click selects several), after asking.
+    async Task DeleteSelectedAsync()
+    {
+        if (Vm is not { } vm) return;
+        var list = this.FindDescendant<ListBox>("RecordingsList");
+        var items = list?.SelectedItems?.OfType<RecordingItem>().ToList() ?? [];
+        if (items.Count == 0 && vm.SelectedItem is { } one) items = [one];
+        if (items.Count == 0) return;
+        var message = items.Count == 1 ? Tr.Format("delete.one", items[0].Title) : Tr.Format("delete.many", items.Count);
+        var confirm = new ConfirmWindow(Tr.Get("delete.title"), message, Tr.Get("delete.confirm"));
+        if (await confirm.ShowDialog<bool>(this)) await vm.DeleteAsync(items);
+    }
+
+    void OnRecordingsKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Delete) _ = DeleteSelectedAsync();
+    }
+
+    async void OnSearchKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Enter && Vm is { } vm) await vm.SearchCommand.ExecuteAsync(null);
+        if (e.Key == Avalonia.Input.Key.Escape) Vm?.ClearSearchCommand.Execute(null);
+    }
+
+    /// A search result opens its recording at the segment.
+    void OnResultSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is not ListBox { SelectedItem: SearchResult result } || Vm is not { } vm) return;
+        if (vm.Open(result) is { } segment)
+            Dispatcher.UIThread.Post(() => vm.Selected?.Reveal(segment), DispatcherPriority.Background);
+    }
+
+    /// The "+ tag" box: Enter adds the tag (picking a suggestion fills the box first).
+    async void OnTagKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key != Avalonia.Input.Key.Enter || Vm?.Selected is not { } rec) return;
+        if (sender is AutoCompleteBox box) rec.NewTag = box.Text ?? "";
+        e.Handled = true;
+        await rec.AddTagCommand.ExecuteAsync(null);
+        if (sender is AutoCompleteBox b) b.Text = "";
+    }
+
+    void OnFilterKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ClearFilterCommand.Execute(null);
+    }
+
+    void OnFindKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Enter) Vm?.Selected?.FindNextCommand.Execute(null);
+        if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ToggleFindCommand.Execute(null);
+    }
+
+    protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e.KeyModifiers != Avalonia.Input.KeyModifiers.Control) return;
+        if (e.Key == Avalonia.Input.Key.K)
+        {
+            this.FindDescendant<TextBox>("SearchBox")?.Focus();
+            e.Handled = true;
+            return;
+        }
+        if (Vm?.Selected is not { } rec) return;
+        var typing = FocusManager?.GetFocusedElement() is TextBox; // a text box has its own undo
+        switch (e.Key)
+        {
+            case Avalonia.Input.Key.F:
+                rec.FindVisible = true;
+                Dispatcher.UIThread.Post(() => this.FindDescendant<TextBox>("FindBox")?.Focus(), DispatcherPriority.Background);
+                e.Handled = true;
+                break;
+            case Avalonia.Input.Key.Z when !typing:
+                _ = rec.UndoCommand.ExecuteAsync(null);
+                e.Handled = true;
+                break;
+            case Avalonia.Input.Key.Y when !typing:
+                _ = rec.RedoCommand.ExecuteAsync(null);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    async void OnCopyPath(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.Selected is { } rec && Clipboard is { } clipboard) await clipboard.SetTextAsync(rec.Folder.Directory);
+    }
+
+    void OnOpenFolder(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.Selected is not { } rec || !Directory.Exists(rec.Folder.Directory)) return;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(rec.Folder.Directory) { UseShellExecute = true })?.Dispose();
+    }
+
+    async void OnExport(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.Selected is not { } rec || StorageProvider is not { CanSave: true } storage) return;
+        var file = await storage.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = Tr.Get("export.title"),
+            SuggestedFileName = (rec.Name.Length > 0 ? rec.Name : rec.Folder.Name) + ".txt",
+            DefaultExtension = "txt",
+            FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType(Tr.Get("export.text")) { Patterns = ["*.txt"] }],
+        });
+        if (file is null) return;
+        await using var stream = await file.OpenWriteAsync();
+        await using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false));
+        await writer.WriteAsync(rec.ExportText());
+    }
+
+    async void OnNotesLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.Selected is { } rec) await rec.SaveNotesCommand.ExecuteAsync(null);
+    }
+
+    /// Notes get "[mm:ss] " of the recording in progress, or the time of day otherwise.
+    void OnInsertTime(object? sender, RoutedEventArgs e)
+    {
+        if (this.FindDescendant<TextBox>("NotesBox") is not { } box || Vm is not { } vm) return;
+        var stamp = vm.IsRecording ? $"[{vm.Elapsed}] " : $"[{DateTime.Now:HH:mm}] ";
+        var text = box.Text ?? "";
+        var at = Math.Clamp(box.CaretIndex, 0, text.Length);
+        box.Text = text.Insert(at, stamp);
+        box.CaretIndex = at + stamp.Length;
+        box.Focus();
+    }
+
+    /// Playback through WASAPI; its end is reported on the UI thread.
+    sealed class PlayerAdapter : IAudioPlayer, IDisposable
+    {
+        readonly Platform.Windows.RecordingPlayer player = new();
+
+        public event Action? Ended;
+
+        public PlayerAdapter() => player.Ended += () => Dispatcher.UIThread.Post(() => Ended?.Invoke());
+
+        public double Position => player.Position;
+
+        public double Speed
+        {
+            get => player.Speed;
+            set => player.Speed = value;
+        }
+
+        public void Play(string path, double fromSeconds) => player.Play(path, fromSeconds);
+        public void Pause() => player.Pause();
+        public void Dispose() => player.Dispose();
+    }
+}
+
+static class ControlExtensions
+{
+    public static T? FindDescendant<T>(this Control root, string name) where T : Control =>
+        Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).OfType<T>().FirstOrDefault(c => c.Name == name);
+}

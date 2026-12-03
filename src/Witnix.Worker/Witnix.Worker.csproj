@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- LibraryImport (ProcessPriority): source-generated P/Invoke, as NativeAOT needs -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Witnix.Contracts\Witnix.Contracts.csproj" />
+    <ProjectReference Include="..\Witnix.Inference\Witnix.Inference.csproj" />
+    <ProjectReference Include="..\Witnix.Audio\Witnix.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Silero VAD v6 (MIT), from faster-whisper's assets; small enough to ship -->
+    <None Include="Assets\silero_vad_v6.onnx" Link="models\silero_vad_v6.onnx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Witnix.Host.Tests" />
+  </ItemGroup>
+</Project>

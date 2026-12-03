@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Witnix.App.ViewModels"
+        xmlns:l="using:Witnix.App.Localization"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Views.MeetingEndWindow"
+        x:DataType="vm:MainViewModel"
+        Title="{l:T meeting_end.title}" Width="440" SizeToContent="Height" CanResize="False"
+        Topmost="True" WindowStartupLocation="CenterScreen" ShowInTaskbar="True">
+  <StackPanel Classes="enter" Margin="24" Spacing="20">
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <Border Width="44" Height="44" CornerRadius="22" Background="{DynamicResource DangerSoft}">
+        <v:IconView Data="{StaticResource Icon.mic}" Width="20" Height="20" Foreground="{DynamicResource Record}" />
+      </Border>
+      <TextBlock Text="{l:T meeting_end.title}" Classes="title" VerticalAlignment="Center" />
+    </StackPanel>
+    <TextBlock Text="{Binding MeetingEndText}" TextWrapping="Wrap" Classes="muted" FontSize="14" LineHeight="22" />
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,4,0,0">
+      <Button Classes="subtle" Content="{l:T meeting_end.keep}" Command="{Binding KeepRecordingCommand}" />
+      <Button Classes="primary" Content="{l:T meeting_end.stop}" Command="{Binding StopNowCommand}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

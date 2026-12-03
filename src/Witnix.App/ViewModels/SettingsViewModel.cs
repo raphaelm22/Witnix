@@ -1,0 +1,405 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Witnix.App.Localization;
+using Witnix.Contracts;
+using Witnix.Core.Settings;
+
+namespace Witnix.App.ViewModels;
+
+/// Where the settings window saves and what it asks (the Host, through the main window).
+public interface ISettingsStore
+{
+    /// The settings as saved now (other parts of the app save too: the last microphone, the gain).
+    AppSettings Current { get; }
+
+    Task SaveAsync(AppSettings settings);
+    Task SaveTokenAsync(string? token);
+    Task<TokenCheck> CheckTokenAsync(string? token);
+    Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync();
+    Task DeleteVoiceProfileAsync(string name);
+    Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync();
+}
+
+/// The settings window, like VS Code's: categories on the left, a search on top, and every change
+/// saved at once (half a second after the last one). The Hugging Face token is the exception: it
+/// is saved with its own button, after Hugging Face says it works.
+public sealed partial class SettingsViewModel : ObservableObject
+{
+    readonly AppSettings original;
+    readonly ISettingsStore? store;
+    CancellationTokenSource? pending;
+    bool loading = true;
+
+    /// Spoken language of the meetings, for Whisper.
+    public IReadOnlyList<Choice<string?>> Languages { get; } =
+    [
+        new(Tr.Get("settings.language.detect"), null), new(Tr.Get("language.pt"), "pt"), new(Tr.Get("language.en"), "en"),
+        new(Tr.Get("language.es"), "es"), new(Tr.Get("language.fr"), "fr"), new(Tr.Get("language.de"), "de"), new(Tr.Get("language.it"), "it"),
+    ];
+
+    public IReadOnlyList<Choice<ComputeDevice>> Devices { get; } =
+    [
+        new(Tr.Get("settings.device.auto"), ComputeDevice.Auto), new(Tr.Get("settings.device.nvidia"), ComputeDevice.Nvidia), new(Tr.Get("settings.device.gpu"), ComputeDevice.Gpu),
+        new(Tr.Get("settings.device.cpu"), ComputeDevice.Cpu),
+    ];
+
+    /// Languages of the app itself: the Windows one, or any with a file in Assets/i18n.
+    public IReadOnlyList<Choice<string?>> UiLanguages { get; } =
+        [new(Tr.Get("settings.ui_language.system"), null), .. Tr.Instance.Available.Select(l => new Choice<string?>(l.Name, l.Code))];
+
+    public IReadOnlyList<Choice<ThemeChoice>> Themes { get; } =
+    [
+        new(Tr.Get("settings.theme.system"), ThemeChoice.System), new("Dracula", ThemeChoice.Dracula), new("Hero", ThemeChoice.Hero),
+    ];
+
+    /// The left column. Keys match the pages' tags in the window.
+    public IReadOnlyList<SettingsCategory> Categories { get; } =
+    [
+        new("appearance", "appearance"), new("recordings", "mic"), new("transcription", "transcribe"), new("speakers", "speakers"),
+        new("voices", "voice-profile"), new("ai", "ai"), new("system", "system"),
+    ];
+
+    [ObservableProperty] public partial SettingsCategory Category { get; set; }
+
+    /// Typed in the search box: the window shows only the settings whose texts contain it.
+    [ObservableProperty] public partial string Search { get; set; } = "";
+
+    [ObservableProperty] public partial string RecordingsFolder { get; set; }
+    [ObservableProperty] public partial Choice<string?> Language { get; set; }
+    [ObservableProperty] public partial Choice<ComputeDevice> Device { get; set; }
+    [ObservableProperty] public partial Choice<string?> UiLanguage { get; set; }
+    [ObservableProperty] public partial Choice<ThemeChoice> Theme { get; set; }
+    [ObservableProperty] public partial bool AutoTranscribe { get; set; }
+    [ObservableProperty] public partial decimal MinRecordingLength { get; set; }
+    [ObservableProperty] public partial decimal MinTranscribeDuration { get; set; }
+    [ObservableProperty] public partial bool DiarizationEnabled { get; set; }
+    [ObservableProperty] public partial bool VoiceProfiles { get; set; }
+    [ObservableProperty] public partial decimal MaxSpeakers { get; set; }
+    [ObservableProperty] public partial bool MeetingEndPrompt { get; set; }
+    [ObservableProperty] public partial bool CloseToTray { get; set; }
+
+    // what changes the saved settings (the folder is saved when its box is left, not per key)
+    static readonly HashSet<string> Saved =
+    [
+        nameof(Language), nameof(Device), nameof(UiLanguage), nameof(Theme), nameof(AutoTranscribe),
+        nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
+        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
+    ];
+
+    // --- the Hugging Face token ---
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSteps), nameof(ShowTokenBox))]
+    public partial bool HasToken { get; set; }
+
+    [ObservableProperty] public partial string Token { get; set; } = "";
+
+    /// What Hugging Face said about the token (null: not asked yet).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSteps), nameof(TokenOk), nameof(TokenProblem))]
+    public partial TokenCheck? TokenState { get; set; }
+
+    [ObservableProperty] public partial string TokenMessage { get; set; } = "";
+    [ObservableProperty] public partial bool CheckingToken { get; set; }
+
+    /// "Trocar token": the box shows again for a saved token.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTokenBox))]
+    public partial bool ChangingToken { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSteps))]
+    public partial bool StepsOpened { get; set; }
+
+    /// The step by step shows while there is no working token, or when asked for.
+    public bool ShowSteps => !HasToken || StepsOpened || TokenState is TokenCheck.Invalid or TokenCheck.TermsNotAccepted;
+    public bool ShowTokenBox => !HasToken || ChangingToken;
+    public bool TokenOk => TokenState == TokenCheck.Ok;
+    public bool TokenProblem => TokenState is TokenCheck.Invalid or TokenCheck.TermsNotAccepted or TokenCheck.Offline;
+
+    public string TermsUrl => HuggingFaceAccess.TermsUrl;
+    public string TokensUrl => HuggingFaceAccess.TokensUrl;
+    public string SignUpUrl => HuggingFaceAccess.SignUpUrl;
+
+    // --- voice profiles and system status, read when their page opens ---
+
+    public ObservableCollection<VoiceProfileRow> Profiles { get; } = [];
+    [ObservableProperty] public partial bool NoProfiles { get; set; }
+    public ObservableCollection<StatusRow> Checks { get; } = [];
+    [ObservableProperty] public partial bool CheckingStatus { get; set; }
+
+    /// "Witnix 0.6.0", or a development build.
+    public string VersionText { get; }
+
+    /// AI tools that can read the recordings (MCP).
+    public McpIntegrationViewModel Mcp { get; }
+
+    public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null)
+    {
+        original = settings;
+        this.store = store;
+        Mcp = mcp ?? McpIntegrationViewModel.ForCurrentUser();
+        VersionText = version is null ? Tr.Get("settings.version.dev") : Tr.Format("settings.version", version);
+        Category = Categories[0];
+        RecordingsFolder = settings.Output.Directory;
+        Language = Languages.FirstOrDefault(l => l.Value == settings.Transcription.Language) ?? Languages[0];
+        Device = Devices.First(d => d.Value == settings.Transcription.Device);
+        UiLanguage = UiLanguages.FirstOrDefault(l => string.Equals(l.Value, settings.Ui.Language, StringComparison.OrdinalIgnoreCase)) ?? UiLanguages[0];
+        Theme = Themes.First(t => t.Value == settings.Ui.Theme);
+        AutoTranscribe = settings.General.AutoTranscribe;
+        MinRecordingLength = settings.General.MinRecordingLength;
+        MinTranscribeDuration = settings.Transcription.MinDuration;
+        DiarizationEnabled = settings.Diarization.Enabled;
+        VoiceProfiles = settings.Diarization.VoiceProfiles;
+        MaxSpeakers = settings.Diarization.MaxSpeakers ?? 0;
+        MeetingEndPrompt = settings.General.MeetingEndPrompt;
+        CloseToTray = settings.General.CloseToTray;
+        HasToken = hasToken;
+        loading = false;
+    }
+
+    // the theme shows at once
+    partial void OnThemeChanged(Choice<ThemeChoice> value) => Theming.Themes.Apply(value.Value);
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (!loading && e.PropertyName is { } name && Saved.Contains(name)) SaveSoon();
+    }
+
+    void SaveSoon()
+    {
+        pending?.Cancel();
+        var cts = pending = new CancellationTokenSource();
+        _ = SaveLaterAsync(cts);
+    }
+
+    async Task SaveLaterAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(400, cts.Token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+        await FlushAsync();
+    }
+
+    /// Saves what changed now (the window closing, or the half second passed).
+    public async Task FlushAsync()
+    {
+        if (pending is null) return;
+        pending.Cancel();
+        pending = null;
+        if (store is null) return;
+        await store.SaveAsync(Apply(store.Current.Clone()));
+    }
+
+    /// The folder box was left (or a folder picked): saved when it changed.
+    [RelayCommand]
+    async Task CommitFolderAsync()
+    {
+        var folder = RecordingsFolder.Trim();
+        if (folder.Length == 0 || store is null || string.Equals(folder, store.Current.Output.Directory, StringComparison.OrdinalIgnoreCase)) return;
+        pending ??= new CancellationTokenSource();
+        await FlushAsync();
+    }
+
+    /// These settings over the given ones (the rest of them as they are).
+    public AppSettings Apply(AppSettings s)
+    {
+        if (RecordingsFolder.Trim() is { Length: > 0 } folder) s.Output.Directory = folder;
+        s.Transcription.Language = Language.Value;
+        s.Transcription.Device = Device.Value;
+        s.Ui.Language = UiLanguage.Value;
+        s.Ui.Theme = Theme.Value;
+        s.General.AutoTranscribe = AutoTranscribe;
+        s.General.MinRecordingLength = (int)MinRecordingLength;
+        s.Transcription.MinDuration = (int)MinTranscribeDuration;
+        s.Diarization.Enabled = DiarizationEnabled;
+        s.Diarization.VoiceProfiles = VoiceProfiles;
+        s.Diarization.MaxSpeakers = MaxSpeakers > 0 ? (int)MaxSpeakers : null;
+        s.General.MeetingEndPrompt = MeetingEndPrompt;
+        s.General.CloseToTray = CloseToTray;
+        return s;
+    }
+
+    public AppSettings Result() => Apply(original.Clone());
+
+    // --- token ---
+
+    /// Asks Hugging Face first: a token it does not know is not saved.
+    [RelayCommand]
+    async Task SaveTokenAsync()
+    {
+        var token = Token.Trim();
+        if (token.Length == 0 || store is null) return;
+        var state = await CheckAsync(token);
+        if (state == TokenCheck.Invalid) return;
+        await store.SaveTokenAsync(token);
+        Token = "";
+        HasToken = true;
+        ChangingToken = false;
+    }
+
+    [RelayCommand]
+    async Task CheckTokenAsync()
+    {
+        if (HasToken) await CheckAsync(null);
+    }
+
+    async Task<TokenCheck?> CheckAsync(string? token)
+    {
+        if (store is null) return null;
+        CheckingToken = true;
+        TokenMessage = Tr.Get("token.checking");
+        try
+        {
+            TokenState = await store.CheckTokenAsync(token);
+        }
+        catch (Exception e)
+        {
+            // the check itself failed (not Hugging Face): said as it is, not as "offline"
+            TokenState = TokenCheck.Offline;
+            TokenMessage = Tr.Format("token.error", e.Message);
+            return TokenState;
+        }
+        finally
+        {
+            CheckingToken = false;
+        }
+        TokenMessage = Tr.Get(TokenState switch
+        {
+            TokenCheck.Ok => "token.ok",
+            TokenCheck.Invalid => "token.invalid",
+            TokenCheck.TermsNotAccepted => "token.terms",
+            TokenCheck.Offline => "token.offline",
+            _ => "token.missing",
+        });
+        return TokenState;
+    }
+
+    [RelayCommand]
+    void ChangeToken() => ChangingToken = !ChangingToken;
+
+    [RelayCommand]
+    async Task RemoveTokenAsync()
+    {
+        if (store is null) return;
+        await store.SaveTokenAsync(null);
+        HasToken = false;
+        TokenState = null;
+        TokenMessage = "";
+    }
+
+    [RelayCommand]
+    void ToggleSteps() => StepsOpened = !StepsOpened;
+
+    // --- pages that read from the Host ---
+
+    bool tokenAsked, profilesRead;
+
+    /// A page was opened (picked, or shown by a search): it reads what it shows.
+    public async Task OpenedAsync(string key)
+    {
+        switch (key)
+        {
+            case "speakers" when HasToken && !tokenAsked:
+                tokenAsked = true;
+                await CheckAsync(null);
+                break;
+            case "voices" when !profilesRead:
+                profilesRead = true;
+                await LoadProfilesAsync();
+                break;
+            case "system" when Checks.Count == 0:
+                await LoadStatusAsync();
+                break;
+        }
+    }
+
+    async Task LoadProfilesAsync()
+    {
+        if (store is null) return;
+        IReadOnlyList<VoiceProfileInfo> list;
+        try
+        {
+            list = await store.ListVoiceProfilesAsync();
+        }
+        catch (Exception)
+        {
+            list = [];
+        }
+        Profiles.Clear();
+        for (var i = 0; i < list.Count; i++) Profiles.Add(new VoiceProfileRow(list[i], i, DeleteProfileAsync));
+        NoProfiles = Profiles.Count == 0;
+    }
+
+    async Task DeleteProfileAsync(string name)
+    {
+        if (store is null) return;
+        await store.DeleteVoiceProfileAsync(name);
+        await LoadProfilesAsync();
+    }
+
+    [RelayCommand]
+    async Task LoadStatusAsync()
+    {
+        if (store is null || CheckingStatus) return;
+        CheckingStatus = true;
+        IReadOnlyList<StatusCheck> checks;
+        try
+        {
+            checks = await store.GetSystemStatusAsync();
+        }
+        catch (Exception e)
+        {
+            checks = [new StatusCheck("check.host", CheckLevel.Error, "check.value", [e.Message])];
+        }
+        Checks.Clear();
+        foreach (var c in checks) Checks.Add(new StatusRow(c));
+        CheckingStatus = false;
+    }
+}
+
+/// A category in the settings' left column.
+public sealed class SettingsCategory(string key, string icon)
+{
+    public string Key { get; } = key;
+    public Avalonia.Media.Geometry? Icon => Theming.Themes.Icon(icon);
+    public Avalonia.Media.Geometry? IconFill => Theming.Themes.Icon(icon + ".Fill");
+    public string Label => Tr.Get("settings.cat." + Key);
+}
+
+/// A saved voice profile, with its delete button.
+public sealed partial class VoiceProfileRow(VoiceProfileInfo info, int index, Func<string, Task> delete)
+{
+    public string Name => info.Name;
+    public string Initials => SpeakerViewModel.InitialsOf(info.Name);
+    public Avalonia.Media.IBrush Color => Theming.Themes.SpeakerBrush(index);
+    public string RecordingsText => Tr.Plural("voices.recordings", info.Recordings);
+
+    [RelayCommand]
+    Task Delete() => delete(info.Name);
+}
+
+/// A system check with what to do when it fails.
+public sealed class StatusRow(StatusCheck check)
+{
+    public string Title => Tr.Get(check.Key);
+    public string Detail => Tr.Format(check.Detail, [.. check.Args]);
+
+    string IconName => check.Level switch { CheckLevel.Ok => "check", CheckLevel.Warning => "alert-triangle", _ => "x-circle" };
+    public Avalonia.Media.Geometry? Icon => Theming.Themes.Icon(IconName);
+    public Avalonia.Media.Geometry? IconFill => Theming.Themes.Icon(IconName + ".Fill");
+    public Avalonia.Media.IBrush Color => Theming.Themes.Brush(check.Level switch { CheckLevel.Ok => "Good", CheckLevel.Warning => "Caution", _ => "Danger" });
+}
+
+public sealed record Choice<T>(string Label, T Value)
+{
+    public override string ToString() => Label;
+}

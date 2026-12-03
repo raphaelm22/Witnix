@@ -1,0 +1,963 @@
+{
+  "package": {
+    "name": "witnix-icons",
+    "version": "0.1.0"
+  },
+  "framework": "svg",
+  "style": "./icon-style.json",
+  "icons": [
+    {
+      "name": "semantic-search",
+      "label": "Search by meaning",
+      "group": "search",
+      "tags": [
+        "smart",
+        "ai",
+        "meaning",
+        "semantic"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 10,
+          "cy": 11,
+          "r": 6
+        },
+        {
+          "type": "path",
+          "d": "M14.5 15.5l5.25 5.25"
+        },
+        {
+          "type": "path",
+          "paint": "fill",
+          "d": "M18.5 3Q18.9 5.1 21 5.5Q18.9 5.9 18.5 8Q18.1 5.9 16 5.5Q18.1 5.1 18.5 3Z"
+        }
+      ]
+    },
+    {
+      "name": "search-empty",
+      "label": "No results",
+      "group": "empty",
+      "tags": [
+        "nothing",
+        "none",
+        "filter"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 10.5,
+          "cy": 10.5,
+          "r": 6.5
+        },
+        {
+          "type": "path",
+          "d": "M15.25 15.25l5 5"
+        },
+        {
+          "type": "path",
+          "d": "M8 10.5h5"
+        }
+      ]
+    },
+    {
+      "name": "transcribe",
+      "label": "Transcribe",
+      "group": "transcript",
+      "tags": [
+        "speech",
+        "text",
+        "reprocess",
+        "audio to text"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4 10v4"
+        },
+        {
+          "type": "path",
+          "d": "M7 7v10"
+        },
+        {
+          "type": "path",
+          "d": "M10 9.5v5"
+        },
+        {
+          "type": "path",
+          "d": "M14 8h6"
+        },
+        {
+          "type": "path",
+          "d": "M14 12h6"
+        },
+        {
+          "type": "path",
+          "d": "M14 16h4"
+        }
+      ]
+    },
+    {
+      "name": "transcript-empty",
+      "label": "No transcript yet",
+      "group": "empty",
+      "tags": [
+        "document",
+        "waiting",
+        "text"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 5,
+          "y": 3,
+          "width": 14,
+          "height": 18,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M8.5 7.5h7"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 11h5"
+        },
+        {
+          "type": "path",
+          "d": "M9 15v2.5"
+        },
+        {
+          "type": "path",
+          "d": "M12 14v4.5"
+        },
+        {
+          "type": "path",
+          "d": "M15 15v2.5"
+        }
+      ]
+    },
+    {
+      "name": "part-break",
+      "label": "Paused and continued",
+      "group": "transcript",
+      "tags": [
+        "pause",
+        "resume",
+        "part",
+        "continue"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M3.75 12H7.5"
+        },
+        {
+          "type": "path",
+          "d": "M10.5 8.5v7"
+        },
+        {
+          "type": "path",
+          "d": "M13.5 8.5v7"
+        },
+        {
+          "type": "path",
+          "d": "M16.5 12h3.75"
+        }
+      ]
+    },
+    {
+      "name": "voice-check",
+      "label": "Recognized by voice",
+      "group": "speakers",
+      "tags": [
+        "voice",
+        "profile",
+        "match",
+        "recognized"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4.5 9.5v5"
+        },
+        {
+          "type": "path",
+          "d": "M8 6v12"
+        },
+        {
+          "type": "path",
+          "d": "M11.5 8.5v7"
+        },
+        {
+          "type": "path",
+          "d": "M14.25 16.75l2.5 2.5 4.5-4.75"
+        }
+      ]
+    },
+    {
+      "name": "speakers",
+      "label": "Who spoke",
+      "group": "speakers",
+      "tags": [
+        "people",
+        "diarization",
+        "voices"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 9,
+          "cy": 8,
+          "r": 3.25
+        },
+        {
+          "type": "path",
+          "d": "M3.75 19.5v-0.75a5.25 5.25 0 0 1 10.5 0v0.75"
+        },
+        {
+          "type": "path",
+          "d": "M15.25 5.1a2.9 2.9 0 0 1 0 5.3"
+        },
+        {
+          "type": "path",
+          "d": "M17 13.4a5 5 0 0 1 3.25 4.6v1.5"
+        }
+      ]
+    },
+    {
+      "name": "record-start",
+      "label": "Start recording",
+      "group": "empty",
+      "tags": [
+        "microphone",
+        "capture",
+        "meeting",
+        "first run"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 9.5,
+          "y": 3.5,
+          "width": 5,
+          "height": 10,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M6.5 11.5a5.5 5.5 0 0 0 11 0"
+        },
+        {
+          "type": "path",
+          "d": "M12 17v3.25"
+        },
+        {
+          "type": "path",
+          "d": "M4 8.5q-1.25 3 0 6"
+        },
+        {
+          "type": "path",
+          "d": "M20 8.5q1.25 3 0 6"
+        }
+      ]
+    },
+    {
+      "name": "search",
+      "label": "Search",
+      "group": "actions",
+      "tags": [
+        "find",
+        "lookup"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 10.5,
+          "cy": 10.5,
+          "r": 6.5
+        },
+        {
+          "type": "path",
+          "d": "M15.25 15.25l5 5"
+        }
+      ]
+    },
+    {
+      "name": "mic",
+      "label": "Microphone",
+      "group": "recording",
+      "tags": [
+        "record",
+        "audio",
+        "voice"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 9.5,
+          "y": 3.5,
+          "width": 5,
+          "height": 10,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M6.5 11.5a5.5 5.5 0 0 0 11 0"
+        },
+        {
+          "type": "path",
+          "d": "M12 17v3.25"
+        }
+      ]
+    },
+    {
+      "name": "mic-off",
+      "label": "Microphone muted",
+      "group": "recording",
+      "tags": [
+        "mute",
+        "silence"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 9.5,
+          "y": 3.5,
+          "width": 5,
+          "height": 10,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M6.5 11.5a5.5 5.5 0 0 0 11 0"
+        },
+        {
+          "type": "path",
+          "d": "M12 17v3.25"
+        },
+        {
+          "type": "path",
+          "d": "M4.5 4.5l15 15"
+        }
+      ]
+    },
+    {
+      "name": "record",
+      "label": "Record",
+      "group": "recording",
+      "tags": [
+        "rec",
+        "capture"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 12,
+          "r": 8
+        },
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 12,
+          "r": 4,
+          "paint": "fill"
+        }
+      ]
+    },
+    {
+      "name": "recordings",
+      "label": "Recordings",
+      "group": "navigation",
+      "tags": [
+        "library",
+        "all",
+        "list"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M6.5 4.5h11"
+        },
+        {
+          "type": "rect",
+          "x": 3.5,
+          "y": 7.5,
+          "width": 17,
+          "height": 12,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M9 11.5v4"
+        },
+        {
+          "type": "path",
+          "d": "M12 10.5v6"
+        },
+        {
+          "type": "path",
+          "d": "M15 11.5v4"
+        }
+      ]
+    },
+    {
+      "name": "settings",
+      "label": "Settings",
+      "group": "navigation",
+      "tags": [
+        "preferences",
+        "options",
+        "sliders"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4 7h9"
+        },
+        {
+          "type": "path",
+          "d": "M17 7h3"
+        },
+        {
+          "type": "circle",
+          "cx": 15,
+          "cy": 7,
+          "r": 2
+        },
+        {
+          "type": "path",
+          "d": "M4 17h3"
+        },
+        {
+          "type": "path",
+          "d": "M11 17h9"
+        },
+        {
+          "type": "circle",
+          "cx": 9,
+          "cy": 17,
+          "r": 2
+        }
+      ]
+    },
+    {
+      "name": "chevron-down",
+      "label": "Expand",
+      "group": "navigation",
+      "tags": [
+        "more",
+        "dropdown"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M7 9.5l5 5 5-5"
+        }
+      ]
+    },
+    {
+      "name": "x",
+      "label": "Close",
+      "group": "actions",
+      "tags": [
+        "dismiss",
+        "clear",
+        "remove"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M7 7l10 10"
+        },
+        {
+          "type": "path",
+          "d": "M17 7L7 17"
+        }
+      ]
+    },
+    {
+      "name": "more",
+      "label": "More actions",
+      "group": "actions",
+      "tags": [
+        "menu",
+        "ellipsis",
+        "overflow"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 6,
+          "cy": 12,
+          "r": 1.5,
+          "paint": "fill"
+        },
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 12,
+          "r": 1.5,
+          "paint": "fill"
+        },
+        {
+          "type": "circle",
+          "cx": 18,
+          "cy": 12,
+          "r": 1.5,
+          "paint": "fill"
+        }
+      ]
+    },
+    {
+      "name": "filter",
+      "label": "Filter",
+      "group": "actions",
+      "tags": [
+        "funnel",
+        "narrow"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4 5.5h16l-6 7v5.5l-4 2v-7.5Z"
+        }
+      ]
+    },
+    {
+      "name": "check",
+      "label": "Done",
+      "group": "status",
+      "tags": [
+        "ok",
+        "saved",
+        "success"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M5 12.5l4.5 4.5 9.5-10"
+        }
+      ]
+    },
+    {
+      "name": "x-circle",
+      "label": "Failed",
+      "group": "status",
+      "tags": [
+        "error",
+        "fail"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 12,
+          "r": 9
+        },
+        {
+          "type": "path",
+          "d": "M9 9l6 6"
+        },
+        {
+          "type": "path",
+          "d": "M15 9l-6 6"
+        }
+      ]
+    },
+    {
+      "name": "alert-circle",
+      "label": "Error",
+      "group": "status",
+      "tags": [
+        "problem",
+        "danger"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 12,
+          "r": 9
+        },
+        {
+          "type": "path",
+          "d": "M12 7.5v5.5"
+        },
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 16.25,
+          "r": 1,
+          "paint": "fill"
+        }
+      ]
+    },
+    {
+      "name": "alert-triangle",
+      "label": "Warning",
+      "group": "status",
+      "tags": [
+        "caution",
+        "attention"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M10.27 4.5L3.6 16.25a2 2 0 0 0 1.73 3h13.34a2 2 0 0 0 1.73-3L13.73 4.5a2 2 0 0 0-3.46 0Z"
+        },
+        {
+          "type": "path",
+          "d": "M12 9.5v4"
+        },
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 16.25,
+          "r": 1,
+          "paint": "fill"
+        }
+      ]
+    },
+    {
+      "name": "calendar",
+      "label": "Date",
+      "group": "meta",
+      "tags": [
+        "day",
+        "when"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 4,
+          "y": 5,
+          "width": 16,
+          "height": 15,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M4 10h16"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 3v4"
+        },
+        {
+          "type": "path",
+          "d": "M15.5 3v4"
+        }
+      ]
+    },
+    {
+      "name": "clock",
+      "label": "Time",
+      "group": "meta",
+      "tags": [
+        "duration",
+        "hour",
+        "timestamp"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 12,
+          "r": 9
+        },
+        {
+          "type": "path",
+          "d": "M12 7.5V12l3 2"
+        }
+      ]
+    },
+    {
+      "name": "play",
+      "label": "Play",
+      "group": "player",
+      "tags": [
+        "start",
+        "listen"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"
+        }
+      ]
+    },
+    {
+      "name": "pause",
+      "label": "Pause",
+      "group": "player",
+      "tags": [
+        "stop",
+        "hold"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 7,
+          "y": 5,
+          "width": 3.5,
+          "height": 14,
+          "rx": 1
+        },
+        {
+          "type": "rect",
+          "x": 13.5,
+          "y": 5,
+          "width": 3.5,
+          "height": 14,
+          "rx": 1
+        }
+      ]
+    },
+    {
+      "name": "rewind",
+      "label": "Back 15 seconds",
+      "group": "player",
+      "tags": [
+        "back",
+        "replay"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M12 4.5a7.5 7.5 0 1 1-7.5 7.5"
+        },
+        {
+          "type": "path",
+          "d": "M14.25 3L12 4.5l2.25 1.5"
+        }
+      ]
+    },
+    {
+      "name": "forward",
+      "label": "Forward 15 seconds",
+      "group": "player",
+      "tags": [
+        "skip",
+        "ahead"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M12 4.5a7.5 7.5 0 1 0 7.5 7.5"
+        },
+        {
+          "type": "path",
+          "d": "M9.75 3L12 4.5 9.75 6"
+        }
+      ]
+    },
+    {
+      "name": "arrow-right",
+      "label": "Next",
+      "group": "navigation",
+      "tags": [
+        "next turn",
+        "go"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M5 12h14"
+        },
+        {
+          "type": "path",
+          "d": "M13.5 6.5L19 12l-5.5 5.5"
+        }
+      ]
+    },
+    {
+      "name": "key",
+      "label": "Access token",
+      "group": "settings",
+      "tags": [
+        "token",
+        "secret",
+        "credential"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 8,
+          "cy": 15,
+          "r": 4
+        },
+        {
+          "type": "path",
+          "d": "M11 12l8-8"
+        },
+        {
+          "type": "path",
+          "d": "M16.5 6.5l2 2"
+        },
+        {
+          "type": "path",
+          "d": "M14 9l2 2"
+        }
+      ]
+    },
+    {
+      "name": "appearance",
+      "label": "Appearance",
+      "group": "settings",
+      "tags": [
+        "theme",
+        "dark",
+        "light"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 12,
+          "cy": 12,
+          "r": 9
+        },
+        {
+          "type": "path",
+          "d": "M12 3a9 9 0 0 1 0 18Z",
+          "paint": "fill"
+        }
+      ]
+    },
+    {
+      "name": "voice-profile",
+      "label": "Voice profile",
+      "group": "speakers",
+      "tags": [
+        "person",
+        "voice",
+        "known"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 9,
+          "cy": 8,
+          "r": 3.25
+        },
+        {
+          "type": "path",
+          "d": "M3.75 19.5v-0.75a5.25 5.25 0 0 1 10.5 0v0.75"
+        },
+        {
+          "type": "path",
+          "d": "M17 8.5q1.5 2.5 0 5"
+        },
+        {
+          "type": "path",
+          "d": "M19.75 7q2 4 0 8"
+        }
+      ]
+    },
+    {
+      "name": "ai",
+      "label": "AI tools",
+      "group": "settings",
+      "tags": [
+        "mcp",
+        "assistant",
+        "sparkles"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M10 6Q10.8 12.2 17 13Q10.8 13.8 10 20Q9.2 13.8 3 13Q9.2 12.2 10 6Z",
+          "paint": "fill"
+        },
+        {
+          "type": "path",
+          "d": "M17.5 3Q17.9 5.6 20.5 6Q17.9 6.4 17.5 9Q17.1 6.4 14.5 6Q17.1 5.6 17.5 3Z",
+          "paint": "fill"
+        }
+      ]
+    },
+    {
+      "name": "system",
+      "label": "System status",
+      "group": "settings",
+      "tags": [
+        "diagnostics",
+        "health",
+        "gpu"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 3,
+          "y": 4.5,
+          "width": 18,
+          "height": 13,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M6.5 11h2.5l1.5-3 2.5 6 1.5-3h3"
+        },
+        {
+          "type": "path",
+          "d": "M9 20.5h6"
+        }
+      ]
+    },
+    {
+      "name": "window-minimize",
+      "label": "Minimize",
+      "group": "window",
+      "tags": [
+        "minimize"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M6 12h12"
+        }
+      ]
+    },
+    {
+      "name": "window-maximize",
+      "label": "Maximize",
+      "group": "window",
+      "tags": [
+        "maximize"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 6,
+          "y": 6,
+          "width": 12,
+          "height": 12,
+          "rx": 2
+        }
+      ]
+    },
+    {
+      "name": "window-restore",
+      "label": "Restore",
+      "group": "window",
+      "tags": [
+        "restore"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 6,
+          "y": 8.5,
+          "width": 9.5,
+          "height": 9.5,
+          "rx": 2
+        },
+        {
+          "type": "path",
+          "d": "M9 6h7a2 2 0 0 1 2 2v7"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="NLayer" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Witnix.Core\Witnix.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Witnix.Audio.Tests" />
+  </ItemGroup>
+</Project>

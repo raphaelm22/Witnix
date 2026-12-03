@@ -1,0 +1,224 @@
+{
+  "name": "witnix-site-icons",
+  "style": "witnix-duo",
+  "framework": "svg",
+  "grid": 24,
+  "icons": [
+    {
+      "name": "local-private",
+      "label": "Local, private",
+      "group": "features",
+      "tags": [
+        "lock",
+        "privacy",
+        "on device"
+      ],
+      "component": "LocalPrivateIcon"
+    },
+    {
+      "name": "speakers",
+      "label": "Who spoke",
+      "group": "features",
+      "tags": [
+        "people",
+        "diarization",
+        "voices"
+      ],
+      "component": "SpeakersIcon"
+    },
+    {
+      "name": "live",
+      "label": "Live transcription",
+      "group": "features",
+      "tags": [
+        "realtime",
+        "speech bubble",
+        "waveform"
+      ],
+      "component": "LiveIcon"
+    },
+    {
+      "name": "play-circle",
+      "label": "Player",
+      "group": "features",
+      "tags": [
+        "listen",
+        "audio",
+        "waveform"
+      ],
+      "component": "PlayCircleIcon"
+    },
+    {
+      "name": "search",
+      "label": "Search",
+      "group": "features",
+      "tags": [
+        "find",
+        "meaning",
+        "semantic"
+      ],
+      "component": "SearchIcon"
+    },
+    {
+      "name": "ai",
+      "label": "AI tools (MCP)",
+      "group": "features",
+      "tags": [
+        "mcp",
+        "assistant",
+        "sparkles"
+      ],
+      "component": "AiIcon"
+    },
+    {
+      "name": "tag",
+      "label": "Tags, notes, export",
+      "group": "features",
+      "tags": [
+        "label",
+        "edit",
+        "organize"
+      ],
+      "component": "TagIcon"
+    },
+    {
+      "name": "globe",
+      "label": "Languages",
+      "group": "features",
+      "tags": [
+        "language",
+        "english",
+        "portuguese"
+      ],
+      "component": "GlobeIcon"
+    },
+    {
+      "name": "appearance",
+      "label": "Dark or light",
+      "group": "features",
+      "tags": [
+        "theme",
+        "dark",
+        "light"
+      ],
+      "component": "AppearanceIcon"
+    },
+    {
+      "name": "gpu",
+      "label": "GPU",
+      "group": "performance",
+      "tags": [
+        "chip",
+        "nvidia",
+        "intel",
+        "hardware"
+      ],
+      "component": "GpuIcon"
+    },
+    {
+      "name": "bolt",
+      "label": "Speed",
+      "group": "performance",
+      "tags": [
+        "fast",
+        "performance"
+      ],
+      "component": "BoltIcon"
+    },
+    {
+      "name": "stopwatch",
+      "label": "Time",
+      "group": "performance",
+      "tags": [
+        "seconds",
+        "timer"
+      ],
+      "component": "StopwatchIcon"
+    },
+    {
+      "name": "package",
+      "label": "Install size",
+      "group": "performance",
+      "tags": [
+        "box",
+        "size",
+        "installer"
+      ],
+      "component": "PackageIcon"
+    },
+    {
+      "name": "mic",
+      "label": "Record",
+      "group": "steps",
+      "tags": [
+        "record",
+        "audio",
+        "voice"
+      ],
+      "component": "MicIcon"
+    },
+    {
+      "name": "transcribe",
+      "label": "Transcribe",
+      "group": "steps",
+      "tags": [
+        "speech",
+        "text"
+      ],
+      "component": "TranscribeIcon"
+    },
+    {
+      "name": "system",
+      "label": "System",
+      "group": "requirements",
+      "tags": [
+        "windows",
+        "computer",
+        "monitor"
+      ],
+      "component": "SystemIcon"
+    },
+    {
+      "name": "key",
+      "label": "Access token",
+      "group": "requirements",
+      "tags": [
+        "token",
+        "secret",
+        "credential"
+      ],
+      "component": "KeyIcon"
+    },
+    {
+      "name": "shield",
+      "label": "Privacy",
+      "group": "requirements",
+      "tags": [
+        "no telemetry",
+        "safe",
+        "trust"
+      ],
+      "component": "ShieldIcon"
+    },
+    {
+      "name": "download",
+      "label": "Download",
+      "group": "ui",
+      "tags": [
+        "install",
+        "get"
+      ],
+      "component": "DownloadIcon"
+    },
+    {
+      "name": "chevron-down",
+      "label": "Expand",
+      "group": "ui",
+      "tags": [
+        "open",
+        "faq"
+      ],
+      "component": "ChevronDownIcon"
+    }
+  ]
+}

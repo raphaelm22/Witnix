@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <Version>1.0.0</Version>
+    <Authors>Raphael Nunes</Authors>
+    <Product>Witnix</Product>
+    <!-- StreamJsonRpc's Microsoft.VisualStudio.Threading.Only references the WPF framework on Windows;
+         nothing here uses its WPF parts, and the WPF runtime would add ~50 MB to the package -->
+    <!-- StreamJsonRpc proxies come from a source generator, not Reflection.Emit (NativeAOT) -->
+    <EnableStreamJsonRpcInterceptors>true</EnableStreamJsonRpcInterceptors>
+    <DisableTransitiveFrameworkReferences>true</DisableTransitiveFrameworkReferences>
+    <Copyright>Copyright (c) 2026 Raphael Nunes; portions derived from TalkTrack, Copyright (c) 2026 ObscureAintSecure</Copyright>
+  </PropertyGroup>
+</Project>

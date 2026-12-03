@@ -1,0 +1,91 @@
+using System.Diagnostics.CodeAnalysis;
+using System.IO.Pipes;
+using System.Security.Principal;
+using StreamJsonRpc;
+
+namespace Witnix.Contracts;
+
+/// Named-pipe JSON-RPC between the three processes. Every pipe is created with
+/// PipeOptions.CurrentUserOnly, so no other user's process can connect to it.
+public static class Ipc
+{
+    /// Bumped on any breaking change to IHostApi or IWorkerApi. The three executables ship in
+    /// one package, so a mismatch means a half-applied update: the connection is refused.
+    public const int ContractVersion = 6;
+
+    /// The Host's pipe, one per Windows user (pipe names are machine-wide).
+    public static string HostPipeName() => "Witnix.Host." + UserKey();
+
+    /// A fresh Worker pipe name; the Host passes it on the Worker's command line.
+    public static string NewWorkerPipeName() => "Witnix.Worker." + Guid.NewGuid().ToString("N");
+
+    static string UserKey() =>
+        OperatingSystem.IsWindows() ? WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName : Environment.UserName;
+
+    public static NamedPipeServerStream CreateServerStream(string pipeName) =>
+        new(pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
+    public static async Task<NamedPipeClientStream> ConnectAsync(string pipeName, TimeSpan timeout, CancellationToken ct = default)
+    {
+        var stream = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        try
+        {
+            await stream.ConnectAsync(timeout, ct);
+            return stream;
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// JSON-RPC over the stream, with System.Text.Json and header-delimited messages.
+    // SystemTextJsonFormatter is flagged for trimming and NativeAOT as a whole; here every
+    // contract type goes through the source-generated IpcJson context, and the UI's NativeAOT
+    // build was checked against a running Host (connect, list, search)
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Contract types are serialized by the source-generated IpcJson context")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Contract types are serialized by the source-generated IpcJson context")]
+    public static JsonRpc Attach(Stream stream)
+    {
+        // contract types through compile-time serializers (NativeAOT has no reflection-based ones)
+        var formatter = new SystemTextJsonFormatter { JsonSerializerOptions = { TypeInfoResolver = IpcJson.Default } };
+        return new JsonRpc(new HeaderDelimitedMessageHandler(stream, stream, formatter));
+    }
+
+    /// Serves one target per connection until ct is cancelled. Each connection gets its own
+    /// target from the factory, and is dropped when the client disconnects. The target is
+    /// described by the contract's generated shape, not by reflection (NativeAOT).
+    public static async Task ServeAsync<TContract>(string pipeName, Func<TContract> targetFactory, CancellationToken ct)
+        where TContract : class, PolyType.IShapeable<TContract>
+    {
+        var metadata = RpcTargetMetadata.FromShape<TContract>();
+        while (!ct.IsCancellationRequested)
+        {
+            var stream = CreateServerStream(pipeName);
+            try
+            {
+                await stream.WaitForConnectionAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                await stream.DisposeAsync();
+                break;
+            }
+            var target = targetFactory();
+            var rpc = Attach(stream);
+            rpc.AddLocalRpcTarget(metadata, target, new JsonRpcTargetOptions { NotifyClientOfEvents = true });
+            rpc.StartListening();
+            _ = rpc.Completion.ContinueWith(_ =>
+            {
+                stream.Dispose();
+                (target as IDisposable)?.Dispose(); // the target learns its client is gone
+            }, TaskScheduler.Default);
+        }
+    }
+
+    /// Thrown by HelloAsync when the two sides were built from different contracts.
+    public sealed class VersionMismatchException(int mine, int theirs)
+        : Exception($"IPC contract version mismatch: this side is {mine}, the other is {theirs}. Restart Witnix.");
+}

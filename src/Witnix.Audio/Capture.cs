@@ -1,0 +1,201 @@
+namespace Witnix.Audio;
+
+/// One audio input (a microphone, the system loopback, an app). Delivers mono float samples at
+/// its own rate from the device's thread.
+public interface ICaptureSource : IDisposable
+{
+    string Name { get; }
+    /// Known once started.
+    int SampleRate { get; }
+    event Action<float[]>? Samples;
+    void Start();
+    void Stop();
+
+    /// Started, but no audio has arrived for a while (the device stopped or was taken over).
+    bool Stalled => false;
+}
+
+/// What the capture has to say about devices, for the Host's log.
+public static class CaptureLog
+{
+    public static Action<string>? Write { get; set; }
+}
+
+/// Peak level of the last chunk of one track, for the meters.
+public readonly record struct TrackLevel(string Track, float Peak);
+
+/// source → gain and mute (microphones only) → stateful resampler to 16 kHz → ChunkWriter.
+/// The device callback does arithmetic and a queue put, nothing else.
+public sealed class TrackRecorder : IAsyncDisposable
+{
+    readonly ICaptureSource source;
+    readonly string track;
+    readonly bool isMicrophone;
+    StreamingResampler? resampler;
+
+    public ChunkWriter Writer { get; }
+    public DateTime StartedAtUtc { get; private set; }
+    public bool ReceivedAudio { get; private set; }
+    public bool Stalled => source.Stalled;
+
+    /// Microphone gain and mute. System audio is never gained or muted.
+    public float Gain { get; set; } = 1;
+    public bool Muted { get; set; }
+
+    public event Action<TrackLevel>? Level;
+
+    public TrackRecorder(ICaptureSource source, string track, string path, bool isMicrophone, bool held)
+    {
+        this.source = source;
+        this.track = track;
+        this.isMicrophone = isMicrophone;
+        Writer = new ChunkWriter(path, AudioFile.SpeechRate, held);
+        source.Samples += OnSamples;
+    }
+
+    public void Start()
+    {
+        StartedAtUtc = DateTime.UtcNow;
+        source.Start();
+    }
+
+    void OnSamples(float[] chunk)
+    {
+        resampler ??= new StreamingResampler(source.SampleRate, AudioFile.SpeechRate);
+        if (isMicrophone)
+        {
+            // gain first, clipped so nothing wraps; mute wins over gain
+            if (Gain != 1)
+                for (var i = 0; i < chunk.Length; i++) chunk[i] = Math.Clamp(chunk[i] * Gain, -1f, 1f);
+            if (Muted) Array.Clear(chunk);
+        }
+        float peak = 0;
+        foreach (var x in chunk) peak = Math.Max(peak, Math.Abs(x));
+        if (peak > 0) ReceivedAudio = true;
+        Writer.Put(resampler.Process(chunk));
+        Level?.Invoke(new TrackLevel(track, peak));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { source.Stop(); } catch (Exception) { /* a device unplugged mid-recording must not lose the other tracks */ }
+        source.Samples -= OnSamples;
+        if (resampler is not null) Writer.Put(resampler.Flush());
+        await Writer.DisposeAsync();
+        source.Dispose();
+    }
+}
+
+/// A recording's capture: system audio and one or two microphones, each streamed to its own
+/// track file, then mixed at Stop. System audio starts first, so a failure there never leaves a
+/// microphone running; the microphones get leading silence equal to how much later they started.
+public sealed class RecordingCapture : IAsyncDisposable
+{
+    public const string MicFile = "mic_audio.wav";
+    public const string Mic1RawFile = "mic1_raw.wav";
+    public const string Mic2RawFile = "mic2_raw.wav";
+    public const string SystemFile = "system_audio.wav";
+    public const string CombinedFile = "combined_audio.wav";
+    static readonly TimeSpan MaxAlignment = TimeSpan.FromSeconds(30); // more is a clock anomaly
+
+    readonly string directory;
+    TrackRecorder? system;
+    readonly List<TrackRecorder> mics = [];
+
+    public RecordingCapture(string directory) => this.directory = directory;
+
+    public IEnumerable<TrackRecorder> Tracks => (system is null ? [] : new[] { system }).Concat(mics);
+
+    /// True when system capture was requested and nothing but silence arrived (Teams and Zoom
+    /// exclude their call audio from per-app capture: the device loopback works for them).
+    public bool SystemSilent => system is { ReceivedAudio: false };
+
+    /// A microphone stopped delivering audio (it is being reopened meanwhile).
+    public bool MicStalled => mics.Any(m => m.Stalled);
+
+    public event Action<TrackLevel>? Level;
+
+    public void Start(ICaptureSource? systemSource, IReadOnlyList<ICaptureSource> micSources)
+    {
+        try
+        {
+            if (systemSource is not null)
+            {
+                system = new TrackRecorder(systemSource, "system", Path.Combine(directory, SystemFile), isMicrophone: false, held: false);
+                system.Level += l => Level?.Invoke(l);
+                system.Start();
+            }
+            for (var i = 0; i < micSources.Count; i++)
+            {
+                var file = micSources.Count == 1 ? MicFile : (i == 0 ? Mic1RawFile : Mic2RawFile);
+                var mic = new TrackRecorder(micSources[i], i == 0 ? "mic" : "mic2", Path.Combine(directory, file), isMicrophone: true, held: true);
+                mic.Level += l => Level?.Invoke(l);
+                mics.Add(mic);
+                mic.Start();
+                mic.Writer.Release(PrepadFrames(mic.StartedAtUtc));
+            }
+        }
+        catch
+        {
+            AbortAsync().AsTask().GetAwaiter().GetResult();
+            throw;
+        }
+    }
+
+    int PrepadFrames(DateTime micStart)
+    {
+        if (system is null) return 0;
+        var delta = micStart - system.StartedAtUtc;
+        return delta <= TimeSpan.Zero || delta > MaxAlignment ? 0 : (int)(delta.TotalSeconds * AudioFile.SpeechRate);
+    }
+
+    public void SetMicGain(float gain)
+    {
+        foreach (var m in mics) m.Gain = gain;
+    }
+
+    public void SetMicMuted(bool muted)
+    {
+        foreach (var m in mics) m.Muted = muted;
+    }
+
+    /// Stops every track (each step guarded, so one failing device never costs the others),
+    /// mixes two microphones into mic_audio.wav and everything into combined_audio.wav.
+    /// Returns {"mic"|"system"|"combined": path} for the files that exist.
+    public async Task<Dictionary<string, string>> StopAsync()
+    {
+        foreach (var t in Tracks.ToList())
+        {
+            try { await t.DisposeAsync(); } catch (Exception) { }
+        }
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var mic = Path.Combine(directory, MicFile);
+        if (mics.Count == 2)
+        {
+            var raw = new[] { Path.Combine(directory, Mic1RawFile), Path.Combine(directory, Mic2RawFile) };
+            if (WavMixer.Mix(raw, mic, WavMixer.Normalize.IfClipping))
+                foreach (var r in raw) File.Delete(r);
+        }
+        if (File.Exists(mic)) files["mic"] = mic;
+        var sys = Path.Combine(directory, SystemFile);
+        if (File.Exists(sys)) files["system"] = sys;
+        var combined = Path.Combine(directory, CombinedFile);
+        if (WavMixer.Mix(files.Values.ToList(), combined, WavMixer.Normalize.Always)) files["combined"] = combined;
+        return files;
+    }
+
+    async ValueTask AbortAsync()
+    {
+        foreach (var t in Tracks.ToList())
+        {
+            try
+            {
+                await t.DisposeAsync();
+                if (File.Exists(t.Writer.Path)) File.Delete(t.Writer.Path);
+            }
+            catch (Exception) { }
+        }
+    }
+
+    public async ValueTask DisposeAsync() => await AbortAsync();
+}

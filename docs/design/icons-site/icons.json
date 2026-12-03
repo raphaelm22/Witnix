@@ -1,0 +1,723 @@
+{
+  "package": {
+    "name": "witnix-site-icons",
+    "version": "0.1.0"
+  },
+  "framework": "svg",
+  "style": "./icon-style.json",
+  "groups": {
+    "features": [
+      {
+        "name": "local-private",
+        "label": "Local, private",
+        "tags": [
+          "lock",
+          "privacy",
+          "on device"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "rect",
+            "x": 4.75,
+            "y": 10.5,
+            "width": 14.5,
+            "height": 10,
+            "rx": 2.5,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "rect",
+            "x": 4.75,
+            "y": 10.5,
+            "width": 14.5,
+            "height": 10,
+            "rx": 2.5
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M8 10.5V8a4 4 0 0 1 8 0v2.5"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 14.25v2.5"
+          }
+        ]
+      },
+      {
+        "name": "speakers",
+        "label": "Who spoke",
+        "tags": [
+          "people",
+          "diarization",
+          "voices"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "circle",
+            "cx": 9,
+            "cy": 8,
+            "r": 3.25,
+            "paint": "fill"
+          },
+          {
+            "tone": "tint",
+            "type": "path",
+            "d": "M3.75 19.5v-0.75a5.25 5.25 0 0 1 10.5 0v0.75z",
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "circle",
+            "cx": 9,
+            "cy": 8,
+            "r": 3.25
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M3.75 19.5v-0.75a5.25 5.25 0 0 1 10.5 0v0.75"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M15.25 5.1a2.9 2.9 0 0 1 0 5.3"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M17 13.4a5 5 0 0 1 3.25 4.6v1.5"
+          }
+        ]
+      },
+      {
+        "name": "live",
+        "label": "Live transcription",
+        "tags": [
+          "realtime",
+          "speech bubble",
+          "waveform"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "path",
+            "d": "M6 4h12a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 17h-6l-4.2 3.2a.5.5 0 0 1-.8-.4V17H6a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 6 4z",
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M6 4h12a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 17h-6l-4.2 3.2a.5.5 0 0 1-.8-.4V17H6a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 6 4z"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M8.5 9.25v2.5"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 7.75v5.5"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M15.5 9.25v2.5"
+          }
+        ]
+      },
+      {
+        "name": "play-circle",
+        "label": "Player",
+        "tags": [
+          "listen",
+          "audio",
+          "waveform"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "circle",
+            "cx": 12,
+            "cy": 12,
+            "r": 8.75,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "circle",
+            "cx": 12,
+            "cy": 12,
+            "r": 8.75
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M10.25 9.1v5.8a.6.6 0 0 0 .9.52l4.75-2.9a.6.6 0 0 0 0-1.04l-4.75-2.9a.6.6 0 0 0-.9.52z"
+          }
+        ]
+      },
+      {
+        "name": "search",
+        "label": "Search",
+        "tags": [
+          "find",
+          "meaning",
+          "semantic"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "circle",
+            "cx": 10.5,
+            "cy": 10.5,
+            "r": 6.5,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "circle",
+            "cx": 10.5,
+            "cy": 10.5,
+            "r": 6.5
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M15.25 15.25l5 5"
+          }
+        ]
+      },
+      {
+        "name": "ai",
+        "label": "AI tools (MCP)",
+        "tags": [
+          "mcp",
+          "assistant",
+          "sparkles"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "path",
+            "d": "M10 6Q10.8 12.2 17 13Q10.8 13.8 10 20Q9.2 13.8 3 13Q9.2 12.2 10 6Z",
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M10 6Q10.8 12.2 17 13Q10.8 13.8 10 20Q9.2 13.8 3 13Q9.2 12.2 10 6Z"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M17.5 3Q17.9 5.6 20.5 6Q17.9 6.4 17.5 9Q17.1 6.4 14.5 6Q17.1 5.6 17.5 3Z",
+            "paint": "fill"
+          }
+        ]
+      },
+      {
+        "name": "tag",
+        "label": "Tags, notes, export",
+        "tags": [
+          "label",
+          "edit",
+          "organize"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "path",
+            "d": "M3.75 5.25a1.5 1.5 0 0 1 1.5-1.5h5.9a1.5 1.5 0 0 1 1.06.44l7.6 7.6a1.5 1.5 0 0 1 0 2.12l-5.9 5.9a1.5 1.5 0 0 1-2.12 0l-7.6-7.6a1.5 1.5 0 0 1-.44-1.06z",
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M3.75 5.25a1.5 1.5 0 0 1 1.5-1.5h5.9a1.5 1.5 0 0 1 1.06.44l7.6 7.6a1.5 1.5 0 0 1 0 2.12l-5.9 5.9a1.5 1.5 0 0 1-2.12 0l-7.6-7.6a1.5 1.5 0 0 1-.44-1.06z"
+          },
+          {
+            "tone": "line",
+            "type": "circle",
+            "cx": 8.25,
+            "cy": 8.25,
+            "r": 1.25
+          }
+        ]
+      },
+      {
+        "name": "globe",
+        "label": "Languages",
+        "tags": [
+          "language",
+          "english",
+          "portuguese"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "circle",
+            "cx": 12,
+            "cy": 12,
+            "r": 8.75,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "circle",
+            "cx": 12,
+            "cy": 12,
+            "r": 8.75
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M3.25 12h17.5"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 3.25c2.4 2.3 3.6 5.2 3.6 8.75s-1.2 6.45-3.6 8.75c-2.4-2.3-3.6-5.2-3.6-8.75S9.6 5.55 12 3.25z"
+          }
+        ]
+      },
+      {
+        "name": "appearance",
+        "label": "Dark or light",
+        "tags": [
+          "theme",
+          "dark",
+          "light"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "path",
+            "d": "M12 3a9 9 0 0 0 0 18z",
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "circle",
+            "cx": 12,
+            "cy": 12,
+            "r": 9
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 3a9 9 0 0 1 0 18Z",
+            "paint": "fill"
+          }
+        ]
+      }
+    ],
+    "performance": [
+      {
+        "name": "gpu",
+        "label": "GPU",
+        "tags": [
+          "chip",
+          "nvidia",
+          "intel",
+          "hardware"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "rect",
+            "x": 6,
+            "y": 6,
+            "width": 12,
+            "height": 12,
+            "rx": 2.5,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "rect",
+            "x": 6,
+            "y": 6,
+            "width": 12,
+            "height": 12,
+            "rx": 2.5
+          },
+          {
+            "tone": "line",
+            "type": "rect",
+            "x": 9.5,
+            "y": 9.5,
+            "width": 5,
+            "height": 5,
+            "rx": 1
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3"
+          }
+        ]
+      },
+      {
+        "name": "bolt",
+        "label": "Speed",
+        "tags": [
+          "fast",
+          "performance"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "path",
+            "d": "M13 3.5 5.5 13.25H11l-.5 7.25 7.75-9.75h-5.5z",
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M13 3.5 5.5 13.25H11l-.5 7.25 7.75-9.75h-5.5z"
+          }
+        ]
+      },
+      {
+        "name": "stopwatch",
+        "label": "Time",
+        "tags": [
+          "seconds",
+          "timer"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "circle",
+            "cx": 12,
+            "cy": 13.5,
+            "r": 7.25,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "circle",
+            "cx": 12,
+            "cy": 13.5,
+            "r": 7.25
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 13.5V10"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M10 3.25h4"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 3.25v3"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M18 7.25l1.25-1.25"
+          }
+        ]
+      },
+      {
+        "name": "package",
+        "label": "Install size",
+        "tags": [
+          "box",
+          "size",
+          "installer"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "rect",
+            "x": 4.5,
+            "y": 8.5,
+            "width": 15,
+            "height": 11.5,
+            "rx": 2.5,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "rect",
+            "x": 4.5,
+            "y": 8.5,
+            "width": 15,
+            "height": 11.5,
+            "rx": 2.5
+          },
+          {
+            "tone": "line",
+            "type": "rect",
+            "x": 3,
+            "y": 4.5,
+            "width": 18,
+            "height": 4,
+            "rx": 1.5
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M10 12.5h4"
+          }
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "name": "mic",
+        "label": "Record",
+        "tags": [
+          "record",
+          "audio",
+          "voice"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "rect",
+            "x": 9.5,
+            "y": 3.5,
+            "width": 5,
+            "height": 10,
+            "rx": 2.5,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "rect",
+            "x": 9.5,
+            "y": 3.5,
+            "width": 5,
+            "height": 10,
+            "rx": 2.5
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M6.5 11.5a5.5 5.5 0 0 0 11 0"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 17v3.25"
+          }
+        ]
+      },
+      {
+        "name": "transcribe",
+        "label": "Transcribe",
+        "tags": [
+          "speech",
+          "text"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "rect",
+            "x": 12.25,
+            "y": 5.5,
+            "width": 9,
+            "height": 13,
+            "rx": 2,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M4 10v4"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M7 7v10"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M10 9.5v5"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M14.5 8.5h4.5"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M14.5 12h4.5"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M14.5 15.5h3"
+          }
+        ]
+      }
+    ],
+    "requirements": [
+      {
+        "name": "system",
+        "label": "System",
+        "tags": [
+          "windows",
+          "computer",
+          "monitor"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "rect",
+            "x": 3,
+            "y": 4.5,
+            "width": 18,
+            "height": 13,
+            "rx": 2.5,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "rect",
+            "x": 3,
+            "y": 4.5,
+            "width": 18,
+            "height": 13,
+            "rx": 2.5
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M9 20.5h6"
+          }
+        ]
+      },
+      {
+        "name": "key",
+        "label": "Access token",
+        "tags": [
+          "token",
+          "secret",
+          "credential"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "circle",
+            "cx": 8,
+            "cy": 15,
+            "r": 4,
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "circle",
+            "cx": 8,
+            "cy": 15,
+            "r": 4
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M11 12l8-8"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M16.5 6.5l2 2"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M14 9l2 2"
+          }
+        ]
+      },
+      {
+        "name": "shield",
+        "label": "Privacy",
+        "tags": [
+          "no telemetry",
+          "safe",
+          "trust"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "path",
+            "d": "M12 3.25 19 6v5.5c0 4.3-2.9 7.9-7 9.25-4.1-1.35-7-4.95-7-9.25V6z",
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 3.25 19 6v5.5c0 4.3-2.9 7.9-7 9.25-4.1-1.35-7-4.95-7-9.25V6z"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M9 12.25l2 2 4-4.25"
+          }
+        ]
+      }
+    ],
+    "ui": [
+      {
+        "name": "download",
+        "label": "Download",
+        "tags": [
+          "install",
+          "get"
+        ],
+        "shapes": [
+          {
+            "tone": "tint",
+            "type": "path",
+            "d": "M4 15h16v2.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z",
+            "paint": "fill"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M4 15v2.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V15"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M12 4v10.25"
+          },
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M7.75 10 12 14.25 16.25 10"
+          }
+        ]
+      },
+      {
+        "name": "chevron-down",
+        "label": "Expand",
+        "tags": [
+          "open",
+          "faq"
+        ],
+        "shapes": [
+          {
+            "tone": "line",
+            "type": "path",
+            "d": "M7 9.5l5 5 5-5"
+          }
+        ]
+      }
+    ]
+  }
+}

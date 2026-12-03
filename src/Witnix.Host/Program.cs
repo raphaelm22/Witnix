@@ -1,0 +1,51 @@
+﻿// Witnix.Host: owns the recording session and the job queue, and supervises the Worker.
+// Started by the UI; one instance per Windows user. Runs as a user process, not a Windows
+// Service: a service lives in session 0, outside the user's audio session and HKCU.
+//
+// Usage: Witnix.Host [--home <dir>]   (--home: a profile folder other than the user's, for tests)
+
+using System.Diagnostics;
+using Witnix.Contracts;
+using Witnix.Core.Settings;
+using Witnix.Host;
+using Witnix.Platform.Windows;
+
+using var mutex = new Mutex(initiallyOwned: true, "Local\\" + Ipc.HostPipeName(), out var first);
+if (!first) return 0; // already running; the UI connects to that one
+
+// capture runs here and must not be starved by inference
+using (var self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.AboveNormal;
+
+var home = args.SkipWhile(a => a != "--home").Skip(1).FirstOrDefault();
+using var exit = new CancellationTokenSource();
+var paths = new AppPaths(home);
+HostLog.Init(paths.Logs);
+Witnix.Audio.CaptureLog.Write = m => HostLog.Write("capture: " + m);
+HostLog.Write($"host started, version {HostService.AppVersion}");
+var core = new HostCore(paths, new CredentialManagerSecretStore(), exit);
+
+var workerPath = Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe");
+await using var worker = new WorkerSupervisor(workerPath, home is null ? [] : ["--home", home]);
+var runner = new JobRunner(core, worker);
+core.Runner = runner;
+core.Worker = worker;
+var uiPath = Path.Combine(AppContext.BaseDirectory, "Witnix.exe");
+if (File.Exists(uiPath)) core.RelaunchUi = () => Process.Start(new ProcessStartInfo(uiPath) { UseShellExecute = false })?.Dispose();
+
+await core.RecoverAsync();
+var jobs = runner.RunAsync(exit.Token);
+using var silentCheck = new Timer(_ => core.RefreshSilentWarning(), null, 1000, 1000);
+var meetingCheck = Task.Run(async () =>
+{
+    using var tick = new PeriodicTimer(TimeSpan.FromSeconds(2));
+    try
+    {
+        while (await tick.WaitForNextTickAsync(exit.Token))
+            await core.CheckMeetingEndAsync(() => Witnix.Core.Meetings.MeetingApps.UsingMicrophone(MicUsageReader.Read()));
+    }
+    catch (OperationCanceledException) { }
+});
+
+await Ipc.ServeAsync<IHostApi>(Ipc.HostPipeName(), () => new HostService(core), exit.Token);
+await jobs;
+return 0;

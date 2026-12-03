@@ -1,0 +1,659 @@
+<title>Witnix</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+/* Documento de arquitetura: coluna única de leitura, ADRs em grade, diagramas em caixas roláveis.
+   --a = Witnix (novo), cinza = existente, --chg = muda nesta iniciativa. */
+:root{
+  --bg:#f4f6f9; --surface:#ffffff; --ink:#18212d; --muted:#5a6575; --line:#d3d9e2; --soft:#eaeef3;
+  --a:#2b5b91; --a-bg:#e5edf7; --on-a:#ffffff;
+  --b:#9a5410; --b-bg:#fbefe0;
+  --chg:#0d7066; --chg-bg:#ddf1ee;
+  --prop:#6a45a6; --prop-bg:#eee8f8;
+  --warn:#9a3b1c; --warn-bg:#f9e6df;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#10141a; --surface:#171d25; --ink:#e3e8ef; --muted:#9ba6b5; --line:#2d3643; --soft:#1e2630;
+    --a:#86b3e6; --a-bg:#18283b; --on-a:#0e1620;
+    --b:#e6a35e; --b-bg:#35250f;
+    --chg:#56c7b6; --chg-bg:#10302c;
+    --prop:#b69af0; --prop-bg:#2a2140;
+    --warn:#f08a64; --warn-bg:#3a1d13;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#10141a; --surface:#171d25; --ink:#e3e8ef; --muted:#9ba6b5; --line:#2d3643; --soft:#1e2630;
+  --a:#86b3e6; --a-bg:#18283b; --on-a:#0e1620;
+  --b:#e6a35e; --b-bg:#35250f;
+  --chg:#56c7b6; --chg-bg:#10302c;
+  --prop:#b69af0; --prop-bg:#2a2140;
+  --warn:#f08a64; --warn-bg:#3a1d13;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px;margin:0}
+.wrap{max-width:1120px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+.prose{max-width:72ch}
+h1,h2,h3{font-family:var(--cond);text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:clamp(28px,4.2vw,40px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:24px;font-weight:600}
+h3{font-size:17px;font-weight:600}
+p{margin:0}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+code{font-family:var(--mono);font-size:.88em;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+a{color:var(--a)}
+header.top{display:flex;flex-direction:column;gap:16px;border-bottom:1px solid var(--line);padding-bottom:28px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--muted);font-size:13px}
+.key{display:flex;flex-wrap:wrap;gap:10px 18px;font-size:13px;color:var(--muted)}
+.key span{display:inline-flex;align-items:center;gap:7px}
+.sw{width:14px;height:14px;border-radius:3px;border:1.5px solid;display:inline-block}
+.sw.a{background:var(--a-bg);border-color:var(--a);border-style:dashed}
+.sw.g{background:var(--soft);border-color:var(--muted)}
+ul.facts{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}
+ul.facts li::marker{color:var(--muted)}
+.src{color:var(--muted);font-size:12.5px;font-family:var(--mono);overflow-wrap:anywhere}
+.decides{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--chg);border-radius:8px;padding:16px 20px}
+.decides ol{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.note{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;padding:14px 18px;display:flex;flex-direction:column;gap:8px;font-size:14.5px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px 32px}
+.two > div{min-width:0}
+figure{margin:0;display:flex;flex-direction:column;gap:14px}
+figcaption{font-size:14px;color:var(--muted);max-width:80ch}
+ol.legend{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:6px 28px;font-size:13.5px}
+ol.legend li{display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:baseline}
+ol.legend b{font:600 12px/20px var(--mono);width:20px;height:20px;border-radius:50%;border:1.5px solid var(--muted);text-align:center;display:inline-block}
+.mmd{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto}
+.mmd pre.mermaid{margin:0;min-width:640px;background:none}
+pre.tree{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;overflow-x:auto;font:13px/1.55 var(--mono)}
+.item-st{display:inline-block;margin-left:6px;font:600 10px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:3px 6px;border-radius:999px;border:1px solid;vertical-align:middle}
+.item-st.conf{color:var(--chg);border-color:var(--chg);border-style:dashed}
+.adr .tbc{font-size:13.5px;border-left:3px dashed var(--chg);padding-left:10px}
+.adrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:16px}
+.adr{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.adr.wide{grid-column:1/-1}
+.adr .hd{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.adr .id{font:600 12px var(--mono);color:var(--muted)}
+.adr p,.adr li{font-size:14px}
+.adr ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.adr .cons{color:var(--muted);font-size:13.5px}
+.adr dl{margin:0;display:grid;grid-template-columns:110px 1fr;gap:6px 14px;font-size:14px}
+.adr dt{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding-top:3px}
+.adr dd{margin:0;min-width:0}
+@media (max-width:620px){.adr dl{grid-template-columns:1fr}}
+.pill{font:600 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:5px 8px;border-radius:999px;white-space:nowrap;border:1.5px solid}
+.pill.ok{color:var(--chg);background:var(--chg-bg);border-color:var(--chg)}
+.pill.conf{color:var(--chg);background:transparent;border-color:var(--chg);border-style:dashed}
+.pill.prop{color:var(--prop);background:var(--prop-bg);border-color:var(--prop)}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--line)}
+th{font:600 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:var(--soft)}
+tr:last-child td{border-bottom:0}
+td.who{white-space:nowrap;color:var(--muted);font-size:13px}
+td.sev{white-space:nowrap;font:600 12px var(--mono);color:var(--warn)}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+dl.vocab{margin:0;display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:10px 22px;font-size:14px}
+dl.vocab dt{font-weight:600;font-family:var(--mono);font-size:13px}
+dl.vocab dd{margin:0}
+@media (max-width:620px){dl.vocab{grid-template-columns:1fr;gap:2px}dl.vocab dd{margin-bottom:10px}}
+</style>
+
+<div class="wrap">
+
+<header class="top">
+  <span class="eyebrow">Arquitetura · Witnix, fork .NET do TalkTrack</span>
+  <h1>Witnix</h1>
+  <p class="prose">Witnix é um fork do TalkTrack (Python), reescrito em .NET: o mesmo app de gravar, transcrever e identificar quem falou em reuniões, com menos espera depois do Stop, instalação sem Python e as gravações e perfis de voz atuais abrindo no lugar.</p>
+  <div class="meta"><span>Versão 1 · 2026-10-23 · Em validação</span><span>Base: TalkTrack (Python) no commit <code>089c5e8</code>, regras em <code>.claude/rules/</code> e a prova de conceito <code>talktrack-dotnet-poc</code> (3 reuniões reais de 15, 40 e 50 min)</span></div>
+  <div class="key">
+    <span><i class="sw a"></i>Peça nova (Witnix)</span>
+    <span><i class="sw g"></i>Sistema ou dado existente, não muda</span>
+  </div>
+  <div class="key">
+    <span><i class="pill ok">Aceita</i> decisão fechada</span>
+    <span><i class="pill conf">A confirmar</i> decidida, depende de premissa aberta</span>
+    <span><i class="pill prop">Proposta</i> recomendação, ainda não decidida</span>
+  </div>
+</header>
+
+<section class="stack">
+  <h2>Resumo</h2>
+  <p class="prose"><b>O problema.</b> O TalkTrack é um app Python com 2,0 GB de runtime, mantido numa stack que o autor do port não domina. O objetivo é um app .NET equivalente e público, que grave, transcreva e identifique quem falou com a mesma qualidade, espere menos depois do Stop, instale sem Python e leia as gravações, configurações e perfis de voz do TalkTrack atual.</p>
+  <div class="decides prose">
+    <b>O que este documento decide</b>
+    <ol>
+      <li>Três processos: UI, Host de captura e Worker de inferência. A gravação sobrevive a uma queda da UI ou da GPU (ADR-01).</li>
+      <li>O Host é dono da gravação e da fila de jobs, sobe com a UI e é o único que escreve na pasta da gravação (ADR-02, ADR-03, ADR-04).</li>
+      <li>Jobs seriais; os lotes da transcrição ao vivo passam à frente a cada fronteira de lote (ADR-05).</li>
+      <li>Named pipe com StreamJsonRpc, restrito ao usuário atual; UI em Avalonia (ADR-06, ADR-07).</li>
+      <li>OpenVINO na GPU Intel, com a CPU como fallback no mesmo motor; NVIDIA fora da v1 (ADR-08).</li>
+      <li>Modelos de diarização de fontes públicas, baixados no primeiro uso; o token do Hugging Face continua exigido (ADR-09, a confirmar).</li>
+      <li>Gravações e perfis no lugar; configuração importada uma vez; token no Credential Manager; os dois apps instalados lado a lado, sem rodar ao mesmo tempo (ADR-10, ADR-11, ADR-12).</li>
+      <li>Velopack self-contained com atualização pelo GitHub Releases, num repositório novo que credita o original (ADR-13, ADR-14).</li>
+    </ol>
+  </div>
+  <div class="note prose">
+    <b>O que falta antes do release público</b>
+    <ul class="facts">
+      <li>Conferir as licenças da segmentação e do PLDA, avisar o mantenedor do TalkTrack e confirmar o nome, decidir a assinatura de código.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="stack">
+  <span class="eyebrow">Contexto</span>
+  <h2>O que existe hoje</h2>
+  <h3>App Python</h3>
+  <ul class="facts prose">
+    <li><b>~14,4 mil linhas, ~8 mil de UI em PyQt6.</b> 648 testes, com hardware e torch mockados; licença MIT. Não há ADRs: as regras de arquitetura estão em <code>CLAUDE.md</code> e <code>.claude/rules/</code>. <span class="src">TalkTrack/pyproject.toml:22 · TalkTrack/LICENSE:1-3 · wc -l app/**/*.py</span></li>
+    <li><b>Tudo roda num processo.</b> Transcrição, diarização, ao vivo e resumo em QThreads; fila serial de jobs (transcrever → diarizar → exibir) com "ocupado" cobrindo os três workers; GPU compartilhada só por um lock em <code>generate()</code>; modelos residentes entre gravações por design. <span class="src">TalkTrack/app/main_window.py:878-883 · app/transcription/openvino_whisper.py:208-215 · .claude/rules/transcription-pipeline.md:75-81</span></li>
+    <li><b>Cada worker leva a gravação em que nasceu.</b> Ler a gravação exibida corrompia uma gravação com o resultado de outra. <span class="src">TalkTrack/.claude/rules/transcription-pipeline.md:3-7</span></li>
+    <li><b>O texto editado durante a diarização entra no resultado final.</b> <span class="src">TalkTrack/.claude/rules/transcription-pipeline.md:24-38</span></li>
+    <li><b>Fechar o app no meio de um job</b> é cancelamento cooperativo, espera de 5 s e <code>terminate()</code> como último recurso; o OpenVINO só pode ser interrompido entre lotes de 60 s. <span class="src">TalkTrack/app/main_window.py:1790-1843 · app/transcription/openvino_whisper.py:11-17</span></li>
+    <li><b>Captura.</b> Microfone via sounddevice; sistema via loopback WASAPI do dispositivo ou, no Windows 11, loopback por processo via COM, com invariantes nascidas de bugs reais. Teams e Zoom excluem o áudio da chamada da captura por processo. <span class="src">TalkTrack/app/recording/_process_com.py:409-476 · .claude/rules/per-app-audio-capture.md:5-50, 60-66</span></li>
+    <li><b>O callback de áudio nunca toca o disco.</b> Uma thread grava WAV PCM16 com flush a cada 5 s; o buffer em RAM de antes causava MemoryError. <span class="src">TalkTrack/app/recording/chunk_writer.py:3-7</span></li>
+    <li><b>Fim de reunião = o app de reunião solta o microfone</b>, lido em <code>HKCU\…\ConsentStore\microphone</code> a cada 2 s. <span class="src">TalkTrack/app/recording/meeting_end.py:6-9,20-21</span></li>
+    <li><b>Transcrição ao vivo</b>: opt-in, só GPU Intel e com transcrição automática. No Stop falta só a cauda (7,8 s contra 60 s numa reunião de 7,4 min); concorda 0,886 com o texto normal; se falha, a gravação é transcrita normalmente. A diarização roda inteira depois do Stop. <span class="src">TalkTrack/.claude/rules/transcription-pipeline.md:193-220</span></li>
+    <li><b>Sem token, diarização simples</b> separa "Você" de "Remoto". GPU Intel que falha cai para faster-whisper int8 na CPU. <span class="src">TalkTrack/app/main_window.py:978-994 · app/transcription/transcriber.py:172-175</span></li>
+  </ul>
+  <h3>Dados em disco</h3>
+  <ul class="facts prose">
+    <li><b>Gravação = pasta <code>recording_AAAAMMDD_HHMMSS</code></b> com áudio (<code>mic_audio</code>, <code>system_audio</code>, <code>combined_audio</code> em WAV, ou MP3 no lugar sem fallback), <code>metadata.json</code> (escrito só no Stop), <code>transcript.json</code> e <code>.txt</code>, <code>speaker_names.json</code>, <code>notes.txt</code>, <code>summary.md</code>, <code>action_items.json</code>, <code>chat_history.json</code>, <code>embeddings.npz</code> (numpy, invalidado se o modelo muda), <code>speaker_embeddings.json</code> e <code>voice_matches.json</code>. <span class="src">TalkTrack/app/recording/recorder.py:63-66 · app/transcription/transcriber.py:44-82 · app/ai/embedding_cache.py:27-36 · app/transcription/voice_profiles.py:42-43</span></li>
+    <li><b>Pasta sem <code>metadata.json</code> há mais de 10 min</b> é tratada como órfã de crash e ganha <code>recovered: true</code>. <span class="src">TalkTrack/app/ui/recordings_list.py:63-71,101</span></li>
+    <li><b><code>settings.json</code> não tem versão</b>, é lido uma vez e regravado inteiro a cada mudança; token do HF e chaves de API ficam em texto puro. <span class="src">TalkTrack/app/utils/config.py:80-104, 38, 47</span></li>
+    <li><b>Perfis de voz são opt-in</b> (dado biométrico). <code>voice_profiles.json</code> v1 guarda contribuições por gravação e falante; perfil = média na leitura; relido antes de cada escrita; só casa dentro do mesmo <code>model</code> (<code>pyannote/speaker-diarization-community-1</code>), cosseno ≥ 0,75. <span class="src">TalkTrack/app/utils/config.py:41-43 · app/transcription/voice_profiles.py:28, 39, 252-260, 268-325</span></li>
+    <li><b>Instalação</b>: <code>git clone</code> + <code>start.bat</code>, sem atualizador; pyannote community-1 é gated e exige token. <span class="src">TalkTrack/.claude/rules/packaging-and-launch.md:3-30 · app/transcription/diarizer.py:78-81</span></li>
+  </ul>
+  <h3>Prova de conceito .NET</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Reunião</th><th>Python: transcrição + diarização</th><th>.NET: transcrição + diarização</th><th>Acerto de quem falou (Py / .NET)</th><th>Diferença de texto</th></tr></thead>
+    <tbody>
+      <tr><td>15 min</td><td class="num">136 + 54 = 189 s</td><td class="num">129 + 32 = 161 s</td><td class="num">90,5% / 90,4%</td><td class="num">0,0%</td></tr>
+      <tr><td>40 min</td><td class="num">284 + 163 = 447 s</td><td class="num">333 + 89 = 422 s</td><td class="num">85,6% / 85,6%</td><td class="num">0,1%</td></tr>
+      <tr><td>50 min</td><td class="num">436 + 209 = 645 s</td><td class="num">477 + 106 = 583 s</td><td class="num">88,0% / 87,7%</td><td class="num">0,0%</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="facts prose">
+    <li><b>Mesma qualidade no pós-Stop</b>: mesmo número de falantes, 99,1–99,7% de concordância de quadros, mesmos scores de perfil. <span class="src">talktrack-dotnet-poc/README.md:8-22</span></li>
+    <li><b>Como foi portado</b>: C API do OpenVINO GenAI via P/Invoke e port linha a linha do VAD Silero; pyannote community-1 reimplementado em C# (fbank, WeSpeaker por janela de 10 s, VBx com PLDA); segmentação na CPU e embeddings no OpenVINO GPU em paralelo, diarização 1,7–2x mais rápida. <span class="src">talktrack-dotnet-poc/src/AsrOv/OvWhisper.cs:79-108 · src/AsrOv/Vad.cs</span></li>
+    <li><b>O embedder da PoC veio dos pesos gated</b> e não pode ser redistribuído. <span class="src">talktrack-dotnet-poc/README.md:48-52</span></li>
+    <li><b>Um embedder montado do WeSpeaker público é equivalente</b>: trunk público, pooling ponderado do pyannote e <code>seg_1</code>, sem a subtração de média do modelo público. Cosseno 1,0 contra o gated (diferença máxima 4,5e-7); nas 3 reuniões, mesmo acerto de quem falou (90,4%, 85,6%, 87,7%), 99,2–99,7% de concordância com o Python e os mesmos scores de perfil. <span class="src">talktrack-dotnet-poc/tools/build_public_embedder.py · out-pub/</span></li>
+    <li><b>A segmentação é a conversão ONNX do <code>pyannote/segmentation-3.0</code></b> publicada pelo sherpa-onnx (MIT, copyright CNRS). <span class="src">talktrack-dotnet-poc/models/sherpa-onnx-pyannote-segmentation-3-0/LICENSE:1-3</span></li>
+    <li><b>Descartados</b>: Whisper.net/Vulkan (1,4–1,7x mais lento), sherpa-onnx como diarizador (só CPU, 70%), agrupamento sem VBx (errou falantes em 2 de 3). <span class="src">talktrack-dotnet-poc/README.md:40-44</span></li>
+    <li><b>Whisper na CPU, 15,2 min</b>: OpenVINO 265 s (4,1% de diferença contra a GPU), faster-whisper int8 700 s (12,6%), GPU 129 s. <span class="src">talktrack-dotnet-poc/out-ov/cpu-ov.log</span></li>
+    <li><b>Pico de memória</b> 2,1–2,7 GB na transcrição e 2,5–3,1 GB na diarização; runtimes .NET ~350 MB antes do trimming, contra 2,0 GB do <code>.venv</code>. <span class="src">peak_working_set_mb nos resultados · talktrack-dotnet-poc/README.md:57-58</span></li>
+    <li><b>NAudio.Wasapi 2.2.1 já implementa process loopback</b> (<code>AudioClientProcessLoopbackParams</code>, <code>IncludeTargetProcessTree</code>, <code>ActivateAudioInterfaceAsync</code>). <span class="src">lib/netstandard2.0/NAudio.Wasapi.dll</span></li>
+  </ul>
+</section>
+
+<section class="stack">
+  <h2>Escopo e drivers</h2>
+  <div class="two">
+    <div class="stack">
+      <h3>Entra na v1</h3>
+      <ul class="facts">
+        <li>Microfone (com segundo microfone, mute e ganho), loopback do dispositivo e captura por app; aviso de captura silenciosa</li>
+        <li>Transcrição ao vivo e pós-Stop; diarização completa e simples</li>
+        <li>Perfis de voz (opt-in) com tela para gerenciar e excluir</li>
+        <li>Fim de reunião e bandeja</li>
+        <li>Lista de gravações (renomear, excluir em lote); transcrição com tocar trecho, edição, localizar e substituir, desfazer; notas; exportar TXT</li>
+        <li>Busca semântica; configurações, idioma, setup do token; leitura de MP3; instalador com atualização</li>
+      </ul>
+    </div>
+    <div class="stack">
+      <h3>Fora da v1</h3>
+      <ul class="facts">
+        <li>Resumo, itens de ação e chat com IA</li>
+        <li>Gravação automática ao detectar chamada; parada por silêncio</li>
+        <li>Escolha de modelo Whisper (a v1 usa o large-v3-turbo)</li>
+        <li>Exportar SRT e JSON; gerar MP3</li>
+        <li>Aceleração NVIDIA; Linux e macOS</li>
+      </ul>
+    </div>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Driver</th><th>Tipo</th></tr></thead>
+    <tbody>
+      <tr><td>Qualidade de transcrição e diarização pós-Stop pelo menos a da PoC, que empata com o Python</td><td class="who">qualidade</td></tr>
+      <tr><td>Numa reunião de 50 min com transcrição ao vivo, o texto com falantes aparece depois do Stop em menos tempo que no Python</td><td class="who">desempenho</td></tr>
+      <tr><td>A captura não falha nem estala, mesmo com a inferência ocupando CPU e GPU</td><td class="who">confiabilidade</td></tr>
+      <tr><td>Gravações, configurações e perfis atuais abrem sem perda; os dois apps ficam instalados, mas não rodam ao mesmo tempo</td><td class="who">restrição</td></tr>
+      <tr><td>Terceiros instalam sem Python e sem clonar; licenças respeitadas; o instalador não leva peso de modelo gated</td><td class="who">restrição</td></tr>
+      <tr><td>Funciona sem GPU Intel, mais lento, sem perder função</td><td class="who">restrição</td></tr>
+      <tr><td>v1 só Windows; multiplataforma depois, então o específico de Windows fica isolado</td><td class="who">restrição</td></tr>
+      <tr><td>Um desenvolvedor, fluente em .NET</td><td class="who">restrição</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="stack">
+  <h2>Premissas</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Premissa</th><th>Quem confirma</th><th>Se cair, afeta</th></tr></thead>
+    <tbody>
+      <tr><td>As licenças da segmentação 3.0 (MIT, CNRS) e do PLDA do community-1 permitem baixá-los e usá-los como proposto</td><td class="who">autor, model cards</td><td>ADR-09: a peça passa a ser baixada do Hugging Face com o token</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="stack">
+  <span class="eyebrow">C4 · nível 1</span>
+  <h2>Contexto</h2>
+  <figure>
+    <div class="mmd"><pre class="mermaid">
+flowchart LR
+  U["[PESSOA]<br/>Usuário"]
+  TT["[SISTEMA]<br/>Witnix"]
+  W["[EXTERNO]<br/>Windows<br/>WASAPI · registro do microfone<br/>Credential Manager"]
+  M["[EXTERNO]<br/>App de reunião<br/>(Teams, Zoom)"]
+  HF["[EXTERNO]<br/>Hugging Face<br/>e releases sherpa-onnx"]
+  GH["[EXTERNO]<br/>GitHub Releases"]
+  PY["[SISTEMA]<br/>TalkTrack Python"]
+  FS[("Gravações e<br/>perfis de voz")]
+  U -->|"1 · grava, revisa, nomeia falantes"| TT
+  TT -->|"2 · captura, uso do microfone, token"| W
+  M -.->|"3 · solta o microfone"| W
+  TT -->|"4 · modelos no primeiro uso"| HF
+  TT -->|"5 · atualização"| GH
+  TT <-->|"6 · lê e grava no lugar"| FS
+  PY <-->|"6 · nunca ao mesmo tempo"| FS
+  classDef novo fill:#e5edf7,stroke:#2b5b91,stroke-dasharray:5 3,stroke-width:2px,color:#18212d
+  classDef existente fill:#eeeeee,stroke:#999999,color:#18212d
+  class TT novo
+  class PY,FS existente
+    </pre></div>
+    <figcaption>O app novo não se comunica com o app Python; os dois só compartilham arquivos, um de cada vez.</figcaption>
+    <ol class="legend">
+      <li><b>1</b><span>O usuário opera o Witnix como opera o TalkTrack hoje.</span></li>
+      <li><b>2</b><span>Captura e fim de reunião usam APIs do Windows; o token fica no Credential Manager.</span></li>
+      <li><b>3</b><span>O fim de reunião vem do app de reunião soltando o microfone, não do áudio.</span></li>
+      <li><b>4</b><span>Whisper e PLDA do Hugging Face (PLDA com token), segmentação do sherpa-onnx, embedder de voz dos releases do Witnix e MiniLM.</span></li>
+      <li><b>5</b><span>Atualizações vêm dos releases do GitHub.</span></li>
+      <li><b>6</b><span>Mesmas gravações e perfis de voz, um app de cada vez.</span></li>
+    </ol>
+  </figure>
+</section>
+
+<section class="stack">
+  <span class="eyebrow">C4 · nível 2</span>
+  <h2>Contêineres</h2>
+  <figure>
+    <div class="mmd"><pre class="mermaid">
+flowchart LR
+  subgraph TTN["Witnix (um pacote)"]
+    APP["[CONTÊINER]<br/>Witnix.App<br/>Avalonia · bandeja"]
+    HOST["[CONTÊINER]<br/>Witnix.Host<br/>captura · sessão · fila de jobs"]
+    WK["[CONTÊINER]<br/>Witnix.Worker<br/>VAD · Whisper · diarização · busca"]
+  end
+  REC[("Pasta de gravações<br/>áudio · metadata · transcript")]
+  VP[("~/.talktrack<br/>voice_profiles.json")]
+  OWN[("~/.witnix<br/>settings · jobs · logs · cache")]
+  APP <-->|"1 · comandos, estado, níveis"| HOST
+  HOST <-->|"2 · lotes ao vivo, jobs, resultados"| WK
+  HOST -->|"3 · grava áudio, metadata, transcript, falantes"| REC
+  WK -.->|"4 · lê áudio, inclusive crescendo"| REC
+  HOST <-->|"5 · perfis (opt-in)"| VP
+  APP -.->|"6 · lê para exibir"| REC
+  HOST --- OWN
+  WK --- OWN
+  classDef novo fill:#e5edf7,stroke:#2b5b91,stroke-dasharray:5 3,stroke-width:2px,color:#18212d
+  classDef existente fill:#eeeeee,stroke:#999999,color:#18212d
+  class APP,HOST,WK,OWN novo
+  class REC,VP existente
+    </pre></div>
+    <figcaption>A peça que pode cair (Worker, com driver de GPU) está isolada da que não pode cair (Host, com a captura).</figcaption>
+    <ol class="legend">
+      <li><b>1</b><span>Named pipe do usuário. Fechar a janela deixa a UI na bandeja; se a UI cair, o Host a relança.</span></li>
+      <li><b>2</b><span>Lotes ao vivo, jobs pós-Stop e embeddings de busca; resultados voltam ao Host.</span></li>
+      <li><b>3</b><span>O Host é o único escritor da pasta da gravação, inclusive das edições feitas na UI.</span></li>
+      <li><b>4</b><span>O áudio não passa pelo pipe: o Worker lê os arquivos do disco.</span></li>
+      <li><b>5</b><span>Perfis só com a opção ligada, relidos antes de cada escrita.</span></li>
+      <li><b>6</b><span>A UI lê os arquivos da gravação para exibir.</span></li>
+    </ol>
+  </figure>
+</section>
+
+<section class="stack">
+  <span class="eyebrow">Dinâmico · caminho crítico</span>
+  <h2>Pipeline de processamento</h2>
+  <figure>
+    <div class="mmd"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant A as App
+  participant H as Host
+  participant D as Disco
+  participant W as Worker
+  A->>H: Gravar
+  H->>D: metadata.json provisório, WAV de mic e sistema (flush 5 s)
+  loop a cada 10 s, se a transcrição ao vivo estiver ligada
+    H->>W: Lote ao vivo (fala assentada até t)
+    W->>D: Lê WAV crescendo
+    W-->>H: Segmentos
+  end
+  A->>H: Parar (ou fim de reunião confirmado)
+  H->>D: Fecha WAV, mixa combined_audio.wav, completa metadata.json
+  H->>D: Registra o job em jobs.json
+  H->>W: Job: cauda da transcrição + diarização
+  W-->>H: Segmentos da cauda
+  H->>D: transcript.json (texto sem falantes)
+  H-->>A: Texto disponível (o usuário pode editar)
+  par Segmentação na CPU
+    W->>W: segmentation-3.0 (ONNX Runtime CPU)
+  and Embeddings na GPU
+    W->>W: WeSpeaker (OpenVINO, GPU)
+  end
+  W->>W: VBx + PLDA, atribuição por janela
+  W-->>H: Falantes, centroides, matches de perfil
+  H->>D: Aplica falantes sobre o transcript atual (preserva edições)
+  H->>D: speaker_embeddings.json e voice_matches.json, se perfis ligados
+  H->>D: Remove o job de jobs.json
+  H-->>A: Job concluído
+    </pre></div>
+    <figcaption>Depois do Stop sobram a cauda e a diarização, e as duas são mais curtas que no Python.</figcaption>
+    <ol class="legend">
+      <li><b>2</b><span>O <code>metadata.json</code> provisório marca a gravação em andamento; uma gravação sem fim é recuperada na próxima subida.</span></li>
+      <li><b>3–6</b><span>A transcrição ao vivo deixa só a cauda para depois do Stop.</span></li>
+      <li><b>8–10</b><span>O job fica registrado em disco antes de rodar.</span></li>
+      <li><b>13–14</b><span>O texto aparece antes da diarização, como no Python.</span></li>
+      <li><b>15–16</b><span>Segmentação e embeddings em paralelo: diarização 1,7–2x mais rápida.</span></li>
+      <li><b>19</b><span>Só os falantes são aplicados sobre o <code>transcript.json</code> atual; edições feitas no meio ficam.</span></li>
+    </ol>
+  </figure>
+</section>
+
+<section class="stack">
+  <span class="eyebrow">Dinâmico · caminho de falha</span>
+  <h2>Falha do Worker no meio do job</h2>
+  <figure>
+    <div class="mmd"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant A as App
+  participant H as Host
+  participant W as Worker
+  participant W2 as Worker (novo)
+  H->>W: Job (gravação X)
+  W--xH: Pipe cai (crash) ou lote passa do timeout (trava)
+  H->>W: Mata o processo, se ainda vivo
+  H-->>A: "Reprocessando gravação X na CPU"
+  H->>W2: Sobe o Worker e reenvia o job, forçando CPU
+  alt Segunda tentativa conclui
+    W2-->>H: Resultado
+    H-->>A: Job concluído
+  else Falha de novo
+    H-->>A: Job falhou: áudio preservado, reprocessar manualmente
+  end
+    </pre></div>
+    <figcaption>Uma falha de GPU nunca chega à gravação, e uma GPU que trava sempre não derruba o job, porque a segunda tentativa é na CPU.</figcaption>
+  </figure>
+</section>
+
+<section class="stack">
+  <span class="eyebrow">Estrutura</span>
+  <h2>Solution</h2>
+  <pre class="tree">Witnix/
+  src/
+    Witnix.Core/              modelos e formatos (gravação, transcript, perfis, .npy); sem dependência de plataforma
+    Witnix.Contracts/         interfaces e DTOs do IPC (StreamJsonRpc)
+    Witnix.Inference/         VAD, Whisper (OpenVINO GenAI), fbank, segmentação, embeddings, VBx/PLDA, MiniLM; vem da PoC
+    Witnix.Audio/             abstrações de captura, ChunkWriter, mixer, resampler, leitura de MP3
+    Witnix.Platform.Windows/  NAudio (mic, loopback, por processo), fim de reunião, Credential Manager, Menu Iniciar
+    Witnix.Host/              executável: sessão, fila de jobs, escritor das pastas, ciclo de vida
+    Witnix.Worker/            executável: inferência
+    Witnix.App/               executável: UI Avalonia e bandeja
+  tests/
+    &lt;um projeto por biblioteca&gt;
+    Witnix.Contract.Tests/    lê e grava amostras reais dos formatos do TalkTrack Python</pre>
+  <figure>
+    <div class="mmd"><pre class="mermaid">
+flowchart TB
+  App[Witnix.App] --> Contracts
+  App --> Core
+  Host[Witnix.Host] --> Contracts
+  Host --> Audio
+  Host --> PW[Platform.Windows]
+  Host --> Core
+  Worker[Witnix.Worker] --> Contracts
+  Worker --> Inference
+  Worker --> Core
+  PW --> Audio
+  Inference --> Core
+  Audio --> Core
+    </pre></div>
+    <figcaption>O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Platform.Windows é a peça que outra plataforma substituiria.</figcaption>
+  </figure>
+</section>
+
+<section class="stack">
+  <h2>Decisões</h2>
+  <div class="adrs">
+    <article class="adr wide">
+      <div class="hd"><span class="id">ADR-01</span><span class="pill ok">Aceita</span></div>
+      <h3>O app roda em três processos: UI, Host de captura e Worker de inferência</h3>
+      <dl>
+        <dt>Contexto</dt><dd>O Python roda tudo num processo; o <code>generate()</code> do OpenVINO só pode ser interrompido entre lotes de 60 s; uma trava ou queda do driver de GPU derruba o processo inteiro, inclusive a captura; a inferência chega a 3,1 GB de pico.</dd>
+        <dt>Decisão</dt><dd>UI (Witnix.App), captura com sessão (Witnix.Host) e inferência (Witnix.Worker) são processos separados. O áudio passa pelo disco; o IPC leva comandos, estado, níveis e resultados.</dd>
+        <dt>Descartadas</dt><dd>Processo único (queda nativa leva a gravação); UI e captura juntas (queda da UI leva a gravação); captura e inferência juntas (junta as duas peças que mais caem).</dd>
+        <dt>Consequências</dt><dd>A gravação sobrevive à queda da UI e da GPU. Cancelar um job mata o Worker na hora, e o próximo job paga a recarga dos modelos (4,4 s na CPU; na GPU, recompilação com cache em disco). Três executáveis e dois canais de IPC.</dd>
+      </dl>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-02</span><span class="pill ok">Aceita</span></div>
+      <h3>O Host é dono da gravação e da fila de jobs</h3>
+      <p>Processo do usuário, não Windows Service: um serviço roda na sessão 0, fora da sessão de áudio do usuário e sem o <code>HKCU</code> do fim de reunião. Ao parar, o Host registra o job em <code>~/.witnix/jobs.json</code> e manda o Worker processar.</p>
+      <p class="cons">Ao subir, retoma os jobs registrados e recupera gravações com <code>metadata.json</code> sem fim.</p>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-03</span><span class="pill ok">Aceita</span></div>
+      <h3>O Host sobe com a UI, tem uma instância só e encerra com "Sair"</h3>
+      <ul>
+        <li>A UI inicia o Host; um mutex nomeado garante uma instância por usuário.</li>
+        <li>Fechar a janela deixa o app na bandeja; "Sair" pede para parar a gravação e encerra os três processos.</li>
+        <li>Se a UI cair, o Host a relança.</li>
+        <li>Atualização do Velopack só se aplica sem gravação e sem job.</li>
+        <li>O Worker fica residente enquanto o app está aberto.</li>
+      </ul>
+      <p class="cons">Iniciar com o Windows fica fora da v1.</p>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-04</span><span class="pill ok">Aceita</span></div>
+      <h3>O Host é o único que escreve na pasta da gravação</h3>
+      <p>Resultados do Worker e edições da UI passam pelo Host, que grava de forma atômica. Ao fim da diarização, aplica só os falantes sobre o <code>transcript.json</code> atual. Ao começar a gravar, grava um <code>metadata.json</code> provisório, sem fim.</p>
+      <p class="cons">Um Worker que morre não deixa arquivo pela metade, e cada job continua preso à gravação em que nasceu.</p>
+    </article>
+    <article class="adr wide">
+      <div class="hd"><span class="id">ADR-05</span><span class="pill ok">Aceita</span></div>
+      <h3>Jobs seriais, com prioridade para a transcrição ao vivo a cada fronteira de lote</h3>
+      <dl>
+        <dt>Contexto</dt><dd>A GPU é uma só, e o OpenVINO não a solta no meio de um lote. Pode haver gravação ao vivo enquanto o job da anterior roda.</dd>
+        <dt>Decisão</dt><dd>A fila de jobs é do Host e roda um job por vez (transcrever, diarizar, gravar). A fila de lotes é do Worker; lotes ao vivo passam à frente a cada fronteira de lote. Lote = até 60 s de fala no Whisper, ou 32 janelas no embedding. Se o Worker morre, os lotes pendentes se perdem: o Host reenvia o job, e o ao vivo recomeça do último trecho transcrito.</dd>
+        <dt>Descartadas</dt><dd>Pipeline entre jobs: duas gravações seguidas na fila são raras, e ele complica a regra de um job por gravação.</dd>
+        <dt>Consequências</dt><dd>Um lote ao vivo espera, no máximo, um lote do job em curso.</dd>
+      </dl>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-06</span><span class="pill ok">Aceita</span></div>
+      <h3>Named pipe com StreamJsonRpc, restrito ao usuário atual</h3>
+      <p>As interfaces C# em Witnix.Contracts são o contrato; eventos levam níveis e progresso. Os dois pipes usam <code>PipeOptions.CurrentUserOnly</code>; o Worker só aceita o Host que o criou, por um segredo passado ao subir. Os três executáveis trocam a versão ao conectar.</p>
+      <p class="cons">Descartado gRPC: contrato entre linguagens não compra nada entre três processos .NET do mesmo pacote, e exige Kestrel. No Linux e no macOS, o pipe vira Unix socket.</p>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-07</span><span class="pill ok">Aceita</span></div>
+      <h3>A UI é Avalonia</h3>
+      <p>Só uma UI que já nasce multiplataforma evita reescrever ~8 mil linhas de tela quando a multiplataforma vier. O específico do Windows fica em Witnix.Platform.Windows, atrás de interfaces.</p>
+      <p class="cons">Descartados: WPF ou WinUI 3 (só Windows); WPF agora e Avalonia depois (paga a UI duas vezes).</p>
+    </article>
+    <article class="adr wide">
+      <div class="hd"><span class="id">ADR-08</span><span class="pill ok">Aceita</span></div>
+      <h3>A inferência usa OpenVINO na GPU Intel, com a CPU como fallback no mesmo motor</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Etapa</th><th>Primário</th><th>Fallback</th></tr></thead>
+        <tbody>
+          <tr><td>VAD Silero</td><td>ONNX Runtime CPU</td><td>—</td></tr>
+          <tr><td>Whisper large-v3-turbo int8</td><td>OpenVINO GenAI GPU</td><td>OpenVINO GenAI CPU</td></tr>
+          <tr><td>Segmentação 3.0</td><td>ONNX Runtime CPU</td><td>—</td></tr>
+          <tr><td>Embeddings WeSpeaker</td><td>OpenVINO C API GPU</td><td>OpenVINO C API CPU</td></tr>
+        </tbody>
+      </table></div>
+      <ul>
+        <li>Um OpenVINO só: Whisper e embedder usam o runtime 2026.4.1, o embedder pela C API, que lê o ONNX direto. O pacote do ONNX Runtime com OpenVINO traz outra versão (2025.4.1) do mesmo <code>openvino.dll</code>, e as duas não convivem num processo. O ONNX Runtime fica só para os modelos de CPU (VAD e segmentação).</li>
+        <li>Falha da GPU ao carregar ou no meio do job: o Worker usa a CPU. Na reunião de 15 min, o fallback leva 265 s, contra 700 s do faster-whisper do Python, com texto mais próximo do da GPU.</li>
+        <li>O Python troca de motor porque lá a falha comum é pacote ausente ou driver. No .NET o OpenVINO vai no instalador, e o plugin de CPU não usa o driver da GPU. Plano B se o OpenVINO não carregar: Whisper.net em CPU.</li>
+        <li>A transcrição ao vivo funciona na GPU e na CPU; na CPU vem desligada por padrão, porque disputa CPU com a captura.</li>
+      </ul>
+      <p class="cons">NVIDIA fica fora da v1.</p>
+    </article>
+    <article class="adr wide">
+      <div class="hd"><span class="id">ADR-09</span><span class="pill conf">Aceita · a confirmar</span></div>
+      <h3>Os modelos de diarização vêm de fontes públicas, baixados no primeiro uso</h3>
+      <dl>
+        <dt>Decisão</dt><dd>No instalador, só o VAD Silero (MIT, 2 MB). Baixados no primeiro uso, com retomada e verificação de hash: Whisper do Hugging Face (~800 MB); segmentação 3.0 ONNX do release do sherpa-onnx (MIT, CNRS); embedder de voz montado do WeSpeaker <code>voxceleb_resnet34_LM</code> público (CC-BY-4.0) por um script do build e publicado nos releases do Witnix, com atribuição; PLDA do community-1 com o token do usuário; MiniLM no primeiro uso da busca. Sem token ou sem PLDA, a diarização simples assume.</dd>
+        <dt>Descartadas</dt><dd>Baixar os pesos PyTorch com o token e injetá-los num grafo ONNX próprio: exigiria ler checkpoint PyTorch em .NET, sem ganho de qualidade.</dd>
+        <dt>Consequências</dt><dd>O instalador não leva peso de modelo gated. Um THIRD-PARTY-NOTICES lista os modelos e a atribuição da CC-BY.</dd>
+      </dl>
+      <p class="tbc"><b>A confirmar:</b> as licenças da segmentação e do PLDA, com o autor, nos model cards. Se não se confirmar: a peça passa a ser baixada do Hugging Face com o token.</p>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-10</span><span class="pill ok">Aceita</span></div>
+      <h3>Gravações e perfis de voz são lidos e gravados no lugar, nos formatos do Python</h3>
+      <ul>
+        <li>JSON lido como <code>JsonNode</code>, preservando campos desconhecidos; escrita atômica; perfis relidos antes de gravar.</li>
+        <li>Perfis opt-in, uma contribuição por gravação e falante, <code>model</code> = <code>pyannote/speaker-diarization-community-1</code>.</li>
+        <li>Cache da busca em <code>embeddings.dotnet.npz</code>, separado do <code>embeddings.npz</code> do Python.</li>
+        <li>Os dois apps não rodam ao mesmo tempo; o README do projeto diz isso.</li>
+      </ul>
+      <p class="cons">Os formatos do Python viram contrato, cobertos por testes com amostras reais.</p>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-11</span><span class="pill ok">Aceita</span></div>
+      <h3>A configuração é importada uma vez para um arquivo próprio</h3>
+      <p>Na primeira execução, o app lê <code>~/.talktrack/settings.json</code> e grava <code>~/.witnix/settings.json</code>, com a mesma pasta de gravações. Chaves de IA e valores sem equivalente (<code>device: "cuda"</code>, nomes de modelo do faster-whisper) ficam para trás.</p>
+      <p class="cons">Os dois apps nunca escrevem o mesmo arquivo de configuração.</p>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-12</span><span class="pill ok">Aceita</span></div>
+      <h3>O token fica no Credential Manager</h3>
+      <p>Uma interface <code>ISecretStore</code> guarda o token do Hugging Face no Windows Credential Manager, importado do <code>settings.json</code> na primeira execução. O app .NET nunca grava segredo em texto puro.</p>
+      <p class="cons">Linux e macOS: libsecret e Keychain atrás da mesma interface.</p>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-13</span><span class="pill ok">Aceita</span></div>
+      <h3>Distribuição por Velopack, self-contained, com atualização pelo GitHub Releases</h3>
+      <p>O Velopack gera um <code>Setup.exe</code> que instala por usuário em <code>%LocalAppData%</code>, sem admin, e aplica atualizações delta dos releases do GitHub. O pacote leva o .NET e as DLLs do OpenVINO.</p>
+      <p class="cons">Descartados: MSIX (certificado ou Store; virtualiza registro e arquivos, risco para o Host) e zip (sem atualização). Sem assinatura, o SmartScreen avisa no primeiro download; voltar de versão é instalar o release anterior.</p>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-14</span><span class="pill ok">Aceita</span></div>
+      <h3>Repositório novo, que credita o TalkTrack original</h3>
+      <p>Repositório novo, não fork: a stack é outra e não haverá merge de volta. O README declara o port; o <code>LICENSE</code> MIT mantém o copyright do original junto do autor do port.</p>
+      <ul><li>Nome "Witnix", a confirmar com o mantenedor antes do release público <span class="item-st conf">A confirmar</span></li></ul>
+    </article>
+    <article class="adr">
+      <div class="hd"><span class="id">ADR-15</span><span class="pill ok">Aceita</span></div>
+      <h3>A captura usa NAudio.Wasapi</h3>
+      <p>Microfone, loopback do dispositivo e loopback por processo usam o <code>WasapiRecorder</code> do NAudio 3, em vez de portar o COM do Python. O engine entrega float32 mono na taxa do dispositivo; a reamostragem para 16 kHz é do app, com estado entre blocos. Thread de captura em MMCSS "Pro Audio", Host acima do normal, Worker abaixo do normal.</p>
+      <p class="cons">O loopback não entrega pacotes quando nada toca: as lacunas são preenchidas com silêncio pelo relógio, e a trilha do sistema mantém a linha do tempo.</p>
+    </article>
+  </div>
+</section>
+
+<section class="stack">
+  <h2>Impacto</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Repositório</th><th>O que muda</th><th>Quem implementa</th><th>Tamanho</th><th>Migração</th></tr></thead>
+    <tbody>
+      <tr><td><code>Witnix</code> (novo)</td><td>Todo o app: solution, CI e instalador</td><td class="who">autor</td><td>G (UI ~45%, Host e captura ~25%, Worker ~15% da PoC, Core e formatos ~15%)</td><td>importa configuração e token na primeira execução</td></tr>
+      <tr><td><code>talktrack-dotnet-poc</code></td><td>Código de inferência migra para Witnix.Inference; a exportação do embedder gated não vai junto</td><td class="who">autor</td><td>P</td><td>—</td></tr>
+      <tr><td><code>TalkTrack</code> (Python)</td><td>Nada muda; continua lendo e gravando os mesmos arquivos</td><td class="who">—</td><td>—</td><td>—</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="stack">
+  <h2>Operação e falhas</h2>
+  <ul class="facts prose">
+    <li><b>Logs.</b> Um arquivo rotativo por processo em <code>~/.witnix/logs</code>, por 14 dias; cada job registra o tempo de cada etapa e o dispositivo; sem texto de reunião nem nomes; "Abrir pasta de logs" no menu Ajuda.</li>
+    <li><b>Worker cai ou trava.</b> Pipe caído ou lote além do timeout (3x a duração de áudio do lote, mínimo 60 s): o Host mata, sobe outro e reenvia o job uma vez, forçando a CPU. Falhou de novo: job falho, áudio preservado, reprocessar manualmente.</li>
+    <li><b>Transcrição ao vivo falha.</b> A gravação é transcrita inteira no job normal.</li>
+    <li><b>GPU falha.</b> O Worker usa o fallback de CPU do mesmo motor e registra a troca.</li>
+    <li><b>UI cai.</b> O Host continua gravando e relança a UI.</li>
+    <li><b>Host cai.</b> Os WAV ficam no disco até o último flush (5 s). Na próxima subida, a gravação com <code>metadata.json</code> sem fim é recuperada e os jobs de <code>jobs.json</code> são retomados.</li>
+    <li><b>Cancelar.</b> Mata o Worker na hora.</li>
+    <li><b>Download de modelo.</b> Retoma de onde parou e confere o hash. Hugging Face fora do ar: mensagem clara, a gravação continua possível e a diarização simples assume.</li>
+    <li><b>Versões.</b> Os três executáveis saem no mesmo pacote e trocam a versão ao conectar; atualização só sem gravação e sem job.</li>
+    <li><b>Rollback.</b> Instalar o release anterior. Os dados não mudam de formato, e o app Python funciona a qualquer momento.</li>
+  </ul>
+</section>
+
+<section class="stack">
+  <h2>Riscos</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Risco</th><th>Probabilidade · impacto</th><th>Mitigação</th><th>Dono</th></tr></thead>
+    <tbody>
+      <tr><td>A captura por processo repete os bugs de bring-up do Python</td><td class="sev">baixa · alto</td><td>NAudio já implementa; invariantes como testes; loopback do dispositivo primeiro (onda 1)</td><td class="who">autor</td></tr>
+      <tr><td>Mudança de formato no TalkTrack Python quebra a leitura no lugar</td><td class="sev">média · médio</td><td>Testes de contrato com amostras reais; campos desconhecidos preservados</td><td class="who">autor</td></tr>
+      <tr><td>O usuário abre os dois apps ao mesmo tempo: o Python toma uma gravação .NET em andamento por órfã, ou perde uma atualização de perfil</td><td class="sev">baixa · médio</td><td>README do projeto orienta; o <code>metadata.json</code> provisório evita a recuperação falsa</td><td class="who">autor</td></tr>
+      <tr><td>Antivírus corporativo barra executável novo sem assinatura (o Bitdefender Endpoint Security negou a execução do App e do Host publicados, com o AppLocker liberando)</td><td class="sev">alta em máquina corporativa · alto</td><td>Assinatura de código; até lá, exclusão pedida ao TI</td><td class="who">autor</td></tr>
+      <tr><td>O IPC traz novos modos de falha (pipe caído, versões diferentes)</td><td class="sev">média · baixo</td><td>Mesmo pacote; troca de versão; o Host reinicia o Worker</td><td class="who">autor</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="stack">
+  <h2>Pendências</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>O que falta</th><th>O que bloqueia</th><th>Quem resolve</th><th>Quando</th></tr></thead>
+    <tbody>
+      <tr><td>Conferir as licenças da segmentação (sherpa-onnx, CNRS) e do PLDA do community-1</td><td>Confirmação da ADR-09; release público</td><td class="who">autor</td><td class="who">antes da onda 3</td></tr>
+      <tr><td>Avisar o mantenedor do TalkTrack e confirmar o nome Witnix</td><td>Nome na ADR-14; release público</td><td class="who">autor</td><td class="who">antes da onda 3</td></tr>
+      <tr><td>Decidir a assinatura de código (Azure Trusted Signing ou aceitar o SmartScreen). Em máquina corporativa, sem assinatura o antivírus pode barrar o app</td><td>Instalação do release público, sobretudo em empresas</td><td class="who">autor</td><td class="who">onda 3</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="stack">
+  <h2>Entrega</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Onda</th><th>Entrega</th><th>Destrava</th></tr></thead>
+    <tbody>
+      <tr><td>0 · Fundação</td><td>Solution, contratos de IPC com acesso restrito, leitores e escritores dos formatos com testes de contrato, CI, instalador vazio</td><td>todas as outras</td></tr>
+      <tr><td>1 · O básico</td><td><b>Host:</b> microfone, loopback do dispositivo, ChunkWriter, mix, <code>metadata.json</code> provisório, fila de jobs persistida, ciclo de vida. <b>Worker:</b> VAD, transcrição, diarização completa e simples, perfis. <b>UI:</b> gravar, parar, lista, transcrição com tocar trecho e edição, nomear falantes, configurações, setup do token. Leitura de MP3</td><td>uso diário no lugar do Python</td></tr>
+      <tr><td>2 · Paridade de uso</td><td>Transcrição ao vivo, fim de reunião, bandeja, medidores e waveform, segundo microfone, mute e ganho, aviso de captura silenciosa, captura por app</td><td>v1 completa no gravar e transcrever</td></tr>
+      <tr><td>3 · v1</td><td>Busca semântica, localizar e substituir, desfazer, notas, exportar TXT, renomear e excluir em lote, gerenciar perfis, status do sistema, THIRD-PARTY-NOTICES, empacotamento final</td><td>release público</td></tr>
+      <tr><td>Depois</td><td>IA, gravação automática, parada por silêncio, escolha de modelo, exportar SRT e JSON, gerar MP3, NVIDIA, Linux e macOS, pipeline entre jobs</td><td>—</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="facts prose">
+    <li><b>Captura por app na onda 2</b>: é a parte mais frágil, e as reuniões do Teams dependem do loopback do dispositivo, que entra na onda 1.</li>
+    <li><b>Pré-requisitos</b>: token do Hugging Face com os termos do community-1 aceitos (diarização completa); GPU Intel com driver atual (aceleração).</li>
+    <li><b>Convivência</b>: os dois apps ficam instalados durante a transição, um aberto por vez. Voltar ao Python não exige migração.</li>
+  </ul>
+</section>
+
+<section class="stack">
+  <h2>Vocabulário</h2>
+  <dl class="vocab">
+    <dt>Diarização</dt><dd>Separar o áudio por falante ("quem falou quando").</dd>
+    <dt>Diarização simples</dt><dd>Separa "Você" (microfone) de "Remoto" (sistema), sem modelo.</dd>
+    <dt>VAD</dt><dd>Detecção de voz. Corta o silêncio antes do Whisper, que inventa texto sobre silêncio.</dd>
+    <dt>Fala assentada</dt><dd>Trecho de fala que terminou há pelo menos 3 s e não muda mais.</dd>
+    <dt>Cauda</dt><dd>O trecho final que a transcrição ao vivo ainda não processou no Stop.</dd>
+    <dt>Lote</dt><dd>A unidade de trabalho da GPU: até 60 s de fala no Whisper, ou 32 janelas de 10 s no embedding. A fronteira de lote é o único ponto em que outro trabalho pode entrar na GPU.</dd>
+    <dt>fbank</dt><dd>As características de áudio (bancos de filtros na escala mel) que entram na rede de voz.</dd>
+    <dt>VBx e PLDA</dt><dd>O método de agrupamento de falantes do pyannote community-1; o PLDA é a transformação estatística aplicada aos embeddings antes do agrupamento.</dd>
+    <dt>Embedding de voz</dt><dd>Vetor de 256 números que representa a voz de um falante. O perfil de voz é a média dos embeddings das gravações em que o usuário nomeou a pessoa.</dd>
+    <dt>Self-contained, trimming</dt><dd>O app leva o próprio runtime .NET; o trimming remove do pacote o código do runtime que o app não usa.</dd>
+    <dt>Ondas</dt><dd>As etapas de entrega da seção Entrega.</dd>
+  </dl>
+</section>
+
+</div>
