@@ -1,5 +1,17 @@
 # Publishes a version: push a tag such as v1.0.0. Builds and tests, packs the installer with
 # Velopack and uploads it to a GitHub release of the same name, where the app's updater finds it.
+#
+# Code signing (SignPath Foundation) runs when the repository variable SIGNPATH_ORGANIZATION_ID is
+# set; until then releases go out unsigned. Needs:
+#   secret   SIGNPATH_API_TOKEN       a SignPath CI user that may submit to the signing policy
+#   variable SIGNPATH_ORGANIZATION_ID
+#   variable SIGNPATH_PROJECT_SLUG    (default: witnix)
+#   variable SIGNPATH_POLICY_SLUG     (default: release-signing)
+# and the artifact configurations "app" and "setup" in SignPath (build/signpath/*.xml). Each
+# signing request waits for a manual approval in SignPath: two per release.
+#
+# winget: when the secret WINGET_TOKEN is set (a classic token with public_repo, of an account with a
+# fork of microsoft/winget-pkgs), a pull request with the new version is opened there.
 name: Release
 
 on:
@@ -8,10 +20,16 @@ on:
 
 permissions:
   contents: write
+  actions: read
+
+env:
+  SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
 
 jobs:
   release:
     runs-on: windows-latest
+    # time to approve both signing requests
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -19,14 +37,116 @@ jobs:
           global-json-file: global.json
       - run: dotnet build Witnix.slnx -c Release
       - run: dotnet test --solution Witnix.slnx -c Release --no-build
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: '"value=$($env:GITHUB_REF_NAME.TrimStart(''v''))" >> $env:GITHUB_OUTPUT'
+
+      - name: Publish
+        shell: pwsh
+        run: pwsh build/pack.ps1 -Version ${{ steps.version.outputs.value }} -Step publish
+
+      # only Witnix's own binaries are signed; the third-party ones are left as they come
+      - name: Collect the binaries to sign
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory artifacts/sign-app | Out-Null
+          Get-ChildItem artifacts/publish -File | Where-Object { $_.Name -match '^Witnix(\..+)?\.(exe|dll)$' } |
+            Copy-Item -Destination artifacts/sign-app
+          Get-ChildItem artifacts/sign-app | Select-Object -ExpandProperty Name
+      - name: Upload the binaries to sign
+        if: env.SIGN == 'true'
+        id: unsigned-app
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app
+          path: artifacts/sign-app/*
+      - name: Sign the binaries
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'witnix' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.value }}"
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: artifacts/signed-app
+      - name: Put the signed binaries back
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item artifacts/signed-app/* artifacts/publish -Force
+
       - name: Pack
         shell: pwsh
-        run: pwsh build/pack.ps1 -Version $env:GITHUB_REF_NAME.TrimStart('v')
+        run: pwsh build/pack.ps1 -Version ${{ steps.version.outputs.value }} -Step pack
+
+      - name: Upload the installer to sign
+        if: env.SIGN == 'true'
+        id: unsigned-setup
+        uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/releases/Witnix-win-Setup.exe
+          archive: false
+      - name: Sign the installer
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'witnix' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.value }}"
+          wait-for-completion-timeout-in-seconds: 7200
+          skip-decompress: true
+          output-artifact-directory: artifacts/signed-setup
+      - name: Put the signed installer back
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: Copy-Item artifacts/signed-setup/Witnix-win-Setup.exe artifacts/releases -Force
+
       - name: Upload to the release
         shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $version = $env:GITHUB_REF_NAME.TrimStart('v')
           dotnet vpk upload github --outputDir artifacts/releases --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" `
-            --token $env:GITHUB_TOKEN --tag $env:GITHUB_REF_NAME --releaseName "Witnix $version" --publish
+            --token $env:GITHUB_TOKEN --tag $env:GITHUB_REF_NAME --releaseName "Witnix ${{ steps.version.outputs.value }}" --publish
+      # SignPath Foundation asks for the code signing policy on the release pages
+      - name: Release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notes = @"
+          Download **Witnix-win-Setup.exe** below and run it, or install with ``winget install RaphaelNunes.Witnix``. The app updates itself.
+
+          [Code signing policy](https://github.com/$env:GITHUB_REPOSITORY#code-signing-policy)
+          "@
+          gh release edit $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --notes $notes
+
+  winget:
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - name: Check for the token
+        id: token
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: '"set=$(-not [string]::IsNullOrEmpty($env:WINGET_TOKEN))" >> $env:GITHUB_OUTPUT'
+      - name: Open the winget-pkgs pull request
+        if: steps.token.outputs.set == 'True'
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: RaphaelNunes.Witnix
+          installers-regex: 'Setup\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "setup": the installer Velopack builds from the signed binaries,
+     uploaded as a single file (upload-artifact archive: false). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <pe-file path="Witnix-win-Setup.exe" product-name="Witnix" product-version="${version}">
+    <authenticode-sign />
+  </pe-file>
+</artifact-configuration>

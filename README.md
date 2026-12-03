@@ -32,9 +32,11 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 - [Comparison with TalkTrack](#comparison-with-talktrack)
 - [Measured performance](#measured-performance)
 - [Using it next to TalkTrack](#using-it-next-to-talktrack)
+- [Install](#install)
 - [Requirements](#requirements)
 - [FAQ](#faq)
 - [Building from source](#building-from-source)
+- [Code signing policy](#code-signing-policy)
 - [Credits](#credits)
 - [License](#license)
 
@@ -137,6 +139,12 @@ Witnix reads and writes the same recordings folder and the same voice profiles (
 
 **Don't run both apps at the same time.** TalkTrack treats a recording folder without `metadata.json` as a crash leftover, and both apps update the voice profiles file.
 
+## Install
+
+Download `Witnix-win-Setup.exe` from the [latest release](https://github.com/raphaelm22/Witnix/releases/latest) and run it. It installs for your Windows user only (no administrator rights needed) and updates itself from then on.
+
+Until the installer is code signed and known to Windows, Microsoft Defender SmartScreen may say "Windows protected your PC". Choose **More info** and then **Run anyway**. See the [code signing policy](#code-signing-policy).
+
 ## Requirements
 
 - Windows 10 or 11 (per-app capture needs Windows 11).
@@ -177,6 +185,17 @@ pwsh build/pack.ps1          # installer in artifacts/releases
 ```
 
 `WITNIX_RECORDINGS=<folder>` makes the contract tests also read a real TalkTrack recordings folder (read only; nothing from it is copied).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [Raphael Nunes](https://github.com/raphaelm22)
+- Approvers: [Raphael Nunes](https://github.com/raphaelm22)
+
+Only binaries built from this repository's source by its [release workflow](.github/workflows/release.yml) on GitHub Actions are signed, and every signing request is approved by hand. Third-party libraries in the installer keep their own publishers' signatures.
+
+Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only network requests it makes are downloading models, runtimes and updates and checking a Hugging Face token you enter; see [Privacy](#privacy-your-meetings-stay-on-your-pc).
 
 ## Credits
 

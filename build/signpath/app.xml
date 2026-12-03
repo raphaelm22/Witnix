@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "app": the Witnix binaries of artifacts/publish, uploaded as a zip
+     by the release workflow before Velopack packs them. Third-party files are never in the zip. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file-set product-name="Witnix" product-version="${version}">
+      <include path="Witnix.exe" />
+      <include path="Witnix.*.exe" max-matches="unbounded" />
+      <include path="Witnix.*.dll" max-matches="unbounded" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>

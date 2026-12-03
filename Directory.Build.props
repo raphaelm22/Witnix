@@ -7,6 +7,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <InvariantGlobalization>false</InvariantGlobalization>
     <Version>1.0.0</Version>
+    <!-- the product version is the plain version, without +commit: code signing (SignPath) checks
+         that every signed binary of a release has the same one -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>Raphael Nunes</Authors>
     <Product>Witnix</Product>
     <!-- StreamJsonRpc's Microsoft.VisualStudio.Threading.Only references the WPF framework on Windows;
