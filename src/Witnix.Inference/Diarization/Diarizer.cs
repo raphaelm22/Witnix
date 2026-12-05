@@ -7,7 +7,7 @@ using Witnix.Inference.Transcription;
 namespace Witnix.Inference.Diarization;
 
 /// pyannote community-1 speaker diarization, reimplemented:
-/// 1. segmentation-3.0 on 10 s windows every 1 s (ONNX Runtime, CPU);
+/// 1. segmentation-3.0 on 10 s windows every 1 s (ONNX Runtime, CPU, several sessions side by side);
 /// 2. one WeSpeaker pass per window, each local speaker pooled with its own frame weights
 ///    (OpenVINO on the Intel GPU, or DirectML on an NVIDIA GPU, when it works), pipelined with 1 so both devices stay busy;
 /// 3. AHC + VBx with PLDA on the well-separated embeddings;
@@ -17,12 +17,18 @@ public sealed class Diarizer : IDisposable
 {
     public const int SampleRate = 16000;
     const int Win = 160000, Step = 16000, SegFrames = 589, FrameShift = 270, RecField = 991;
-    const int Batch = 32;               // embedding and segmentation batch, fixed for the GPU
+    const int Batch = 32;               // embedding batch, fixed for the GPU
+    // segmentation: several small sessions side by side instead of one with many threads, as
+    // its LSTM is sequential in time and uses extra threads poorly. On 20 cores, 5 x 4 threads
+    // with batches of 8 segment 1.55x faster than 1 x 10 threads with batches of 32, same
+    // output and about the same memory (the SincNet activations grow with the batch); with the
+    // embedder on the NVIDIA GPU a 112 min meeting diarized in 41 s instead of 88 s
+    const int SegBatch = 8, SegThreads = 4;
     const double MinActiveRatio = 0.2;  // pyannote: embeddings trained on need 20% clean frames
     static readonly int FbankFrames = Fbank.NumFrames(Win);
     static readonly int[][] Powerset = [[], [0], [1], [2], [0, 1], [0, 2], [1, 2]];
 
-    readonly InferenceSession segmentation;
+    readonly InferenceSession[] segmentation;
     readonly string embedderPath;
     readonly string? cacheDir;
     readonly Plda plda;
@@ -36,9 +42,10 @@ public sealed class Diarizer : IDisposable
         var o = new SessionOptions
         {
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
-            IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2),
+            IntraOpNumThreads = Math.Min(SegThreads, Environment.ProcessorCount),
         };
-        segmentation = new InferenceSession(segmentationModel, o);
+        segmentation = new InferenceSession[Math.Max(1, Environment.ProcessorCount / SegThreads)];
+        for (var i = 0; i < segmentation.Length; i++) segmentation[i] = new InferenceSession(segmentationModel, o);
         embedderPath = embedderModel;
         this.plda = plda;
         this.cacheDir = cacheDir;
@@ -94,43 +101,65 @@ public sealed class Diarizer : IDisposable
         var windows = starts.Count;
         var active = new bool[windows][,];
 
-        // 1) segmentation on the CPU, one batch ahead of the embeddings
-        var segmented = new SemaphoreSlim(0);
+        // 1) segmentation on the CPU, ahead of the embeddings: each session takes the next batch
+        //    of SegBatch windows; segDone[j] is set when batch j is in `active`
+        var segBatches = (windows + SegBatch - 1) / SegBatch;
+        var segDone = new ManualResetEventSlim[segBatches];
+        for (var j = 0; j < segBatches; j++) segDone[j] = new ManualResetEventSlim();
+        var nextSeg = -1;
         using var stopSegmentation = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var segTask = Task.Run(() =>
+        // all sessions only when the embedder is on the NVIDIA GPU, where segmentation is the
+        // bottleneck; the Intel GPU shares power and memory with the CPU, and the CPU embedder
+        // needs the cores, so there half (as many threads as one session had before) is faster
+        var segSessions = embedder!.Device == "NVIDIA" ? segmentation : segmentation[..Math.Max(1, segmentation.Length / 2)];
+        var segTask = Task.WhenAll(segSessions.Select(session => Task.Run(() =>
         {
-            for (var b0 = 0; b0 < windows; b0 += Batch)
+            try
             {
-                stopSegmentation.Token.ThrowIfCancellationRequested();
-                var n = Math.Min(Batch, windows - b0);
-                var x = new DenseTensor<float>([n, 1, Win]);
-                for (var i = 0; i < n; i++)
+                int j;
+                while ((j = Interlocked.Increment(ref nextSeg)) < segBatches)
                 {
-                    var s = starts[b0 + i];
-                    audio.AsSpan(s, Math.Min(Win, audio.Length - s)).CopyTo(x.Buffer.Span.Slice(i * Win));
+                    stopSegmentation.Token.ThrowIfCancellationRequested();
+                    Segment(session, j * SegBatch);
+                    segDone[j].Set();
                 }
-                using var r = segmentation.Run([NamedOnnxValue.CreateFromTensor("x", x)]);
-                var y = r.First().AsTensor<float>();
-                for (var i = 0; i < n; i++)
-                {
-                    var a = new bool[SegFrames, 3];
-                    for (var f = 0; f < SegFrames; f++)
-                    {
-                        int best = 0;
-                        var bestV = float.MinValue;
-                        for (var c = 0; c < 7; c++)
-                            if (y[i, f, c] > bestV)
-                            {
-                                bestV = y[i, f, c];
-                                best = c;
-                            }
-                        foreach (var spk in Powerset[best]) a[f, spk] = true;
-                    }
-                    active[b0 + i] = a;
-                }
-                segmented.Release();
             }
-        }, stopSegmentation.Token);
+            catch
+            {
+                stopSegmentation.Cancel();   // the embeddings wait on segDone: wake them
+                throw;
+            }
+        }, stopSegmentation.Token)));
+
+        void Segment(InferenceSession session, int b0)
+        {
+            var n = Math.Min(SegBatch, windows - b0);
+            var x = new DenseTensor<float>([n, 1, Win]);
+            for (var i = 0; i < n; i++)
+            {
+                var s = starts[b0 + i];
+                audio.AsSpan(s, Math.Min(Win, audio.Length - s)).CopyTo(x.Buffer.Span.Slice(i * Win));
+            }
+            using var r = session.Run([NamedOnnxValue.CreateFromTensor("x", x)]);
+            var y = r.First().AsTensor<float>();
+            for (var i = 0; i < n; i++)
+            {
+                var a = new bool[SegFrames, 3];
+                for (var f = 0; f < SegFrames; f++)
+                {
+                    int best = 0;
+                    var bestV = float.MinValue;
+                    for (var c = 0; c < 7; c++)
+                        if (y[i, f, c] > bestV)
+                        {
+                            bestV = y[i, f, c];
+                            best = c;
+                        }
+                    foreach (var spk in Powerset[best]) a[f, spk] = true;
+                }
+                active[b0 + i] = a;
+            }
+        }
 
         // 2) embeddings: each local speaker pools its overlap-free frames, or all its frames when
         //    it has 2 or fewer of them (pyannote's get_embeddings + the app's #133)
@@ -142,18 +171,44 @@ public sealed class Diarizer : IDisposable
         float[][] weightBuffers = [new float[Batch * 3 * SegFrames], new float[Batch * 3 * SegFrames]];
         var output = new float[Batch * 3 * 256];
 
+        // windows 1 s apart overlap by 9 s: their fbank rows are computed once per batch here,
+        // then each window normalizes its own copy (the same numbers as computing it alone)
+        const int RowsPerStep = Step / Fbank.Shift;
+        var melRows = new float[((Batch - 1) * RowsPerStep + FbankFrames) * 80];
+
         void Prepare(int b0, float[] feats, float[] weights)
         {
-            segmented.Wait(stopSegmentation.Token);
             var n = Math.Min(Batch, windows - b0);
+            for (var j = b0 / SegBatch; j <= (b0 + n - 1) / SegBatch; j++) segDone[j].Wait(stopSegmentation.Token);
             Array.Clear(feats);
             Array.Clear(weights);
+            var s0 = starts[b0];
+            var shared = 0;
+            if (s0 % Fbank.Shift == 0)
+                while (shared < n && starts[b0 + shared] == s0 + shared * Step && s0 + shared * Step + Win <= audio.Length) shared++;
+            if (shared > 0)
+            {
+                var rows = (shared - 1) * RowsPerStep + FbankFrames;
+                const int Chunk = 256;
+                Parallel.For(0, (rows + Chunk - 1) / Chunk, k =>
+                {
+                    var count = Math.Min(Chunk, rows - k * Chunk);
+                    Fbank.LogMel(audio.AsSpan(s0), k * Chunk, count, melRows.AsSpan(k * Chunk * 80, count * 80));
+                });
+            }
             Parallel.For(0, n, i =>
             {
+                var dest = feats.AsSpan(i * FbankFrames * 80, FbankFrames * 80);
+                if (i < shared)
+                {
+                    melRows.AsSpan(i * RowsPerStep * 80, FbankFrames * 80).CopyTo(dest);
+                    Fbank.Normalize(dest);
+                    return;
+                }
                 var s = starts[b0 + i];
                 var chunk = new float[Win];
                 audio.AsSpan(s, Math.Min(Win, audio.Length - s)).CopyTo(chunk);
-                Fbank.Compute(chunk, feats.AsSpan(i * FbankFrames * 80, FbankFrames * 80));
+                Fbank.Compute(chunk, dest);
             });
             for (var i = 0; i < n; i++)
             {
@@ -208,13 +263,17 @@ public sealed class Diarizer : IDisposable
                 progress?.Invoke(new Progress(b0 + n, windows));
                 next?.GetAwaiter().GetResult();
             }
-            segTask.Wait(ct);
+            segTask.GetAwaiter().GetResult();
         }
         catch
         {
             stopSegmentation.Cancel();
-            // the next batch's preparation must not outlive this call (it waits on `segmented`)
+            // neither the next batch's preparation nor a segmentation session may outlive this call
             try { next?.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
+            try { segTask.Wait(TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
+            // a failed segmentation cancels the embeddings: report its error, not the cancellation
+            if (segTask.Exception?.InnerExceptions.FirstOrDefault(e => e is not OperationCanceledException) is { } segError)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(segError);
             throw;
         }
 
@@ -353,7 +412,7 @@ public sealed class Diarizer : IDisposable
 
     public void Dispose()
     {
-        segmentation.Dispose();
+        foreach (var s in segmentation) s.Dispose();
         embedder?.Dispose();
     }
 }

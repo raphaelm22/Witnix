@@ -11,17 +11,27 @@ public static class Fbank
 
     public static int NumFrames(int samples) => samples < FrameLength ? 0 : 1 + (samples - FrameLength) / FrameShift;
 
+    public const int Shift = FrameShift;
+
     /// samples in [-1, 1]; writes NumFrames x 80 into dest (row-major).
     public static void Compute(ReadOnlySpan<float> samples, Span<float> dest)
     {
         var frames = NumFrames(samples.Length);
+        LogMel(samples, 0, frames, dest);
+        Normalize(dest[..(frames * Bins)]);
+    }
+
+    /// The log-mel rows of frames [first, first + count) of samples, before normalization: a
+    /// frame depends only on its own 400 samples, so overlapping windows can share these rows.
+    public static void LogMel(ReadOnlySpan<float> samples, int first, int count, Span<float> dest)
+    {
         Span<float> frame = stackalloc float[FrameLength];
         Span<float> re = stackalloc float[FftSize];
         Span<float> im = stackalloc float[FftSize];
         Span<float> power = stackalloc float[FftSize / 2 + 1];
-        for (var f = 0; f < frames; f++)
+        for (var f = 0; f < count; f++)
         {
-            var src = samples.Slice(f * FrameShift, FrameLength);
+            var src = samples.Slice((first + f) * FrameShift, FrameLength);
             float mean = 0;
             for (var i = 0; i < FrameLength; i++) { frame[i] = src[i] * 32768f; mean += frame[i]; }
             mean /= FrameLength;
@@ -35,19 +45,25 @@ public static class Fbank
             var row = dest.Slice(f * Bins, Bins);
             for (var b = 0; b < Bins; b++)
             {
-                var (first, w) = MelBanks[b];
+                var (firstBin, w) = MelBanks[b];
                 float e = 0;
-                for (var k = 0; k < w.Length; k++) e += w[k] * power[first + k];
+                for (var k = 0; k < w.Length; k++) e += w[k] * power[firstBin + k];
                 row[b] = MathF.Log(MathF.Max(e, 1.1920929e-07f));
             }
         }
-        // cepstral mean normalization over the utterance
+    }
+
+    /// Cepstral mean normalization over the utterance (rows of 80), in place.
+    public static void Normalize(Span<float> rows)
+    {
+        var frames = rows.Length / Bins;
         Span<float> colMean = stackalloc float[Bins];
+        colMean.Clear();
         for (var f = 0; f < frames; f++)
-            for (var b = 0; b < Bins; b++) colMean[b] += dest[f * Bins + b];
+            for (var b = 0; b < Bins; b++) colMean[b] += rows[f * Bins + b];
         for (var b = 0; b < Bins; b++) colMean[b] /= Math.Max(1, frames);
         for (var f = 0; f < frames; f++)
-            for (var b = 0; b < Bins; b++) dest[f * Bins + b] -= colMean[b];
+            for (var b = 0; b < Bins; b++) rows[f * Bins + b] -= colMean[b];
     }
 
     static float[] MakeWindow()
