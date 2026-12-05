@@ -109,13 +109,13 @@ Example questions: "What did we decide in yesterday's planning meeting?", "List 
 ## Comparison with TalkTrack
 
 - **No Python.** One installer with an auto-updater, instead of a clone and a virtual environment.
-- **Faster after Stop.** Speaker diarization runs segmentation on the CPU and speaker embeddings on the Intel GPU at the same time: 1.7–2x faster than TalkTrack on the same meetings, with the same result.
+- **Faster after Stop.** Speaker diarization runs segmentation on the CPU and speaker embeddings on the GPU (Intel or NVIDIA) at the same time: 1.7–2x faster than TalkTrack on the same meetings in version 1.0.0, with the same result, and faster since.
 - **A crash never costs the recording.** The UI, the capture and the inference run in three processes, so a GPU driver hang cannot take the recording with it.
 - **The Hugging Face token lives in the Windows Credential Manager**, not in a settings file.
 
 ## Measured performance
 
-On one laptop (Intel Core Ultra 7 265U, integrated Intel Graphics, 32 GB), real Teams meetings in Portuguese, same models in both apps. One machine and a handful of meetings, so read these as an indication, not a benchmark.
+On one laptop (Intel Core Ultra 7 265U, integrated Intel Graphics, 32 GB), real Teams meetings in Portuguese, same models in both apps, Witnix 1.0.0. One machine and a handful of meetings, so read these as an indication, not a benchmark. Later versions cluster speakers about 20x faster, with the same result; the diarization rows below have not been measured again on this machine (see the NVIDIA laptop's numbers further down).
 
 | | TalkTrack | Witnix |
 |---|---|---|
