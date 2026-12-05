@@ -1,6 +1,7 @@
 using Velopack;
 using Velopack.Sources;
 using Witnix.App.ViewModels;
+using Witnix.Platform.Windows;
 
 namespace Witnix.App;
 
@@ -14,13 +15,18 @@ sealed class Updates : IUpdater
     readonly UpdateManager manager = new(new GithubSource(Repository, null, false, null), null, null);
     UpdateInfo? ready;
 
-    public string? CurrentVersion => manager.IsInstalled ? manager.CurrentVersion?.ToString() : null;
+    public string? CurrentVersion => AppPackage.IsPackaged ? PackagedVersion
+        : manager.IsInstalled ? manager.CurrentVersion?.ToString() : null;
+
+    // the Store build is not a Velopack install: its version is the app's own
+    static string? PackagedVersion => typeof(Updates).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : null;
 
     public string? ReadyVersion => ready?.TargetFullRelease.Version.ToString();
 
     /// Checks and downloads. Does nothing when not installed (a development build).
     public async Task<UpdateCheck> CheckAsync(Action<int>? progress = null, CancellationToken ct = default)
     {
+        if (AppPackage.IsPackaged) return UpdateCheck.Store; // the Store updates it
         if (!manager.IsInstalled) return UpdateCheck.NotInstalled;
         try
         {

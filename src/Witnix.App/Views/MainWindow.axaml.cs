@@ -26,6 +26,8 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // opened normal, CenterScreen has placed it; from then on it stays where the user puts it
+        Opened += (_, _) => placed = WindowState == WindowState.Normal;
         Opened += async (_, _) => await ConnectAsync();
         Closing += OnClosing;
         Closed += async (_, _) =>
@@ -181,12 +183,33 @@ public sealed partial class MainWindow : Window
 
     void OnCloseWindow(object? sender, RoutedEventArgs e) => Close();
 
+    // opened maximized (a shortcut set to "Maximized", say), the window has no normal place of its
+    // own yet: the first time it is restored, it goes to the middle of its screen, as when it opens normal
+    bool placed;
+
+    void CenterIfNeverPlaced(WindowState from)
+    {
+        if (placed || !IsVisible) return;
+        if (WindowState == WindowState.Normal && from is WindowState.Maximized or WindowState.FullScreen)
+        {
+            placed = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (WindowState != WindowState.Normal || (Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+                var area = screen.WorkingArea;
+                var size = Avalonia.PixelSize.FromSize(FrameSize ?? Bounds.Size, screen.Scaling);
+                Position = new Avalonia.PixelPoint(area.X + Math.Max(0, (area.Width - size.Width) / 2), area.Y + Math.Max(0, (area.Height - size.Height) / 2));
+            }, DispatcherPriority.Background);
+        }
+    }
+
     protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
         // maximize and restore have different icons
         if (change.Property == WindowStateProperty && this.FindControl<IconView>("MaximizeIcon") is { } icon)
             icon.Data = Theming.Themes.Icon(WindowState == WindowState.Maximized ? "window-restore" : "window-maximize");
+        if (change.Property == WindowStateProperty) CenterIfNeverPlaced(change.OldValue is WindowState from ? from : WindowState.Normal);
         if (change.Property == ClientSizeProperty && Vm is { } vm) vm.Wide = ClientSize.Width >= WideWidth;
     }
 
@@ -229,12 +252,15 @@ public sealed partial class MainWindow : Window
             desktop.Shutdown();
     }
 
-    void OnUpdatesOpened(object? sender, EventArgs e) => Vm?.Updates?.OnOpened();
-
     async void OnSettings(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm) return;
-        var settings = new SettingsViewModel(await vm.GetSettingsAsync(), await vm.HasTokenAsync(), store: vm, version: updates?.CurrentVersion);
+        var settings = new SettingsViewModel(await vm.GetSettingsAsync(), await vm.HasTokenAsync(), store: vm, version: updates?.CurrentVersion)
+        {
+            Updates = vm.Updates,
+        };
+        // as the old title-bar panel did: opening looks again, unless a version is already waiting
+        vm.Updates?.OnOpened();
         await new SettingsWindow(settings).ShowDialog(this);
     }
 

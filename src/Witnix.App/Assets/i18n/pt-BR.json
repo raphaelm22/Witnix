@@ -153,6 +153,7 @@
   "update.ready_short": "A versão {0} está pronta. Ela é instalada quando você sair, ou reinicie agora.",
   "update.up_to_date": "Você está com a versão mais recente.",
   "update.not_installed": "As atualizações só são verificadas no app instalado.",
+  "update.store": "As atualizações vêm pela Microsoft Store.",
   "update.failed": "Não foi possível verificar atualizações. Confira sua conexão e tente de novo.",
   "settings.title": "Configurações",
   "settings.theme": "Tema",

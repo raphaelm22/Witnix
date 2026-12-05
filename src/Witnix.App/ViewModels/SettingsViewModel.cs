@@ -133,6 +133,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// "Witnix 0.6.0", or a development build.
     public string VersionText { get; }
 
+    /// New versions: check, see the result, restart into a downloaded one. Null in a
+    /// development build or before the Host connects; the page then shows only the version.
+    public UpdateViewModel? Updates { get; init; }
+
     /// AI tools that can read the recordings (MCP).
     public McpIntegrationViewModel Mcp { get; }
 
