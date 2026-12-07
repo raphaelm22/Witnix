@@ -25,10 +25,10 @@ sealed class WorkerService(string expectedSecret, CancellationTokenSource exit, 
         return Task.FromResult(new WorkerHello(Ipc.ContractVersion, AppVersion, Environment.ProcessId));
     }
 
-    public Task<ModelsStatus> GetModelsStatusAsync(Device device, CancellationToken ct = default)
+    public Task<ModelsStatus> GetModelsStatusAsync(Device device, string? whisperModel, CancellationToken ct = default)
     {
         Demand();
-        return Task.FromResult(models.Status(device));
+        return Task.FromResult(models.Status(device, whisperModel));
     }
 
     public Task<IReadOnlyList<string>> GetDevicesAsync(CancellationToken ct = default)
@@ -42,11 +42,11 @@ sealed class WorkerService(string expectedSecret, CancellationTokenSource exit, 
         ], ct);
     }
 
-    public async Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, CancellationToken ct = default)
+    public async Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, string? whisperModel, CancellationToken ct = default)
     {
         Demand();
-        await models.EnsureAsync(diarization, huggingFaceToken, device, Report, ct);
-        return models.Status(device);
+        await models.EnsureAsync(diarization, huggingFaceToken, device, whisperModel, Report, ct);
+        return models.Status(device, whisperModel);
     }
 
     public Task<TranscriptionResult> TranscribeAsync(TranscribeRequest request, CancellationToken ct = default)

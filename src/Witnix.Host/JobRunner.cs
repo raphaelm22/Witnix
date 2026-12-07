@@ -95,7 +95,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 
         // models: download what is missing; full diarization only with the PLDA or a token for it
         var token = core.HuggingFaceToken;
-        var status = await Watched(c => api.GetModelsStatusAsync(device, c), ct);
+        var status = await Watched(c => api.GetModelsStatusAsync(device, settings.Transcription.Model, c), ct);
         var pldaPresent = status.Models.Any(m => m.Name == "plda" && m.Present);
         var canDiarize = settings.Diarization.Enabled && (pldaPresent || token is not null);
         if (!status.TranscriptionReady || (canDiarize && !status.DiarizationReady))
@@ -104,7 +104,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             await core.ModelsGate.WaitAsync(ct);
             try
             {
-                status = await Watched(c => api.EnsureModelsAsync(canDiarize, token, device, c), ct);
+                status = await Watched(c => api.EnsureModelsAsync(canDiarize, token, device, settings.Transcription.Model, c), ct);
             }
             catch (RemoteInvocationException e) when (canDiarize)
             {
@@ -112,7 +112,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
                 HostLog.Write($"speaker models unavailable: {e.Message}");
                 note = "speakers not identified, their models could not be downloaded (" + e.Message + ")";
                 canDiarize = false;
-                status = await Watched(c => api.EnsureModelsAsync(false, token, device, c), ct);
+                status = await Watched(c => api.EnsureModelsAsync(false, token, device, settings.Transcription.Model, c), ct);
             }
             finally
             {
@@ -131,7 +131,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         //    transcription, only the tail after what it covered is left.
         core.SetJob(new JobState(dir, JobStages.Transcribing, 0, 0, null));
         var (liveSegments, doneUntil) = await LiveResultAsync(dir);
-        var t = await Watched(c => api.TranscribeAsync(new TranscribeRequest(audio, from + doneUntil / 16000.0, settings.Transcription.Language, device), c), ct);
+        var t = await Watched(c => api.TranscribeAsync(new TranscribeRequest(audio, from + doneUntil / 16000.0, settings.Transcription.Language, device, settings.Transcription.Model), c), ct);
         var transcript = Transcript.Create(earlier?.Language is { Length: > 0 } lang ? lang : settings.Transcription.Language ?? "", t.DurationSeconds);
         foreach (var s in earlier?.Segments.Take(firstNew) ?? []) transcript.Append(s);
         foreach (var s in liveSegments.Concat(t.Segments)) transcript.Add(s.Start, s.End, s.Text);

@@ -158,7 +158,7 @@ sealed class HostCore
             if (current is { Stopped: false }) return;
             var resume = current is { Failed: null } ? current.Snapshot : null;
             var run = new LiveTranscription(dir, session.CaptureDirectory, session.Offset, ct => w.AcquireAsync(ct),
-                Settings.Transcription.Language, JobRunner.DeviceFor(Settings), resume);
+                Settings.Transcription.Language, JobRunner.DeviceFor(Settings), resume, Settings.Transcription.Model);
             run.Updated += u => LiveTranscript?.Invoke(this, u);
             _ = run.Running.ContinueWith(_ =>
             {
@@ -376,7 +376,7 @@ sealed class HostCore
     {
         if (Worker is null) throw new InvalidOperationException("No Worker.");
         using var lease = await Worker.AcquireAsync(ct);
-        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), ct);
+        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model, ct);
     }
 
     /// What the settings need: transcription always; speakers when on and the PLDA is there or a
@@ -397,16 +397,16 @@ sealed class HostCore
             var api = lease.Api;
             var device = JobRunner.DeviceFor(Settings);
             var token = HuggingFaceToken;
-            var status = await api.GetModelsStatusAsync(device, ct);
+            var status = await api.GetModelsStatusAsync(device, Settings.Transcription.Model, ct);
             var diarize = Settings.Diarization.Enabled && (status.Models.Any(m => m.Name == "plda" && m.Present) || token is not null);
             try
             {
-                return await api.EnsureModelsAsync(diarize, token, device, ct);
+                return await api.EnsureModelsAsync(diarize, token, device, Settings.Transcription.Model, ct);
             }
             catch (StreamJsonRpc.RemoteInvocationException e) when (diarize)
             {
                 HostLog.Write($"speaker models unavailable: {e.Message}");
-                await api.EnsureModelsAsync(false, token, device, ct);
+                await api.EnsureModelsAsync(false, token, device, Settings.Transcription.Model, ct);
                 throw new InvalidOperationException(e.Message, e);
             }
         }
@@ -499,7 +499,7 @@ sealed class HostCore
                 case (false, true): Add("check.gpu", CheckLevel.Ok, "check.gpu.ok", string.Join(", ", intel)); break;
                 default: Add("check.gpu", CheckLevel.Warning, "check.gpu.none"); break;
             }
-            var models = await api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), ct);
+            var models = await api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model, ct);
             bool Has(string n) => models.Models.Any(m => m.Name == n && m.Present);
             // what the first transcription would download: the model, and on NVIDIA the CUDA runtime
             var missing = models.Models.Where(m => m.Name is "whisper" or "nvidia" && !m.Present).Sum(m => m.Bytes);

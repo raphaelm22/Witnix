@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.IO.Compression;
 using System.Text.Json.Nodes;
 using Witnix.Contracts;
+using Witnix.Core.Settings;
 using Witnix.Inference.Nvidia;
 
 namespace Witnix.Worker.Models;
@@ -16,8 +17,6 @@ namespace Witnix.Worker.Models;
 sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFaceCache, HttpClient http)
 {
     // pinned revisions: a model update upstream never changes what this build runs
-    const string WhisperRepo = "OpenVINO/whisper-large-v3-turbo-int8-ov";
-    const string WhisperRevision = "b568445dd5dc8c695bde596f8acbb4694fd6ba64";
     const string SegmentationRepo = "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0";
     const string SegmentationRevision = "9403a6902bb58e3d5ae8c7e77c3422de279db2e0";
     const string SegmentationSha256 = "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079";
@@ -30,12 +29,9 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     const string MiniLmModelSha256 = "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452";
     const string MiniLmVocabSha256 = "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3";
     static readonly string[] PldaFiles = ["plda/xvec_transform.npz", "plda/plda.npz"];
-    // the same large-v3-turbo, converted for whisper.cpp
+    // the Whisper models (WhisperModels) converted for whisper.cpp, all from this revision
     const string GgmlRepo = "ggerganov/whisper.cpp";
     const string GgmlRevision = "5359861c739e955e79d9a303bcbc70fb988958b1";
-    const string GgmlFile = "ggml-large-v3-turbo.bin";
-    const string GgmlSha256 = "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69";
-    const long GgmlBytes = 1_624_555_275;
     // whisper.cpp's CUDA 13 build; its version must match the Whisper.net package (Directory.Packages.props)
     const string CudaRuntimeVersion = "1.9.1";
     const string CudaRuntimeUrl = "https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.cuda.windows/1.9.1/whisper.net.runtime.cuda.windows.1.9.1.nupkg";
@@ -52,9 +48,9 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     public string EmbedderPath => Path.Combine(modelsDir, "wespeaker-chunk-embedder.onnx");
     public string MiniLmModelPath => Path.Combine(modelsDir, "all-MiniLM-L6-v2", "model.onnx");
     public string MiniLmVocabPath => Path.Combine(modelsDir, "all-MiniLM-L6-v2", "vocab.txt");
-    string OwnWhisperDir => Path.Combine(modelsDir, "whisper-large-v3-turbo-int8-ov");
+    string OwnWhisperDir(WhisperModel m) => Path.Combine(modelsDir, $"whisper-{m.Id}-int8-ov");
     string OwnPldaDir => Path.Combine(modelsDir, "community-1");
-    public string GgmlPath => Path.Combine(modelsDir, "whisper-ggml", GgmlFile);
+    public string GgmlPath(WhisperModel m) => Path.Combine(modelsDir, "whisper-ggml", m.GgmlFile);
 
     /// whisper.cpp's CUDA runtime and cuBLAS, in runtimes\cuda\win-x64 under this folder.
     public string NvidiaRuntimeRoot => Path.Combine(runtimesDir, $"nvidia-whisper-{CudaRuntimeVersion}-cublas-{CuBlasVersion}");
@@ -64,8 +60,8 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
 
     /// A complete Whisper folder: the HF cache snapshot when the Python app downloaded it. Files
     /// only appear once downloaded and verified, so their presence means complete.
-    public string? WhisperDir =>
-        new[] { Snapshot(WhisperRepo, WhisperRevision), OwnWhisperDir }.FirstOrDefault(IsWhisperDir);
+    public string? WhisperDir(WhisperModel m) =>
+        new[] { Snapshot(m.OpenVinoRepo, m.OpenVinoRevision), OwnWhisperDir(m) }.FirstOrDefault(IsWhisperDir);
 
     public (string Transform, string Plda)? PldaPaths
     {
@@ -82,18 +78,23 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
         }
     }
 
-    /// What transcribing on `device` needs, then the rest. "whisper" is the model of the device's
-    /// engine; "nvidia" (the CUDA runtime) is listed only for an NVIDIA GPU.
-    public ModelsStatus Status(Device device) => new([
+    /// What transcribing on `device` with `whisperModel` (a WhisperModels id) needs, then the
+    /// rest. "whisper" is the model of the device's engine; "nvidia" (the CUDA runtime) is
+    /// listed only for an NVIDIA GPU.
+    public ModelsStatus Status(Device device, string? whisperModel)
+    {
+        var m = WhisperModels.Get(whisperModel);
+        return new([
         .. InferenceEngine.ResolveDevice(device) == "NVIDIA"
-            ? new ModelState[] { new("whisper", File.Exists(GgmlPath), GgmlBytes, false), new("nvidia", NvidiaRuntimeReady, CudaRuntimeBytes + CuBlasBytes, false) }
-            : [new("whisper", WhisperDir is not null, 828_096_445, false)],
+            ? new ModelState[] { new("whisper", File.Exists(GgmlPath(m)), m.GgmlBytes, false), new("nvidia", NvidiaRuntimeReady, CudaRuntimeBytes + CuBlasBytes, false) }
+            : [new("whisper", WhisperDir(m) is not null, m.OpenVinoBytes, false)],
         new("vad", File.Exists(VadPath), 1_245_151, false),
         new("segmentation", File.Exists(SegmentationPath), 5_992_913, false),
         new("embedder", File.Exists(EmbedderPath), 26_539_657, false),
         new("plda", PldaPaths is not null, 0, true),
         new("search", File.Exists(MiniLmModelPath) && File.Exists(MiniLmVocabPath), 90_636_722, false),
-    ]);
+        ]);
+    }
 
     /// The semantic search model (all-MiniLM-L6-v2, Apache-2.0), downloaded on the first search.
     public async Task EnsureSearchAsync(Action<WorkerProgress> progress, CancellationToken ct)
@@ -104,9 +105,9 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
             await DownloadAsync(HfUrl(MiniLmRepo, MiniLmRevision, "vocab.txt"), MiniLmVocabPath, MiniLmVocabSha256, null, "search vocabulary", progress, ct);
     }
 
-    public async Task EnsureAsync(bool diarization, string? token, Device device, Action<WorkerProgress> progress, CancellationToken ct)
+    public async Task EnsureAsync(bool diarization, string? token, Device device, string? whisperModel, Action<WorkerProgress> progress, CancellationToken ct)
     {
-        await EnsureWhisperAsync(InferenceEngine.ResolveDevice(device), progress, ct);
+        await EnsureWhisperAsync(InferenceEngine.ResolveDevice(device), WhisperModels.Get(whisperModel), progress, ct);
         if (!diarization) return;
         if (!File.Exists(SegmentationPath))
             await DownloadAsync(HfUrl(SegmentationRepo, SegmentationRevision, "model.onnx"), SegmentationPath, SegmentationSha256, null, "segmentation", progress, ct);
@@ -122,15 +123,15 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
 
     /// The Whisper model for an engine device ("NVIDIA", "GPU" or "CPU"), and for NVIDIA the
     /// CUDA runtime too.
-    public async Task EnsureWhisperAsync(string device, Action<WorkerProgress> progress, CancellationToken ct)
+    public async Task EnsureWhisperAsync(string device, WhisperModel m, Action<WorkerProgress> progress, CancellationToken ct)
     {
         if (device != "NVIDIA")
         {
-            if (WhisperDir is null) await DownloadRepoAsync(WhisperRepo, WhisperRevision, OwnWhisperDir, null, null, progress, ct);
+            if (WhisperDir(m) is null) await DownloadRepoAsync(m.OpenVinoRepo, m.OpenVinoRevision, OwnWhisperDir(m), null, null, progress, ct);
             return;
         }
-        if (!File.Exists(GgmlPath))
-            await DownloadAsync(HfUrl(GgmlRepo, GgmlRevision, GgmlFile), GgmlPath, GgmlSha256, null, "whisper (whisper.cpp)", progress, ct);
+        if (!File.Exists(GgmlPath(m)))
+            await DownloadAsync(HfUrl(GgmlRepo, GgmlRevision, m.GgmlFile), GgmlPath(m), m.GgmlSha256, null, $"whisper {m.Id} (whisper.cpp)", progress, ct);
         if (!NvidiaRuntimeReady) await DownloadNvidiaRuntimeAsync(progress, ct);
     }
 

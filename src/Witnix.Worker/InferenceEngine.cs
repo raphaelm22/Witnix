@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Witnix.Audio;
 using Witnix.Contracts;
+using Witnix.Core.Settings;
 using Witnix.Inference;
 using Witnix.Inference.Diarization;
 using Witnix.Inference.Nvidia;
@@ -22,7 +23,9 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
     readonly Lock loading = new();
     readonly PriorityGate gpu = new();
     SileroVad? vad;
-    WhisperTranscriber? whisper;
+    // one per Whisper model used since the Worker started (the setting changed mid-session):
+    // a job and a live step may still be on the previous one, and the Worker exits when idle
+    readonly Dictionary<string, WhisperTranscriber> whispers = [];
     Diarizer? diarizer;
     SentenceEmbedder? embedder;
 
@@ -33,26 +36,31 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         return new EmbedResult(SentenceEmbedder.ModelId, embedder.Embed(texts));
     }, ct);
 
-    WhisperTranscriber Whisper()
+    WhisperTranscriber Whisper(WhisperModel model)
     {
         lock (loading)
         {
             vad ??= new SileroVad(models.VadPath);
-            return whisper ??= new WhisperTranscriber(OpenWhisper, vad, gpu);
+            if (!whispers.TryGetValue(model.Id, out var w))
+                whispers[model.Id] = w = new WhisperTranscriber(device => OpenWhisper(model, device), vad, gpu);
+            return w;
         }
     }
 
     /// An NVIDIA GPU runs whisper.cpp (CUDA); the Intel GPU and the CPU run OpenVINO, which is
     /// also where an NVIDIA GPU that fails hands over to.
-    IWhisperEngine OpenWhisper(string device) => device == "NVIDIA"
-        ? new CppWhisper(models.GgmlPath, models.NvidiaRuntimeRoot)
-        : new OvWhisper(models.WhisperDir ?? throw new WhisperModelMissingException(), device, cacheDir);
+    IWhisperEngine OpenWhisper(WhisperModel model, string device) => device == "NVIDIA"
+        ? new CppWhisper(models.GgmlPath(model), models.NvidiaRuntimeRoot)
+        : new OvWhisper(models.WhisperDir(model) ?? throw new WhisperModelMissingException(), device, cacheDir);
+
+    /// The English-only models know no language token (OpenVINO refuses one): they get none.
+    static string? LanguageFor(WhisperModel model, string? language) => model.EnglishOnly ? null : language;
 
     sealed class WhisperModelMissingException() : Exception("The Whisper model (OpenVINO) is not downloaded.");
 
     /// Loads Whisper on the device asked for, reporting a fallback to the CPU. An NVIDIA GPU that
     /// fails falls back to OpenVINO on the CPU, whose model is only downloaded then.
-    void LoadWhisper(WhisperTranscriber w, Device requested, Action<WorkerProgress> progress, CancellationToken ct)
+    void LoadWhisper(WhisperTranscriber w, WhisperModel model, Device requested, Action<WorkerProgress> progress, CancellationToken ct)
     {
         var device = ResolveDevice(requested);
         if (requested == Device.Nvidia && device != "NVIDIA")
@@ -65,7 +73,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         }
         catch (WhisperModelMissingException)
         {
-            models.EnsureWhisperAsync("CPU", progress, ct).GetAwaiter().GetResult();
+            models.EnsureWhisperAsync("CPU", model, progress, ct).GetAwaiter().GetResult();
             error = w.Load(device);
         }
         if (error is not null) progress(Fallback("whisper", error));
@@ -94,12 +102,13 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
             return await Task.Run(() =>
             {
                 var sw = Stopwatch.StartNew();
-                var w = Whisper();
+                var model = WhisperModels.Get(r.WhisperModel);
+                var w = Whisper(model);
                 progress(new WorkerProgress(WorkerStage.Load, 0, 1, "whisper"));
-                LoadWhisper(w, r.Device, progress, ct);
+                LoadWhisper(w, model, r.Device, progress, ct);
                 var audio = AudioFile.ReadMono16k(r.AudioPath);
                 var offset = Math.Clamp((int)(r.OffsetSeconds * AudioFile.SpeechRate), 0, audio.Length);
-                var segments = w.Transcribe(audio, offset, r.Language,
+                var segments = w.Transcribe(audio, offset, LanguageFor(model, r.Language),
                     p => progress(new WorkerProgress(WorkerStage.Transcribe, p.BatchesDone, p.Batches, p.Device)),
                     e => progress(Fallback("whisper", e)), ct);
                 return new TranscriptionResult(segments.Select(s => new TranscriptSegment(s.Start, s.End, s.Text)).ToList(),
@@ -119,11 +128,12 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         {
             return await Task.Run(() =>
             {
-                var w = Whisper();
-                if (w.Device is null) LoadWhisper(w, r.Device, progress, ct);
+                var model = WhisperModels.Get(r.WhisperModel);
+                var w = Whisper(model);
+                if (w.Device is null) LoadWhisper(w, model, r.Device, progress, ct);
                 var (mix, peak, tracks) = ReadLiveMix(r);
                 if (mix.Length == 0) return new LiveResult([], r.DoneUntil, r.Peak);
-                var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, r.Language, e => progress(Fallback("whisper", e)), ct);
+                var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, LanguageFor(model, r.Language), e => progress(Fallback("whisper", e)), ct);
                 return new LiveResult(step.Segments.Select(s => new TranscriptSegment(s.Start, s.End, s.Text)).ToList(), step.DoneUntil, peak);
             }, ct);
         }
@@ -198,7 +208,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
 
     public void Dispose()
     {
-        whisper?.Dispose();
+        foreach (var w in whispers.Values) w.Dispose();
         diarizer?.Dispose();
         embedder?.Dispose();
         vad?.Dispose();
