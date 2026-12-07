@@ -267,14 +267,20 @@ public sealed partial class RecordingViewModel : ObservableObject
     static IBrush ColorOf(string label, List<string> labels) =>
         label == "Unknown" ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(labels.IndexOf(label));
 
-    /// A turn is one card: it starts (avatar and name) when the speaker changes, or after a
-    /// pause of a minute, among the segments shown. Turns that stay the same are kept, so a
-    /// correction being typed is not interrupted.
+    /// A turn is one card: it starts (avatar and name) when the speaker changes, after a pause
+    /// of a minute, or when one person has talked long enough for a new paragraph (LongTurn),
+    /// among the segments shown. Turns that stay the same are kept, so a correction being typed
+    /// is not interrupted.
     void MarkTurns()
     {
+        var turnStart = 0.0;
         for (var i = 0; i < Shown.Count; i++)
+        {
             Shown[i].StartsTurn = i == 0 || Shown[i - 1].Speaker != Shown[i].Speaker || Shown[i].Start - Shown[i - 1].End > 60
-                                  || PartOf(Shown[i - 1].Start) != PartOf(Shown[i].Start);
+                                  || PartOf(Shown[i - 1].Start) != PartOf(Shown[i].Start)
+                                  || LongTurn(turnStart, Shown[i - 1].End, Shown[i].Start);
+            if (Shown[i].StartsTurn) turnStart = Shown[i].Start;
+        }
         for (var i = 0; i < Shown.Count; i++)
             Shown[i].EndsTurn = i == Shown.Count - 1 || Shown[i + 1].StartsTurn;
 
@@ -292,6 +298,15 @@ public sealed partial class RecordingViewModel : ObservableObject
         Turns.Clear();
         for (var i = 0; i < groups.Count; i++) Turns.Add(new TurnViewModel(this, groups[i]) { PartBreak = breaks[i] });
     }
+
+    /// One person talking for minutes (a presentation, everyone else listening, or every voice on
+    /// "Remote" without speaker identification) reads as paragraphs, each with its time: a turn
+    /// that has run ParagraphAfter seconds breaks at the next pause of PauseForParagraph, and
+    /// one that has run LongestTurn breaks at the next sentence whatever the pause.
+    internal const double ParagraphAfter = 60, PauseForParagraph = 1.0, LongestTurn = 120;
+
+    internal static bool LongTurn(double turnStart, double previousEnd, double start) =>
+        start - turnStart >= LongestTurn || (start - turnStart >= ParagraphAfter && start - previousEnd >= PauseForParagraph);
 
     /// Which part (0 for the first) a time of the audio is in.
     int PartOf(double seconds)
