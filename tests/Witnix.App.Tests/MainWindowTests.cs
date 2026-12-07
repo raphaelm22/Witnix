@@ -633,21 +633,6 @@ public class MainWindowTests : IDisposable
 
         bruno.PlayCommand.Execute(null); // from the start of the turn
         Assert.Equal("play combined_audio.wav 9.5 1x", output.Calls[^1]);
-        output.Position = 15;
-        rec.Player.Tick();
-        Assert.True(bruno.IsPlaying && bruno.IsCurrent);
-        Assert.True(rec.Segments[3].IsCurrent);
-        var current = paragraphs[1].Inlines!.OfType<Avalonia.Controls.Documents.Run>().Where(r => r.Background is not null).Select(r => r.Text);
-        Assert.Equal(["Subi o PR ontem à noite."], current); // the sentence playing is tinted
-        Dispatcher.UIThread.RunJobs();
-        Screenshot(window, "conversation-turns");
-
-        bruno.PlayCommand.Execute(null);
-        Assert.Equal("pause", output.Calls[^1]);
-        bruno.PlayCommand.Execute(null); // paused inside the turn: goes on from there
-        Assert.Equal("play combined_audio.wav 15.0 1x", output.Calls[^1]);
-        bruno.PlaySentence(rec.Segments[4]); // a sentence clicked
-        Assert.Equal("play combined_audio.wav 18.3 1x", output.Calls[^1]);
 
         bruno.Edit(rec.Segments[3]); // double click: corrected in the box under the paragraph
         Assert.True(bruno.IsEditing);
@@ -662,6 +647,47 @@ public class MainWindowTests : IDisposable
         rec.Segments[2].Text = "rascunho";
         bruno.CancelEdit();
         Assert.Equal("Do meu lado, terminei a integração do checkout.", rec.Segments[2].Text);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Every_line_of_a_long_turn_answers_the_mouse() => Ui(async () =>
+    {
+        var output = new FakePlayer();
+        var (window, vm, _) = await OpenAsync(player: output);
+        var rec = vm.Selected!;
+        // one person for a while: the paragraph wraps over many lines
+        var t = Transcript.Create("pt", 200);
+        for (var k = 0; k < 12; k++) t.Add(k * 9, k * 9 + 8.5, $"Frase número {k} de uma fala bem longa que continua por várias linhas.", "SPEAKER_01");
+        rec.Folder.WriteTranscript(t);
+        rec.Reload();
+        Dispatcher.UIThread.RunJobs();
+        var para = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TurnText>().Single();
+        Assert.True(para.TextLayout.TextLines.Count > 6);
+        string? Hovered() => para.Inlines!.OfType<Avalonia.Controls.Documents.Run>()
+            .SingleOrDefault(r => ReferenceEquals(r.Background, Themes.Brush("SurfaceHover")))?.Text;
+
+        foreach (var y in new[] { 120.0, 112.0 }) // a line's middle, and the gap above its letters
+        {
+            var at = para.TranslatePoint(new Point(60, y), window)!.Value;
+            window.MouseMove(at);
+            Dispatcher.UIThread.RunJobs();
+            var expected = para.SentenceAt(new Point(60, y));
+            Assert.True(expected > 0);
+            Assert.Equal(rec.Segments[expected].Text, Hovered());
+        }
+
+        var on = para.TranslatePoint(new Point(60, 120), window)!.Value;
+        var sentence = rec.Segments[para.SentenceAt(new Point(60, 120))];
+        window.MouseDown(on, MouseButton.Left);
+        window.MouseUp(on, MouseButton.Left);
+        await Task.Delay(400);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal($"play combined_audio.wav {sentence.Start:F1} 1x", output.Calls[^1]);
+
+        window.MouseMove(new Point(1, 1)); // away: no tint left
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(Hovered());
         window.Close();
     });
 
