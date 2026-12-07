@@ -38,24 +38,19 @@
   </Resources>
 
   <Applications>
-    <Application Id="Witnix" Executable="Witnix.exe" EntryPoint="Windows.FullTrustApplication">
+    <!-- SupportsMultipleInstances: a console alias (the MCP server below) needs it, and every AI
+         tool starts its own Witnix.Mcp.exe; the app itself stays single-instance on its own -->
+    <Application Id="Witnix" Executable="Witnix.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="Witnix"
         Description="Private, offline meeting recorder and transcription."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
-    </Application>
-
-    <!-- the MCP server AI tools start: a console app, reached through an alias in
-         %LocalAppData%\Microsoft\WindowsApps whose path does not change between versions -->
-    <Application Id="WitnixMcp" Executable="Witnix.Mcp.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
-      <uap:VisualElements DisplayName="Witnix MCP server"
-        Description="Lets AI tools read your Witnix meetings."
-        BackgroundColor="transparent"
-        Square150x150Logo="Assets\Square150x150Logo.png"
-        Square44x44Logo="Assets\Square44x44Logo.png"
-        AppListEntry="none" />
       <Extensions>
+        <!-- the MCP server AI tools start: a console app, reached through an alias in
+             %LocalAppData%\Microsoft\WindowsApps whose path does not change between versions.
+             It hangs off the main application: a second, hidden one (AppListEntry="none") is a
+             headless app, which the Store refuses without a special approval. -->
         <uap5:Extension Category="windows.appExecutionAlias" Executable="Witnix.Mcp.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias desktop4:Subsystem="console">
             <uap5:ExecutionAlias Alias="witnix-mcp.exe" />
