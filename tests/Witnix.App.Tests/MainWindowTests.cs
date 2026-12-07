@@ -344,7 +344,7 @@ public class MainWindowTests : IDisposable
             MeetingEnd = new MeetingEndPrompt(["Microsoft Teams"], DateTime.UtcNow.AddSeconds(45)) });
         Dispatcher.UIThread.RunJobs();
 
-        Assert.StartsWith("Microsoft Teams soltou o microfone. A gravação para sozinha em 4", vm.MeetingEndText);
+        Assert.StartsWith("A reunião do Microsoft Teams parece ter acabado. A gravação para sozinha em 4", vm.MeetingEndText);
         await vm.KeepRecordingCommand.ExecuteAsync(null);
         Assert.Contains("meeting-end keep=True", host.Calls);
 
