@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidade · Witnix</title>
+<meta name="description" content="O Witnix guarda suas gravações e transcrições no seu PC: sem conta, sem telemetria, sem compartilhar dados.">
+<link rel="canonical" href="https://raphaelm22.github.io/Witnix/pt-br/privacidade.html">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container site-header__inner">
+    <a class="brand" href="./" aria-label="Witnix">
+      <img src="../img/icon.svg" alt="" width="32" height="32">
+      <span>Witnix</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a class="site-nav__lang" href="../privacy.html" hreflang="en" lang="en">EN</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="container legal">
+<h1>Política de privacidade</h1>
+<p class="updated">Atualizada em 7 de dezembro de 2026. Vale para o Witnix para Windows, da Microsoft Store e do GitHub.</p>
+
+<h2>Em resumo</h2>
+<p>O Witnix grava e transcreve suas reuniões no seu próprio computador. Seus áudios, transcrições, anotações e perfis de voz ficam no seu PC. O Witnix não tem conta, nem servidores próprios, nem telemetria, e não vende nem compartilha dados.</p>
+
+<h2>O que o Witnix guarda, e onde</h2>
+<ul>
+  <li><strong>Gravações</strong>: o áudio do seu microfone e do som do computador, salvos na pasta de gravações que você escolher (por padrão Witnix\recordings, na sua pasta de usuário).</li>
+  <li><strong>Transcrições, nomes de falantes, anotações e etiquetas</strong>: arquivos ao lado de cada gravação.</li>
+  <li><strong>Perfis de voz</strong> (desligados, a menos que você ligue): assinaturas numéricas de voz para reconhecer pessoas entre reuniões. São dados biométricos; você pode apagá-los em Configurações &gt; Perfis de voz.</li>
+  <li><strong>Configurações</strong>: na pasta .witnix do seu perfil de usuário.</li>
+  <li><strong>Token do Hugging Face</strong> (opcional): no Gerenciador de Credenciais do Windows.</li>
+</ul>
+<p>Você pode apagar qualquer gravação pelo app, ou apagar essas pastas quando quiser. Desinstalar o Witnix não apaga suas gravações.</p>
+
+<h2>Microfone e som do computador</h2>
+<p>O Witnix usa o microfone e captura o som do computador só enquanto você grava (ou testa o áudio no tutorial inicial). Gravar outras pessoas pode exigir o consentimento delas onde você mora; pedir é responsabilidade sua.</p>
+
+<h2>O que usa a internet</h2>
+<p>A transcrição e a identificação de falantes rodam no seu computador; áudio e texto nunca são enviados. O Witnix só se conecta à internet para:</p>
+<ul>
+  <li>baixar os modelos de transcrição e de falantes, do Hugging Face e das versões do Witnix no GitHub, e em GPUs NVIDIA o runtime CUDA, do nuget.org e da NVIDIA;</li>
+  <li>verificar com o Hugging Face o token que você informar;</li>
+  <li>procurar versões novas no GitHub (só na versão do GitHub; a versão da Microsoft Store é atualizada pela Store).</li>
+</ul>
+<p>Essas requisições não levam gravações, transcrições nem informações pessoais. Os serviços acima veem o seu endereço IP, como em qualquer download, conforme as políticas de privacidade deles.</p>
+
+<h2>Ferramentas de IA que você conectar</h2>
+<p>Se você conectar uma ferramenta de IA (como Claude, Copilot ou Cursor) pelo servidor MCP do Witnix, ela pode ler suas transcrições enquanto roda no seu PC. O que ela faz depois com esse texto, inclusive enviá-lo ao fornecedor dela, segue a política de privacidade da própria ferramenta.</p>
+
+<h2>Crianças</h2>
+<p>O Witnix não é voltado a crianças e não coleta dados de ninguém.</p>
+
+<h2>Mudanças e contato</h2>
+<p>Mudanças nesta política são publicadas nesta página e no <a href="https://github.com/raphaelm22/Witnix">repositório do código</a>. Dúvidas: abra uma issue em <a href="https://github.com/raphaelm22/Witnix/issues">github.com/raphaelm22/Witnix/issues</a>.</p>
+</main>
+</body>
+</html>

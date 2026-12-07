@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · Witnix</title>
+<meta name="description" content="Witnix keeps your recordings and transcripts on your PC: no account, no telemetry, no data sharing.">
+<link rel="canonical" href="https://raphaelm22.github.io/Witnix/privacy.html">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container site-header__inner">
+    <a class="brand" href="./" aria-label="Witnix">
+      <img src="img/icon.svg" alt="" width="32" height="32">
+      <span>Witnix</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <a class="site-nav__lang" href="pt-br/privacidade.html" hreflang="pt-BR" lang="pt-BR">PT</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="container legal">
+<h1>Privacy policy</h1>
+<p class="updated">Last updated: December 7, 2026. Applies to Witnix for Windows, from the Microsoft Store and from GitHub.</p>
+
+<h2>In short</h2>
+<p>Witnix records and transcribes your meetings on your own computer. Your audio, transcripts, notes and voice profiles stay on your PC. Witnix has no account, no servers of its own and no telemetry, and it does not sell or share any data.</p>
+
+<h2>What Witnix stores, and where</h2>
+<ul>
+  <li><strong>Recordings</strong>: the audio from your microphone and from your computer's sound, saved in the recordings folder you choose (by default Witnix\recordings in your user folder).</li>
+  <li><strong>Transcripts, speaker names, notes and tags</strong>: files next to each recording.</li>
+  <li><strong>Voice profiles</strong> (off unless you turn them on): numeric voice signatures used to recognize people across meetings. They are biometric data; you can delete them in Settings &gt; Voice profiles.</li>
+  <li><strong>Settings</strong>: in the .witnix folder of your user profile.</li>
+  <li><strong>Hugging Face token</strong> (optional): in the Windows Credential Manager.</li>
+</ul>
+<p>You can delete any recording from the app, or delete these folders at any time. Uninstalling Witnix does not delete your recordings.</p>
+
+<h2>Microphone and computer audio</h2>
+<p>Witnix uses the microphone and captures the computer's sound only while you are recording (or testing the audio in the first-run guide). Recording other people may require their consent where you live; it is your responsibility to ask for it.</p>
+
+<h2>What uses the network</h2>
+<p>Transcription and speaker identification run locally; audio and text are never uploaded. Witnix connects to the internet only to:</p>
+<ul>
+  <li>download the transcription and speaker models, from Hugging Face and from the Witnix releases on GitHub, and on NVIDIA GPUs the CUDA runtime from nuget.org and NVIDIA;</li>
+  <li>check the Hugging Face token you enter, with Hugging Face;</li>
+  <li>check for new versions on GitHub (the GitHub version only; the Microsoft Store version is updated by the Store).</li>
+</ul>
+<p>These requests carry no recordings, transcripts or personal information. The services above see your IP address, as with any download, under their own privacy policies.</p>
+
+<h2>AI tools you connect</h2>
+<p>If you connect an AI tool (such as Claude, Copilot or Cursor) through Witnix's MCP server, that tool can read your transcripts while it runs on your PC. What it then does with that text, including sending it to its provider, is governed by that tool's own privacy policy.</p>
+
+<h2>Children</h2>
+<p>Witnix is not directed at children and collects no data from anyone.</p>
+
+<h2>Changes and contact</h2>
+<p>Changes to this policy are published on this page and in the <a href="https://github.com/raphaelm22/Witnix">source code repository</a>. Questions: open an issue at <a href="https://github.com/raphaelm22/Witnix/issues">github.com/raphaelm22/Witnix/issues</a>.</p>
+</main>
+</body>
+</html>

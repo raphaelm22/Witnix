@@ -567,3 +567,14 @@ tbody tr:hover th { color: var(--color-text); }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* legal pages (privacy policy): plain reading column */
+.legal { max-width: 44rem; padding-block: var(--space-9); }
+.legal h1 { margin-bottom: var(--space-3); }
+.legal h2 { margin-top: var(--space-7); margin-bottom: var(--space-3); font-size: var(--text-lg); }
+.legal p, .legal li { color: var(--color-text-muted); line-height: 1.65; }
+.legal p + p, .legal ul, .legal ul + p { margin-top: var(--space-3); }
+.legal ul { padding-left: 1.25rem; }
+.legal li + li { margin-top: var(--space-2); }
+.legal a { color: inherit; text-decoration: underline; }
+.legal .updated { font-size: var(--text-sm); }
