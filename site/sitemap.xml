@@ -12,4 +12,14 @@
     <xhtml:link rel="alternate" hreflang="pt-BR" href="https://raphaelm22.github.io/Witnix/pt-br/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://raphaelm22.github.io/Witnix/"/>
   </url>
+  <url>
+    <loc>https://raphaelm22.github.io/Witnix/privacy.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://raphaelm22.github.io/Witnix/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://raphaelm22.github.io/Witnix/pt-br/privacidade.html"/>
+  </url>
+  <url>
+    <loc>https://raphaelm22.github.io/Witnix/pt-br/privacidade.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://raphaelm22.github.io/Witnix/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://raphaelm22.github.io/Witnix/pt-br/privacidade.html"/>
+  </url>
 </urlset>
