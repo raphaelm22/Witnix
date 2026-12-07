@@ -141,6 +141,8 @@ public static class JobStages
     public const string GpuFallback = "gpu_fallback";
 }
 
+/// AutoStartedBy: the meeting app whose meeting started this recording (AutoRecord), null when
+/// started by hand. MeetingName: the meeting's name as read so far (NameFromMeeting).
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -151,7 +153,9 @@ public sealed record HostState(
     bool SystemAudioSilent,
     MeetingEndPrompt? MeetingEnd = null,
     bool MicStalled = false,
-    bool LiveTranscribing = false);
+    bool LiveTranscribing = false,
+    string? AutoStartedBy = null,
+    string? MeetingName = null);
 
 /// The meeting apps released the microphone: the UI asks whether to stop, and the Host stops on
 /// its own at DeadlineUtc (people usually forget, which is why the question comes up).

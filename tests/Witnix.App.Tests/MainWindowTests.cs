@@ -666,6 +666,55 @@ public class MainWindowTests : IDisposable
     });
 
     [Fact]
+    public Task A_meeting_that_starts_a_recording_says_so_in_the_corner_and_the_tray() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var started = new List<(string App, string? Name)>();
+        vm.AutoRecordingStarted += (app, name) => started.Add((app, name));
+
+        // by hand: no popup
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingStartedUtc = DateTime.UtcNow });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(started);
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingStartedUtc = null });
+
+        // by a meeting: once, with its name, which keeps following the window
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingStartedUtc = DateTime.UtcNow, AutoStartedBy = "Microsoft Teams", MeetingName = "Weekly sync" });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal([("Microsoft Teams", "Weekly sync")], started);
+        Assert.Equal("Weekly sync", vm.MeetingName);
+        host.Raise(host.State with { MeetingName = "Weekly sync | Planning" });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(started);
+        Assert.Equal("Weekly sync | Planning", vm.MeetingName);
+
+        var opened = 0;
+        var popup = new AutoRecordWindow(Tr.Format("auto_record.named", "Weekly sync"), () => opened++, null);
+        popup.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("Weekly sync", popup.MessageText);
+        Assert.False(popup.IsActive); // the meeting keeps the focus
+        Screenshot(popup, "auto-record-popup");
+        popup.Close();
+
+        // the tray's red dot
+        var dot = TrayIcons.WithDot(64);
+        var pixel = new byte[4];
+        var buffer = System.Runtime.InteropServices.Marshal.AllocHGlobal(4);
+        try
+        {
+            dot.CopyPixels(new PixelRect(46, 46, 1, 1), buffer, 4, 4); // the dot's middle
+            System.Runtime.InteropServices.Marshal.Copy(buffer, pixel, 0, 4);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer);
+        }
+        Assert.True(pixel[2] > 200 && pixel[1] < 100 && pixel[0] < 100, string.Join(",", pixel)); // red (BGRA)
+        window.Close();
+    });
+
+    [Fact]
     public Task Tags_filter_the_list_and_are_added_and_removed_in_the_header() => Ui(async () =>
     {
         var (window, vm, host) = await OpenAsync();

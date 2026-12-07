@@ -33,7 +33,8 @@ public sealed class App : Application
 
     static void AddTrayIcon(MainWindow window)
     {
-        using var icon = AssetLoader.Open(new Uri("avares://Witnix/Assets/witnix.ico"));
+        var idle = TrayIcons.Idle();
+        var recordingIcon = TrayIcons.Recording();
         var show = new NativeMenuItem();
         show.Click += (_, _) => window.ShowFromTray();
         var record = new NativeMenuItem();
@@ -42,16 +43,17 @@ public sealed class App : Application
         quit.Click += (_, _) => window.Quit();
         var tray = new TrayIcon
         {
-            Icon = new WindowIcon(icon),
+            Icon = idle,
             Menu = new NativeMenu { Items = { show, record, new NativeMenuItemSeparator(), quit } },
         };
         var recording = false;
+        MainViewModel? vm = null;
         void Texts()
         {
             show.Header = Tr.Get("tray.open");
             record.Header = Tr.Get(recording ? "tray.stop" : "tray.record");
             quit.Header = Tr.Get("tray.quit");
-            tray.ToolTipText = recording ? "Witnix · " + Tr.Get("status.recording") : "Witnix";
+            tray.ToolTipText = recording ? TrayIcons.RecordingTip(Tr.Get("tray.recording"), vm?.MeetingName, vm?.Elapsed) : "Witnix";
         }
         Texts();
         Tr.Instance.Changed += Texts;
@@ -59,7 +61,22 @@ public sealed class App : Application
         window.RecordingChanged += r =>
         {
             recording = r;
+            tray.Icon = r ? recordingIcon : idle;
             Texts();
+        };
+        window.DataContextChanged += (_, _) =>
+        {
+            if (window.DataContext is not MainViewModel now || now == vm) return;
+            vm = now;
+            // the tooltip follows the meeting's name and the time
+            now.PropertyChanged += (_, e) =>
+            {
+                if (recording && e.PropertyName is nameof(MainViewModel.Elapsed) or nameof(MainViewModel.MeetingName)) Texts();
+            };
+            now.AutoRecordingStarted += (app, name) => new AutoRecordWindow(
+                name is null ? Tr.Format("auto_record.app", app) : Tr.Format("auto_record.named", name),
+                window.ShowFromTray,
+                () => _ = window.ToggleRecordFromTrayAsync()).Show();
         };
         TrayIcon.SetIcons(Current!, [tray]);
     }

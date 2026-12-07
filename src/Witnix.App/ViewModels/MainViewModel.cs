@@ -79,6 +79,12 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string RecordButtonText { get; set; } = "";
     [ObservableProperty] public partial string Elapsed { get; set; } = "00:00";
+
+    /// The meeting being recorded, as the Host read it from its window (NameFromMeeting).
+    [ObservableProperty] public partial string? MeetingName { get; set; }
+
+    /// A meeting started a recording by itself: the app whose meeting it is, and its name if known.
+    public event Action<string, string?>? AutoRecordingStarted;
     [ObservableProperty] public partial bool MicMuted { get; set; }
 
     /// The recording in progress, or the one just stopped until its transcript arrives.
@@ -376,7 +382,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     void Apply(HostState s)
     {
         var wasRecordingDir = lastState?.RecordingDirectory;
+        var wasAutoStartedBy = lastState?.AutoStartedBy;
         lastState = s;
+        MeetingName = s.MeetingName;
+        if (s.AutoStartedBy is { } app && app != wasAutoStartedBy) AutoRecordingStarted?.Invoke(app, s.MeetingName);
         IsRecording = s.Recording != RecordingStatus.Idle;
         RecordButtonText = s.Recording switch
         {

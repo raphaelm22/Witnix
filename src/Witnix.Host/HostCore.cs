@@ -130,7 +130,7 @@ sealed class HostCore
             if (session.IsContinuation) NotifyRecordingChanged(session.Folder.Directory);
             autoStarted = false;
             meetingTitle = new MeetingTitleTracker();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false });
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null });
         }
         finally
         {
@@ -196,7 +196,7 @@ sealed class HostCore
             }
             finally
             {
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false });
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null });
                 meetingWatcher = null;
             }
             if (!kept)
@@ -264,7 +264,11 @@ sealed class HostCore
         if (s.Recording == RecordingStatus.Recording)
         {
             startWatcher?.Recording();
-            if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindowTitles);
+            if (Settings.General.NameFromMeeting && meetingTitle is { } title)
+            {
+                title.Sample(teamsWindowTitles);
+                if (title.Best != s.MeetingName) Update(st => st with { MeetingName = title.Best });
+            }
             return;
         }
         if (s.Recording != RecordingStatus.Idle) return;
@@ -279,6 +283,8 @@ sealed class HostCore
         {
             await StartRecordingAsync(AutoRecordRequest());
             autoStarted = true;
+            if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindowTitles);
+            Update(st => st with { AutoStartedBy = app, MeetingName = Settings.General.NameFromMeeting ? meetingTitle?.Best : null });
             HostLog.Write($"meeting started in {app}: recording automatically");
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)

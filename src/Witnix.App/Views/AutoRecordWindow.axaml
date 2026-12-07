@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:Witnix.App.Localization"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Views.AutoRecordWindow"
+        Title="Witnix" Width="360" SizeToContent="Height" CanResize="False"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        WindowDecorations="None" WindowStartupLocation="Manual">
+  <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="1">
+    <StackPanel Classes="enter" Margin="20,16" Spacing="14">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource DangerSoft}">
+          <v:IconView Data="{StaticResource Icon.record}" FillData="{StaticResource Icon.record.Fill}" Width="16" Height="16" Foreground="{DynamicResource Record}" />
+        </Border>
+        <TextBlock Text="{l:T auto_record.title}" Classes="title" FontSize="15" VerticalAlignment="Center" />
+      </StackPanel>
+      <TextBlock x:Name="Message" TextWrapping="Wrap" Classes="muted" FontSize="13" LineHeight="20" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button Classes="subtle" Content="{l:T auto_record.open}" Click="OnOpen" />
+        <Button Classes="primary" Content="{l:T auto_record.stop}" Click="OnStop" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>
