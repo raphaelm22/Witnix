@@ -55,13 +55,13 @@ public sealed partial class TurnViewModel : ObservableObject
     }
 
     /// The turn's button: pauses it when playing, goes on when paused in it, else plays it from
-    /// its start.
+    /// where its first words begin (past any silence its first segment was stretched over).
     [RelayCommand]
     void Play()
     {
         if (IsPlaying) owner.Player.Pause();
         else if (IsCurrent) owner.Player.PlayPauseCommand.Execute(null);
-        else owner.Player.PlayFrom(First.Start);
+        else owner.Player.PlayFrom(RecordingViewModel.SpeechStart(First.Start, First.End, First.Text));
     }
 
     /// A sentence was clicked: plays from it (or pauses it, when it is the one playing).
