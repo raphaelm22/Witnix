@@ -1,16 +1,16 @@
 # Before the first run: Settings > Pages > Source must be set to "GitHub Actions",
 # otherwise the deploy job fails.
+#
+# The site goes out with a version: after the Release workflow succeeds. A workflow_run event
+# runs on main, which the github-pages environment allows; a merge alone no longer announces what
+# is not released yet.
+# Run it by hand for a fix that cannot wait.
 name: Pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - site/**
-      - docs/screenshots/**
-      - docs/icon.ico
-      - docs/witnix-icon.svg
-      - .github/workflows/pages.yml
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +25,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
