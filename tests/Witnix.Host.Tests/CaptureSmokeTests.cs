@@ -36,6 +36,17 @@ public class CaptureSmokeTests
     }
 
     [Fact]
+    public async Task The_audio_test_opens_both_default_devices()
+    {
+        if (Environment.GetEnvironmentVariable("WITNIX_AUDIO_SMOKE") != "1") Assert.Skip("set WITNIX_AUDIO_SMOKE=1");
+        var r = await HostCore.TestAudioAsync(null, null, TestContext.Current.CancellationToken);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{r}");
+        Assert.Null(r.MicError);
+        Assert.Null(r.SystemError);
+        Assert.InRange(r.MicPeak, 0, 1);
+    }
+
+    [Fact]
     public void The_microphone_privacy_store_is_readable()
     {
         if (Environment.GetEnvironmentVariable("WITNIX_AUDIO_SMOKE") != "1") Assert.Skip("set WITNIX_AUDIO_SMOKE=1");

@@ -120,4 +120,7 @@ public sealed class UiSettings
     /// "pt-BR", "en"…, or null for the Windows display language.
     public string? Language { get; set; }
     public ThemeChoice Theme { get; set; } = ThemeChoice.Dracula;
+
+    /// The first-run guide was finished or skipped (it does not open again by itself).
+    public bool SetupDone { get; set; }
 }

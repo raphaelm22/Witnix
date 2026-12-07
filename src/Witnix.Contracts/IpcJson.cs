@@ -22,6 +22,7 @@ namespace Witnix.Contracts;
 [JsonSerializable(typeof(IReadOnlyList<StatusCheck>))]
 [JsonSerializable(typeof(IReadOnlyList<string>))]
 [JsonSerializable(typeof(LevelUpdate))]
+[JsonSerializable(typeof(AudioTest))]
 [JsonSerializable(typeof(LiveUpdate))]
 [JsonSerializable(typeof(WorkerHello))]
 [JsonSerializable(typeof(ModelsStatus))]

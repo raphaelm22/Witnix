@@ -19,12 +19,14 @@ sealed class HostService : IHostApi, IDisposable
         core.Levels += OnLevels;
         core.RecordingChanged += OnRecordingChanged;
         core.LiveTranscript += OnLiveTranscript;
+        core.ModelsProgress += OnModelsProgress;
     }
 
     public event EventHandler<HostState>? StateChanged;
     public event EventHandler<LevelUpdate>? Levels;
     public event EventHandler<string>? RecordingChanged;
     public event EventHandler<LiveUpdate>? LiveTranscript;
+    public event EventHandler<WorkerProgress>? ModelsProgress;
 
     public Task<HostHello> HelloAsync(int contractVersion, CancellationToken ct = default)
     {
@@ -90,6 +92,10 @@ sealed class HostService : IHostApi, IDisposable
     public Task<bool> HasHuggingFaceTokenAsync(CancellationToken ct = default) => Task.FromResult(core.HuggingFaceToken is not null);
     public Task SetHuggingFaceTokenAsync(string? token, CancellationToken ct = default) => Run(() => core.SetHuggingFaceToken(token));
     public Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default) => core.CheckHuggingFaceTokenAsync(token, ct);
+    public Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default) => core.GetModelsStatusAsync(ct);
+    public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default) => core.DownloadModelsAsync(ct);
+    public Task<AudioTest> TestAudioAsync(string? micDeviceId, string? outputDeviceId, CancellationToken ct = default) =>
+        HostCore.TestAudioAsync(micDeviceId, outputDeviceId, ct);
 
     public Task ShutdownAsync(CancellationToken ct = default)
     {
@@ -107,6 +113,7 @@ sealed class HostService : IHostApi, IDisposable
     void OnLevels(object? sender, LevelUpdate l) => Levels?.Invoke(this, l);
     void OnRecordingChanged(object? sender, string dir) => RecordingChanged?.Invoke(this, dir);
     void OnLiveTranscript(object? sender, LiveUpdate u) => LiveTranscript?.Invoke(this, u);
+    void OnModelsProgress(object? sender, WorkerProgress p) => ModelsProgress?.Invoke(this, p);
 
     public void Dispose()
     {
@@ -115,6 +122,7 @@ sealed class HostService : IHostApi, IDisposable
         core.Levels -= OnLevels;
         core.RecordingChanged -= OnRecordingChanged;
         core.LiveTranscript -= OnLiveTranscript;
+        core.ModelsProgress -= OnModelsProgress;
     }
 
     internal static string AppVersion =>

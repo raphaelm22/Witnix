@@ -1,0 +1,109 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Witnix.App.ViewModels"
+        xmlns:l="using:Witnix.App.Localization"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Views.SetupWindow"
+        x:DataType="vm:SetupViewModel"
+        Title="{l:T setup.title}" Width="560" Height="600" CanResize="False"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource Canvas}">
+  <Window.Styles>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="LineHeight" Value="22" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.name">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="TextBlock.result">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="LineHeight" Value="20" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource Good}" />
+    </Style>
+    <Style Selector="TextBlock.result.failed">
+      <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="Auto,*,Auto" Margin="28,24,28,20">
+    <Grid ColumnDefinitions="*,Auto" MinHeight="34">
+      <TextBlock Text="{Binding StepText}" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="subtle" Content="{l:T setup.skip_all}" Command="{Binding FinishCommand}" IsVisible="{Binding !IsDone}" />
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" Margin="0,16,0,16" HorizontalScrollBarVisibility="Disabled">
+    <Panel>
+      <!-- 1. welcome -->
+      <StackPanel Spacing="14" IsVisible="{Binding IsWelcome}" Classes="enter">
+        <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource DangerSoft}" HorizontalAlignment="Left">
+          <v:IconView Data="{StaticResource Icon.mic}" Width="22" Height="22" Foreground="{DynamicResource Record}" />
+        </Border>
+        <TextBlock Text="{l:T setup.welcome.title}" Classes="title" />
+        <TextBlock Text="{l:T setup.welcome.text}" Classes="hint" />
+        <TextBlock Text="{l:T setup.welcome.steps}" Classes="hint" />
+      </StackPanel>
+
+      <!-- 2. audio -->
+      <StackPanel Spacing="10" IsVisible="{Binding IsAudio}" Classes="enter">
+        <TextBlock Text="{l:T setup.audio.title}" Classes="title" />
+        <TextBlock Text="{l:T setup.audio.text}" Classes="hint" />
+        <TextBlock Text="{l:T setup.audio.mic}" Classes="name" Margin="0,6,0,0" />
+        <ComboBox ItemsSource="{Binding Microphones}" SelectedItem="{Binding Microphone}" DisplayMemberBinding="{Binding Name}" />
+        <TextBlock Text="{l:T setup.audio.output}" Classes="name" Margin="0,6,0,0" />
+        <ComboBox ItemsSource="{Binding Outputs}" SelectedItem="{Binding Output}" DisplayMemberBinding="{Binding Name}" />
+        <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
+          <Button Classes="subtle" Content="{l:T setup.audio.test}" Command="{Binding TestCommand}" IsEnabled="{Binding !Testing}" />
+          <TextBlock Text="{l:T setup.audio.testing}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding Testing}" />
+        </StackPanel>
+        <TextBlock Text="{Binding MicResult}" Classes="result" Classes.failed="{Binding MicFailed}" IsVisible="{Binding MicResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBlock Text="{Binding SystemResult}" Classes="result" Classes.failed="{Binding SystemFailed}" IsVisible="{Binding SystemResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
+
+      <!-- 3. language and speakers -->
+      <StackPanel Spacing="10" IsVisible="{Binding IsTranscription}" Classes="enter">
+        <TextBlock Text="{l:T setup.transcription.title}" Classes="title" />
+        <TextBlock Text="{l:T settings.language}" Classes="name" Margin="0,6,0,0" />
+        <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" />
+        <CheckBox IsChecked="{Binding Diarization}" Content="{l:T setup.transcription.speakers}" Margin="0,10,0,0" />
+        <TextBlock Text="{l:T setup.transcription.token}" Classes="hint" IsVisible="{Binding !HasToken}" />
+      </StackPanel>
+
+      <!-- 4. models -->
+      <StackPanel Spacing="12" IsVisible="{Binding IsModels}" Classes="enter">
+        <TextBlock Text="{l:T setup.models.title}" Classes="title" />
+        <TextBlock Text="{l:T setup.models.text}" Classes="hint" />
+        <TextBlock Text="{Binding ModelsText}" Classes="name" />
+        <Button Classes="primary" Content="{l:T setup.models.download}" Command="{Binding DownloadCommand}"
+                IsVisible="{Binding !ModelsReady}" IsEnabled="{Binding !Downloading}" HorizontalAlignment="Left" />
+        <ProgressBar Value="{Binding Progress}" Maximum="100" IsVisible="{Binding Downloading}" />
+        <TextBlock Text="{Binding ProgressText}" Classes="muted" FontSize="12" IsVisible="{Binding Downloading}" />
+        <TextBlock Text="{l:T setup.models.background}" Classes="hint" IsVisible="{Binding Downloading}" />
+        <TextBlock Text="{Binding ModelsError}" Classes="result failed" IsVisible="{Binding ModelsError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
+
+      <!-- 5. done -->
+      <StackPanel Spacing="14" IsVisible="{Binding IsDone}" Classes="enter">
+        <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource GoodSoft}" HorizontalAlignment="Left">
+          <v:IconView Data="{StaticResource Icon.check}" Width="22" Height="22" Foreground="{DynamicResource Good}" />
+        </Border>
+        <TextBlock Text="{l:T setup.done.title}" Classes="title" />
+        <TextBlock Text="{l:T setup.done.text}" Classes="hint" />
+      </StackPanel>
+    </Panel>
+    </ScrollViewer>
+
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto">
+      <Button Classes="subtle" Content="{l:T setup.back}" Command="{Binding BackCommand}" IsVisible="{Binding CanGoBack}" />
+      <Button Grid.Column="2" Classes="subtle" Content="{l:T setup.skip}" Command="{Binding SkipStepCommand}" IsVisible="{Binding CanGoBack}" Margin="0,0,8,0" />
+      <Button Grid.Column="3" Classes="primary" Content="{l:T setup.next}" Command="{Binding NextCommand}" IsVisible="{Binding ShowNext}" />
+      <Button Grid.Column="3" Classes="primary" Content="{l:T setup.start}" Command="{Binding FinishCommand}" IsVisible="{Binding IsDone}" />
+    </Grid>
+  </Grid>
+</Window>

@@ -97,6 +97,24 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     }
     public Task SetHuggingFaceTokenAsync(string? t, CancellationToken ct = default) { Calls.Add("token"); return Task.CompletedTask; }
     public Task ShutdownAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+    public event EventHandler<WorkerProgress>? ModelsProgress;
+    public ModelsStatus Models = new([new("whisper", false, 1_500_000_000, false), new("vad", true, 1_000_000, false),
+        new("segmentation", false, 6_000_000, false), new("embedder", false, 27_000_000, false), new("plda", false, 0, true)]);
+    public AudioTest AudioResult = new(0.3f, null, 0, null);
+    public Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default) => Task.FromResult(Models);
+    public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default)
+    {
+        Calls.Add("download");
+        ModelsProgress?.Invoke(this, new WorkerProgress(WorkerStage.Download, 750_000_000, 1_500_000_000, "whisper"));
+        Models = new([.. Models.Models.Select(m => m with { Present = true })]);
+        return Task.FromResult(Models);
+    }
+    public Task<AudioTest> TestAudioAsync(string? mic, string? output, CancellationToken ct = default)
+    {
+        Calls.Add($"test {mic} {output}");
+        return Task.FromResult(AudioResult);
+    }
 }
 
 /// An audio output that notes what it is asked; the test moves the time.
