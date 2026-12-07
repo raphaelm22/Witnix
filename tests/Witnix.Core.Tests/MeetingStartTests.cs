@@ -133,7 +133,7 @@ public class MeetingPresenceTests
     [Fact]
     public void A_listen_only_call_is_a_meeting_window_with_Teams_sound()
     {
-        var (started, inProgress) = Presence().Update(None, teamsMeetingWindow: true, teamsSound: true, T0);
+        var (started, inProgress) = Presence().Update(None, teamsMeetingWindow: true, teamsSound: true, teamsStream: true, T0);
         Assert.Equal(["Microsoft Teams"], started);
         Assert.Equal(["Microsoft Teams"], inProgress);
     }
@@ -142,7 +142,7 @@ public class MeetingPresenceTests
     public void A_meeting_window_without_sound_has_not_started_but_is_not_over()
     {
         // the pre-join screen, or a call where nobody speaks yet
-        var (started, inProgress) = Presence().Update(None, true, false, T0);
+        var (started, inProgress) = Presence().Update(None, true, false, true, T0);
         Assert.Empty(started);
         Assert.Equal(["Microsoft Teams"], inProgress);
     }
@@ -151,7 +151,7 @@ public class MeetingPresenceTests
     public void Teams_sound_without_a_meeting_window_is_no_meeting()
     {
         // a notification, a video in a chat
-        var (started, inProgress) = Presence().Update(None, false, true, T0);
+        var (started, inProgress) = Presence().Update(None, false, true, false, T0);
         Assert.Empty(started);
         Assert.Empty(inProgress);
     }
@@ -160,15 +160,15 @@ public class MeetingPresenceTests
     public void A_pause_in_the_talk_keeps_the_meeting_started()
     {
         var p = Presence();
-        p.Update(None, true, true, T0);
-        Assert.NotEmpty(p.Update(None, true, false, T0.AddSeconds(8)).Started);
-        Assert.Empty(p.Update(None, true, false, T0.AddSeconds(12)).Started);
+        p.Update(None, true, true, true, T0);
+        Assert.NotEmpty(p.Update(None, true, false, true, T0.AddSeconds(8)).Started);
+        Assert.Empty(p.Update(None, true, false, true, T0.AddSeconds(12)).Started);
     }
 
     [Fact]
     public void The_microphone_counts_on_its_own()
     {
-        var (started, inProgress) = Presence().Update(new HashSet<string> { "Zoom" }, false, false, T0);
+        var (started, inProgress) = Presence().Update(new HashSet<string> { "Zoom" }, false, false, false, T0);
         Assert.Equal(["Zoom"], started);
         Assert.Equal(["Zoom"], inProgress);
     }
@@ -178,8 +178,30 @@ public class MeetingPresenceTests
     {
         var p = Presence();
         var end = new MeetingEndWatcher(TimeSpan.FromSeconds(20));
-        Assert.Null(end.Update(p.Update(None, true, true, T0).InProgress, T0));
-        Assert.Null(end.Update(p.Update(None, false, false, T0.AddSeconds(2)).InProgress, T0.AddSeconds(2)));
-        Assert.Equal(["Microsoft Teams"], end.Update(p.Update(None, false, false, T0.AddSeconds(23)).InProgress, T0.AddSeconds(23)));
+        Assert.Null(end.Update(p.Update(None, true, true, true, T0).InProgress, T0));
+        Assert.Null(end.Update(p.Update(None, false, false, false, T0.AddSeconds(2)).InProgress, T0.AddSeconds(2)));
+        Assert.Equal(["Microsoft Teams"], end.Update(p.Update(None, false, false, false, T0.AddSeconds(23)).InProgress, T0.AddSeconds(23)));
+    }
+
+    [Fact]
+    public void Leaving_ends_a_listen_only_meeting_even_when_Teams_keeps_its_window()
+    {
+        var p = Presence();
+        var end = new MeetingEndWatcher(TimeSpan.FromSeconds(20));
+        Assert.Null(end.Update(p.Update(None, true, true, true, T0).InProgress, T0));
+        // left: the window stays (the call's end screen), its audio stream closes
+        Assert.NotEmpty(p.Update(None, true, false, false, T0.AddSeconds(4)).InProgress); // a moment's gap is not the end
+        Assert.Empty(p.Update(None, true, false, false, T0.AddSeconds(12)).InProgress);
+        Assert.Null(end.Update(p.Update(None, true, false, false, T0.AddSeconds(14)).InProgress, T0.AddSeconds(14)));
+        Assert.Equal(["Microsoft Teams"], end.Update(p.Update(None, true, false, false, T0.AddSeconds(35)).InProgress, T0.AddSeconds(35)));
+    }
+
+    [Fact]
+    public void A_silent_call_and_an_unreadable_stream_go_on()
+    {
+        var p = Presence();
+        p.Update(None, true, true, true, T0);
+        Assert.NotEmpty(p.Update(None, true, false, true, T0.AddMinutes(5)).InProgress); // nobody talks for minutes
+        Assert.NotEmpty(p.Update(None, true, false, null, T0.AddMinutes(10)).InProgress); // the sessions could not be read
     }
 }
