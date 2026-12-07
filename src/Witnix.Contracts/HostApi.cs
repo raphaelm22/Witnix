@@ -89,6 +89,18 @@ public partial interface IHostApi
     /// Asks Hugging Face whether a token (null: the saved one) can download the speaker models.
     Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default);
 
+    /// Which models the current settings need on disk (device and speakers), and their sizes.
+    Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default);
+
+    /// Downloads what the current settings need and is missing (the speaker models only with
+    /// speakers on and a token, or with them already there), reporting through ModelsProgress.
+    /// One download at a time, shared with the jobs that would download the same files.
+    Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default);
+
+    /// Opens the microphone and the output's loopback for a few seconds, as a recording would,
+    /// and says how loud each was or why it could not be opened. Null ids: the defaults.
+    Task<AudioTest> TestAudioAsync(string? micDeviceId, string? outputDeviceId, CancellationToken ct = default);
+
     /// Stops the recording in progress, if any, and exits the Host and its Worker.
     Task ShutdownAsync(CancellationToken ct = default);
 
@@ -103,6 +115,9 @@ public partial interface IHostApi
 
     /// New segments from live transcription, every few seconds while recording.
     event EventHandler<LiveUpdate> LiveTranscript;
+
+    /// Progress of DownloadModelsAsync: one file at a time (Detail names it).
+    event EventHandler<WorkerProgress> ModelsProgress;
 }
 
 /// Live segments From onwards (the ones before were sent already). No speakers yet: they are
@@ -157,6 +172,9 @@ public sealed record StartRecording(string? MicDeviceId, string? Mic2DeviceId, s
 public sealed record AudioAppInfo(string Name, IReadOnlyList<int> ProcessIds, bool Active, bool Conferencing);
 
 public sealed record LevelUpdate(float Mic, float System);
+
+/// Peaks are 0..1; an error is why that side could not be opened (null when it was).
+public sealed record AudioTest(float MicPeak, string? MicError, float SystemPeak, string? SystemError);
 
 public sealed record VoiceProfileInfo(string Name, int Recordings);
 

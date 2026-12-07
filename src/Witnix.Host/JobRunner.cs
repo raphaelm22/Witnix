@@ -101,6 +101,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         if (!status.TranscriptionReady || (canDiarize && !status.DiarizationReady))
         {
             core.SetJob(new JobState(dir, JobStages.Downloading, 0, 0, null));
+            await core.ModelsGate.WaitAsync(ct);
             try
             {
                 status = await Watched(c => api.EnsureModelsAsync(canDiarize, token, device, c), ct);
@@ -112,6 +113,10 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
                 note = "speakers not identified, their models could not be downloaded (" + e.Message + ")";
                 canDiarize = false;
                 status = await Watched(c => api.EnsureModelsAsync(false, token, device, c), ct);
+            }
+            finally
+            {
+                core.ModelsGate.Release();
             }
         }
 

@@ -132,8 +132,10 @@ public sealed partial class MainWindow : Window
             DataContext = vm;
             Watch(vm);
             await vm.LoadAsync();
-            MainViewModel.ApplyLook(await vm.GetSettingsAsync());
+            var settings = await vm.GetSettingsAsync();
+            MainViewModel.ApplyLook(settings);
             ShowLoaded();
+            if (!settings.Ui.SetupDone) _ = Dispatcher.UIThread.InvokeAsync(() => FirstRunAsync(vm, connection.Api!));
             var updates = this.updates = new Updates();
             var updateVm = vm.Updates = new UpdateViewModel(updates, () => _ = QuitAsync(restart: true), a => Dispatcher.UIThread.Post(a));
             // in the background: the window is usable while it checks
@@ -147,6 +149,35 @@ public sealed partial class MainWindow : Window
         {
             Content = new TextBlock { Text = Tr.Format("error.start", e.Message), Margin = new Avalonia.Thickness(24), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         }
+    }
+
+    /// The guide, on first run. Someone who already has the models (an update from a version
+    /// without the guide) does not need it: it is marked done without showing.
+    async Task FirstRunAsync(MainViewModel vm, Contracts.IHostApi host)
+    {
+        try
+        {
+            var settings = await host.GetSettingsAsync();
+            if ((await host.GetModelsStatusAsync()).TranscriptionReady || vm.HasRecordings)
+            {
+                settings.Ui.SetupDone = true;
+                await host.SaveSettingsAsync(settings);
+                return;
+            }
+            await ShowSetupAsync(vm, host, settings);
+        }
+        catch (Exception)
+        {
+            // no guide this time; it is offered again next start
+        }
+    }
+
+    async Task ShowSetupAsync(MainViewModel vm, Contracts.IHostApi host, Core.Settings.AppSettings settings)
+    {
+        var setup = new SetupViewModel(host, settings, a => Dispatcher.UIThread.Post(a));
+        await setup.LoadAsync();
+        await new SetupWindow(setup).ShowDialog(this);
+        await vm.LoadAsync(); // the microphone and language chosen there
     }
 
     /// The skeleton goes, the window shows what was read.

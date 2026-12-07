@@ -1,3 +1,4 @@
+using Witnix.Audio;
 using Witnix.Contracts;
 using Witnix.Core.IO;
 using Witnix.Core.Meetings;
@@ -358,6 +359,94 @@ sealed class HostCore
     public void DeleteVoiceProfile(string name) => VoiceProfiles.DeleteProfile(name);
 
     /// Help > System status: what works, what is missing and what to do about it.
+    /// One model download at a time: the first-run guide's and a job's would write the same files.
+    public SemaphoreSlim ModelsGate { get; } = new(1, 1);
+
+    public event EventHandler<WorkerProgress>? ModelsProgress;
+
+    public async Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct)
+    {
+        if (Worker is null) throw new InvalidOperationException("No Worker.");
+        using var lease = await Worker.AcquireAsync(ct);
+        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), ct);
+    }
+
+    /// What the settings need: transcription always; speakers when on and the PLDA is there or a
+    /// token can fetch it. When only the speaker models fail, the transcription ones are still
+    /// fetched, then that failure is reported.
+    public async Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct)
+    {
+        if (Worker is null) throw new InvalidOperationException("No Worker.");
+        await ModelsGate.WaitAsync(ct);
+        void Forward(object? sender, WorkerProgress p)
+        {
+            if (p.Stage == WorkerStage.Download) ModelsProgress?.Invoke(this, p);
+        }
+        Worker.Progress += Forward;
+        try
+        {
+            using var lease = await Worker.AcquireAsync(ct);
+            var api = lease.Api;
+            var device = JobRunner.DeviceFor(Settings);
+            var token = HuggingFaceToken;
+            var status = await api.GetModelsStatusAsync(device, ct);
+            var diarize = Settings.Diarization.Enabled && (status.Models.Any(m => m.Name == "plda" && m.Present) || token is not null);
+            try
+            {
+                return await api.EnsureModelsAsync(diarize, token, device, ct);
+            }
+            catch (StreamJsonRpc.RemoteInvocationException e) when (diarize)
+            {
+                HostLog.Write($"speaker models unavailable: {e.Message}");
+                await api.EnsureModelsAsync(false, token, device, ct);
+                throw new InvalidOperationException(e.Message, e);
+            }
+        }
+        finally
+        {
+            Worker.Progress -= Forward;
+            ModelsGate.Release();
+        }
+    }
+
+    /// Opens both sides as a recording would and listens for a few seconds.
+    public static async Task<AudioTest> TestAudioAsync(string? micId, string? outputId, CancellationToken ct)
+    {
+        static async Task<(float Peak, string? Error)> Listen(Func<ICaptureSource> make, CancellationToken ct)
+        {
+            float peak = 0;
+            try
+            {
+                using var source = make();
+                source.Samples += s =>
+                {
+                    var p = 0f;
+                    foreach (var x in s) p = Math.Max(p, Math.Abs(x));
+                    if (p > Volatile.Read(ref peak)) Volatile.Write(ref peak, p);
+                };
+                await Task.Run(source.Start, ct);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(3), ct);
+                }
+                finally
+                {
+                    source.Stop();
+                }
+                return (Math.Min(1f, peak), null);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                HostLog.Write($"audio test: {e}");
+                return (0, e.Message);
+            }
+        }
+        var mic = Listen(() => new Platform.Windows.MicrophoneSource(micId), ct);
+        var system = Listen(() => new Platform.Windows.LoopbackSource(outputId), ct);
+        var (m, s) = ((await mic), (await system));
+        return new AudioTest(m.Peak, m.Error, s.Peak, s.Error);
+    }
+
     public async Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync(CancellationToken ct)
     {
         var checks = new List<StatusCheck>();
