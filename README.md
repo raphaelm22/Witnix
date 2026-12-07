@@ -20,7 +20,7 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 
 **Website:** [raphaelm22.github.io/Witnix](https://raphaelm22.github.io/Witnix/)
 
-> **Status: v1 feature-complete, not released yet.** See the [architecture](docs/arquitetura/README.md) (in Portuguese).
+> **Status:** released. Get the [latest version](https://github.com/raphaelm22/Witnix/releases/latest). See the [architecture](docs/arquitetura/README.md) (in Portuguese).
 
 ## Contents
 
