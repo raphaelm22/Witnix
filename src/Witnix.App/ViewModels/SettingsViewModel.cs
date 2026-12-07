@@ -303,6 +303,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     void ToggleSteps() => StepsOpened = !StepsOpened;
 
+    /// "Abrir o tutorial": the window closes and the first-run guide opens.
+    public event Action? GuideRequested;
+
+    [RelayCommand]
+    void OpenGuide() => GuideRequested?.Invoke();
+
     // --- pages that read from the Host ---
 
     bool tokenAsked, profilesRead;

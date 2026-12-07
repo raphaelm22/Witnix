@@ -353,5 +353,7 @@
   "setup.models.background": "You can go on: the download continues with this window closed.",
   "setup.models.failed": "The download failed: {0}",
   "setup.done.title": "All set",
-  "setup.done.text": "Click Record when the meeting starts. The transcript is ready shortly after you stop."
+  "setup.done.text": "Click Record when the meeting starts. The transcript is ready shortly after you stop.",
+  "settings.guide.hint": "Pick the microphone, test the audio and download the models, step by step.",
+  "settings.guide.open": "Open the guide"
 }

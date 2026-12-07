@@ -437,6 +437,13 @@
                 </Panel>
               </StackPanel>
             </Border>
+            <Border Classes="setting" Tag="tutorial guia guide primeiros passos getting started modelos models">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T setup.title}" />
+                <TextBlock Classes="hint" Text="{l:T settings.guide.hint}" />
+                <Button Classes="subtle" Content="{l:T settings.guide.open}" Command="{Binding OpenGuideCommand}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
             <Border Classes="setting" Tag="status gpu microfone microphone whisper">
               <StackPanel Spacing="10">
                 <Grid ColumnDefinitions="*,Auto">

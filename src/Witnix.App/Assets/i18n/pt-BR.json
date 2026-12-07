@@ -353,5 +353,7 @@
   "setup.models.background": "Pode continuar: o download segue mesmo com esta janela fechada.",
   "setup.models.failed": "Não deu para baixar: {0}",
   "setup.done.title": "Tudo pronto",
-  "setup.done.text": "Clique em Gravar quando a reunião começar. A transcrição fica pronta logo depois que você parar."
+  "setup.done.text": "Clique em Gravar quando a reunião começar. A transcrição fica pronta logo depois que você parar.",
+  "settings.guide.hint": "Escolher o microfone, testar o áudio e baixar os modelos, passo a passo.",
+  "settings.guide.open": "Abrir o tutorial"
 }

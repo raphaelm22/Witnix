@@ -292,7 +292,15 @@ public sealed partial class MainWindow : Window
         };
         // as the old title-bar panel did: opening looks again, unless a version is already waiting
         vm.Updates?.OnOpened();
-        await new SettingsWindow(settings).ShowDialog(this);
+        var window = new SettingsWindow(settings);
+        var guide = false;
+        settings.GuideRequested += () =>
+        {
+            guide = true;
+            window.Close();
+        };
+        await window.ShowDialog(this);
+        if (guide && connection?.Api is { } host) await ShowSetupAsync(vm, host, await vm.GetSettingsAsync());
     }
 
     async void OnRenameLostFocus(object? sender, RoutedEventArgs e)
