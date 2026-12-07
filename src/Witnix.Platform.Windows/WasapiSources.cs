@@ -80,22 +80,67 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         using var device = AudioDevices.Get(deviceId, flow);
         Name = device.FriendlyName;
         using (var client = device.CreateAudioClient()) SampleRate = client.MixFormat.SampleRate;
-        recorder = Open(device);
         delivered = 0;
         clock.Restart();
         running = true;
-        recorder.StartRecording();
+        try
+        {
+            recorder = OpenAndStart(device);
+        }
+        catch (Exception e)
+        {
+            running = false;
+            throw new InvalidOperationException($"{Name}: {e.Message}", e);
+        }
         gapTimer = new Timer(_ => Watch(), null, 250, 250);
     }
 
-    /// The stream, always in the format of the first start (the resampler after it is set up for
-    /// that rate; WASAPI converts if the device's own format changed).
-    WasapiRecorder Open(MMDevice device)
+    /// The stream, always at the rate of the first start (the resampler after it is set up for
+    /// that rate). First as mono float, which the engine converts to; some drivers (Bluetooth
+    /// headsets among them) refuse that conversion with E_INVALIDARG, so then in the device's own
+    /// format, which OnData downmixes.
+    WasapiRecorder OpenAndStart(MMDevice device)
+    {
+        var r = Open(device, WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 1));
+        native = null;
+        try
+        {
+            r.StartRecording();
+            return r;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            r.DataAvailable -= OnData;
+            r.Dispose();
+            WaveFormat mix;
+            using (var client = device.CreateAudioClient()) mix = client.MixFormat;
+            if (mix.SampleRate != SampleRate || !RawSamples.Supports(mix)) throw;
+            CaptureLog.Write?.Invoke($"{Name}: mono float refused ({e.Message}), capturing as {mix}");
+            native = mix;
+            r = Open(device, mix);
+            try
+            {
+                r.StartRecording();
+            }
+            catch
+            {
+                r.DataAvailable -= OnData;
+                r.Dispose();
+                throw;
+            }
+            return r;
+        }
+    }
+
+    /// The capture format when it is the device's own one; null when it is mono float.
+    volatile WaveFormat? native;
+
+    WasapiRecorder Open(MMDevice device, WaveFormat format)
     {
         var builder = new WasapiRecorderBuilder()
             .WithDevice(device)
             .WithSharedMode()
-            .WithFormat(WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 1))
+            .WithFormat(format)
             .WithMmcssThreadPriority("Pro Audio");
         if (loopback) builder = builder.WithLoopbackCapture();
         var r = builder.Build();
@@ -161,11 +206,10 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
                 }
                 using (device)
                 {
-                    recorder = Open(device);
                     lock (gate) resumed = true;
                     ended = false;
                     Interlocked.Exchange(ref lastPacketMs, clock.ElapsedMilliseconds); // give it time to deliver
-                    recorder.StartRecording();
+                    recorder = OpenAndStart(device);
                     CaptureLog.Write?.Invoke($"{Name}: reopened as {device.FriendlyName}");
                 }
             }
@@ -178,9 +222,14 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
 
     void OnData(ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long devicePosition, long qpcPosition)
     {
-        var mono = (flags & AudioClientBufferFlags.Silent) != 0
-            ? new float[buffer.Length / sizeof(float)]
-            : MemoryMarshal.Cast<byte, float>(buffer).ToArray();
+        var format = native;
+        var mono = format is null
+            ? (flags & AudioClientBufferFlags.Silent) != 0
+                ? new float[buffer.Length / sizeof(float)]
+                : MemoryMarshal.Cast<byte, float>(buffer).ToArray()
+            : (flags & AudioClientBufferFlags.Silent) != 0
+                ? new float[buffer.Length / format.BlockAlign]
+                : RawSamples.ToMono(buffer, format);
         Interlocked.Exchange(ref lastPacketMs, clock.ElapsedMilliseconds);
         lock (gate)
         {
