@@ -128,6 +128,8 @@ sealed class HostCore
             // it keeps the Worker and its models in memory for the whole meeting
             if (Settings.Audio.MicMuteOnStart) session.SetMicMuted(true);
             if (session.IsContinuation) NotifyRecordingChanged(session.Folder.Directory);
+            autoStarted = false;
+            meetingTitle = new MeetingTitleTracker();
             Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false });
         }
         finally
@@ -204,6 +206,7 @@ sealed class HostCore
                 return null;
             }
             var dir = current.Folder.Directory;
+            NameAfterMeeting(current.Folder);
             NotifyRecordingChanged(dir);
             var duration = current.Folder.ReadMetadata()?.Duration ?? 0;
             if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) Enqueue(dir);
@@ -218,11 +221,14 @@ sealed class HostCore
     public static readonly TimeSpan MeetingEndCountdown = TimeSpan.FromSeconds(60);
     MeetingEndWatcher? meetingWatcher;
 
-    /// Polled every 2 s while recording. Func: the apps on the microphone now (the registry).
-    public async Task CheckMeetingEndAsync(Func<IReadOnlySet<string>> appsUsingMic)
+    /// Polled every 2 s while recording. Func: the apps in a meeting now (MeetingPresence.InProgress:
+    /// on the microphone, or a Teams meeting window open). A recording that started by itself
+    /// (AutoRecord) also stops by itself, without asking.
+    public async Task CheckMeetingEndAsync(Func<IReadOnlySet<string>> appsInMeeting)
     {
         var s = State;
-        if (s.Recording != RecordingStatus.Recording || !Settings.General.MeetingEndPrompt)
+        var autoStop = autoStarted && Settings.General.AutoRecord;
+        if (s.Recording != RecordingStatus.Recording || !(Settings.General.MeetingEndPrompt || autoStop))
         {
             meetingWatcher = null;
             return;
@@ -233,8 +239,77 @@ sealed class HostCore
             return;
         }
         meetingWatcher ??= new MeetingEndWatcher(MeetingEndWatcher.DefaultGrace);
-        if (meetingWatcher.Update(appsUsingMic(), DateTime.UtcNow) is { } ended)
-            Update(st => st with { MeetingEnd = new MeetingEndPrompt(ended, DateTime.UtcNow + MeetingEndCountdown) });
+        if (meetingWatcher.Update(appsInMeeting(), DateTime.UtcNow) is { } ended)
+        {
+            if (autoStop)
+            {
+                HostLog.Write($"meeting ended in {string.Join(", ", ended)}: automatic recording stopped");
+                await StopRecordingAsync();
+            }
+            else Update(st => st with { MeetingEnd = new MeetingEndPrompt(ended, DateTime.UtcNow + MeetingEndCountdown) });
+        }
+    }
+
+    MeetingStartWatcher? startWatcher;
+    MeetingTitleTracker? meetingTitle;
+    bool autoStarted;
+
+    /// Polled every 2 s, with the apps whose meeting has begun (MeetingPresence.Started) and
+    /// Teams' window titles. Idle: starts a recording when one of the chosen meeting apps has
+    /// been in a meeting for a few seconds (AutoRecord). Recording: reads the meeting's name
+    /// from the Teams windows, to name the recording at Stop.
+    public async Task CheckMeetingStartAsync(IReadOnlySet<string> meetingsStarted, IReadOnlyList<string> teamsWindowTitles)
+    {
+        var s = State;
+        if (s.Recording == RecordingStatus.Recording)
+        {
+            startWatcher?.Recording();
+            if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindowTitles);
+            return;
+        }
+        if (s.Recording != RecordingStatus.Idle) return;
+        if (!Settings.General.AutoRecord)
+        {
+            startWatcher = null;
+            return;
+        }
+        startWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
+        if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, DateTime.UtcNow) is not { } app) return;
+        try
+        {
+            await StartRecordingAsync(AutoRecordRequest());
+            autoStarted = true;
+            HostLog.Write($"meeting started in {app}: recording automatically");
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            HostLog.Write("automatic recording could not start: " + e.Message);
+            SetError(e.Message);
+        }
+    }
+
+    /// What the user last recorded with: the last microphones (or the default one) and the
+    /// whole system audio. Per-app capture is left out: Teams and Zoom keep the call out of it.
+    StartRecording AutoRecordRequest()
+    {
+        var mics = Platform.Windows.AudioDevices.Microphones();
+        string? Id(string name) => name.Length == 0 ? null : mics.FirstOrDefault(m => m.Name == name)?.Id;
+        var mic = Id(Settings.Audio.LastMic);
+        var mic2 = Settings.Audio.MicCount == 2 ? Id(Settings.Audio.LastMic2) : null;
+        return new StartRecording(mic, mic2 is not null && mic2 != mic ? mic2 : null, null, CaptureSystem: true);
+    }
+
+    /// Names a recording after the Teams meeting seen while it ran, unless it already has a name
+    /// (a continued recording, or one renamed while it recorded).
+    void NameAfterMeeting(RecordingFolder folder)
+    {
+        var name = meetingTitle?.Best;
+        meetingTitle = null;
+        if (name is null || !Settings.General.NameFromMeeting) return;
+        var meta = folder.ReadMetadata();
+        if (meta is null || meta.Name is not null) return;
+        meta.Name = name;
+        folder.WriteMetadata(meta);
     }
 
     public async Task AnswerMeetingEndAsync(bool keepRecording)

@@ -102,6 +102,13 @@ public sealed class GeneralSettings
     public int MinRecordingLength { get; set; } = 5;
     public bool AutoTranscribe { get; set; } = true;
     public bool MeetingEndPrompt { get; set; } = true;
+    /// Start recording when one of AutoRecordApps takes the microphone (a call begins), with the
+    /// last microphone used and the system audio, and stop when it releases it. Off by default.
+    public bool AutoRecord { get; set; }
+    /// The meeting apps that start a recording, by MeetingApps name.
+    public List<string> AutoRecordApps { get; set; } = ["Microsoft Teams"];
+    /// Name a recording after the Teams meeting it captured, read from the meeting window's title.
+    public bool NameFromMeeting { get; set; } = true;
     /// Closing the window keeps the app in the tray (recording, processing); it quits from the
     /// tray menu. On by default, as in Spotify or Teams.
     public bool CloseToTray { get; set; } = true;

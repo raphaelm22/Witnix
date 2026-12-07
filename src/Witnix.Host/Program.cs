@@ -40,8 +40,28 @@ var meetingCheck = Task.Run(async () =>
     using var tick = new PeriodicTimer(TimeSpan.FromSeconds(2));
     try
     {
+        var presence = new Witnix.Core.Meetings.MeetingPresence(Witnix.Core.Meetings.MeetingPresence.DefaultSoundMemory);
         while (await tick.WaitForNextTickAsync(exit.Token))
-            await core.CheckMeetingEndAsync(() => Witnix.Core.Meetings.MeetingApps.UsingMicrophone(MicUsageReader.Read()));
+        {
+            var mic = Witnix.Core.Meetings.MeetingApps.UsingMicrophone(MicUsageReader.Read());
+            IReadOnlyList<string> titles = [];
+            var window = false;
+            var sound = false;
+            try
+            {
+                titles = MeetingWindows.TeamsTitles();
+                window = Witnix.Core.Meetings.MeetingTitle.Meetings(titles).Count > 0;
+                // Teams' sound only matters with a meeting window open
+                sound = window && TeamsAudio.Playing();
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
+            {
+                HostLog.Write("meeting detection: " + e.Message);
+            }
+            var (started, inProgress) = presence.Update(mic, window, sound, DateTime.UtcNow);
+            await core.CheckMeetingStartAsync(started, titles);
+            await core.CheckMeetingEndAsync(() => inProgress);
+        }
     }
     catch (OperationCanceledException) { }
 });
