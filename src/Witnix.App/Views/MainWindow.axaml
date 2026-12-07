@@ -432,7 +432,7 @@
     <!-- top bar: also the window's title bar (drag to move) -->
     <Border Grid.Row="0" Background="{DynamicResource TitleBar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1"
             chrome:WindowDecorationProperties.ElementRole="TitleBar">
-      <Grid ColumnDefinitions="280,*,Auto,Auto" Margin="24,0,0,0">
+      <Grid x:Name="TopColumns" ColumnDefinitions="280,*,Auto,Auto" Margin="24,0,0,0">
         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsHitTestVisible="False">
           <Image Source="{StaticResource WitnixLogo}" Width="22" Height="22" />
           <TextBlock Text="Witnix" FontWeight="Bold" FontSize="15" LetterSpacing="-0.2" VerticalAlignment="Center" />
@@ -645,7 +645,15 @@
       </ScrollViewer>
     </Grid>
 
-    <Grid Grid.Row="1" x:Name="Body" IsVisible="False" ColumnDefinitions="280,*">
+    <Grid Grid.Row="1" x:Name="Body" IsVisible="False">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="280" MinWidth="220" MaxWidth="520" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- the sidebar's edge: drag to make it wider or narrower (double click: back to its width) -->
+      <GridSplitter x:Name="SidebarEdge" Grid.Column="1" HorizontalAlignment="Left" Width="6" Margin="-3,0,0,0"
+                    ResizeDirection="Columns" Background="Transparent" ZIndex="10" />
 
       <!-- left: where to look, the recordings by day and the tags; search results take the list's place -->
       <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
@@ -1193,6 +1201,18 @@
                           <TextBlock Text="{l:T notes.saved_on_leave}" Classes="faint" FontSize="11" VerticalAlignment="Center" />
                         </StackPanel>
                       </Grid>
+                    </Border>
+
+                    <!-- the notes' left edge: drag to widen or narrow them (double click: back to their width) -->
+                    <Border Grid.Column="1" Classes="notes-edge" Width="8" Margin="10,0,0,16" HorizontalAlignment="Left" CornerRadius="4"
+                            Background="Transparent" Cursor="SizeWestEast" IsVisible="{Binding Wide}" ZIndex="5"
+                            PointerPressed="OnNotesEdgePressed" PointerMoved="OnNotesEdgeMoved" PointerReleased="OnNotesEdgeReleased"
+                            DoubleTapped="OnNotesEdgeDoubleTapped">
+                      <Border.Styles>
+                        <Style Selector="Border.notes-edge:pointerover">
+                          <Setter Property="Background" Value="{DynamicResource Hairline}" />
+                        </Style>
+                      </Border.Styles>
                     </Border>
                   </Grid>
                 </Grid>

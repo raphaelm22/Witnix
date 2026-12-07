@@ -83,7 +83,12 @@ public sealed partial class RecordingViewModel : ObservableObject
     public bool ShowConversation => Wide || !NotesTab;
     public bool ShowNotes => Wide || NotesTab;
     public int NotesColumn => Wide ? 1 : 0;
-    public double NotesWidth => Wide ? 340 : double.NaN;
+    public double NotesWidth => Wide ? NotesPanelWidth : double.NaN;
+
+    /// The notes column's width when beside the conversation (dragged by its left edge).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NotesWidth))]
+    public partial double NotesPanelWidth { get; set; } = Witnix.Core.Settings.UiSettings.DefaultNotesWidth;
     public Avalonia.Thickness NotesMargin => Wide ? new(14, 0, 0, 16) : new(0, 4, 0, 16);
 
     [ObservableProperty] public partial string Name { get; set; } = "";

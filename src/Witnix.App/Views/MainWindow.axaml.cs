@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -41,6 +42,73 @@ public sealed partial class MainWindow : Window
         clock.Start();
         playback.Tick += (_, _) => Vm?.Selected?.Player.Tick();
         playback.Start();
+        WatchSidebar();
+    }
+
+    /// The sidebar's width follows its edge, and the top bar and the loading skeleton keep in
+    /// line with it (the search box starts where the main column does).
+    void WatchSidebar()
+    {
+        SidebarColumn.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ColumnDefinition.WidthProperty) AlignToSidebar();
+        };
+        SidebarEdge.DragCompleted += async (_, _) =>
+        {
+            if (Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.ActualWidth);
+        };
+        SidebarEdge.DoubleTapped += async (_, _) =>
+        {
+            SetSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+            if (Vm is { } vm) await vm.SaveSidebarWidthAsync(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+        };
+    }
+
+    ColumnDefinition SidebarColumn => Body.ColumnDefinitions[0];
+
+    // the notes' left edge: dragging it left widens them
+    double? notesDragFrom;
+    double notesWidthFrom;
+
+    void OnNotesEdgePressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (Vm?.Selected is not { } rec || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        notesDragFrom = e.GetPosition(this).X;
+        notesWidthFrom = rec.NotesPanelWidth;
+        e.Pointer.Capture(sender as IInputElement);
+        e.Handled = true;
+    }
+
+    void OnNotesEdgeMoved(object? sender, PointerEventArgs e)
+    {
+        if (notesDragFrom is not { } from || Vm?.Selected is not { } rec) return;
+        rec.NotesPanelWidth = Math.Clamp(notesWidthFrom + from - e.GetPosition(this).X,
+            Witnix.Core.Settings.UiSettings.MinNotesWidth, Witnix.Core.Settings.UiSettings.MaxNotesWidth);
+    }
+
+    async void OnNotesEdgeReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (notesDragFrom is null) return;
+        notesDragFrom = null;
+        e.Pointer.Capture(null);
+        if (Vm is { Selected: { } rec } vm) await vm.SaveNotesWidthAsync(rec.NotesPanelWidth);
+    }
+
+    async void OnNotesEdgeDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (Vm is not { Selected: { } rec } vm) return;
+        rec.NotesPanelWidth = Witnix.Core.Settings.UiSettings.DefaultNotesWidth;
+        await vm.SaveNotesWidthAsync(rec.NotesPanelWidth);
+    }
+
+    void SetSidebarWidth(double width) =>
+        SidebarColumn.Width = new GridLength(Math.Clamp(width, SidebarColumn.MinWidth, SidebarColumn.MaxWidth));
+
+    void AlignToSidebar()
+    {
+        var w = SidebarColumn.Width.IsAbsolute ? SidebarColumn.Width.Value : SidebarColumn.ActualWidth;
+        TopColumns.ColumnDefinitions[0].Width = new GridLength(w);
+        Loading.ColumnDefinitions[0].Width = new GridLength(w);
     }
 
     /// Below this width the notes become a tab instead of a column beside the conversation.
@@ -58,6 +126,7 @@ public sealed partial class MainWindow : Window
 
     void Watch(MainViewModel vm)
     {
+        SetSidebarWidth(vm.SidebarWidth);
         vm.Wide = ClientSize.Width >= WideWidth;
         vm.AskContinue ??= AskContinueAsync;
         vm.PropertyChanged += OnVmChanged;
@@ -132,6 +201,7 @@ public sealed partial class MainWindow : Window
             DataContext = vm;
             Watch(vm);
             await vm.LoadAsync();
+            SetSidebarWidth(vm.SidebarWidth); // the width kept from last time, now that the settings are read
             var settings = await vm.GetSettingsAsync();
             MainViewModel.ApplyLook(settings);
             ShowLoaded();

@@ -297,6 +297,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             Item = value,
             Wide = Wide,
+            NotesPanelWidth = settings.Ui.NotesWidth,
         };
         AttachLive();
         UpdateCanContinue();
@@ -645,6 +646,26 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     }
 
     public bool CloseToTray => settings.General.CloseToTray;
+
+    public double SidebarWidth => settings.Ui.SidebarWidth;
+
+    /// The notes' edge was let go: its width is kept for every recording and the next start.
+    public async Task SaveNotesWidthAsync(double width)
+    {
+        width = Math.Round(width);
+        if (Math.Abs(settings.Ui.NotesWidth - width) < 1) return;
+        settings.Ui.NotesWidth = width;
+        await host.SaveSettingsAsync(settings);
+    }
+
+    /// The sidebar's edge was let go: its width is kept for the next start.
+    public async Task SaveSidebarWidthAsync(double width)
+    {
+        width = Math.Round(width);
+        if (Math.Abs(settings.Ui.SidebarWidth - width) < 1) return;
+        settings.Ui.SidebarWidth = width;
+        await host.SaveSettingsAsync(settings);
+    }
 
     [RelayCommand]
     async Task SearchAsync()

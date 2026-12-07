@@ -123,4 +123,14 @@ public sealed class UiSettings
 
     /// The first-run guide was finished or skipped (it does not open again by itself).
     public bool SetupDone { get; set; }
+
+    /// The left column's width, as last dragged.
+    public double SidebarWidth { get; set; } = DefaultSidebarWidth;
+
+    public const double DefaultSidebarWidth = 280;
+
+    /// The notes column's width beside the conversation, as last dragged.
+    public double NotesWidth { get; set; } = DefaultNotesWidth;
+
+    public const double DefaultNotesWidth = 340, MinNotesWidth = 260, MaxNotesWidth = 720;
 }
