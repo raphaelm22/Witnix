@@ -107,6 +107,10 @@ public sealed class GeneralSettings
     public bool AutoRecord { get; set; }
     /// The meeting apps that start a recording, by MeetingApps name.
     public List<string> AutoRecordApps { get; set; } = ["Microsoft Teams"];
+    /// Seconds a meeting must have been over before its recording stops (or the meeting-end
+    /// question shows): a moment off the microphone, a device change, is not the end.
+    public int MeetingEndDelay { get; set; } = 20;
+    public const int MinMeetingEndDelay = 5, MaxMeetingEndDelay = 600;
     /// Name a recording after the Teams meeting it captured, read from the meeting window's title.
     public bool NameFromMeeting { get; set; } = true;
     /// Closing the window keeps the app in the tray (recording, processing); it quits from the

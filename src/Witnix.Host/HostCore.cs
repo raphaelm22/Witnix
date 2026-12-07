@@ -238,7 +238,9 @@ sealed class HostCore
             if (DateTime.UtcNow >= prompt.DeadlineUtc) await StopRecordingAsync(); // nobody answered
             return;
         }
-        meetingWatcher ??= new MeetingEndWatcher(MeetingEndWatcher.DefaultGrace);
+        var grace = TimeSpan.FromSeconds(Math.Clamp(Settings.General.MeetingEndDelay, GeneralSettings.MinMeetingEndDelay, GeneralSettings.MaxMeetingEndDelay));
+        meetingWatcher ??= new MeetingEndWatcher(grace);
+        meetingWatcher.Grace = grace;
         if (meetingWatcher.Update(appsInMeeting(), DateTime.UtcNow) is { } ended)
         {
             if (autoStop)

@@ -83,6 +83,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool AutoRecordZoom { get; set; }
     [ObservableProperty] public partial bool AutoRecordWebex { get; set; }
     [ObservableProperty] public partial bool AutoRecordSlack { get; set; }
+    [ObservableProperty] public partial decimal MeetingEndDelay { get; set; }
     [ObservableProperty] public partial bool NameFromMeeting { get; set; }
     List<string> autoRecordApps = [];
     [ObservableProperty] public partial bool CloseToTray { get; set; }
@@ -93,7 +94,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(Language), nameof(Device), nameof(UiLanguage), nameof(Theme), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
         nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
-        nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack),
+        nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
         nameof(NameFromMeeting),
     ];
 
@@ -172,6 +173,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         MaxSpeakers = settings.Diarization.MaxSpeakers ?? 0;
         MeetingEndPrompt = settings.General.MeetingEndPrompt;
         AutoRecord = settings.General.AutoRecord;
+        MeetingEndDelay = settings.General.MeetingEndDelay;
         autoRecordApps = [.. settings.General.AutoRecordApps];
         AutoRecordTeams = autoRecordApps.Contains(Teams);
         AutoRecordZoom = autoRecordApps.Contains(Zoom);
@@ -248,6 +250,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.Diarization.MaxSpeakers = MaxSpeakers > 0 ? (int)MaxSpeakers : null;
         s.General.MeetingEndPrompt = MeetingEndPrompt;
         s.General.AutoRecord = AutoRecord;
+        s.General.MeetingEndDelay = (int)MeetingEndDelay;
         s.General.AutoRecordApps = [
             .. autoRecordApps.Where(a => a is not (Teams or Zoom or Webex or Slack)),
             .. new[] { (AutoRecordTeams, Teams), (AutoRecordZoom, Zoom), (AutoRecordWebex, Webex), (AutoRecordSlack, Slack) }

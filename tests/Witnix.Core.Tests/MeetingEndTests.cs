@@ -42,6 +42,16 @@ public class MeetingEndTests
     }
 
     [Fact]
+    public void A_grace_changed_mid_meeting_applies_at_once()
+    {
+        var w = new MeetingEndWatcher(TimeSpan.FromSeconds(20));
+        w.Update(Teams, T0);
+        Assert.Null(w.Update(None, T0.AddSeconds(1)));
+        w.Grace = TimeSpan.FromSeconds(5); // the setting changed
+        Assert.Equal(["Microsoft Teams"], w.Update(None, T0.AddSeconds(6)));
+    }
+
+    [Fact]
     public void A_short_release_is_not_an_ending()
     {
         // Teams drops and retakes the microphone when the device changes

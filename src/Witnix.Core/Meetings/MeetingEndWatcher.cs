@@ -53,6 +53,9 @@ public sealed class MeetingEndWatcher(TimeSpan grace)
 {
     public static readonly TimeSpan DefaultGrace = TimeSpan.FromSeconds(20);
 
+    /// Can change mid-recording (the setting); an app already off the microphone keeps its time.
+    public TimeSpan Grace { get; set; } = grace;
+
     readonly HashSet<string> armed = [];
     DateTime? releasedAt;
 
@@ -69,7 +72,7 @@ public sealed class MeetingEndWatcher(TimeSpan grace)
         }
         if (armed.Count == 0) return null;
         releasedAt ??= now;
-        if (now - releasedAt < grace) return null;
+        if (now - releasedAt < Grace) return null;
         var ended = armed.Order(StringComparer.Ordinal).ToList();
         armed.Clear();
         releasedAt = null;
