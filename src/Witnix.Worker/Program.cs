@@ -39,8 +39,15 @@ var paths = new AppPaths(home);
 using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 http.DefaultRequestHeaders.UserAgent.ParseAdd("Witnix/" + WorkerService.AppVersion);
 var models = new ModelStore(paths.Models, paths.Runtimes, ModelStore.DefaultHuggingFaceCache, http);
-using var engine = new InferenceEngine(models, paths.OpenVinoCache);
+var engine = new InferenceEngine(models, paths.OpenVinoCache);
 
 // one service per connection, so each connection must authenticate itself; models are shared
 await Ipc.ServeAsync<IWorkerApi>(pipe, () => new WorkerService(secret, exit, models, engine), exit.Token);
+
+// Ended at once, without releasing the models or unloading the native libraries: after GPU
+// inference (OpenVINO on Intel graphics) that teardown never finishes, and a Worker killed in
+// the middle of it can stay stuck in the driver, holding its memory until a reboot. Windows
+// frees the process's memory, GPU allocations and files itself when it ends.
+http.Dispose();
+using (var self = Process.GetCurrentProcess()) self.Kill();
 return 0;
