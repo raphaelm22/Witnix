@@ -7,7 +7,7 @@
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Witnix.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Title="Witnix" Icon="/Assets/witnix.ico" Width="1240" Height="800" MinWidth="960" MinHeight="600"
+        Title="Witnix" Icon="/Assets/witnix.ico" Width="1240" Height="800" MinWidth="960" MinHeight="600" WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="52" WindowDecorations="BorderOnly">
   <!-- layout: a 4px grid. Sidebar gutter 12 + row padding 12 = content starts at 24; the main column has 32 on each side -->
   <Window.Styles>
@@ -533,34 +533,19 @@
             </Border>
           </Border>
 
-          <!-- new versions: checks when opened; a dot shows one is downloaded and waiting -->
-          <Button Classes="ghost toolbar" ToolTip.Tip="{l:T update.tip}" chrome:WindowDecorationProperties.ElementRole="User"
-                  IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <!-- settings; a dot when a new version is downloaded and waiting (updates live in Settings > System) -->
+          <Button Classes="ghost toolbar" Click="OnSettings" chrome:WindowDecorationProperties.ElementRole="User">
+            <ToolTip.Tip>
+              <Panel>
+                <TextBlock Text="{l:T menu.settings}" IsVisible="{Binding !Updates.IsReady, FallbackValue=True}" />
+                <TextBlock Text="{Binding Updates.Status, FallbackValue=''}" IsVisible="{Binding Updates.IsReady, FallbackValue=False}" />
+              </Panel>
+            </ToolTip.Tip>
             <Panel>
-              <v:IconView Data="{StaticResource Icon.update}" Width="18" Height="18" />
-              <Ellipse Width="8" Height="8" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-3,0"
+              <v:IconView Data="{StaticResource Icon.settings}" Width="18" Height="18" />
+              <Ellipse Classes="fadein" Width="8" Height="8" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-3,0"
                        IsVisible="{Binding Updates.IsReady, FallbackValue=False}" />
             </Panel>
-            <Button.Flyout>
-              <Flyout Placement="BottomEdgeAlignedRight" Opened="OnUpdatesOpened">
-                <StackPanel Width="300" Spacing="12" Margin="4" DataContext="{Binding Updates}" x:DataType="vm:UpdateViewModel">
-                  <StackPanel Spacing="4">
-                    <TextBlock Text="{l:T update.title}" Classes="section" />
-                    <TextBlock Text="{Binding CurrentVersionText}" Classes="muted" FontSize="13" />
-                  </StackPanel>
-                  <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource Text}"
-                             IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                    <Button Classes="ghost" Height="32" Padding="12,0" Content="{l:T update.check}" Command="{Binding CheckCommand}" />
-                    <Button Classes="primary" Height="32" Padding="12,0" Content="{l:T update.restart}" Command="{Binding RestartCommand}" IsVisible="{Binding IsReady}" />
-                  </StackPanel>
-                </StackPanel>
-              </Flyout>
-            </Button.Flyout>
-          </Button>
-
-          <Button Classes="ghost toolbar" ToolTip.Tip="{l:T menu.settings}" Click="OnSettings" chrome:WindowDecorationProperties.ElementRole="User">
-            <v:IconView Data="{StaticResource Icon.settings}" Width="18" Height="18" />
           </Button>
         </StackPanel>
 

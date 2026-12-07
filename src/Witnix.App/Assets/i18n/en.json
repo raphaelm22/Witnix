@@ -153,6 +153,7 @@
   "update.ready_short": "Version {0} is ready. It installs when you quit, or restart now.",
   "update.up_to_date": "You have the latest version.",
   "update.not_installed": "Updates are checked only in the installed app.",
+  "update.store": "Updates come from the Microsoft Store.",
   "update.failed": "Could not check for updates. Check your connection and try again.",
   "settings.title": "Settings",
   "settings.theme": "Theme",

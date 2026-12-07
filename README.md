@@ -109,13 +109,13 @@ Example questions: "What did we decide in yesterday's planning meeting?", "List 
 ## Comparison with TalkTrack
 
 - **No Python.** One installer with an auto-updater, instead of a clone and a virtual environment.
-- **Faster after Stop.** Speaker diarization runs segmentation on the CPU and speaker embeddings on the Intel GPU at the same time: 1.7–2x faster than TalkTrack on the same meetings, with the same result.
+- **Faster after Stop.** Speaker diarization runs segmentation on the CPU and speaker embeddings on the GPU (Intel or NVIDIA) at the same time: 1.7–2x faster than TalkTrack on the same meetings in version 1.0.0, with the same result, and faster since.
 - **A crash never costs the recording.** The UI, the capture and the inference run in three processes, so a GPU driver hang cannot take the recording with it.
 - **The Hugging Face token lives in the Windows Credential Manager**, not in a settings file.
 
 ## Measured performance
 
-On one laptop (Intel Core Ultra 7 265U, integrated Intel Graphics, 32 GB), real Teams meetings in Portuguese, same models in both apps. One machine and a handful of meetings, so read these as an indication, not a benchmark.
+On one laptop (Intel Core Ultra 7 265U, integrated Intel Graphics, 32 GB), real Teams meetings in Portuguese, same models in both apps, Witnix 1.0.0. One machine and a handful of meetings, so read these as an indication, not a benchmark. Later versions cluster speakers about 20x faster, with the same result; the diarization rows below have not been measured again on this machine (see the NVIDIA laptop's numbers further down).
 
 | | TalkTrack | Witnix |
 |---|---|---|
@@ -131,7 +131,7 @@ On one laptop (Intel Core Ultra 7 265U, integrated Intel Graphics, 32 GB), real 
 - With live transcription on, the text of a 15 min meeting is ready about 9 s after Stop, instead of 129 s. It costs some accuracy: 6.9% of words differ from a transcription of the whole file. It is turned on per meeting, with the "Transcribe now" button in the recording view (or by an AI assistant through the MCP server, after asking you), because it keeps the Worker and its models in memory for as long as the meeting lasts; turned on late, it catches up from the start, and it can be turned off again.
 - The Worker runs below normal CPU priority and low memory priority, so the meeting app and the capture come first, and its pages are the first to be paged out when RAM is short.
 - Peak memory while processing is 2.1–3.1 GB.
-- On an NVIDIA GPU (another laptop: GeForce RTX 5070 Laptop, Core Ultra 7 255HX) the same 15 min take about 20 s instead of 129 s, and a 112 min meeting 76 s. It runs whisper.cpp instead of OpenVINO, so the text is not identical: on 15 min, 3.6% of words differ from the Intel GPU's, nearly all of them filler words ("tá", "né"), contractions ("pra"/"para") and the spelling of names (the same OpenVINO engine on two machines: 0.9%). Speaker diarization uses the NVIDIA GPU for its speaker embedder (ONNX Runtime with DirectML, the same result as OpenVINO): the 112 min meeting diarized in 163 s, against 304 s on that laptop's Intel iGPU and 560 s on its CPU.
+- On an NVIDIA GPU (another laptop: GeForce RTX 5070 Laptop, Core Ultra 7 255HX) the same 15 min take about 20 s instead of 129 s, and a 112 min meeting 76 s. It runs whisper.cpp instead of OpenVINO, so the text is not identical: on 15 min, 3.6% of words differ from the Intel GPU's, nearly all of them filler words ("tá", "né"), contractions ("pra"/"para") and the spelling of names (the same OpenVINO engine on two machines: 0.9%). Speaker diarization uses the NVIDIA GPU for its speaker embedder (ONNX Runtime with DirectML, the same result as OpenVINO): the 112 min meeting diarized in 41 s, against 148 s on that laptop's Intel iGPU and 437 s on its CPU.
 
 ## Using it next to TalkTrack
 

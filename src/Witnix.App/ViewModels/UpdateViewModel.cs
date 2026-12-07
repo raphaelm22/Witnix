@@ -5,7 +5,7 @@ using Witnix.App.Localization;
 namespace Witnix.App.ViewModels;
 
 /// What a check for a new version found.
-public enum UpdateCheck { NotInstalled, UpToDate, Ready, Failed }
+public enum UpdateCheck { NotInstalled, UpToDate, Ready, Failed, Store }
 
 /// Looks for and downloads new versions (Velopack in the app, a fake in tests).
 public interface IUpdater
@@ -19,8 +19,9 @@ public interface IUpdater
     Task<UpdateCheck> CheckAsync(Action<int>? progress = null, CancellationToken ct = default);
 }
 
-/// The "check for updates" button in the title bar: checks on demand, shows the result and, when
-/// a new version is downloaded, offers to restart now instead of waiting for the app to quit.
+/// "Check for updates" in Settings > System: checks on demand, shows the result and, when a new
+/// version is downloaded, offers to restart now instead of waiting for the app to quit. The
+/// settings button in the title bar shows a dot while a version is waiting.
 public sealed partial class UpdateViewModel(IUpdater updater, Action restart, Action<Action> post) : ObservableObject
 {
     [ObservableProperty] public partial string Status { get; set; } = "";
@@ -44,12 +45,13 @@ public sealed partial class UpdateViewModel(IUpdater updater, Action restart, Ac
             UpdateCheck.Ready => Tr.Format("update.ready_short", updater.ReadyVersion),
             UpdateCheck.UpToDate => Tr.Get("update.up_to_date"),
             UpdateCheck.NotInstalled => Tr.Get("update.not_installed"),
+            UpdateCheck.Store => Tr.Get("update.store"),
             _ => Tr.Get("update.failed"),
         };
         return result;
     }
 
-    /// Opening the panel checks again, unless a version is already waiting or a check is running.
+    /// Opening the settings checks again, unless a version is already waiting or a check is running.
     public void OnOpened()
     {
         if (!IsReady && !CheckCommand.IsRunning) _ = CheckCommand.ExecuteAsync(null);

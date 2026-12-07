@@ -409,10 +409,32 @@
           <!-- system -->
           <StackPanel Classes="page" Tag="system">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.system}" />
-            <Border Classes="setting">
+            <!-- the version, and new ones: checked at startup, again on demand -->
+            <Border Classes="setting" Tag="atualização atualizações update updates versão version">
               <StackPanel>
                 <TextBlock Classes="name" Text="{l:T settings.version.title}" />
                 <TextBlock Text="{Binding VersionText}" Classes="mono" FontSize="13" />
+                <Panel IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <StackPanel Spacing="12" Margin="0,4,0,0" DataContext="{Binding Updates}" x:DataType="vm:UpdateViewModel">
+                  <Border Classes="notice" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}"
+                          IsVisible="{Binding IsReady}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                      <v:IconView Data="{StaticResource Icon.update}" Width="16" Height="16" Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding Status}" TextWrapping="Wrap" FontSize="13" />
+                    </Grid>
+                  </Border>
+                  <TextBlock Text="{Binding Status}" Classes="hint" IsVisible="{Binding !IsReady}" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="subtle" Command="{Binding CheckCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <v:IconView Data="{StaticResource Icon.update}" Width="16" Height="16" />
+                        <TextBlock Text="{l:T update.check}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="primary" Content="{l:T update.restart}" Command="{Binding RestartCommand}" IsVisible="{Binding IsReady}" />
+                  </StackPanel>
+                </StackPanel>
+                </Panel>
               </StackPanel>
             </Border>
             <Border Classes="setting" Tag="status gpu microfone microphone whisper">

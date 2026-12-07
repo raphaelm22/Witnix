@@ -9,7 +9,11 @@ namespace Witnix.App.ViewModels;
 /// Acts at once (it changes the tools' files, not the app's settings), so Cancel does not undo it.
 public sealed partial class McpIntegrationViewModel : ObservableObject
 {
-    public static string DefaultServerExe => Path.Combine(AppContext.BaseDirectory, "Witnix.Mcp.exe");
+    /// The Store build lives in a folder that changes with every version: AI tools get its
+    /// execution alias instead, which stays put.
+    public static string DefaultServerExe => Witnix.Platform.Windows.AppPackage.IsPackaged
+        ? Witnix.Platform.Windows.AppPackage.AliasPath(Witnix.Platform.Windows.AppPackage.McpAlias)
+        : Path.Combine(AppContext.BaseDirectory, "Witnix.Mcp.exe");
 
     public string ServerExe { get; }
     public bool Available { get; }

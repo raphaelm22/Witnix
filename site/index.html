@@ -293,7 +293,7 @@
       <div class="tables">
         <div class="table-card card" data-reveal>
           <table>
-            <caption><strong>Intel laptop</strong> Core Ultra 7 265U, integrated Intel Graphics, 32 GB RAM</caption>
+            <caption><strong>Intel laptop</strong> Core Ultra 7 265U, integrated Intel Graphics, 32 GB RAM, Witnix 1.0.0</caption>
             <thead><tr><th scope="col">Task</th><th scope="col" class="num">Time</th></tr></thead>
             <tbody>
               <tr><th scope="row">Transcription, 15 min, Intel GPU</th><td class="num">129 s</td></tr>
@@ -312,14 +312,15 @@
             <tbody>
               <tr><th scope="row">Transcription, 15 min, NVIDIA GPU</th><td class="num">~20 s</td></tr>
               <tr><th scope="row">Transcription, 112 min, NVIDIA GPU</th><td class="num">76 s</td></tr>
-              <tr><th scope="row">Speaker diarization, 112 min, NVIDIA GPU</th><td class="num">163 s</td></tr>
-              <tr><th scope="row">Speaker diarization, 112 min, Intel iGPU</th><td class="num">304 s</td></tr>
-              <tr><th scope="row">Speaker diarization, 112 min, CPU</th><td class="num">560 s</td></tr>
+              <tr><th scope="row">Speaker diarization, 112 min, NVIDIA GPU</th><td class="num">41 s</td></tr>
+              <tr><th scope="row">Speaker diarization, 112 min, Intel iGPU</th><td class="num">148 s</td></tr>
+              <tr><th scope="row">Speaker diarization, 112 min, CPU</th><td class="num">437 s</td></tr>
             </tbody>
           </table>
         </div>
       </div>
       <ul class="notes" data-reveal>
+        <li>The Intel laptop's diarization times are from version 1.0.0. Later versions cluster speakers about 20x faster, with the same result, and have not been measured again on that laptop; the NVIDIA laptop's times are current.</li>
         <li>Live transcription costs some accuracy: 6.9% of words differ from a transcription of the whole file. It is turned on per meeting.</li>
         <li>On NVIDIA, Witnix runs whisper.cpp instead of OpenVINO, so the text is not identical to the Intel GPU's: about 3.6% of words differ, nearly all filler words, contractions and the spelling of names.</li>
         <li>Peak memory while processing: 2.1–3.1 GB. The worker runs below normal priority, so the meeting app and the capture come first.</li>

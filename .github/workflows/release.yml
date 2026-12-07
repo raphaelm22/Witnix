@@ -86,6 +86,22 @@ jobs:
         shell: pwsh
         run: pwsh build/pack.ps1 -Version ${{ steps.version.outputs.value }} -Step pack
 
+      # Microsoft Store: built when the Partner Center identity is in the repository variables
+      # MSIX_IDENTITY_NAME, MSIX_PUBLISHER and MSIX_PUBLISHER_DISPLAY_NAME; uploaded to Partner Center by hand
+      - name: Store package
+        if: vars.MSIX_IDENTITY_NAME != ''
+        shell: pwsh
+        run: >
+          pwsh build/pack-msix.ps1 -Version ${{ steps.version.outputs.value }}
+          -IdentityName "${{ vars.MSIX_IDENTITY_NAME }}" -Publisher "${{ vars.MSIX_PUBLISHER }}"
+          -PublisherDisplayName "${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}"
+      - name: Keep the Store package
+        if: vars.MSIX_IDENTITY_NAME != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-package
+          path: artifacts/store/*.msix
+
       - name: Upload the installer to sign
         if: env.SIGN == 'true'
         id: unsigned-setup

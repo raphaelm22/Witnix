@@ -290,7 +290,7 @@
       <div class="tables">
         <div class="table-card card" data-reveal>
           <table>
-            <caption><strong>Notebook Intel</strong> Core Ultra 7 265U, Intel Graphics integrada, 32 GB de RAM</caption>
+            <caption><strong>Notebook Intel</strong> Core Ultra 7 265U, Intel Graphics integrada, 32 GB de RAM, Witnix 1.0.0</caption>
             <thead><tr><th scope="col">Tarefa</th><th scope="col" class="num">Tempo</th></tr></thead>
             <tbody>
               <tr><th scope="row">Transcrição, 15 min, GPU Intel</th><td class="num">129 s</td></tr>
@@ -309,14 +309,15 @@
             <tbody>
               <tr><th scope="row">Transcrição, 15 min, GPU NVIDIA</th><td class="num">~20 s</td></tr>
               <tr><th scope="row">Transcrição, 112 min, GPU NVIDIA</th><td class="num">76 s</td></tr>
-              <tr><th scope="row">Diarização, 112 min, GPU NVIDIA</th><td class="num">163 s</td></tr>
-              <tr><th scope="row">Diarização, 112 min, GPU Intel integrada</th><td class="num">304 s</td></tr>
-              <tr><th scope="row">Diarização, 112 min, CPU</th><td class="num">560 s</td></tr>
+              <tr><th scope="row">Diarização, 112 min, GPU NVIDIA</th><td class="num">41 s</td></tr>
+              <tr><th scope="row">Diarização, 112 min, GPU Intel integrada</th><td class="num">148 s</td></tr>
+              <tr><th scope="row">Diarização, 112 min, CPU</th><td class="num">437 s</td></tr>
             </tbody>
           </table>
         </div>
       </div>
       <ul class="notes" data-reveal>
+        <li>Os tempos de diarização do notebook Intel são da versão 1.0.0. As versões seguintes agrupam os falantes cerca de 20x mais rápido, com o mesmo resultado, e ainda não foram medidas de novo nesse notebook; os tempos do notebook NVIDIA são atuais.</li>
         <li>A transcrição ao vivo custa um pouco de precisão: 6,9% das palavras diferem de uma transcrição do arquivo inteiro. Ela é ligada por reunião.</li>
         <li>Na NVIDIA, o Witnix usa whisper.cpp em vez de OpenVINO, então o texto não é idêntico ao da GPU Intel: cerca de 3,6% das palavras diferem, quase todas palavras de preenchimento ("tá", "né"), contrações ("pra"/"para") e a grafia de nomes.</li>
         <li>Pico de memória durante o processamento: 2,1–3,1 GB. O processo de trabalho roda com prioridade abaixo do normal, para o app da reunião e a captura virem primeiro.</li>
