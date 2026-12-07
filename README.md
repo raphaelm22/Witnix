@@ -36,6 +36,7 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 - [Requirements](#requirements)
 - [FAQ](#faq)
 - [Building from source](#building-from-source)
+- [Contributing](#contributing)
 - [Code signing policy](#code-signing-policy)
 - [Credits](#credits)
 - [License](#license)
@@ -185,6 +186,10 @@ pwsh build/pack.ps1          # installer in artifacts/releases
 ```
 
 `WITNIX_RECORDINGS=<folder>` makes the contract tests also read a real TalkTrack recordings folder (read only; nothing from it is copied).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately, as in the [security policy](SECURITY.md).
 
 ## Code signing policy
 
