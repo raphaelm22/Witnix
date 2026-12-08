@@ -33,6 +33,17 @@ public class HostApiTests : IDisposable
     string Recordings => Path.Combine(home, "recordings");
 
     [Fact]
+    public void Meetings_are_only_watched_when_something_needs_it()
+    {
+        var core = Core();
+        Assert.False(new AppSettings().General.NameFromMeeting); // off until confirmed with Teams in other languages
+        core.SaveSettings(new AppSettings { General = { AutoRecord = false } });
+        Assert.False(core.MeetingCheckNeeded()); // idle, nothing to start
+        core.SaveSettings(new AppSettings { General = { AutoRecord = true } });
+        Assert.True(core.MeetingCheckNeeded());
+    }
+
+    [Fact]
     public async Task Ui_gets_state_and_change_events_over_the_pipe()
     {
         var ct = TestContext.Current.CancellationToken;

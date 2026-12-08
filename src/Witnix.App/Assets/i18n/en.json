@@ -291,7 +291,7 @@
   "settings.auto_record.title": "Automatic recording",
   "settings.meeting_end_delay": "Seconds to wait after a meeting ends before stopping the recording (or asking whether it ended). Teams' call audio takes up to 10 seconds more to be seen as closed.",
   "settings.auto_record": "Start recording when a meeting starts in",
-  "settings.auto_record.hint": "Recording starts when the app takes the microphone, with the last microphone used and the system audio, and stops by itself when the app releases it. Tell the people in the meeting that you are recording.",
+  "settings.auto_record.hint": "Recording starts when a call begins in the app, with the microphone and speakers the app is using (else Windows' default for calls), and follows them if they change; a meeting you only listen to is recorded without your microphone. It stops by itself when the call ends. Tell the people in the meeting that you are recording.",
   "settings.name_from_meeting.title": "Recording name",
   "settings.name_from_meeting": "Name recordings after the Teams meeting",
   "settings.name_from_meeting.hint": "Reads the meeting's name from the title of the Teams meeting window. A recording you renamed keeps its name.",

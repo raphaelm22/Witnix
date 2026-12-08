@@ -297,8 +297,26 @@ sealed class HostCore
         await AutoStartAsync(app, teamsWindows, callWindows);
     }
 
+    /// The meeting check is only needed while recording (the end, the name, a switch) or to
+    /// start recording automatically; idle with that off, it does not run.
+    public bool MeetingCheckNeeded()
+    {
+        if (State.Recording != RecordingStatus.Idle || Settings.General.AutoRecord) return true;
+        startWatcher = null; // what it was seeing is forgotten: it starts afresh
+        return false;
+    }
+
+    /// Whether the app's window process is running; set by Program (tests leave it null). The
+    /// MCP server can start the Host on its own, and a meeting is never recorded unseen.
+    public Func<bool>? UiRunning { get; set; }
+
     async Task AutoStartAsync(string app, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows)
     {
+        if (UiRunning?.Invoke() == false && RelaunchUi is { } openUi)
+        {
+            HostLog.Write("meeting started with no window open: opening Witnix to show the recording");
+            openUi();
+        }
         try
         {
             await StartRecordingAsync(AutoRecordRequest(app), app);
