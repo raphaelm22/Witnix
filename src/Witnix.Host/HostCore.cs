@@ -105,7 +105,10 @@ sealed class HostCore
         Settings = settings;
     }
 
-    public async Task StartRecordingAsync(StartRecording request)
+    public async Task StartRecordingAsync(StartRecording request) => await StartRecordingAsync(request, meetingApp: null);
+
+    /// meetingApp: see RecordingSession.Start.
+    async Task StartRecordingAsync(StartRecording request, string? meetingApp)
     {
         await recordingGate.WaitAsync();
         try
@@ -116,7 +119,7 @@ sealed class HostCore
             Directory.CreateDirectory(Settings.Output.Directory);
             try
             {
-                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l));
+                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l), meetingApp);
             }
             catch (Exception e)
             {
@@ -298,7 +301,7 @@ sealed class HostCore
     {
         try
         {
-            await StartRecordingAsync(AutoRecordRequest());
+            await StartRecordingAsync(AutoRecordRequest(app), app);
             autoStarted = true;
             meetingSwitch = app == MeetingPresence.Teams && MeetingSwitchWatcher.CallWindow(teamsWindows) is { } call
                 ? new MeetingSwitchWatcher(call, MeetingSwitchWatcher.DefaultHold) : null;
@@ -313,16 +316,12 @@ sealed class HostCore
         }
     }
 
-    /// What the user last recorded with: the last microphones (or the default one) and the
-    /// whole system audio. Per-app capture is left out: Teams and Zoom keep the call out of it.
-    StartRecording AutoRecordRequest()
-    {
-        var mics = Platform.Windows.AudioDevices.Microphones();
-        string? Id(string name) => name.Length == 0 ? null : mics.FirstOrDefault(m => m.Name == name)?.Id;
-        var mic = Id(Settings.Audio.LastMic);
-        var mic2 = Settings.Audio.MicCount == 2 ? Id(Settings.Audio.LastMic2) : null;
-        return new StartRecording(mic, mic2 is not null && mic2 != mic ? mic2 : null, null, CaptureSystem: true);
-    }
+    /// The meeting app's own devices: the microphone it captures from and the output it plays
+    /// the call on, else Windows' defaults for calls (a listen-only meeting has no microphone
+    /// open). The whole output is captured: Teams and Zoom keep the call out of per-app capture.
+    /// The recording follows the app when it moves to another device (a headset connects).
+    static StartRecording AutoRecordRequest(string app) =>
+        new(Platform.Windows.AppAudioDevices.ForMeeting(app, capture: true, null), null, Platform.Windows.AppAudioDevices.ForMeeting(app, capture: false, null), CaptureSystem: true);
 
     /// Names a recording after the Teams meeting seen while it ran, unless it already has a name
     /// (a continued recording, or one renamed while it recorded).

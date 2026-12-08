@@ -36,12 +36,14 @@ public static class AudioDevices
     }
 }
 
-/// A microphone (WASAPI shared mode).
-public sealed class MicrophoneSource(string? deviceId) : WasapiSource(deviceId, DataFlow.Capture, loopback: false);
+/// A microphone (WASAPI shared mode). follow: see WasapiSource.
+public sealed class MicrophoneSource(string? deviceId, Func<string?, string?>? follow = null)
+    : WasapiSource(deviceId, DataFlow.Capture, loopback: false, follow);
 
 /// Everything an output device plays (WASAPI loopback, post-mix). It captures the call audio
-/// that conferencing apps exclude from per-app capture.
-public sealed class LoopbackSource(string? deviceId) : WasapiSource(deviceId, DataFlow.Render, loopback: true);
+/// that conferencing apps exclude from per-app capture. follow: see WasapiSource.
+public sealed class LoopbackSource(string? deviceId, Func<string?, string?>? follow = null)
+    : WasapiSource(deviceId, DataFlow.Render, loopback: true, follow);
 
 /// One WASAPI capture stream as mono float32 at the device's mix rate: the engine downmixes;
 /// resampling stays ours (TrackRecorder). The capture thread runs under MMCSS "Pro Audio", so
@@ -55,9 +57,19 @@ public sealed class LoopbackSource(string? deviceId) : WasapiSource(deviceId, Da
 /// the stream: the device was reset, reconfigured or taken over by another app), the device is
 /// reopened every couple of seconds until it works again; the gap becomes silence, so the track
 /// stays aligned.
-public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopback) : ICaptureSource
+///
+/// follow: asked every 2 s which device to capture now, given the current one (a meeting app's
+/// own device, which changes when a headset connects); a different answer moves the capture to
+/// it, the gap becoming silence. Without it, a source opened on the default device (null) moves
+/// with Windows' default; one opened on a chosen device stays on it.
+public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopback, Func<string?, string?>? follow = null) : ICaptureSource
 {
     const long StallMs = 3000;
+
+    readonly Func<string?, string?>? follow = follow
+        ?? (deviceId is null ? _ => AppAudioDevices.Default(flow == DataFlow.Capture) : null);
+    string? currentId = deviceId;
+    Timer? followTimer;
 
     WasapiRecorder? recorder;
     readonly Stopwatch clock = new();
@@ -77,7 +89,8 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
 
     public void Start()
     {
-        using var device = AudioDevices.Get(deviceId, flow);
+        using var device = AudioDevices.Get(currentId, flow);
+        currentId = device.ID;
         Name = device.FriendlyName;
         using (var client = device.CreateAudioClient()) SampleRate = client.MixFormat.SampleRate;
         delivered = 0;
@@ -94,6 +107,36 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
             throw e is AudioRefusedException ? new AudioRefusedException(message, e) : new InvalidOperationException(message, e);
         }
         gapTimer = new Timer(_ => Watch(), null, 250, 250);
+        if (follow is not null) followTimer = new Timer(_ => Follow(), null, 2000, 2000);
+    }
+
+    int following;
+    string? refusedId;
+    long refusedAtMs;
+
+    void Follow()
+    {
+        if (!running || Interlocked.Exchange(ref following, 1) == 1) return;
+        try
+        {
+            string? want;
+            try
+            {
+                want = follow!(currentId);
+            }
+            catch (Exception e) when (e is COMException or InvalidOperationException)
+            {
+                return;
+            }
+            if (want is null || want == currentId) return;
+            if (want == refusedId && clock.ElapsedMilliseconds - refusedAtMs < 30_000) return;
+            CaptureLog.Write?.Invoke($"{Name}: following the device in use");
+            Reopen(want);
+        }
+        finally
+        {
+            Volatile.Write(ref following, 0);
+        }
     }
 
     /// The stream, always at the rate of the first start (the resampler after it is set up for
@@ -167,16 +210,17 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         if (clock.ElapsedMilliseconds - lastAttemptMs >= 2000)
         {
             lastAttemptMs = clock.ElapsedMilliseconds;
-            Reopen();
+            Reopen(currentId);
         }
     }
 
-    void Reopen()
+    void Reopen(string? id)
     {
         lock (restartGate)
         {
             if (!running) return;
-            CaptureLog.Write?.Invoke($"{Name}: no audio for {(clock.ElapsedMilliseconds - Interlocked.Read(ref lastPacketMs)) / 1000.0:0.0} s, reopening the device");
+            if (id == currentId)
+                CaptureLog.Write?.Invoke($"{Name}: no audio for {(clock.ElapsedMilliseconds - Interlocked.Read(ref lastPacketMs)) / 1000.0:0.0} s, reopening the device");
             try
             {
                 if (recorder is not null)
@@ -195,9 +239,9 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
                 MMDevice device;
                 try
                 {
-                    device = AudioDevices.Get(deviceId, flow);
+                    device = AudioDevices.Get(id, flow);
                 }
-                catch (Exception) when (deviceId is not null)
+                catch (Exception) when (id is not null)
                 {
                     device = AudioDevices.Get(null, flow); // unplugged: the default device takes over
                 }
@@ -208,11 +252,14 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
                     Interlocked.Exchange(ref lastPacketMs, clock.ElapsedMilliseconds); // give it time to deliver
                     recorder = OpenAndStart(device);
                     CaptureLog.Write?.Invoke($"{Name}: reopened as {device.FriendlyName}");
+                    currentId = device.ID;
+                    Name = device.FriendlyName;
                 }
             }
             catch (Exception e)
             {
                 CaptureLog.Write?.Invoke($"{Name}: reopening failed: {e.Message}");
+                if (id != currentId) (refusedId, refusedAtMs) = (id, clock.ElapsedMilliseconds); // not again for a while
             }
         }
     }
@@ -262,6 +309,8 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         running = false;
         gapTimer?.Dispose();
         gapTimer = null;
+        followTimer?.Dispose();
+        followTimer = null;
         lock (restartGate)
         {
             try
@@ -280,6 +329,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
     public void Dispose()
     {
         gapTimer?.Dispose();
+        followTimer?.Dispose();
         if (recorder is not null)
         {
             recorder.DataAvailable -= OnData;

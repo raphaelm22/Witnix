@@ -53,9 +53,14 @@ sealed class RecordingSession : IAsyncDisposable
 
     /// The folder a continued part is captured into, inside the recording's: the tracks are
     /// joined to the recording's at Stop. Its files are the capture's usual ones.
+    static Func<string?, string?>? Follow(string? app, bool capture) =>
+        app is null ? null : current => AppAudioDevices.ForMeeting(app, capture, current);
+
     public static string PartDirectory(RecordingFolder folder, int part) => folder.PathOf($"part_{part}");
 
-    public static RecordingSession Start(string recordingsDir, StartRecording request, Action<LevelUpdate> levels)
+    /// meetingApp: a meeting app (MeetingApps name) whose microphone and output the recording
+    /// follows while it runs (an automatic recording), when the app moves to another device.
+    public static RecordingSession Start(string recordingsDir, StartRecording request, Action<LevelUpdate> levels, string? meetingApp = null)
     {
         var now = DateTime.Now;
         RecordingFolder folder;
@@ -86,8 +91,8 @@ sealed class RecordingSession : IAsyncDisposable
         var perApp = request.CaptureSystem && request.AppProcessIds is { Count: > 0 } && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
         ICaptureSource? system = !request.CaptureSystem ? null
             : perApp && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? new ProcessLoopbackSource(request.AppProcessIds!, request.AppNames ?? "apps")
-            : new LoopbackSource(request.OutputDeviceId);
-        var mics = new List<ICaptureSource> { new MicrophoneSource(request.MicDeviceId) };
+            : new LoopbackSource(request.OutputDeviceId, Follow(meetingApp, capture: false));
+        var mics = new List<ICaptureSource> { new MicrophoneSource(request.MicDeviceId, Follow(meetingApp, capture: true)) };
         if (request.Mic2DeviceId is not null) mics.Add(new MicrophoneSource(request.Mic2DeviceId));
 
         var capture = new RecordingCapture(dir);
