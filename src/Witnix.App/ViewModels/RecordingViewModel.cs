@@ -267,14 +267,20 @@ public sealed partial class RecordingViewModel : ObservableObject
     static IBrush ColorOf(string label, List<string> labels) =>
         label == "Unknown" ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(labels.IndexOf(label));
 
-    /// A turn is one card: it starts (avatar and name) when the speaker changes, or after a
-    /// pause of a minute, among the segments shown. Turns that stay the same are kept, so a
-    /// correction being typed is not interrupted.
+    /// A turn is one card: it starts (avatar and name) when the speaker changes, after a pause
+    /// of a minute, or when one person has talked long enough for a new paragraph (LongTurn),
+    /// among the segments shown. Turns that stay the same are kept, so a correction being typed
+    /// is not interrupted.
     void MarkTurns()
     {
+        var turnStart = 0.0;
         for (var i = 0; i < Shown.Count; i++)
+        {
             Shown[i].StartsTurn = i == 0 || Shown[i - 1].Speaker != Shown[i].Speaker || Shown[i].Start - Shown[i - 1].End > 60
-                                  || PartOf(Shown[i - 1].Start) != PartOf(Shown[i].Start);
+                                  || PartOf(Shown[i - 1].Start) != PartOf(Shown[i].Start)
+                                  || LongTurn(turnStart, Shown[i - 1].Text, Shown[i].Start, Shown[i].End, Shown[i].Text);
+            if (Shown[i].StartsTurn) turnStart = Shown[i].Start;
+        }
         for (var i = 0; i < Shown.Count; i++)
             Shown[i].EndsTurn = i == Shown.Count - 1 || Shown[i + 1].StartsTurn;
 
@@ -292,6 +298,44 @@ public sealed partial class RecordingViewModel : ObservableObject
         Turns.Clear();
         for (var i = 0; i < groups.Count; i++) Turns.Add(new TurnViewModel(this, groups[i]) { PartBreak = breaks[i] });
     }
+
+    /// One person talking for minutes (a presentation, everyone else listening, or every voice on
+    /// "Remote" without speaker identification) reads as paragraphs, each with its time. A
+    /// paragraph only starts where a sentence does: after ParagraphAfter seconds at the next
+    /// sentence whose timing holds just its words (one stretched over a pause would start the
+    /// paragraph with silence), after LongestTurn at the next sentence whatever its timing, and
+    /// only speech that never ends a sentence (no punctuation) breaks anywhere, after NoSentenceEnd.
+    internal const double ParagraphAfter = 60, LongestTurn = 120, NoSentenceEnd = 240;
+
+    internal static bool LongTurn(double turnStart, string previousText, double start, double end, string text)
+    {
+        var length = start - turnStart;
+        if (length >= NoSentenceEnd) return true;
+        if (!EndsSentence(previousText)) return false;
+        return length >= LongestTurn || (length >= ParagraphAfter && !Stretched(start, end, text));
+    }
+
+    internal static bool EndsSentence(string text)
+    {
+        var t = text.TrimEnd().TrimEnd('"', '\'', '”', '’', ')', ']', '»');
+        return t.Length > 0 && ".?!…。？！".Contains(t[^1]);
+    }
+
+    /// A segment timed well past what its words take at an ordinary pace (TypicalSpeech
+    /// characters a second): Whisper stretched it back over the silence before it.
+    internal const double TypicalSpeech = 14, StretchedBy = 1.5;
+
+    internal static bool Stretched(double start, double end, string text) =>
+        end - start - text.Trim().Length / TypicalSpeech > StretchedBy;
+
+    /// Whisper often stretches a segment back over the silence before it: 28 characters timed
+    /// over 27 s. Its speech starts no earlier than its end minus the time those words take at
+    /// a slow pace (SlowSpeech characters a second, plus a margin), which is where a pause
+    /// before it really ends and where playing it should begin.
+    internal const double SlowSpeech = 6, SpeechMargin = 1.5;
+
+    internal static double SpeechStart(double start, double end, string text) =>
+        Math.Max(start, end - (text.Trim().Length / SlowSpeech + SpeechMargin));
 
     /// Which part (0 for the first) a time of the audio is in.
     int PartOf(double seconds)
@@ -568,7 +612,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     internal void TogglePlay(SegmentViewModel segment)
     {
         if (Playing == segment && Player.IsPlaying) Player.Pause();
-        else Player.PlayFrom(segment.Start);
+        else Player.PlayFrom(SpeechStart(segment.Start, segment.End, segment.Text));
     }
 
     /// The next turn of a speaker after the given segment, for "go to their next turn".
