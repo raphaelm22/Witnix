@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # updated by hand: the CUDA runtime downloaded on first use must be the same version
+      # (CudaRuntimeVersion, URL and hash in src/Witnix.Worker/Models/ModelStore.cs)
+      - dependency-name: Whisper.net
+    groups:
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
