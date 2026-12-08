@@ -156,7 +156,9 @@ jobs:
     uses: ./.github/workflows/virustotal.yml
     with:
       tag: ${{ github.ref_name }}
-    secrets: inherit
+    # only its own key: the signing and winget tokens stay out of it
+    secrets:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
 
   winget:
     needs: release

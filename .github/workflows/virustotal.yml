@@ -9,6 +9,9 @@ on:
       tag:
         required: true
         type: string
+    secrets:
+      VT_API_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
