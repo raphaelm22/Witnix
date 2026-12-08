@@ -10,6 +10,8 @@
 # and the artifact configurations "app" and "setup" in SignPath (build/signpath/*.xml). Each
 # signing request waits for a manual approval in SignPath: two per release.
 #
+# VirusTotal: the downloads are scanned and linked in the release notes (virustotal.yml).
+#
 # winget: when the secret WINGET_TOKEN is set (a classic token with public_repo, of an account with a
 # fork of microsoft/winget-pkgs), a pull request with the new version is opened there.
 name: Release
@@ -148,6 +150,13 @@ jobs:
           [Code signing policy](https://github.com/$env:GITHUB_REPOSITORY#code-signing-policy)
           "@
           gh release edit $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --notes $notes
+
+  virustotal:
+    needs: release
+    uses: ./.github/workflows/virustotal.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
 
   winget:
     needs: release
