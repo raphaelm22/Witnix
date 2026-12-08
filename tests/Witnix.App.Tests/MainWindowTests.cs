@@ -666,6 +666,47 @@ public class MainWindowTests : IDisposable
     });
 
     [Fact]
+    public Task Every_line_of_a_long_turn_answers_the_mouse() => Ui(async () =>
+    {
+        var output = new FakePlayer();
+        var (window, vm, _) = await OpenAsync(player: output);
+        var rec = vm.Selected!;
+        // one person for a while: the paragraph wraps over many lines
+        var t = Transcript.Create("pt", 200);
+        for (var k = 0; k < 12; k++) t.Add(k * 9, k * 9 + 8.5, $"Frase número {k} de uma fala bem longa que continua por várias linhas.", "SPEAKER_01");
+        rec.Folder.WriteTranscript(t);
+        rec.Reload();
+        Dispatcher.UIThread.RunJobs();
+        var para = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TurnText>().Single();
+        Assert.True(para.TextLayout.TextLines.Count > 6);
+        string? Hovered() => para.Inlines!.OfType<Avalonia.Controls.Documents.Run>()
+            .SingleOrDefault(r => ReferenceEquals(r.Background, Themes.Brush("SurfaceHover")))?.Text;
+
+        foreach (var y in new[] { 120.0, 112.0 }) // a line's middle, and the gap above its letters
+        {
+            var at = para.TranslatePoint(new Point(60, y), window)!.Value;
+            window.MouseMove(at);
+            Dispatcher.UIThread.RunJobs();
+            var expected = para.SentenceAt(new Point(60, y));
+            Assert.True(expected > 0);
+            Assert.Equal(rec.Segments[expected].Text, Hovered());
+        }
+
+        var on = para.TranslatePoint(new Point(60, 120), window)!.Value;
+        var sentence = rec.Segments[para.SentenceAt(new Point(60, 120))];
+        window.MouseDown(on, MouseButton.Left);
+        window.MouseUp(on, MouseButton.Left);
+        await Task.Delay(400);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(FormattableString.Invariant($"play combined_audio.wav {sentence.Start:F1} 1x"), output.Calls[^1]); // as the player writes it, on any culture
+
+        window.MouseMove(new Point(1, 1)); // away: no tint left
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(Hovered());
+        window.Close();
+    });
+
+    [Fact]
     public Task Tags_filter_the_list_and_are_added_and_removed_in_the_header() => Ui(async () =>
     {
         var (window, vm, host) = await OpenAsync();
