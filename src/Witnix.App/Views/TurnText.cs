@@ -21,6 +21,7 @@ public sealed class TurnText : TextBlock
     static readonly TimeSpan ClickWait = TimeSpan.FromMilliseconds(260);
 
     readonly List<(int Start, int Length)> spans = [];
+    readonly List<Run> runs = [];
     readonly DispatcherTimer click = new() { Interval = ClickWait };
     SegmentViewModel? clicked;
     int hovered = -1;
@@ -28,6 +29,8 @@ public sealed class TurnText : TextBlock
     public TurnText()
     {
         TextWrapping = TextWrapping.Wrap;
+        // without a background only the glyphs take the mouse: the gaps between words and lines fall through
+        Background = Brushes.Transparent;
         click.Tick += (_, _) =>
         {
             click.Stop();
@@ -59,6 +62,7 @@ public sealed class TurnText : TextBlock
     {
         var inlines = new InlineCollection();
         spans.Clear();
+        runs.Clear();
         var at = 0;
         if (Turn is { } turn)
             for (var i = 0; i < turn.Segments.Count; i++)
@@ -70,11 +74,20 @@ public sealed class TurnText : TextBlock
                     at++;
                 }
                 var text = s.Text.Trim();
-                inlines.Add(new Run(text) { Background = Tint(s, i) });
+                var run = new Run(text) { Background = Tint(s, i) };
+                inlines.Add(run);
+                runs.Add(run);
                 spans.Add((at, text.Length));
                 at += text.Length;
             }
         Inlines = inlines;
+    }
+
+    /// The hover moved: only the tints change, so the text keeps its layout.
+    void Retint()
+    {
+        if (Turn is not { } turn || turn.Segments.Count != runs.Count) { Build(); return; }
+        for (var i = 0; i < runs.Count; i++) runs[i].Background = Tint(turn.Segments[i], i);
     }
 
     IBrush? Tint(SegmentViewModel s, int index) =>
@@ -84,11 +97,20 @@ public sealed class TurnText : TextBlock
         : null;
 
     /// The sentence at a point of the control, or -1.
-    int SentenceAt(Point p)
+    internal int SentenceAt(Point p)
     {
-        var hit = TextLayout.HitTestPoint(p - new Point(Padding.Left, Padding.Top));
-        if (!hit.IsInside) return -1;
-        var pos = hit.TextPosition;
+        // line by line: TextLayout.HitTestPoint misses every line after the first when the text wraps
+        var x = p.X - Padding.Left;
+        var y = p.Y - Padding.Top;
+        var pos = -1;
+        foreach (var line in TextLayout.TextLines)
+        {
+            if (y >= line.Height) { y -= line.Height; continue; }
+            if (y < 0 || x < line.Start || x > line.Start + line.Width) return -1;
+            var hit = line.GetCharacterHitFromDistance(x - line.Start);
+            pos = hit.FirstCharacterIndex;
+            break;
+        }
         for (var i = 0; i < spans.Count; i++)
             if (pos >= spans[i].Start && pos < spans[i].Start + spans[i].Length) return i;
         return -1;
@@ -101,7 +123,7 @@ public sealed class TurnText : TextBlock
         if (i == hovered) return;
         hovered = i;
         Cursor = i >= 0 ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
-        Build();
+        Retint();
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -109,7 +131,7 @@ public sealed class TurnText : TextBlock
         base.OnPointerExited(e);
         if (hovered < 0) return;
         hovered = -1;
-        Build();
+        Retint();
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

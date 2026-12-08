@@ -51,7 +51,8 @@ sealed class LiveTranscription
     /// the tracks' own samples. resumeFrom: an earlier run's progress on the same recording
     /// (turned off, then on again), so nothing is transcribed twice.
     public LiveTranscription(string recordingDirectory, string captureDirectory, double offset,
-        Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, Progress? resumeFrom = null)
+        Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, Progress? resumeFrom = null,
+        string? whisperModel = null)
     {
         RecordingDirectory = recordingDirectory;
         this.captureDirectory = captureDirectory;
@@ -62,15 +63,16 @@ sealed class LiveTranscription
             doneUntil = resumeFrom.DoneUntil;
             peak = resumeFrom.Peak;
         }
-        Running = Task.Run(() => LoopAsync(worker, language, device));
+        Running = Task.Run(() => LoopAsync(worker, language, device, whisperModel));
     }
 
-    public LiveTranscription(string recordingDirectory, Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device)
-        : this(recordingDirectory, recordingDirectory, 0, worker, language, device)
+    public LiveTranscription(string recordingDirectory, Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device,
+        string? whisperModel = null)
+        : this(recordingDirectory, recordingDirectory, 0, worker, language, device, null, whisperModel)
     {
     }
 
-    async Task LoopAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device)
+    async Task LoopAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, string? whisperModel)
     {
         using var tick = new PeriodicTimer(Poll);
         try
@@ -79,12 +81,12 @@ sealed class LiveTranscription
             {
                 using var lease = await worker(stop.Token);
                 var api = lease.Api;
-                var status = await api.GetModelsStatusAsync(device, stop.Token);
+                var status = await api.GetModelsStatusAsync(device, whisperModel, stop.Token);
                 if (!status.TranscriptionReady) continue; // not downloaded yet: the job will do it all
                 var mics = new[] { RecordingCapture.MicFile, RecordingCapture.Mic1RawFile, RecordingCapture.Mic2RawFile }
                     .Select(f => Path.Combine(captureDirectory, f)).Where(File.Exists).ToList();
                 var system = Path.Combine(captureDirectory, RecordingCapture.SystemFile);
-                var r = await api.LiveTranscribeAsync(new LiveRequest(mics, File.Exists(system) ? system : null, doneUntil, peak, language, device), stop.Token);
+                var r = await api.LiveTranscribeAsync(new LiveRequest(mics, File.Exists(system) ? system : null, doneUntil, peak, language, device, whisperModel), stop.Token);
                 var added = offset == 0 ? r.Segments : r.Segments.Select(s => s with { Start = s.Start + offset, End = s.End + offset }).ToList();
                 int from;
                 lock (segments)

@@ -14,10 +14,15 @@ public sealed partial class OvWhisper : IWhisperEngine
 
     public string Device { get; }
 
+    /// False for the English-only models (".en"): they know no task or language token, and
+    /// OpenVINO refuses a generation config that sets one.
+    public bool Multilingual { get; }
+
     public OvWhisper(string modelDir, string device, string? cacheDir)
     {
         EnsureLoaded();
         Device = device;
+        Multilingual = IsMultilingual(modelDir);
         var target = OvDevices.Target(device);
         if (cacheDir is not null)
         {
@@ -33,9 +38,9 @@ public sealed partial class OvWhisper : IWhisperEngine
         Check(GetConfig(pipeline, out var config), "get_generation_config");
         try
         {
-            Check(SetTask(config, "transcribe"), "set_task");
+            if (Multilingual) Check(SetTask(config, "transcribe"), "set_task");
             Check(SetReturnTimestamps(config, true), "set_return_timestamps");
-            if (!string.IsNullOrEmpty(language)) Check(SetLanguage(config, $"<|{language}|>"), "set_language");
+            if (Multilingual && !string.IsNullOrEmpty(language)) Check(SetLanguage(config, $"<|{language}|>"), "set_language");
             Check(GenerateNative(pipeline, speech, (nuint)speech.Length, config, out var results), "generate");
             try
             {
@@ -57,6 +62,21 @@ public sealed partial class OvWhisper : IWhisperEngine
             finally { ResultsFree(results); }
         }
         finally { ConfigFree(config); }
+    }
+
+    /// generation_config.json's is_multilingual; a model without the flag is multilingual, as
+    /// the large models the app first shipped with are.
+    static bool IsMultilingual(string modelDir)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(modelDir, "generation_config.json")));
+            return !doc.RootElement.TryGetProperty("is_multilingual", out var m) || m.ValueKind != System.Text.Json.JsonValueKind.False;
+        }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 
     public void Dispose()

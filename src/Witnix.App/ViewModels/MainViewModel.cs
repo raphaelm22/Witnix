@@ -303,6 +303,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             Item = value,
             Wide = Wide,
+            NotesPanelWidth = NotesWidth,
         };
         AttachLive();
         UpdateCanContinue();
@@ -688,6 +689,38 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     }
 
     public bool CloseToTray => settings.General.CloseToTray;
+
+    /// The sidebar's width as dragged, within its bounds (the window narrows it further).
+    public double SidebarWidth => UiSettings.Fit(settings.Ui.SidebarWidth, UiSettings.DefaultSidebarWidth, UiSettings.MinSidebarWidth, UiSettings.MaxSidebarWidth);
+
+    /// How wide the notes may be in the window as it is (the window sets it as it is resized).
+    [ObservableProperty] public partial double NotesWidthLimit { get; set; } = UiSettings.MaxNotesWidth;
+
+    /// The notes' width as dragged, as much of it as the window allows.
+    double NotesWidth => UiSettings.Fit(settings.Ui.NotesWidth, UiSettings.DefaultNotesWidth, UiSettings.MinNotesWidth, NotesWidthLimit);
+
+    partial void OnNotesWidthLimitChanged(double value)
+    {
+        if (Selected is { } s) s.NotesPanelWidth = NotesWidth;
+    }
+
+    /// The notes' edge was let go: its width is kept for every recording and the next start.
+    public async Task SaveNotesWidthAsync(double width)
+    {
+        width = Math.Round(width);
+        if (Math.Abs(settings.Ui.NotesWidth - width) < 1) return;
+        settings.Ui.NotesWidth = width;
+        await host.SaveSettingsAsync(settings);
+    }
+
+    /// The sidebar's edge was let go: its width is kept for the next start.
+    public async Task SaveSidebarWidthAsync(double width)
+    {
+        width = Math.Round(width);
+        if (Math.Abs(settings.Ui.SidebarWidth - width) < 1) return;
+        settings.Ui.SidebarWidth = width;
+        await host.SaveSettingsAsync(settings);
+    }
 
     [RelayCommand]
     async Task SearchAsync()

@@ -13,7 +13,7 @@ public partial interface IWorkerApi
     /// Which models are on disk for transcribing on `device`, and which would have to be
     /// downloaded. On an NVIDIA GPU, "whisper" is the whisper.cpp model and "nvidia" the CUDA
     /// runtime (whisper.cpp's CUDA build and NVIDIA's cuBLAS).
-    Task<ModelsStatus> GetModelsStatusAsync(Device device, CancellationToken ct = default);
+    Task<ModelsStatus> GetModelsStatusAsync(Device device, string? whisperModel, CancellationToken ct = default);
 
     /// The devices here, for the system status: OpenVINO's other than GPUs ("CPU", "NPU"), one
     /// "GPU:<name>" per Intel GPU (OpenVINO), and one "CUDA:<name>" per NVIDIA GPU that can run
@@ -22,7 +22,7 @@ public partial interface IWorkerApi
 
     /// Downloads what is missing (resumable, checked against its hash). The Hugging Face token
     /// is only needed for the gated PLDA files; it is used for this call and not kept.
-    Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, CancellationToken ct = default);
+    Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, string? whisperModel, CancellationToken ct = default);
 
     Task<TranscriptionResult> TranscribeAsync(TranscribeRequest request, CancellationToken ct = default);
 
@@ -63,7 +63,8 @@ public sealed record ModelsStatus(IReadOnlyList<ModelState> Models)
 }
 
 /// OffsetSeconds lets the Host transcribe only the tail that live transcription left.
-public sealed record TranscribeRequest(string AudioPath, double OffsetSeconds, string? Language, Device Device);
+/// WhisperModel: a WhisperModels id; null for the default.
+public sealed record TranscribeRequest(string AudioPath, double OffsetSeconds, string? Language, Device Device, string? WhisperModel = null);
 
 public sealed record TranscriptSegment(double Start, double End, string Text);
 
@@ -74,7 +75,7 @@ public sealed record TranscriptionResult(IReadOnlyList<TranscriptSegment> Segmen
 public sealed record DiarizeRequest(string AudioPath, Device Device, int? MaxSpeakers = null, double OffsetSeconds = 0);
 
 /// DoneUntil in 16 kHz samples of the recording; Peak: the live mix's running peak so far.
-public sealed record LiveRequest(IReadOnlyList<string> MicPaths, string? SystemPath, long DoneUntil, float Peak, string? Language, Device Device);
+public sealed record LiveRequest(IReadOnlyList<string> MicPaths, string? SystemPath, long DoneUntil, float Peak, string? Language, Device Device, string? WhisperModel = null);
 
 public sealed record LiveResult(IReadOnlyList<TranscriptSegment> Segments, long DoneUntil, float Peak);
 

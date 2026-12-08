@@ -29,10 +29,10 @@ public class WorkerJobTests
             var events = new List<WorkerProgress>();
             api.Progress += (_, p) => { lock (events) events.Add(p); };
 
-            var before = await api.GetModelsStatusAsync(Device.Gpu, ct);
+            var before = await api.GetModelsStatusAsync(Device.Gpu, null, ct);
             Assert.False(before.Models.Single(m => m.Name == "segmentation").Present);
 
-            var after = await api.EnsureModelsAsync(diarization: true, huggingFaceToken: null, Device.Gpu, ct);
+            var after = await api.EnsureModelsAsync(diarization: true, huggingFaceToken: null, Device.Gpu, null, ct);
             Assert.True(after.TranscriptionReady);
             Assert.True(after.DiarizationReady);
             Assert.True(File.Exists(Path.Combine(models, "segmentation-3.0", "model.onnx")));

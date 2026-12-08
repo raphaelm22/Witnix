@@ -1,0 +1,27 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not attach real recordings, transcripts, voice profiles or tokens. Check logs before pasting them."
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Witnix version
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Windows version and GPU
+      placeholder: Windows 11 24H2, NVIDIA RTX 3060
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Logs or screenshots

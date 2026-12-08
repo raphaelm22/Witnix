@@ -10,6 +10,8 @@
 # and the artifact configurations "app" and "setup" in SignPath (build/signpath/*.xml). Each
 # signing request waits for a manual approval in SignPath: two per release.
 #
+# VirusTotal: the downloads are scanned and linked in the release notes (virustotal.yml).
+#
 # winget: when the secret WINGET_TOKEN is set (a classic token with public_repo, of an account with a
 # fork of microsoft/winget-pkgs), a pull request with the new version is opened there.
 name: Release
@@ -65,7 +67,7 @@ jobs:
           path: artifacts/sign-app/*
       - name: Sign the binaries
         if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -111,7 +113,7 @@ jobs:
           archive: false
       - name: Sign the installer
         if: env.SIGN == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -149,6 +151,15 @@ jobs:
           "@
           gh release edit $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --notes $notes
 
+  virustotal:
+    needs: release
+    uses: ./.github/workflows/virustotal.yml
+    with:
+      tag: ${{ github.ref_name }}
+    # only its own key: the signing and winget tokens stay out of it
+    secrets:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
+
   winget:
     needs: release
     runs-on: windows-latest
@@ -161,7 +172,7 @@ jobs:
         run: '"set=$(-not [string]::IsNullOrEmpty($env:WINGET_TOKEN))" >> $env:GITHUB_OUTPUT'
       - name: Open the winget-pkgs pull request
         if: steps.token.outputs.set == 'True'
-        uses: vedantmgoyal9/winget-releaser@v2
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: RaphaelNunes.Witnix
           installers-regex: 'Setup\.exe$'

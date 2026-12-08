@@ -84,8 +84,15 @@ public sealed class TranscriptionSettings
     public string? Language { get; set; }
     /// Auto = an NVIDIA GPU (CUDA) when there is one, else the Intel GPU when it works, else the CPU.
     public ComputeDevice Device { get; set; } = ComputeDevice.Auto;
+    /// The Whisper model, by WhisperModels id. Smaller is faster and lighter on memory, larger
+    /// is more accurate.
+    public string Model { get; set; } = WhisperModels.DefaultId;
     /// Recordings shorter than this many seconds are not transcribed automatically.
     public int MinDuration { get; set; } = 10;
+
+    /// The language transcripts are in: English for an English-only model, whatever Language
+    /// says (a settings file written by hand, or by an older build, can pair them).
+    public string? ModelLanguage() => WhisperModels.Get(Model).EnglishOnly ? "en" : Language;
 }
 
 public sealed class DiarizationSettings
@@ -136,4 +143,34 @@ public sealed class UiSettings
 
     /// The first-run guide was finished or skipped (it does not open again by itself).
     public bool SetupDone { get; set; }
+
+    /// The left column's width, as last dragged (shown narrower when the window is small).
+    public double SidebarWidth { get; set; } = DefaultSidebarWidth;
+
+    public const double DefaultSidebarWidth = 280, MinSidebarWidth = 220, MaxSidebarWidth = 520;
+
+    /// The notes column's width beside the conversation, as last dragged (shown narrower when
+    /// the window is small).
+    public double NotesWidth { get; set; } = DefaultNotesWidth;
+
+    public const double DefaultNotesWidth = 340, MinNotesWidth = 260, MaxNotesWidth = 720;
+
+    /// The conversation keeps at least this much, whatever the widths dragged.
+    public const double MinConversationWidth = 420;
+
+    // the main column's margins (32 each side) and the gap before the notes
+    const double MainSpacing = 78;
+
+    /// How wide the sidebar may be in a window this wide, leaving the conversation (and the
+    /// notes beside it at their narrowest) their room.
+    public static double SidebarLimit(double window, bool notesBeside) =>
+        Math.Clamp(window - MainSpacing - MinConversationWidth - (notesBeside ? MinNotesWidth : 0), MinSidebarWidth, MaxSidebarWidth);
+
+    /// How wide the notes may be beside the conversation, with the sidebar this wide.
+    public static double NotesLimit(double window, double sidebar) =>
+        Math.Clamp(window - sidebar - MainSpacing - MinConversationWidth, MinNotesWidth, MaxNotesWidth);
+
+    /// A width read from the settings, within its bounds (its default if it is not a number).
+    public static double Fit(double width, double fallback, double min, double max) =>
+        Math.Clamp(double.IsFinite(width) ? width : fallback, min, Math.Max(min, max));
 }
