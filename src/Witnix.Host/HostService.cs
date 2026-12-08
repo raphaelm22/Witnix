@@ -49,7 +49,18 @@ sealed class HostService : IHostApi, IDisposable
         (IReadOnlyList<AudioAppInfo>)Platform.Windows.AudioApps.List()
             .Select(a => new AudioAppInfo(a.Name, a.ProcessIds, a.Active, Platform.Windows.AudioApps.ConferencingApps.Contains(a.Name))).ToList(), ct);
 
-    public Task StartRecordingAsync(StartRecording request, CancellationToken ct = default) => core.StartRecordingAsync(request);
+    public async Task StartRecordingAsync(StartRecording request, CancellationToken ct = default)
+    {
+        try
+        {
+            await core.StartRecordingAsync(request);
+        }
+        catch (Audio.AudioRefusedException e)
+        {
+            throw new StreamJsonRpc.LocalRpcException(e.Message, e) { ErrorCode = HostErrors.AudioRefused };
+        }
+    }
+
     public Task<string?> StopRecordingAsync(CancellationToken ct = default) => core.StopRecordingAsync();
 
     public Task SetMicMutedAsync(bool muted, CancellationToken ct = default) => Run(() => core.SetMicMuted(muted));

@@ -164,6 +164,9 @@ No. Recordings and transcripts are files in your recordings folder, processed lo
 **Does it work with Microsoft Teams, Zoom and Google Meet?**
 Witnix records the microphone and the system audio, so it does not depend on the meeting app and needs no bot in the call. It has been used with real Teams meetings (the measurements above); Zoom, Google Meet and other call apps go through the same system-audio capture and are expected to work, but have not been tested. Per-app capture (Windows 11) records only the apps you choose; for Teams and Zoom, recording the system audio is the reliable choice.
 
+**Recording fails with `0x80070057` on every device. Why?**
+Windows refused to open the audio stream for Witnix. When it happens with every microphone and output, the usual cause is security software that only lets trusted applications capture audio (host intrusion prevention, on a company computer for example; [Kaspersky documents this](https://support.kaspersky.com/KESWin/14.0/en-US/134861.htm)). Other apps, such as Teams, may keep working because they are already trusted. Ask for Witnix to be marked as trusted, or ask your IT team. The host log (`~/.witnix/logs`) records each device, format and error code.
+
 **Do I need a GPU?**
 No. Without a GPU everything runs on the CPU, slower (a 15 min meeting: 265 s of transcription on the CPU, 129 s on an Intel GPU, about 20 s on an NVIDIA RTX 5070 Laptop). NVIDIA (RTX 20 series or newer) and Intel integrated or Arc GPUs are supported.
 
@@ -188,12 +191,12 @@ pwsh build/pack.ps1          # installer in artifacts/releases
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Releases are **not code signed yet**, so Windows and security software see an unknown publisher. The release workflow is prepared to sign through [SignPath](https://about.signpath.io), and that stays off until there is a certificate.
 
 - Committers and reviewers: [Raphael Nunes](https://github.com/raphaelm22)
 - Approvers: [Raphael Nunes](https://github.com/raphaelm22)
 
-Only binaries built from this repository's source by its [release workflow](.github/workflows/release.yml) on GitHub Actions are signed, and every signing request is approved by hand. Third-party libraries in the installer keep their own publishers' signatures.
+Releases are built from this repository's source by its [release workflow](.github/workflows/release.yml) on GitHub Actions. Once signing is on, only Witnix's own binaries built there are signed, and every signing request is approved by hand; third-party libraries in the installer keep their own publishers' signatures.
 
 Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only network requests it makes are downloading models, runtimes and updates and checking a Hugging Face token you enter; see [Privacy](#privacy-your-meetings-stay-on-your-pc).
 

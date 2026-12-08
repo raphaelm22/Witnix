@@ -114,7 +114,15 @@ sealed class HostCore
             if (request.ContinueDirectory is { } continued && IsProcessing(continued))
                 throw new InvalidOperationException("The recording is being transcribed: it can be continued when that ends.");
             Directory.CreateDirectory(Settings.Output.Directory);
-            session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l));
+            try
+            {
+                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l));
+            }
+            catch (Exception e)
+            {
+                HostLog.Write($"recording failed to start, 0x{e.GetBaseException().HResult:X8}: {e.Message}");
+                throw;
+            }
             session.SetMicGain((float)Settings.Audio.MicGain);
             // live transcription waits to be asked for (a button, or the MCP server for the user):
             // it keeps the Worker and its models in memory for the whole meeting
@@ -412,7 +420,7 @@ sealed class HostCore
     /// Opens both sides as a recording would and listens for a few seconds.
     public static async Task<AudioTest> TestAudioAsync(string? micId, string? outputId, CancellationToken ct)
     {
-        static async Task<(float Peak, string? Error)> Listen(Func<ICaptureSource> make, CancellationToken ct)
+        static async Task<(float Peak, string? Error, bool Refused)> Listen(Func<ICaptureSource> make, CancellationToken ct)
         {
             float peak = 0;
             try
@@ -433,18 +441,18 @@ sealed class HostCore
                 {
                     source.Stop();
                 }
-                return (Math.Min(1f, peak), null);
+                return (Math.Min(1f, peak), null, false);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 HostLog.Write($"audio test: {e}");
-                return (0, e.Message);
+                return (0, e.Message, e is AudioRefusedException);
             }
         }
         var mic = Listen(() => new Platform.Windows.MicrophoneSource(micId), ct);
         var system = Listen(() => new Platform.Windows.LoopbackSource(outputId), ct);
         var (m, s) = ((await mic), (await system));
-        return new AudioTest(m.Peak, m.Error, s.Peak, s.Error);
+        return new AudioTest(m.Peak, m.Error, s.Peak, s.Error, m.Refused, s.Refused);
     }
 
     public async Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync(CancellationToken ct)
