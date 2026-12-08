@@ -598,16 +598,29 @@ public sealed partial class MainWindow : Window
         await writer.WriteAsync(rec.ExportText());
     }
 
-    /// Leaving the box saves the notes and shows them as Markdown again.
+    /// Leaving the box saves the notes; they stay as text until switched back to Markdown.
     async void OnNotesLostFocus(object? sender, RoutedEventArgs e)
     {
-        if (Vm?.Selected is not { } rec) return;
-        await rec.SaveNotesCommand.ExecuteAsync(null);
-        rec.EditingNotes = false;
+        if (Vm?.Selected is { } rec) await rec.SaveNotesCommand.ExecuteAsync(null);
+    }
+
+    // typing in the empty box is editing: the first letter does not turn it into Markdown
+    void OnNotesGotFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
+    {
+        if (Vm?.Selected is { } rec) rec.EditingNotes = true;
     }
 
     /// The notes as text, the caret at their end.
     void OnEditNotes(object? sender, RoutedEventArgs e) => EditNotes();
+
+    /// The pencil and the eye: the text or the Markdown. Going back saves.
+    async void OnToggleNotesEditing(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.Selected is not { } rec) return;
+        if (!rec.EditingNotes) { EditNotes(); return; }
+        await rec.SaveNotesCommand.ExecuteAsync(null);
+        rec.EditingNotes = false;
+    }
 
     TextBox? EditNotes()
     {

@@ -104,14 +104,17 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// The notes are shown as Markdown; they are edited as text when asked (and when empty).
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowNotesView), nameof(ShowNotesEditor))]
+    [NotifyPropertyChangedFor(nameof(ShowNotesView), nameof(ShowNotesEditor), nameof(NotesEditTip))]
     public partial bool EditingNotes { get; set; }
 
-    public bool ShowNotesView => !EditingNotes && !string.IsNullOrWhiteSpace(Notes);
+    public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
+    public bool ShowNotesView => !EditingNotes && HasNotes;
     public bool ShowNotesEditor => !ShowNotesView;
+    public string NotesEditTip => Tr.Get(EditingNotes ? "notes.preview.tip" : "notes.edit.tip");
 
     partial void OnNotesChanged(string value)
     {
+        OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(ShowNotesView));
         OnPropertyChanged(nameof(ShowNotesEditor));
     }

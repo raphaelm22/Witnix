@@ -997,9 +997,23 @@ public class MainWindowTests : IDisposable
         Assert.True(rec.ShowConversation && rec.ShowNotes);
         Assert.Equal(1, rec.NotesColumn);
 
+        // the pencil shows the text, and stays (as an eye) to go back to Markdown
         rec.EditingNotes = false;
+        var toggle = window.FindDescendant<Button>("NotesEdit")!;
+        toggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.EditingNotes && rec.ShowNotesEditor && toggle.IsVisible);
+        toggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.ShowNotesView && !rec.EditingNotes && toggle.IsVisible);
+
         rec.Notes = " ";
-        Assert.True(rec.ShowNotesEditor); // nothing to read: the box, to write in
+        Assert.True(rec.ShowNotesEditor && !rec.HasNotes); // nothing to read: the box, to write in
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(toggle.IsVisible);
+        window.FindDescendant<TextBox>("NotesBox")!.Focus();
+        rec.Notes = "- a"; // typing there stays in the box
+        Assert.True(rec.ShowNotesEditor);
         window.Close();
     });
 
