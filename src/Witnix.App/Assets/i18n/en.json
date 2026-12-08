@@ -287,7 +287,7 @@
   "settings.language.hint": "Picking the language makes the transcription faster and more accurate than detecting it.",
   "settings.device.hint": "Where transcription and speaker identification run.",
   "settings.model": "Whisper model",
-  "settings.model.hint": "Smaller models transcribe faster and use less memory; larger ones make fewer mistakes. A model is downloaded the first time it is used (larger on an NVIDIA GPU). English-only models are a little more accurate in English and cannot transcribe other languages.",
+  "settings.model.hint": "Smaller models transcribe faster and use less memory; larger ones make fewer mistakes. A model is downloaded the first time it is used (larger on an NVIDIA GPU). English-only models are a little more accurate in English and cannot transcribe other languages: choosing one sets the language to English, and choosing another language switches to the multilingual model of the same size.",
   "settings.model.item": "{0} ({1} MB)",
   "settings.model.item.en": "{0}, English only ({1} MB)",
   "settings.model.tiny": "Tiny",

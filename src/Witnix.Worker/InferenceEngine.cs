@@ -53,8 +53,9 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         ? new CppWhisper(models.GgmlPath(model), models.NvidiaRuntimeRoot)
         : new OvWhisper(models.WhisperDir(model) ?? throw new WhisperModelMissingException(), device, cacheDir);
 
-    /// The English-only models know no language token (OpenVINO refuses one): they get none.
-    static string? LanguageFor(WhisperModel model, string? language) => model.EnglishOnly ? null : language;
+    /// The English-only models only transcribe English: they always get "en", so whisper.cpp
+    /// does not try to detect a language on them (OvWhisper sets no language token on them).
+    internal static string? LanguageFor(WhisperModel model, string? language) => model.EnglishOnly ? "en" : language;
 
     sealed class WhisperModelMissingException() : Exception("The Whisper model (OpenVINO) is not downloaded.");
 

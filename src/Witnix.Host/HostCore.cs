@@ -158,7 +158,7 @@ sealed class HostCore
             if (current is { Stopped: false }) return;
             var resume = current is { Failed: null } ? current.Snapshot : null;
             var run = new LiveTranscription(dir, session.CaptureDirectory, session.Offset, ct => w.AcquireAsync(ct),
-                Settings.Transcription.Language, JobRunner.DeviceFor(Settings), resume, Settings.Transcription.Model);
+                Settings.Transcription.ModelLanguage(), JobRunner.DeviceFor(Settings), resume, Settings.Transcription.Model);
             run.Updated += u => LiveTranscript?.Invoke(this, u);
             _ = run.Running.ContinueWith(_ =>
             {

@@ -89,6 +89,10 @@ public sealed class TranscriptionSettings
     public string Model { get; set; } = WhisperModels.DefaultId;
     /// Recordings shorter than this many seconds are not transcribed automatically.
     public int MinDuration { get; set; } = 10;
+
+    /// The language transcripts are in: English for an English-only model, whatever Language
+    /// says (a settings file written by hand, or by an older build, can pair them).
+    public string? ModelLanguage() => WhisperModels.Get(Model).EnglishOnly ? "en" : Language;
 }
 
 public sealed class DiarizationSettings

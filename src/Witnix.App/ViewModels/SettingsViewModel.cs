@@ -174,6 +174,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     // the theme shows at once
     partial void OnThemeChanged(Choice<ThemeChoice> value) => Theming.Themes.Apply(value.Value);
 
+    // An English-only model transcribes English only: choosing one sets the language to
+    // English, and choosing another language goes to the multilingual model of the same size.
+    partial void OnWhisperModelChanged(Choice<string> value)
+    {
+        if (value is not null && WhisperModels.Get(value.Value).EnglishOnly && Language?.Value != "en")
+            Language = Languages.First(l => l.Value == "en");
+    }
+
+    partial void OnLanguageChanged(Choice<string?> value)
+    {
+        if (value is not null && value.Value != "en" && WhisperModel is { } m && WhisperModels.Get(m.Value).EnglishOnly)
+            WhisperModel = WhisperModelChoices.First(c => c.Value == m.Value[..^".en".Length]);
+    }
+
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);

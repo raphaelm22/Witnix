@@ -1008,6 +1008,22 @@ public class MainWindowTests : IDisposable
         window.Close();
     });
 
+    [Fact]
+    public Task An_English_only_model_and_another_language_never_go_together() => Ui(() =>
+    {
+        var store = new FakeSettingsStore();
+        var settings = store.Current.Clone();
+        settings.Transcription.Language = "pt";
+        settings.Transcription.Model = "small.en"; // as an older build could save
+        var vm = new SettingsViewModel(settings, hasToken: true, NoAiTools(), store);
+        Assert.Equal("en", vm.Language.Value);
+        vm.Language = vm.Languages.Single(l => l.Value == "pt");
+        Assert.Equal("small", vm.WhisperModel.Value);
+        vm.WhisperModel = vm.WhisperModelChoices.Single(m => m.Value == "base.en");
+        Assert.Equal("en", vm.Language.Value);
+        return Task.CompletedTask;
+    });
+
     /// MCP clients in an empty temporary profile: tests never touch the real tools' files.
     static McpIntegrationViewModel NoAiTools(string? home = null)
     {
