@@ -633,6 +633,21 @@ public class MainWindowTests : IDisposable
 
         bruno.PlayCommand.Execute(null); // from the start of the turn
         Assert.Equal("play combined_audio.wav 9.5 1x", output.Calls[^1]);
+        output.Position = 15;
+        rec.Player.Tick();
+        Assert.True(bruno.IsPlaying && bruno.IsCurrent);
+        Assert.True(rec.Segments[3].IsCurrent);
+        var current = paragraphs[1].Inlines!.OfType<Avalonia.Controls.Documents.Run>().Where(r => r.Background is not null).Select(r => r.Text);
+        Assert.Equal(["Subi o PR ontem à noite."], current); // the sentence playing is tinted
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "conversation-turns");
+
+        bruno.PlayCommand.Execute(null);
+        Assert.Equal("pause", output.Calls[^1]);
+        bruno.PlayCommand.Execute(null); // paused inside the turn: goes on from there
+        Assert.Equal("play combined_audio.wav 15.0 1x", output.Calls[^1]);
+        bruno.PlaySentence(rec.Segments[4]); // a sentence clicked
+        Assert.Equal("play combined_audio.wav 18.3 1x", output.Calls[^1]);
 
         bruno.Edit(rec.Segments[3]); // double click: corrected in the box under the paragraph
         Assert.True(bruno.IsEditing);
@@ -683,7 +698,7 @@ public class MainWindowTests : IDisposable
         window.MouseUp(on, MouseButton.Left);
         await Task.Delay(400);
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal($"play combined_audio.wav {sentence.Start:F1} 1x", output.Calls[^1]);
+        Assert.Equal(FormattableString.Invariant($"play combined_audio.wav {sentence.Start:F1} 1x"), output.Calls[^1]); // as the player writes it, on any culture
 
         window.MouseMove(new Point(1, 1)); // away: no tint left
         Dispatcher.UIThread.RunJobs();
