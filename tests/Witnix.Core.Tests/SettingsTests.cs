@@ -112,4 +112,12 @@ public class SettingsTests : IDisposable
         Assert.Equal(CaptureMode.PerApp, back.Audio.CaptureMode);
         Assert.Equal(ComputeDevice.Nvidia, back.Transcription.Device);
     }
+
+    [Theory]
+    [InlineData("small.en", "pt", "en")]
+    [InlineData("small.en", null, "en")]
+    [InlineData("small", "pt", "pt")]
+    [InlineData("large-v3-turbo", null, null)]
+    public void An_English_only_model_transcribes_English(string model, string? language, string? expected) =>
+        Assert.Equal(expected, new TranscriptionSettings { Model = model, Language = language }.ModelLanguage());
 }

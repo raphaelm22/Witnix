@@ -39,6 +39,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(Tr.Get("language.es"), "es"), new(Tr.Get("language.fr"), "fr"), new(Tr.Get("language.de"), "de"), new(Tr.Get("language.it"), "it"),
     ];
 
+    /// "Small, English only (260 MB)": the size is the download for the Intel GPU and the CPU.
+    public IReadOnlyList<Choice<string>> WhisperModelChoices { get; } =
+        [.. WhisperModels.All.Select(m => new Choice<string>(Tr.Format(m.EnglishOnly ? "settings.model.item.en" : "settings.model.item",
+            Tr.Get("settings.model." + m.Id.Replace(".en", "", StringComparison.Ordinal)), Math.Round(m.OpenVinoBytes / 1e6).ToString("0", System.Globalization.CultureInfo.CurrentCulture)), m.Id))];
+
     public IReadOnlyList<Choice<ComputeDevice>> Devices { get; } =
     [
         new(Tr.Get("settings.device.auto"), ComputeDevice.Auto), new(Tr.Get("settings.device.nvidia"), ComputeDevice.Nvidia), new(Tr.Get("settings.device.gpu"), ComputeDevice.Gpu),
@@ -69,6 +74,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial string RecordingsFolder { get; set; }
     [ObservableProperty] public partial Choice<string?> Language { get; set; }
     [ObservableProperty] public partial Choice<ComputeDevice> Device { get; set; }
+    [ObservableProperty] public partial Choice<string> WhisperModel { get; set; }
     [ObservableProperty] public partial Choice<string?> UiLanguage { get; set; }
     [ObservableProperty] public partial Choice<ThemeChoice> Theme { get; set; }
     [ObservableProperty] public partial bool AutoTranscribe { get; set; }
@@ -83,7 +89,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     // what changes the saved settings (the folder is saved when its box is left, not per key)
     static readonly HashSet<string> Saved =
     [
-        nameof(Language), nameof(Device), nameof(UiLanguage), nameof(Theme), nameof(AutoTranscribe),
+        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
         nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
     ];
@@ -150,6 +156,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         RecordingsFolder = settings.Output.Directory;
         Language = Languages.FirstOrDefault(l => l.Value == settings.Transcription.Language) ?? Languages[0];
         Device = Devices.First(d => d.Value == settings.Transcription.Device);
+        WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.Get(settings.Transcription.Model).Id);
         UiLanguage = UiLanguages.FirstOrDefault(l => string.Equals(l.Value, settings.Ui.Language, StringComparison.OrdinalIgnoreCase)) ?? UiLanguages[0];
         Theme = Themes.First(t => t.Value == settings.Ui.Theme);
         AutoTranscribe = settings.General.AutoTranscribe;
@@ -166,6 +173,20 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // the theme shows at once
     partial void OnThemeChanged(Choice<ThemeChoice> value) => Theming.Themes.Apply(value.Value);
+
+    // An English-only model transcribes English only: choosing one sets the language to
+    // English, and choosing another language goes to the multilingual model of the same size.
+    partial void OnWhisperModelChanged(Choice<string> value)
+    {
+        if (value is not null && WhisperModels.Get(value.Value).EnglishOnly && Language?.Value != "en")
+            Language = Languages.First(l => l.Value == "en");
+    }
+
+    partial void OnLanguageChanged(Choice<string?> value)
+    {
+        if (value is not null && value.Value != "en" && WhisperModel is { } m && WhisperModels.Get(m.Value).EnglishOnly)
+            WhisperModel = WhisperModelChoices.First(c => c.Value == m.Value[..^".en".Length]);
+    }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
@@ -219,6 +240,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (RecordingsFolder.Trim() is { Length: > 0 } folder) s.Output.Directory = folder;
         s.Transcription.Language = Language.Value;
         s.Transcription.Device = Device.Value;
+        s.Transcription.Model = WhisperModel.Value;
         s.Ui.Language = UiLanguage.Value;
         s.Ui.Theme = Theme.Value;
         s.General.AutoTranscribe = AutoTranscribe;

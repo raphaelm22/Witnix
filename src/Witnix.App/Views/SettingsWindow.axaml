@@ -241,6 +241,13 @@
                 <ComboBox Classes="value" ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" />
               </StackPanel>
             </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.model}" />
+                <TextBlock Classes="hint" Text="{l:T settings.model.hint}" />
+                <ComboBox Classes="value" ItemsSource="{Binding WhisperModelChoices}" SelectedItem="{Binding WhisperModel}" />
+              </StackPanel>
+            </Border>
           </StackPanel>
 
           <!-- speakers -->
