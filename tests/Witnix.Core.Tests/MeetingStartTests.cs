@@ -80,47 +80,106 @@ public class MeetingStartTests
         Assert.Null(w.Update(Teams, Chosen, T0.AddSeconds(20)));
     }
 
+    static TeamsWindow W(nint h, string title, bool call = false) => new(h, title, call);
+    static IReadOnlySet<nint> Calls(params TeamsWindow[] w) => w.Where(x => x.CallControls).Select(x => x.Handle).ToHashSet();
+
     [Theory]
     [InlineData("Weekly sync | Microsoft Teams", "Weekly sync")]
     [InlineData("Sprint review | Microsoft Teams (work or school)", "Sprint review")]
     [InlineData("Meeting with Ana Souza | Microsoft Teams", "Ana Souza")]
+    [InlineData("Reunião com Ana Souza | Microsoft Teams", "Reunião com Ana Souza")]
     [InlineData("“Design review” | Microsoft Teams", "Design review")]
-    [InlineData("Chat | Ana Souza | Contoso | me@contoso.com | Microsoft Teams", null)]
-    [InlineData("Calendar | Calendar | Contoso | me@contoso.com | Microsoft Teams", null)]
     [InlineData("Microsoft Teams", null)]
-    [InlineData("Meeting compact view | Microsoft Teams", null)]
-    [InlineData("Sharing control bar | Microsoft Teams", null)]
     [InlineData("", null)]
-    public void Meeting_name_from_one_Teams_window_title(string title, string? expected) =>
-        Assert.Equal(expected, MeetingTitle.FromTeamsWindow(title));
+    public void Meeting_name_from_a_call_window_title(string title, string? expected)
+    {
+        var call = W(1, title, call: true);
+        Assert.Equal(expected, MeetingTitle.Meetings([call], Calls(call)).SingleOrDefault());
+    }
 
     // new Teams, in the shape of a real listen-only session (names replaced)
     const string Main = "Chat | Ana Souza (You) | CONTOSO | me@example.com | Microsoft Teams";
     const string Session = "Inside Contoso | Policy Awareness | Session 04 - Travel Policy | CONTOSO | me@example.com | Microsoft Teams";
 
     [Fact]
-    public void The_organization_is_learned_from_the_main_window_and_cut_from_the_meeting()
+    public void The_organization_is_learned_from_the_other_windows_and_cut_from_the_meeting()
     {
-        Assert.Equal(["Inside Contoso | Policy Awareness | Session 04 - Travel Policy"],
-            MeetingTitle.Meetings([Main, Session]));
+        TeamsWindow[] w = [W(1, Main), W(2, Session, call: true)];
+        Assert.Equal(["Inside Contoso | Policy Awareness | Session 04 - Travel Policy"], MeetingTitle.Meetings(w, Calls(w)));
     }
 
-    [Fact]
-    public void The_main_window_alone_is_no_meeting() => Assert.Empty(MeetingTitle.Meetings([Main]));
+    [Theory]
+    [InlineData("Chat | Ana Souza (You) | CONTOSO | me@example.com | Microsoft Teams")]
+    [InlineData("Calendário | CONTOSO | me@example.com | Microsoft Teams")]
+    [InlineData("Kalender | CONTOSO | me@example.com | Microsoft Teams")]
+    public void A_window_without_call_controls_is_no_meeting_in_any_language(string title) =>
+        Assert.Empty(MeetingTitle.Meetings([W(1, title)], new HashSet<nint>()));
 
     [Fact]
-    public void Without_the_main_window_only_the_account_is_cut() =>
-        Assert.Equal(["Weekly sync | Contoso"], MeetingTitle.Meetings(["Weekly sync | Contoso | me@contoso.com | Microsoft Teams"]));
+    public void Without_another_window_only_the_account_is_cut()
+    {
+        var call = W(1, "Weekly sync | Contoso | me@contoso.com | Microsoft Teams", call: true);
+        Assert.Equal(["Weekly sync | Contoso"], MeetingTitle.Meetings([call], Calls(call)));
+    }
 
     [Fact]
     public void The_name_seen_most_wins()
     {
         var t = new MeetingTitleTracker();
         Assert.Null(t.Best);
-        t.Sample([Main, "Weekly sync | CONTOSO | me@example.com | Microsoft Teams"]);
-        t.Sample([Main, "Weekly sync | CONTOSO | me@example.com | Microsoft Teams", "Ana Souza | CONTOSO | me@example.com | Microsoft Teams"]);
-        t.Sample([Main, "Weekly sync | CONTOSO | me@example.com | Microsoft Teams"]);
+        var main = W(1, Main);
+        var sync = W(2, "Weekly sync | CONTOSO | me@example.com | Microsoft Teams", call: true);
+        var chat = W(3, "Ana Souza | CONTOSO | me@example.com | Microsoft Teams", call: true);
+        t.Sample([main, sync], Calls(sync));
+        t.Sample([main, sync, chat], Calls(sync, chat));
+        t.Sample([main, sync], Calls(sync));
         Assert.Equal("Weekly sync", t.Best);
+    }
+
+    [Fact]
+    public void A_call_window_outlasts_a_dialog_but_not_its_call()
+    {
+        var calls = new TeamsCallWindows();
+        var main = W(1, Main);
+        Assert.Single(calls.Update([main, W(2, Session, call: true)], true));
+        Assert.Single(calls.Update([main, W(2, Session)], true));   // a dialog hides the controls
+        Assert.Empty(calls.Update([main, W(2, Session)], false));   // left: the call audio closed
+        Assert.Empty(calls.Update([main, W(2, Session)], true));    // a notification afterwards
+    }
+
+    [Fact]
+    public void A_call_left_for_another_one_no_longer_counts()
+    {
+        var calls = new TeamsCallWindows();
+        calls.Update([W(2, Session, call: true)], true);
+        Assert.Equal([3], calls.Update([W(2, Session), W(3, "Next | Contoso | me@contoso.com | Microsoft Teams", call: true)], true).Select(w => w.Handle));
+    }
+
+    [Fact]
+    public void A_call_in_another_window_splits_the_recording()
+    {
+        var w = new MeetingSwitchWatcher(2, TimeSpan.FromSeconds(4));
+        var next = W(3, "Next", call: true);
+        Assert.False(w.Update([W(2, Session, call: true)], true, T0));
+        Assert.False(w.Update([W(2, Session, call: true), W(4, "Sharing", call: true)], true, T0.AddSeconds(2))); // sharing the screen
+        Assert.False(w.Update([W(2, Session), next], true, T0.AddSeconds(4)));
+        Assert.True(w.Update([W(2, Session), next], true, T0.AddSeconds(8)));
+    }
+
+    [Fact]
+    public void A_call_joined_in_the_same_window_after_leaving_splits_the_recording()
+    {
+        var w = new MeetingSwitchWatcher(2, TimeSpan.FromSeconds(4));
+        Assert.False(w.Update([W(2, Session, call: true)], true, T0));
+        Assert.False(w.Update([W(2, Session)], true, T0.AddSeconds(2)));   // a dialog: not a switch
+        Assert.False(w.Update([W(2, Session, call: true)], true, T0.AddSeconds(8)));
+        Assert.False(w.Update([W(2, Session)], false, T0.AddSeconds(9)));  // a moment's gap: not a switch
+        Assert.False(w.Update([W(2, Session, call: true)], true, T0.AddSeconds(11)));
+        Assert.False(w.Update([W(2, Session, call: true)], true, T0.AddSeconds(16)));
+        Assert.False(w.Update([W(2, Session)], false, T0.AddSeconds(20))); // left
+        Assert.False(w.Update([W(2, Session)], false, T0.AddSeconds(24)));
+        Assert.False(w.Update([W(2, "Next", call: true)], true, T0.AddSeconds(30)));
+        Assert.True(w.Update([W(2, "Next", call: true)], true, T0.AddSeconds(34)));
     }
 }
 

@@ -41,31 +41,33 @@ var meetingCheck = Task.Run(async () =>
     try
     {
         var presence = new Witnix.Core.Meetings.MeetingPresence(Witnix.Core.Meetings.MeetingPresence.DefaultSoundMemory);
+        var callWindows = new Witnix.Core.Meetings.TeamsCallWindows();
         string? lastSeen = null;
         while (await tick.WaitForNextTickAsync(exit.Token))
         {
             var mic = Witnix.Core.Meetings.MeetingApps.UsingMicrophone(MicUsageReader.Read());
-            IReadOnlyList<string> titles = [];
-            var window = false;
+            IReadOnlyList<Witnix.Core.Meetings.TeamsWindow> windows = [];
+            IReadOnlySet<nint> calls = new HashSet<nint>();
             var sound = false;
             bool? stream = null;
             try
             {
-                titles = MeetingWindows.TeamsTitles();
-                window = Witnix.Core.Meetings.MeetingTitle.Meetings(titles).Count > 0;
-                // Teams' audio only matters with a meeting window open
-                if (window) (stream, sound) = TeamsAudio.State();
+                (stream, sound) = TeamsAudio.State();
+                // a window's call controls are only looked for while Teams has call audio open
+                windows = MeetingWindows.Teams(checkCalls: stream != false);
+                calls = callWindows.Update(windows, stream).Select(w => w.Handle).ToHashSet();
             }
             catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
             {
                 HostLog.Write("meeting detection: " + e.Message);
             }
+            var window = calls.Count > 0;
             var (started, inProgress) = presence.Update(mic, window, sound, stream, DateTime.UtcNow);
             // what the meeting check sees, when it changes (no titles: those are the user's)
             var audio = stream is null ? "unknown" : stream == true ? (sound ? "playing" : "open, silent") : "none";
-            var seen = $"mic [{string.Join(", ", mic.Order())}], Teams meeting window {(window ? "open" : "none")}, Teams audio {audio}";
+            var seen = $"mic [{string.Join(", ", mic.Order())}], Teams call window {(window ? "open" : "none")}, Teams audio {audio}";
             if (seen != lastSeen) HostLog.Write("meeting check: " + (lastSeen = seen));
-            await core.CheckMeetingStartAsync(started, titles);
+            await core.CheckMeetingStartAsync(started, windows, calls, stream);
             await core.CheckMeetingEndAsync(() => inProgress);
         }
     }

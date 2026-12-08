@@ -129,6 +129,7 @@ sealed class HostCore
             if (Settings.Audio.MicMuteOnStart) session.SetMicMuted(true);
             if (session.IsContinuation) NotifyRecordingChanged(session.Folder.Directory);
             autoStarted = false;
+            meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
             Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null });
         }
@@ -254,13 +255,16 @@ sealed class HostCore
 
     MeetingStartWatcher? startWatcher;
     MeetingTitleTracker? meetingTitle;
+    MeetingSwitchWatcher? meetingSwitch;
     bool autoStarted;
 
-    /// Polled every 2 s, with the apps whose meeting has begun (MeetingPresence.Started) and
-    /// Teams' window titles. Idle: starts a recording when one of the chosen meeting apps has
-    /// been in a meeting for a few seconds (AutoRecord). Recording: reads the meeting's name
-    /// from the Teams windows, to name the recording at Stop.
-    public async Task CheckMeetingStartAsync(IReadOnlySet<string> meetingsStarted, IReadOnlyList<string> teamsWindowTitles)
+    /// Polled every 2 s, with the apps whose meeting has begun (MeetingPresence.Started), Teams'
+    /// windows and which of them are calls (TeamsCallWindows), and whether Teams' call audio is open. Idle: starts a recording when
+    /// one of the chosen meeting apps has been in a meeting for a few seconds (AutoRecord).
+    /// Recording: reads the meeting's name from the call windows, to name the recording at
+    /// Stop; an automatic recording whose call gave way to another one ends, and the next
+    /// meeting gets its own recording.
+    public async Task CheckMeetingStartAsync(IReadOnlySet<string> meetingsStarted, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows, bool? teamsStream)
     {
         var s = State;
         if (s.Recording == RecordingStatus.Recording)
@@ -268,8 +272,14 @@ sealed class HostCore
             startWatcher?.Recording();
             if (Settings.General.NameFromMeeting && meetingTitle is { } title)
             {
-                title.Sample(teamsWindowTitles);
+                title.Sample(teamsWindows, callWindows);
                 if (title.Best != s.MeetingName) Update(st => st with { MeetingName = title.Best });
+            }
+            if (autoStarted && s.AutoStartedBy is { } by && meetingSwitch?.Update(teamsWindows, teamsStream, DateTime.UtcNow) == true)
+            {
+                HostLog.Write($"another {by} meeting started: automatic recording split");
+                await StopRecordingAsync();
+                await AutoStartAsync(by, teamsWindows, callWindows);
             }
             return;
         }
@@ -281,11 +291,18 @@ sealed class HostCore
         }
         startWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
         if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, DateTime.UtcNow) is not { } app) return;
+        await AutoStartAsync(app, teamsWindows, callWindows);
+    }
+
+    async Task AutoStartAsync(string app, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows)
+    {
         try
         {
             await StartRecordingAsync(AutoRecordRequest());
             autoStarted = true;
-            if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindowTitles);
+            meetingSwitch = app == MeetingPresence.Teams && MeetingSwitchWatcher.CallWindow(teamsWindows) is { } call
+                ? new MeetingSwitchWatcher(call, MeetingSwitchWatcher.DefaultHold) : null;
+            if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindows, callWindows);
             Update(st => st with { AutoStartedBy = app, MeetingName = Settings.General.NameFromMeeting ? meetingTitle?.Best : null });
             HostLog.Write($"meeting started in {app}: recording automatically");
         }
