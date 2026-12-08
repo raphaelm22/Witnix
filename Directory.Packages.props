@@ -11,6 +11,7 @@
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
+    <PackageVersion Include="Markdig" Version="0.40.0" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <!-- the DirectML build: CPU as before, plus the speaker embedder on an NVIDIA GPU -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />

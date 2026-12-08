@@ -971,6 +971,35 @@ public class MainWindowTests : IDisposable
         Assert.True(side <= UiSettings.MaxSidebarWidth);
         Assert.InRange(vm.Selected!.NotesPanelWidth, UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth); // not a number: the default, as much as fits
         Assert.True(1200 - side - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+    public Task Notes_show_as_Markdown_and_can_take_the_whole_view() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        var rec = vm.Selected!;
+        rec.Notes = "# Kickoff\n- **Ana** liga para o cliente\n- [x] contrato\n\n── Summary · Claude Code · 2026-12-08 11:40 ──\nTudo `ok`, ver [site](https://example.com).";
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.ShowNotesView);
+        Assert.False(rec.ShowNotesEditor);
+        var view = window.FindDescendant<MarkdownView>("NotesView")!;
+        Assert.Equal(3, view.Children.Count); // heading, list, what the agent added
+        var texts = view.GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Inlines?.Count > 0 ? t.Inlines.Text : t.Text).ToList();
+        Assert.Contains("Summary · Claude Code · 2026-12-08 11:40", texts);
+        Assert.Contains(texts, t => t?.StartsWith("Tudo ", StringComparison.Ordinal) == true); // the agent's text, under its title
+
+        rec.ToggleNotesExpandedCommand.Execute(null);
+        Assert.True(rec.ShowNotes && !rec.ShowConversation && !rec.ShowTabs);
+        Assert.Equal((0, 2), (rec.NotesColumn, rec.NotesColumnSpan));
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "notes-expanded");
+
+        rec.EditingNotes = true;
+        Assert.True(rec.ShowNotesEditor);
+        rec.ToggleNotesExpandedCommand.Execute(null);
+        Assert.True(rec.ShowConversation && rec.ShowNotes);
+        Assert.Equal(1, rec.NotesColumn);
+
+        rec.EditingNotes = false;
+        rec.Notes = " ";
+        Assert.True(rec.ShowNotesEditor); // nothing to read: the box, to write in
         window.Close();
     });
 

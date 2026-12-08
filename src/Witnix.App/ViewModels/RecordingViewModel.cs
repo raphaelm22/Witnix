@@ -72,24 +72,52 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// A wide window shows the notes beside the conversation; a narrow one, as a tab.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin))]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(ShowNotesEdge))]
     public partial bool Wide { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes))]
     public partial bool NotesTab { get; set; }
 
-    public bool ShowTabs => !Wide;
-    public bool ShowConversation => Wide || !NotesTab;
-    public bool ShowNotes => Wide || NotesTab;
-    public int NotesColumn => Wide ? 1 : 0;
-    public double NotesWidth => Wide ? NotesPanelWidth : double.NaN;
+    /// The notes take the whole view, for reading or writing at length.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(NotesMaxWidth), nameof(NotesColumnSpan), nameof(NotesExpandTip), nameof(ShowNotesEdge))]
+    public partial bool NotesExpanded { get; set; }
+
+    public bool ShowTabs => !Wide && !NotesExpanded;
+    public bool ShowConversation => !NotesExpanded && (Wide || !NotesTab);
+    public bool ShowNotes => NotesExpanded || Wide || NotesTab;
+    bool Beside => Wide && !NotesExpanded;
+    public bool ShowNotesEdge => Beside;
+    public int NotesColumn => Beside ? 1 : 0;
+    public double NotesWidth => Beside ? NotesPanelWidth : double.NaN;
 
     /// The notes column's width when beside the conversation (dragged by its left edge).
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotesWidth))]
     public partial double NotesPanelWidth { get; set; } = Witnix.Core.Settings.UiSettings.DefaultNotesWidth;
-    public Avalonia.Thickness NotesMargin => Wide ? new(14, 0, 0, 16) : new(0, 4, 0, 16);
+    public Avalonia.Thickness NotesMargin => Beside ? new(14, 0, 0, 16) : new(0, 4, 0, 16);
+    /// Expanded, the text keeps a readable line length.
+    public double NotesMaxWidth => NotesExpanded ? 880 : double.PositiveInfinity;
+    public int NotesColumnSpan => NotesExpanded ? 2 : 1;
+    public string NotesExpandTip => Tr.Get(NotesExpanded ? "notes.collapse.tip" : "notes.expand.tip");
+
+    /// The notes are shown as Markdown; they are edited as text when asked (and when empty).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNotesView), nameof(ShowNotesEditor))]
+    public partial bool EditingNotes { get; set; }
+
+    public bool ShowNotesView => !EditingNotes && !string.IsNullOrWhiteSpace(Notes);
+    public bool ShowNotesEditor => !ShowNotesView;
+
+    partial void OnNotesChanged(string value)
+    {
+        OnPropertyChanged(nameof(ShowNotesView));
+        OnPropertyChanged(nameof(ShowNotesEditor));
+    }
+
+    [RelayCommand]
+    void ToggleNotesExpanded() => NotesExpanded = !NotesExpanded;
 
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string DefaultName { get; set; } = "";

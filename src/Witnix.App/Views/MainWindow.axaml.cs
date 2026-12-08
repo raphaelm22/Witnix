@@ -598,15 +598,33 @@ public sealed partial class MainWindow : Window
         await writer.WriteAsync(rec.ExportText());
     }
 
+    /// Leaving the box saves the notes and shows them as Markdown again.
     async void OnNotesLostFocus(object? sender, RoutedEventArgs e)
     {
-        if (Vm?.Selected is { } rec) await rec.SaveNotesCommand.ExecuteAsync(null);
+        if (Vm?.Selected is not { } rec) return;
+        await rec.SaveNotesCommand.ExecuteAsync(null);
+        rec.EditingNotes = false;
+    }
+
+    /// The notes as text, the caret at their end.
+    void OnEditNotes(object? sender, RoutedEventArgs e) => EditNotes();
+
+    TextBox? EditNotes()
+    {
+        if (Vm?.Selected is not { } rec || this.FindDescendant<TextBox>("NotesBox") is not { } box) return null;
+        if (!rec.EditingNotes)
+        {
+            rec.EditingNotes = true;
+            box.CaretIndex = box.Text?.Length ?? 0;
+        }
+        Dispatcher.UIThread.Post(() => box.Focus(), DispatcherPriority.Loaded);
+        return box;
     }
 
     /// Notes get "[mm:ss] " of the recording in progress, or the time of day otherwise.
     void OnInsertTime(object? sender, RoutedEventArgs e)
     {
-        if (this.FindDescendant<TextBox>("NotesBox") is not { } box || Vm is not { } vm) return;
+        if (EditNotes() is not { } box || Vm is not { } vm) return;
         var stamp = vm.IsRecording ? $"[{vm.Elapsed}] " : $"[{DateTime.Now:HH:mm}] ";
         var text = box.Text ?? "";
         var at = Math.Clamp(box.CaretIndex, 0, text.Length);
