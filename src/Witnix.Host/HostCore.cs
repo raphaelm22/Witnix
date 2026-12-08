@@ -134,7 +134,7 @@ sealed class HostCore
             autoStarted = false;
             meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null });
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = session.Mic, RecordingOutput = session.Output });
         }
         finally
         {
@@ -200,7 +200,7 @@ sealed class HostCore
             }
             finally
             {
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null });
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null });
                 meetingWatcher = null;
             }
             if (!kept)
@@ -383,6 +383,8 @@ sealed class HostCore
         if (session is not { } s) return;
         if (DateTime.UtcNow - s.StartedUtc > TimeSpan.FromSeconds(15) && s.SystemSilent != State.SystemAudioSilent)
             Update(st => st with { SystemAudioSilent = s.SystemSilent });
+        if (s.Mic != State.RecordingMic || s.Output != State.RecordingOutput)
+            Update(st => st with { RecordingMic = s.Mic, RecordingOutput = s.Output }); // followed the meeting app
         if (s.MicStalled != State.MicStalled)
         {
             HostLog.Write(s.MicStalled ? "warning: the microphone stopped delivering audio" : "the microphone is delivering audio again");

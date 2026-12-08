@@ -155,7 +155,9 @@ public sealed record HostState(
     bool MicStalled = false,
     bool LiveTranscribing = false,
     string? AutoStartedBy = null,
-    string? MeetingName = null);
+    string? MeetingName = null,
+    AudioEndpoint? RecordingMic = null,
+    AudioEndpoint? RecordingOutput = null);
 
 /// The meeting apps released the microphone: the UI asks whether to stop, and the Host stops on
 /// its own at DeadlineUtc (people usually forget, which is why the question comes up).

@@ -666,6 +666,24 @@ public class MainWindowTests : IDisposable
     });
 
     [Fact]
+    public Task The_device_panel_shows_what_is_being_recorded_then_the_users_choice() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var mine = vm.Microphone;
+        var headset = new AudioEndpoint("{bt-mic}", "Headset (Bluetooth)", false); // connected after the list was read
+        var headphones = new AudioEndpoint("{bt-out}", "Headphones (Bluetooth)", false);
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingStartedUtc = DateTime.UtcNow, AutoStartedBy = "Microsoft Teams", RecordingMic = headset, RecordingOutput = headphones });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Headset (Bluetooth)", vm.Microphone?.Name);
+        Assert.Equal("Headphones (Bluetooth)", vm.Output?.Name);
+        Assert.True(vm.CaptureSystem);
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingStartedUtc = null, AutoStartedBy = null, RecordingMic = null, RecordingOutput = null });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(mine, vm.Microphone);
+        window.Close();
+    });
+
+    [Fact]
     public Task A_meeting_that_starts_a_recording_says_so_in_the_corner_and_the_tray() => Ui(async () =>
     {
         var (window, vm, host) = await OpenAsync();

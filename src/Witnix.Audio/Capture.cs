@@ -13,6 +13,9 @@ public interface ICaptureSource : IDisposable
 
     /// Started, but no audio has arrived for a while (the device stopped or was taken over).
     bool Stalled => false;
+
+    /// The audio device captured now (it can change while recording), when there is one.
+    string? DeviceId => null;
 }
 
 /// What the capture has to say about devices, for the Host's log.

@@ -379,6 +379,39 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         return Recordings.ElementAtOrDefault(i + 1) ?? Recordings.ElementAtOrDefault(i - 1);
     }
 
+    // the user's own choices, kept while the device panel shows a recording's devices
+    (AudioEndpoint? Mic, AudioEndpoint? Output, bool System, bool PerApp)? chosen;
+
+    /// While recording, the device panel shows the devices being recorded (an automatic
+    /// recording picks the meeting app's own, and follows it to another one); after it, the
+    /// user's own choices come back.
+    void ShowRecordingDevices(HostState s)
+    {
+        if (s.Recording == RecordingStatus.Idle)
+        {
+            if (chosen is { } c) (Microphone, Output, CaptureSystem, PerApp) = c;
+            chosen = null;
+            return;
+        }
+        if (s.RecordingMic is null && s.RecordingOutput is null) return;
+        chosen ??= (Microphone, Output, CaptureSystem, PerApp);
+        if (s.RecordingMic is { } mic) Microphone = InList(Microphones, mic);
+        if (s.RecordingOutput is { } output)
+        {
+            Output = InList(Outputs, output);
+            CaptureSystem = true;
+            PerApp = false;
+        }
+    }
+
+    // a device connected after the list was read joins it
+    static AudioEndpoint InList(ObservableCollection<AudioEndpoint> list, AudioEndpoint device)
+    {
+        if (list.FirstOrDefault(d => d.Id == device.Id) is { } known) return known;
+        list.Add(device);
+        return device;
+    }
+
     void Apply(HostState s)
     {
         var wasRecordingDir = lastState?.RecordingDirectory;
@@ -387,6 +420,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         MeetingName = s.MeetingName;
         if (s.AutoStartedBy is { } app && app != wasAutoStartedBy) AutoRecordingStarted?.Invoke(app, s.MeetingName);
         IsRecording = s.Recording != RecordingStatus.Idle;
+        ShowRecordingDevices(s);
         RecordButtonText = s.Recording switch
         {
             RecordingStatus.Recording => Tr.Get("record.stop"),

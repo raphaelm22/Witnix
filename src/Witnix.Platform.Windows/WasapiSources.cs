@@ -82,6 +82,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
     Timer? gapTimer;
 
     public string Name { get; private set; } = "";
+    public string? DeviceId => currentId;
     public int SampleRate { get; private set; }
     public event Action<float[]>? Samples;
 
