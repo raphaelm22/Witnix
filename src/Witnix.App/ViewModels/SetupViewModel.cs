@@ -104,10 +104,10 @@ public sealed partial class SetupViewModel : ObservableObject
         {
             var r = await host.TestAudioAsync(Microphone?.Id, Output?.Id);
             MicFailed = r.MicError is not null;
-            MicResult = r.MicError is { } me ? Tr.Format("setup.audio.mic_failed", me)
+            MicResult = r.MicError is { } me ? Tr.Format(r.MicRefused ? "setup.audio.mic_refused" : "setup.audio.mic_failed", me)
                 : Tr.Get(r.MicPeak >= 0.01f ? "setup.audio.mic_ok" : "setup.audio.mic_quiet");
             SystemFailed = r.SystemError is not null;
-            SystemResult = r.SystemError is { } se ? Tr.Format("setup.audio.system_failed", se)
+            SystemResult = r.SystemError is { } se ? Tr.Format(r.SystemRefused ? "setup.audio.system_refused" : "setup.audio.system_failed", se)
                 : Tr.Get(r.SystemPeak >= 0.001f ? "setup.audio.system_ok" : "setup.audio.system_quiet");
         }
         catch (Exception e)

@@ -90,7 +90,8 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         catch (Exception e)
         {
             running = false;
-            throw new InvalidOperationException($"{Name}: {e.Message}", e);
+            var message = $"{Name}: {e.Message}";
+            throw e is AudioRefusedException ? new AudioRefusedException(message, e) : new InvalidOperationException(message, e);
         }
         gapTimer = new Timer(_ => Watch(), null, 250, 250);
     }
@@ -101,36 +102,32 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
     /// format, which OnData downmixes.
     WasapiRecorder OpenAndStart(MMDevice device)
     {
-        var r = Open(device, WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 1));
-        native = null;
+        var mono = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 1);
+        return StreamOpening.Open(Name, Attempt(device, mono, null), () =>
+        {
+            WaveFormat mix;
+            using (var client = device.CreateAudioClient()) mix = client.MixFormat;
+            return mix.SampleRate == SampleRate && RawSamples.Supports(mix) ? Attempt(device, mix, mix) : null;
+        });
+    }
+
+    StreamAttempt<WasapiRecorder> Attempt(MMDevice device, WaveFormat format, WaveFormat? own) => new(format.ToString(), () =>
+    {
+        native = own;
+        var r = Open(device, format);
         try
         {
             r.StartRecording();
-            return r;
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch
         {
             r.DataAvailable -= OnData;
             r.Dispose();
-            WaveFormat mix;
-            using (var client = device.CreateAudioClient()) mix = client.MixFormat;
-            if (mix.SampleRate != SampleRate || !RawSamples.Supports(mix)) throw;
-            CaptureLog.Write?.Invoke($"{Name}: mono float refused ({e.Message}), capturing as {mix}");
-            native = mix;
-            r = Open(device, mix);
-            try
-            {
-                r.StartRecording();
-            }
-            catch
-            {
-                r.DataAvailable -= OnData;
-                r.Dispose();
-                throw;
-            }
-            return r;
+            throw;
         }
-    }
+        if (own is not null) CaptureLog.Write?.Invoke($"{Name}: capturing as {own}");
+        return r;
+    });
 
     /// The capture format when it is the device's own one; null when it is mono float.
     volatile WaveFormat? native;

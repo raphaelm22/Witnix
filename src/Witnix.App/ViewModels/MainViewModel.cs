@@ -6,6 +6,7 @@ using Witnix.App.Theming;
 using Witnix.Contracts;
 using Witnix.Core.Recordings;
 using Witnix.Core.Settings;
+using StreamJsonRpc;
 
 namespace Witnix.App.ViewModels;
 
@@ -562,7 +563,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
         catch (Exception e)
         {
-            Error = Tr.Format("error.record", e.Message);
+            Error = RecordError(e);
         }
         finally
         {
@@ -582,13 +583,16 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
         catch (Exception e)
         {
-            Error = Tr.Format("error.record", e.Message);
+            Error = RecordError(e);
         }
         finally
         {
             IsBusy = false;
         }
     }
+
+    static string RecordError(Exception e) => Tr.Format(
+        e is RemoteInvocationException { ErrorCode: HostErrors.AudioRefused } ? "error.record_refused" : "error.record", e.Message);
 
     async Task StartAsync(string? continueDirectory)
     {

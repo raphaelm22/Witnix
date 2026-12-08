@@ -54,8 +54,10 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default) => Task.FromResult(Devices);
     public Task<IReadOnlyList<AudioAppInfo>> ListAppsAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<AudioAppInfo>>([new("Microsoft Teams", [10, 11], true, true), new("Spotify", [20], false, false)]);
+    public Exception? StartError;
     public Task StartRecordingAsync(StartRecording r, CancellationToken ct = default)
     {
+        if (StartError is { } e) return Task.FromException(e);
         Calls.Add($"start {r.MicDeviceId} {r.OutputDeviceId} {r.CaptureSystem}" + (r.ContinueDirectory is { } c ? " continue " + Path.GetFileName(c) : ""));
         return Task.CompletedTask;
     }
@@ -275,6 +277,19 @@ public class MainWindowTests : IDisposable
         Assert.Equal("10:00 · 42 min", vm.Recordings[0].Subtitle);
         Assert.Equal("Transcrevendo 3/7 · GPU", vm.JobText);
         Assert.Equal("Gravação de 21/10/2026 09:00", vm.JobDetail);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(HostErrors.AudioRefused, "error.record_refused")]
+    [InlineData(-32000, "error.record")]
+    public Task A_failed_start_is_explained(int code, string text) => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        host.StartError = new StreamJsonRpc.RemoteInvocationException("Mic: Core Audio error 0x80070057", code, errorData: null);
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        Assert.Equal(Tr.Format(text, "Mic: Core Audio error 0x80070057"), vm.Error);
+        Assert.NotEqual(text, Tr.Get(text));
         window.Close();
     });
 

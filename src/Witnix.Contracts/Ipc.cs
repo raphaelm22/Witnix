@@ -11,7 +11,7 @@ public static class Ipc
 {
     /// Bumped on any breaking change to IHostApi or IWorkerApi. The three executables ship in
     /// one package, so a mismatch means a half-applied update: the connection is refused.
-    public const int ContractVersion = 7;
+    public const int ContractVersion = 8;
 
     /// The Host's pipe, one per Windows user (pipe names are machine-wide).
     public static string HostPipeName() => "Witnix.Host." + UserKey();

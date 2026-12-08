@@ -174,7 +174,15 @@ public sealed record AudioAppInfo(string Name, IReadOnlyList<int> ProcessIds, bo
 public sealed record LevelUpdate(float Mic, float System);
 
 /// Peaks are 0..1; an error is why that side could not be opened (null when it was).
-public sealed record AudioTest(float MicPeak, string? MicError, float SystemPeak, string? SystemError);
+public sealed record AudioTest(float MicPeak, string? MicError, float SystemPeak, string? SystemError,
+    bool MicRefused = false, bool SystemRefused = false);
+
+/// JSON-RPC error codes of IHostApi that the UI words in its own language.
+public static class HostErrors
+{
+    /// Windows refused to open an audio stream in every format tried (security software, likely).
+    public const int AudioRefused = 1001;
+}
 
 public sealed record VoiceProfileInfo(string Name, int Recordings);
 

@@ -102,6 +102,17 @@ public sealed class SetupViewModelTests
     });
 
     [Fact]
+    public Task A_refusal_by_Windows_points_at_security_software() => Ui(async () =>
+    {
+        var (vm, host) = await MakeAsync();
+        host.AudioResult = new AudioTest(0, "mic: 0x80070057", 0, "out: 0x80070057", MicRefused: true, SystemRefused: true);
+        await vm.TestCommand.ExecuteAsync(null);
+        Assert.Equal(Tr.Format("setup.audio.mic_refused", "mic: 0x80070057"), vm.MicResult);
+        Assert.Equal(Tr.Format("setup.audio.system_refused", "out: 0x80070057"), vm.SystemResult);
+        Assert.NotEqual("setup.audio.mic_refused", Tr.Get("setup.audio.mic_refused"));
+    });
+
+    [Fact]
     public Task The_window_shows_each_step() => Ui(async () =>
     {
         var (vm, _) = await MakeAsync();
