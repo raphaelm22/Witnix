@@ -13,7 +13,7 @@ using Witnix.Core.Settings;
 namespace Witnix.App.Tests;
 
 // changes the app-wide theme and language: never alongside the other window tests
-[CollectionDefinition(DisableParallelization = true)]
+[CollectionDefinition(nameof(ScreenshotCollection), DisableParallelization = true)]
 public sealed class ScreenshotCollection;
 
 /// The screenshots in docs/screenshots, made from the real windows with a fictional library.
