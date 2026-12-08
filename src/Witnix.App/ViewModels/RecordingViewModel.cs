@@ -191,7 +191,9 @@ public sealed partial class RecordingViewModel : ObservableObject
 
         var notesPath = Folder.PathOf(RecordingFolder.NotesFile);
         var notes = File.Exists(notesPath) ? File.ReadAllText(notesPath) : "";
-        if (Notes == savedNotes) Notes = notes; // unsaved typing is kept
+        if (Notes == savedNotes) Notes = notes;
+        // unsaved typing is kept; what an agent added at the end meanwhile comes after it
+        else if (notes != savedNotes && notes.StartsWith(savedNotes, StringComparison.Ordinal)) Notes += notes[savedNotes.Length..];
         savedNotes = notes;
 
         var names = Folder.ReadSpeakerNames();

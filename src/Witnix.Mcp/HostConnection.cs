@@ -9,7 +9,7 @@ namespace Witnix.Mcp;
 /// is not running) and the meeting being recorded, its live text and turning that on (only when
 /// it is running: if it is not, nothing is being recorded). Connected on first use and again
 /// after the Host went away.
-sealed class HostConnection : ISemanticSearch, ILiveTranscripts, IDisposable
+sealed class HostConnection : ISemanticSearch, ILiveTranscripts, INotesWriter, IDisposable
 {
     readonly SemaphoreSlim gate = new(1, 1);
     JsonRpc? rpc;
@@ -34,6 +34,13 @@ sealed class HostConnection : ISemanticSearch, ILiveTranscripts, IDisposable
     {
         var host = await ConnectAsync(startHost: false, ct) ?? throw new InvalidOperationException("Witnix is not running, so nothing is being recorded.");
         await host.SetLiveTranscriptionAsync(true, ct);
+    }
+
+    /// Through the Host, the only writer: it starts, as for search, when it is not running.
+    public async Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct)
+    {
+        var host = await ConnectAsync(startHost: true, ct);
+        await host!.AddNotesAsync(recordingDirectory, title, author, text, ct);
     }
 
     async Task<IHostApi?> ConnectAsync(bool startHost, CancellationToken ct)

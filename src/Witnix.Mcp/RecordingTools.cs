@@ -5,8 +5,9 @@ using ModelContextProtocol.Server;
 
 namespace Witnix.Mcp;
 
-/// What the AI can ask about the recordings. Nothing here changes them; the one thing that is
-/// not a read, start_live_transcription, only turns on the text of the meeting in progress.
+/// What the AI can ask about the recordings. Two things are not reads: start_live_transcription
+/// turns on the text of the meeting in progress, and add_notes adds to a recording's notes
+/// (never changing what is there). The transcripts and the audio are never changed.
 [McpServerToolType]
 sealed class RecordingTools(RecordingLibrary library)
 {
@@ -15,6 +16,19 @@ sealed class RecordingTools(RecordingLibrary library)
                  "It is off by default: it keeps the speech models in memory (gigabytes) and uses CPU on the user's machine for the whole meeting, so call it only after the user asked for it or agreed to it. " +
                  "It changes no recording; the user can turn it off in Witnix. The first lines come about 20 s later, longer when much was already recorded.")]
     public Task<string> StartLiveTranscription(CancellationToken ct = default) => library.StartLiveAsync(ct);
+
+    [McpServerTool(Name = "add_notes", Title = "Add to a meeting's notes", ReadOnly = false, Idempotent = false, Destructive = false, OpenWorld = false)]
+    [Description("Adds text to the end of a recording's notes, where the user keeps their own: a summary, minutes, action items or other notes about the meeting. " +
+                 "It goes under a heading with the title, your name and the time, after what is there; nothing there is changed or removed, the user's own notes included. " +
+                 "Call it when the user asks to save something to the meeting's notes, not on your own. Plain text or Markdown; cite [HH:MM:SS] as in the transcript. " +
+                 "'live' adds to the meeting being recorded right now.")]
+    public Task<string> AddNotes(
+        McpServer server,
+        [Description("Recording id from list_recordings or search_recordings; 'latest' (the meeting being recorded, if any, else the newest transcribed); or 'live'")] string recording_id,
+        [Description("What to add: the summary, minutes or notes themselves")] string text,
+        [Description("A short heading for it, e.g. 'Summary' or 'Action items' (default 'Notes')")] string? title = null,
+        CancellationToken ct = default) =>
+        library.AddNotesAsync(recording_id, title, server.ClientInfo?.Title ?? server.ClientInfo?.Name ?? "AI", text, ct);
 
     [McpServerTool(Name = "list_recordings", Title = "List meeting recordings", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Lists the user's recorded meetings, newest first: id, start (local time), length, title, the user's #tags and who spoke. A meeting being recorded right now comes first, with id 'live'. Use it to find a meeting by date, title or tag before reading it.")]

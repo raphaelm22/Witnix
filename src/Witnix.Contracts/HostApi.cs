@@ -49,6 +49,10 @@ public partial interface IHostApi
 
     Task SaveNotesAsync(string recordingDirectory, string notes, CancellationToken ct = default);
 
+    /// Adds text at the end of a recording's notes, under a heading with the title, the author
+    /// (an AI agent, through the MCP server) and the time. What is there is never changed.
+    Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct = default);
+
     /// The speaker who is the person recording (their speech comes from the microphone), or
     /// null when none stands out. Worked out once per recording, on first ask, then saved.
     Task<string?> GetSelfSpeakerAsync(string recordingDirectory, CancellationToken ct = default);

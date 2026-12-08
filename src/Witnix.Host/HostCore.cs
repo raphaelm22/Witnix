@@ -355,9 +355,36 @@ sealed class HostCore
         NotifyRecordingChanged(dir);
     }
 
+    readonly Lock notesGate = new();
+    readonly AddedNotes addedNotes = new(AddedNotes.DefaultWindow);
+
+    /// The notes as the app saves them. A block an agent added a moment ago, which the app had
+    /// not read yet when it saved, is kept (AddedNotes).
     public void SaveNotes(string dir, string notes)
     {
-        AtomicFile.WriteAllText(new RecordingFolder(dir).PathOf(RecordingFolder.NotesFile), notes);
+        lock (notesGate)
+        {
+            notes = addedNotes.Keep(dir, notes, DateTime.UtcNow);
+            AtomicFile.WriteAllText(new RecordingFolder(dir).PathOf(RecordingFolder.NotesFile), notes);
+        }
+        NotifyRecordingChanged(dir);
+    }
+
+    /// An agent's notes, after the ones there (MeetingNotes); the app reloads them.
+    public void AddNotes(string dir, string? title, string author, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("There is no text to add.");
+        var folder = new RecordingFolder(dir);
+        if (folder.ReadMetadata() is null) throw new InvalidOperationException("Not a recording: " + dir);
+        lock (notesGate)
+        {
+            var path = folder.PathOf(RecordingFolder.NotesFile);
+            var notes = File.Exists(path) ? File.ReadAllText(path) : "";
+            var block = MeetingNotes.Block(title, author, DateTime.Now, text);
+            AtomicFile.WriteAllText(path, MeetingNotes.Append(notes, block));
+            addedNotes.Added(dir, block, DateTime.UtcNow);
+        }
+        HostLog.Write($"notes added by {author}: {folder.Name}");
         NotifyRecordingChanged(dir);
     }
 

@@ -10,7 +10,7 @@ namespace Witnix.Mcp;
 /// The recordings as the AI sees them: read straight from the recording folders (read-only;
 /// the Host stays their only writer), semantic search and the meeting being recorded through
 /// the Host. Text is in English for the model; speaker names are the ones given in the app.
-sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? semantic, ILiveTranscripts? live = null)
+sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? semantic, ILiveTranscripts? live = null, INotesWriter? notes = null)
 {
     public const string Latest = "latest";
     public const string LiveId = "live";
@@ -51,7 +51,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
     /// The meeting being recorded. Transcribing: its text is being transcribed as it goes;
     /// Segments: the text so far (none, or what a run turned off earlier left, when it is off).
     /// Earlier: a continued meeting's transcript before this part, with names.
-    public sealed record LiveEntry(string Title, DateTime StartedAt, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments, Entry? Earlier = null)
+    public sealed record LiveEntry(string Title, DateTime StartedAt, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments, Entry? Earlier = null, string Directory = "")
     {
         public bool HasText => Transcribing || Segments.Count > 0;
     }
@@ -74,7 +74,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         var started = meta?.StartedAt ?? Directory.GetCreationTime(folder.Directory);
         var title = meta?.Name ?? "Recording of " + started.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         var earlier = meta is { IsContinuing: true } && folder.ReadTranscript() is not null ? new Entry(folder, meta, started) : null;
-        return new LiveEntry(title, started, meeting.Transcribing, meeting.Segments, earlier);
+        return new LiveEntry(title, started, meeting.Transcribing, meeting.Segments, earlier, meeting.RecordingDirectory);
     }
 
     /// The list, with the meeting being recorded first when there is one and no filter leaves it out.
@@ -127,6 +127,35 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         "(longer when much was already recorded: it catches up from the start). Otherwise the full transcript, with speakers, comes after the recording stops.";
 
     /// start_live_transcription: on, for the meeting being recorded.
+    /// add_notes: "live" (and "latest" while a meeting is being recorded) is the meeting being
+    /// recorded; any other id a finished recording.
+    public async Task<string> AddNotesAsync(string id, string? title, string author, string text, CancellationToken ct)
+    {
+        if (notes is null) throw new McpException("Notes cannot be added here.");
+        if (string.IsNullOrWhiteSpace(text)) throw new McpException("text is empty: there is nothing to add.");
+        id = id.Trim();
+        var isLive = id.Equals(LiveId, StringComparison.OrdinalIgnoreCase);
+        var now = isLive || id.Equals(Latest, StringComparison.OrdinalIgnoreCase) ? await LiveAsync(ct) : null;
+        if (isLive && now is null) throw new McpException("No meeting is being recorded right now. Use list_recordings for the finished ones.");
+        string dir, name;
+        DateTime started;
+        if (now is not null) (dir, name, started) = (now.Directory, now.Title, now.StartedAt);
+        else
+        {
+            var e = Find(id);
+            (dir, name, started) = (e.Folder.Directory, e.Title, e.StartedAt);
+        }
+        try
+        {
+            await notes.AddNotesAsync(dir, title, author, text, ct);
+        }
+        catch (Exception x) when (x is not OperationCanceledException and not McpException)
+        {
+            throw new McpException("The notes could not be added: " + x.Message);
+        }
+        return $"Added to the notes of '{name}' ({started.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}), after what was there.";
+    }
+
     public async Task<string> StartLiveAsync(CancellationToken ct)
     {
         var now = await LiveAsync(ct)
@@ -284,7 +313,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
             sb.AppendLine($"# {e.Title} ({Stamp(e.StartedAt)}, {Minutes(e.Meta.Duration ?? 0)}, id {e.Id})");
             if (parts.Count > 1)
                 sb.AppendLine($"Paused and continued: {parts.Count} parts, back to back (the [times] leave the breaks out).");
-            if (Notes(e) is { } notes) sb.AppendLine().AppendLine("Notes taken by the user:").AppendLine(notes);
+            if (Notes(e) is { } notes) sb.AppendLine().AppendLine("Notes (the user's own; blocks under a ── heading were added by an AI with add_notes):").AppendLine(notes);
             sb.AppendLine();
         }
         var from = (fromMinute ?? 0) * 60;
@@ -379,6 +408,12 @@ interface ISemanticSearch
 /// The meeting being recorded (null: none). Transcribing: live transcription is on; Segments:
 /// its text so far (what a run turned off earlier left, when it is off).
 sealed record LiveMeeting(string RecordingDirectory, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments);
+
+/// Adds an agent's notes to a recording, through the Host (the only writer).
+interface INotesWriter
+{
+    Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct);
+}
 
 /// The meeting being recorded, from the Host, and turning its live transcription on.
 interface ILiveTranscripts
