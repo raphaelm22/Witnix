@@ -209,6 +209,28 @@
                 <TextBlock Classes="hint" Text="{l:T settings.meeting_end.hint}" />
               </StackPanel>
             </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.auto_record.title}" />
+                <CheckBox IsChecked="{Binding AutoRecord}" Content="{l:T settings.auto_record}" />
+                <WrapPanel Margin="24,4,0,0" IsEnabled="{Binding AutoRecord}">
+                  <CheckBox IsChecked="{Binding AutoRecordTeams}" Content="Microsoft Teams" Margin="0,0,16,0" />
+                  <CheckBox IsChecked="{Binding AutoRecordZoom}" Content="Zoom" Margin="0,0,16,0" />
+                  <CheckBox IsChecked="{Binding AutoRecordWebex}" Content="Webex" Margin="0,0,16,0" />
+                  <CheckBox IsChecked="{Binding AutoRecordSlack}" Content="Slack" />
+                </WrapPanel>
+                <TextBlock Classes="hint" Text="{l:T settings.auto_record.hint}" />
+                <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.meeting_end_delay}" />
+                <NumericUpDown Classes="value" Width="160" Value="{Binding MeetingEndDelay}" Minimum="5" Maximum="600" FormatString="0" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.name_from_meeting.title}" />
+                <CheckBox IsChecked="{Binding NameFromMeeting}" Content="{l:T settings.name_from_meeting}" />
+                <TextBlock Classes="hint" Text="{l:T settings.name_from_meeting.hint}" />
+              </StackPanel>
+            </Border>
           </StackPanel>
 
           <!-- transcription -->

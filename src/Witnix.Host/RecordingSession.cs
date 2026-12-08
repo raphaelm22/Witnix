@@ -31,6 +31,15 @@ sealed class RecordingSession : IAsyncDisposable
     public bool SystemSilent => capture.SystemSilent;
     public bool MicStalled => capture.MicStalled;
 
+    ICaptureSource? micSource, systemSource;
+
+    /// The microphone and the output captured now (they follow a meeting app to another device);
+    /// null for per-app capture or none.
+    public AudioEndpoint? Mic => Endpoint(micSource);
+    public AudioEndpoint? Output => Endpoint(systemSource);
+
+    static AudioEndpoint? Endpoint(ICaptureSource? s) => s?.DeviceId is { } id ? new AudioEndpoint(id, s.Name, false) : null;
+
     RecordingSession(RecordingFolder folder, RecordingCapture capture, RecordingMetadata metadata, string? partDirectory, Action<LevelUpdate> levels)
     {
         Folder = folder;
@@ -53,9 +62,14 @@ sealed class RecordingSession : IAsyncDisposable
 
     /// The folder a continued part is captured into, inside the recording's: the tracks are
     /// joined to the recording's at Stop. Its files are the capture's usual ones.
+    static Func<string?, string?>? Follow(string? app, bool capture) =>
+        app is null ? null : current => AppAudioDevices.ForMeeting(app, capture, current);
+
     public static string PartDirectory(RecordingFolder folder, int part) => folder.PathOf($"part_{part}");
 
-    public static RecordingSession Start(string recordingsDir, StartRecording request, Action<LevelUpdate> levels)
+    /// meetingApp: a meeting app (MeetingApps name) whose microphone and output the recording
+    /// follows while it runs (an automatic recording), when the app moves to another device.
+    public static RecordingSession Start(string recordingsDir, StartRecording request, Action<LevelUpdate> levels, string? meetingApp = null)
     {
         var now = DateTime.Now;
         RecordingFolder folder;
@@ -86,8 +100,8 @@ sealed class RecordingSession : IAsyncDisposable
         var perApp = request.CaptureSystem && request.AppProcessIds is { Count: > 0 } && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
         ICaptureSource? system = !request.CaptureSystem ? null
             : perApp && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? new ProcessLoopbackSource(request.AppProcessIds!, request.AppNames ?? "apps")
-            : new LoopbackSource(request.OutputDeviceId);
-        var mics = new List<ICaptureSource> { new MicrophoneSource(request.MicDeviceId) };
+            : new LoopbackSource(request.OutputDeviceId, Follow(meetingApp, capture: false));
+        var mics = new List<ICaptureSource> { new MicrophoneSource(request.MicDeviceId, Follow(meetingApp, capture: true)) };
         if (request.Mic2DeviceId is not null) mics.Add(new MicrophoneSource(request.Mic2DeviceId));
 
         var capture = new RecordingCapture(dir);
@@ -104,7 +118,7 @@ sealed class RecordingSession : IAsyncDisposable
         {
             folder.WriteMetadata(metadata);
             HostLog.Write($"recording continued: {folder.Name}, part {metadata.Parts.Count}; mic {mics[0].Name}" + (system is null ? "" : $"; system {system.Name}"));
-            return new RecordingSession(folder, capture, metadata, partDir, levels);
+            return new RecordingSession(folder, capture, metadata, partDir, levels) { micSource = mics[0], systemSource = system };
         }
         // the fields the Python app writes at start; "legacy" is its name for device loopback
         metadata.Node["mic_device"] = mics[0].Name;
@@ -115,7 +129,7 @@ sealed class RecordingSession : IAsyncDisposable
         folder.WriteMetadata(metadata);
         HostLog.Write($"recording started: {folder.Name}; mic {mics[0].Name} ({mics[0].SampleRate} Hz)"
             + (mics.Count > 1 ? $", mic 2 {mics[1].Name}" : "") + (system is null ? "" : $"; system {system.Name} ({system.SampleRate} Hz)"));
-        return new RecordingSession(folder, capture, metadata, null, levels);
+        return new RecordingSession(folder, capture, metadata, null, levels) { micSource = mics[0], systemSource = system };
     }
 
     // the audio's length in frames: the combined track, or the longest one

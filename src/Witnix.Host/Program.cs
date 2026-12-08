@@ -31,6 +31,8 @@ core.Runner = runner;
 core.Worker = worker;
 var uiPath = Path.Combine(AppContext.BaseDirectory, "Witnix.exe");
 if (File.Exists(uiPath)) core.RelaunchUi = () => Process.Start(new ProcessStartInfo(uiPath) { UseShellExecute = false })?.Dispose();
+var session = Process.GetCurrentProcess().SessionId;
+core.UiRunning = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(uiPath)).Any(p => p.SessionId == session);
 
 await core.RecoverAsync();
 var jobs = runner.RunAsync(exit.Token);
@@ -40,8 +42,59 @@ var meetingCheck = Task.Run(async () =>
     using var tick = new PeriodicTimer(TimeSpan.FromSeconds(2));
     try
     {
+        var presence = new Witnix.Core.Meetings.MeetingPresence(Witnix.Core.Meetings.MeetingPresence.DefaultSoundMemory);
+        var callWindows = new Witnix.Core.Meetings.TeamsCallWindows();
+        string? lastSeen = null;
+        var paused = false;
         while (await tick.WaitForNextTickAsync(exit.Token))
-            await core.CheckMeetingEndAsync(() => Witnix.Core.Meetings.MeetingApps.UsingMicrophone(MicUsageReader.Read()));
+        {
+            // idle with automatic recording off, nothing needs it; it starts afresh after
+            if (!core.MeetingCheckNeeded())
+            {
+                if (!paused) HostLog.Write("meeting check: paused (not recording, automatic recording off)");
+                paused = true;
+                continue;
+            }
+            if (paused)
+            {
+                paused = false;
+                presence = new Witnix.Core.Meetings.MeetingPresence(Witnix.Core.Meetings.MeetingPresence.DefaultSoundMemory);
+                callWindows = new Witnix.Core.Meetings.TeamsCallWindows();
+                lastSeen = null;
+            }
+            // one tick that fails is logged, and the next one tries again: the check never stops
+            try
+            {
+                var mic = Witnix.Core.Meetings.MeetingApps.UsingMicrophone(MicUsageReader.Read());
+                IReadOnlyList<Witnix.Core.Meetings.TeamsWindow> windows = [];
+                IReadOnlySet<nint> calls = new HashSet<nint>();
+                var sound = false;
+                bool? stream = null;
+                try
+                {
+                    (stream, sound) = TeamsAudio.State();
+                    // a window's call controls are only looked for while Teams has call audio open
+                    windows = MeetingWindows.Teams(checkCalls: stream != false);
+                    calls = callWindows.Update(windows, stream).Select(w => w.Handle).ToHashSet();
+                }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)
+                {
+                    HostLog.Write("meeting detection: " + e.Message);
+                }
+                var window = calls.Count > 0;
+                var (started, inProgress) = presence.Update(mic, window, sound, stream, DateTime.UtcNow);
+                // what the meeting check sees, when it changes (no titles: those are the user's)
+                var audio = stream is null ? "unknown" : stream == true ? (sound ? "playing" : "open, silent") : "none";
+                var seen = $"mic [{string.Join(", ", mic.Order())}], Teams call window {(window ? "open" : "none")}, Teams audio {audio}";
+                if (seen != lastSeen) HostLog.Write("meeting check: " + (lastSeen = seen));
+                await core.CheckMeetingStartAsync(started, windows, calls, stream);
+                await core.CheckMeetingEndAsync(() => inProgress);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                HostLog.Write($"meeting check failed, trying again: {e.GetType().Name}: {e.Message}");
+            }
+        }
     }
     catch (OperationCanceledException) { }
 });

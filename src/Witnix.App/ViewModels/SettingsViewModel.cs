@@ -84,6 +84,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool VoiceProfiles { get; set; }
     [ObservableProperty] public partial decimal MaxSpeakers { get; set; }
     [ObservableProperty] public partial bool MeetingEndPrompt { get; set; }
+    [ObservableProperty] public partial bool AutoRecord { get; set; }
+    [ObservableProperty] public partial bool AutoRecordTeams { get; set; }
+    [ObservableProperty] public partial bool AutoRecordZoom { get; set; }
+    [ObservableProperty] public partial bool AutoRecordWebex { get; set; }
+    [ObservableProperty] public partial bool AutoRecordSlack { get; set; }
+    [ObservableProperty] public partial decimal MeetingEndDelay { get; set; }
+    [ObservableProperty] public partial bool NameFromMeeting { get; set; }
+    List<string> autoRecordApps = [];
     [ObservableProperty] public partial bool CloseToTray { get; set; }
 
     // what changes the saved settings (the folder is saved when its box is left, not per key)
@@ -92,7 +100,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
         nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
+        nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
+        nameof(NameFromMeeting),
     ];
+
+    // the apps with a box in the settings, by MeetingApps name; others in the file are kept
+    const string Teams = "Microsoft Teams", Zoom = "Zoom", Webex = "Webex", Slack = "Slack";
 
     // --- the Hugging Face token ---
 
@@ -166,6 +179,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         VoiceProfiles = settings.Diarization.VoiceProfiles;
         MaxSpeakers = settings.Diarization.MaxSpeakers ?? 0;
         MeetingEndPrompt = settings.General.MeetingEndPrompt;
+        AutoRecord = settings.General.AutoRecord;
+        MeetingEndDelay = settings.General.MeetingEndDelay;
+        autoRecordApps = [.. settings.General.AutoRecordApps];
+        AutoRecordTeams = autoRecordApps.Contains(Teams);
+        AutoRecordZoom = autoRecordApps.Contains(Zoom);
+        AutoRecordWebex = autoRecordApps.Contains(Webex);
+        AutoRecordSlack = autoRecordApps.Contains(Slack);
+        NameFromMeeting = settings.General.NameFromMeeting;
         CloseToTray = settings.General.CloseToTray;
         HasToken = hasToken;
         loading = false;
@@ -250,6 +271,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.Diarization.VoiceProfiles = VoiceProfiles;
         s.Diarization.MaxSpeakers = MaxSpeakers > 0 ? (int)MaxSpeakers : null;
         s.General.MeetingEndPrompt = MeetingEndPrompt;
+        s.General.AutoRecord = AutoRecord;
+        s.General.MeetingEndDelay = (int)MeetingEndDelay;
+        s.General.AutoRecordApps = [
+            .. autoRecordApps.Where(a => a is not (Teams or Zoom or Webex or Slack)),
+            .. new[] { (AutoRecordTeams, Teams), (AutoRecordZoom, Zoom), (AutoRecordWebex, Webex), (AutoRecordSlack, Slack) }
+                .Where(x => x.Item1).Select(x => x.Item2),
+        ];
+        s.General.NameFromMeeting = NameFromMeeting;
         s.General.CloseToTray = CloseToTray;
         return s;
     }

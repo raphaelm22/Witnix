@@ -1,0 +1,141 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Witnix.Core.Meetings;
+
+namespace Witnix.Platform.Windows;
+
+/// The visible top-level windows of Teams (new and classic): their titles, where the meeting's
+/// name is, and whether each shows a call's controls. Read only: nothing is sent to the windows.
+public static partial class MeetingWindows
+{
+    static readonly string[] TeamsProcesses = ["ms-teams", "Teams"];
+
+    /// The id of Teams' hang-up button (an HTML id, exposed through UI Automation): only a window
+    /// in a call has one, and it is the same in every language of Teams.
+    const string HangUpId = "hangup-button";
+
+    /// checkCalls: look for call controls (a UI Automation search of each window, ~0.1 s; done
+    /// only while Teams has call audio open). Otherwise CallControls is false for every window.
+    public static List<TeamsWindow> Teams(bool checkCalls)
+    {
+        var pids = new HashSet<uint>();
+        foreach (var name in TeamsProcesses)
+            foreach (var p in Process.GetProcessesByName(name))
+                using (p) pids.Add((uint)p.Id);
+        var found = new List<(nint, string)>();
+        if (pids.Count == 0) return [];
+        var handle = GCHandle.Alloc((pids, found));
+        try
+        {
+            unsafe { EnumWindows(&Visit, GCHandle.ToIntPtr(handle)); }
+        }
+        finally
+        {
+            handle.Free();
+        }
+        return found.Select(w => new TeamsWindow(w.Item1, w.Item2, checkCalls && HasCallControls(w.Item1))).ToList();
+    }
+
+    static IUIAutomation? automation;
+    static IUIAutomationCondition? hangUp;
+
+    static bool HasCallControls(nint hwnd)
+    {
+        try
+        {
+            automation ??= (IUIAutomation)new CUIAutomation();
+            hangUp ??= automation.CreatePropertyCondition(AutomationIdPropertyId, HangUpId);
+            var window = automation.ElementFromHandle(hwnd);
+            try
+            {
+                var button = window.FindFirst(TreeScopeDescendants, hangUp);
+                if (button is null) return false;
+                Marshal.ReleaseComObject(button);
+                return true;
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(window);
+            }
+        }
+        catch (COMException)
+        {
+            return false; // the window closed meanwhile
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    static int Visit(nint hwnd, nint state)
+    {
+        var (pids, found) = ((HashSet<uint>, List<(nint, string)>))GCHandle.FromIntPtr(state).Target!;
+        if (!IsWindowVisible(hwnd)) return 1;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        if (!pids.Contains(pid)) return 1;
+        var length = GetWindowTextLengthW(hwnd);
+        if (length <= 0) return 1;
+        var buffer = new char[length + 1];
+        var read = GetWindowTextW(hwnd, buffer, buffer.Length);
+        if (read > 0) found.Add((hwnd, new string(buffer, 0, read)));
+        return 1;
+    }
+
+    const int AutomationIdPropertyId = 30011; // UIA_AutomationIdPropertyId
+    const int TreeScopeDescendants = 4;
+
+    [ComImport, Guid("ff48dba4-60ef-4201-aa87-54103eef594e")]
+    class CUIAutomation;
+
+    // IUIAutomation, up to the methods used (the slots before them keep the vtable in order)
+    [ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IUIAutomation
+    {
+        void CompareElements();
+        void CompareRuntimeIds();
+        void GetRootElement();
+        IUIAutomationElement ElementFromHandle(nint hwnd);
+        void ElementFromPoint();
+        void GetFocusedElement();
+        void GetRootElementBuildCache();
+        void ElementFromHandleBuildCache();
+        void ElementFromPointBuildCache();
+        void GetFocusedElementBuildCache();
+        void CreateTreeWalker();
+        void get_ControlViewWalker();
+        void get_ContentViewWalker();
+        void get_RawViewWalker();
+        void get_RawViewCondition();
+        void get_ControlViewCondition();
+        void get_ContentViewCondition();
+        void CreateCacheRequest();
+        void CreateTrueCondition();
+        void CreateFalseCondition();
+        IUIAutomationCondition CreatePropertyCondition(int propertyId, [MarshalAs(UnmanagedType.Struct)] object value);
+    }
+
+    [ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IUIAutomationElement
+    {
+        void SetFocus();
+        void GetRuntimeId();
+        IUIAutomationElement? FindFirst(int scope, IUIAutomationCondition condition);
+    }
+
+    [ComImport, Guid("352ffba8-0973-437c-a61f-f64cafd81df9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IUIAutomationCondition;
+
+    [LibraryImport("user32.dll")]
+    private static unsafe partial int EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint state);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsWindowVisible(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetWindowTextLengthW(nint hwnd);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetWindowTextW(nint hwnd, [Out] char[] text, int max);
+}

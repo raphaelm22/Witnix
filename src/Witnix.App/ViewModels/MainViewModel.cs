@@ -79,6 +79,12 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string RecordButtonText { get; set; } = "";
     [ObservableProperty] public partial string Elapsed { get; set; } = "00:00";
+
+    /// The meeting being recorded, as the Host read it from its window (NameFromMeeting).
+    [ObservableProperty] public partial string? MeetingName { get; set; }
+
+    /// A meeting started a recording by itself: the app whose meeting it is, and its name if known.
+    public event Action<string, string?>? AutoRecordingStarted;
     [ObservableProperty] public partial bool MicMuted { get; set; }
 
     /// The recording in progress, or the one just stopped until its transcript arrives.
@@ -374,11 +380,48 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         return Recordings.ElementAtOrDefault(i + 1) ?? Recordings.ElementAtOrDefault(i - 1);
     }
 
+    // the user's own choices, kept while the device panel shows a recording's devices
+    (AudioEndpoint? Mic, AudioEndpoint? Output, bool System, bool PerApp)? chosen;
+
+    /// While recording, the device panel shows the devices being recorded (an automatic
+    /// recording picks the meeting app's own, and follows it to another one); after it, the
+    /// user's own choices come back.
+    void ShowRecordingDevices(HostState s)
+    {
+        if (s.Recording == RecordingStatus.Idle)
+        {
+            if (chosen is { } c) (Microphone, Output, CaptureSystem, PerApp) = c;
+            chosen = null;
+            return;
+        }
+        if (s.RecordingMic is null && s.RecordingOutput is null) return;
+        chosen ??= (Microphone, Output, CaptureSystem, PerApp);
+        if (s.RecordingMic is { } mic) Microphone = InList(Microphones, mic);
+        if (s.RecordingOutput is { } output)
+        {
+            Output = InList(Outputs, output);
+            CaptureSystem = true;
+            PerApp = false;
+        }
+    }
+
+    // a device connected after the list was read joins it
+    static AudioEndpoint InList(ObservableCollection<AudioEndpoint> list, AudioEndpoint device)
+    {
+        if (list.FirstOrDefault(d => d.Id == device.Id) is { } known) return known;
+        list.Add(device);
+        return device;
+    }
+
     void Apply(HostState s)
     {
         var wasRecordingDir = lastState?.RecordingDirectory;
+        var wasAutoStartedBy = lastState?.AutoStartedBy;
         lastState = s;
+        MeetingName = s.MeetingName;
+        if (s.AutoStartedBy is { } app && app != wasAutoStartedBy) AutoRecordingStarted?.Invoke(app, s.MeetingName);
         IsRecording = s.Recording != RecordingStatus.Idle;
+        ShowRecordingDevices(s);
         RecordButtonText = s.Recording switch
         {
             RecordingStatus.Recording => Tr.Get("record.stop"),
