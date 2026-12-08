@@ -233,12 +233,12 @@ public class MainWindowTests : IDisposable
         }
     }
 
-    async Task<(MainWindow Window, MainViewModel Vm, FakeHost Host)> OpenAsync(string? self = null, IAudioPlayer? player = null)
+    async Task<(MainWindow Window, MainViewModel Vm, FakeHost Host)> OpenAsync(string? self = null, IAudioPlayer? player = null, FakeHost? withHost = null)
     {
         MakeRecording("recording_20261021_090000", new DateTime(2026, 10, 21, 9, 0, 0), null, transcript: false, "1-on-1");
         MakeRecording("recording_20261023_100000", new DateTime(2026, 10, 23, 10, 0, 0), "Daily do time", transcript: true, "Produto");
         Tr.Instance.Use("pt-BR"); // the tests read Portuguese texts
-        var host = new FakeHost(root) { Self = self };
+        var host = withHost ?? new FakeHost(root) { Self = self };
         var vm = new MainViewModel(host, a => Dispatcher.UIThread.Post(a), player);
         await vm.LoadAsync();
         var window = new MainWindow(vm);
@@ -785,6 +785,49 @@ public class MainWindowTests : IDisposable
         Assert.Equal(0, rec.NotesColumn);
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, "narrow-notes");
+        window.Close();
+    });
+
+    [Fact]
+    public Task Panel_widths_are_kept_and_never_squeeze_the_conversation() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        window.Width = 1600;
+        Dispatcher.UIThread.RunJobs();
+        await vm.SaveSidebarWidthAsync(300); // as the edges leave them when let go
+        await vm.SaveNotesWidthAsync(500);
+        window.Close();
+
+        // the next start: the same widths
+        (window, vm, _) = await OpenAsync(withHost: host);
+        window.Width = 1600;
+        Dispatcher.UIThread.RunJobs();
+        var body = window.FindControl<Grid>("Body")!;
+        Assert.Equal(300, body.ColumnDefinitions[0].Width.Value);
+        Assert.Equal(500, vm.Selected!.NotesPanelWidth);
+
+        // a smaller window: the notes give way to the conversation; larger again, back to 500
+        window.Width = 1250;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.Wide);
+        Assert.True(1250 - 300 - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+        window.Width = 1600;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(500, vm.Selected.NotesPanelWidth);
+        Assert.Equal(500, host.Settings.Ui.NotesWidth); // resizing the window saves nothing
+        window.Close();
+
+        // widths from the settings file are bounded, and the window bounds them further
+        host.Settings.Ui.SidebarWidth = 5000;
+        host.Settings.Ui.NotesWidth = double.NaN;
+        (window, vm, _) = await OpenAsync(withHost: host);
+        window.Width = 1200;
+        Dispatcher.UIThread.RunJobs();
+        body = window.FindControl<Grid>("Body")!;
+        var side = body.ColumnDefinitions[0].Width.Value;
+        Assert.True(side <= UiSettings.MaxSidebarWidth);
+        Assert.InRange(vm.Selected!.NotesPanelWidth, UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth); // not a number: the default, as much as fits
+        Assert.True(1200 - side - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
         window.Close();
     });
 
