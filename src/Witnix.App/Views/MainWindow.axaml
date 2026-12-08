@@ -1221,13 +1221,19 @@
                               <TextBlock Text="{l:T notes.insert_time}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
                             </StackPanel>
                           </Button>
-                          <!-- Markdown or the text: shown once there are notes -->
-                          <Button Grid.Column="2" x:Name="NotesEdit" Classes="ghost" Width="28" Height="28" Padding="0" Click="OnToggleNotesEditing" IsVisible="{Binding HasNotes}" ToolTip.Tip="{Binding NotesEditTip}">
-                            <Panel>
-                              <v:IconView Data="{StaticResource Icon.edit}" Width="14" Height="14" IsVisible="{Binding !EditingNotes}" />
-                              <v:IconView Data="{StaticResource Icon.eye}" Width="14" Height="14" IsVisible="{Binding EditingNotes}" />
-                            </Panel>
-                          </Button>
+                          <!-- the two views, formatted or the text: shown once there are notes -->
+                          <Border Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="8" Padding="2" Margin="4,0" VerticalAlignment="Center" IsVisible="{Binding HasNotes}">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                              <Button x:Name="NotesFormatted" Classes="speed" Classes.active="{Binding !EditingNotes}" Width="28" Height="24" Padding="0"
+                                      HorizontalContentAlignment="Center" Click="OnShowNotesFormatted" ToolTip.Tip="{l:T notes.preview.tip}">
+                                <v:IconView Data="{StaticResource Icon.eye}" Width="14" Height="14" />
+                              </Button>
+                              <Button x:Name="NotesText" Classes="speed" Classes.active="{Binding EditingNotes}" Width="28" Height="24" Padding="0"
+                                      HorizontalContentAlignment="Center" Click="OnShowNotesText" ToolTip.Tip="{l:T notes.edit.tip}">
+                                <v:IconView Data="{StaticResource Icon.edit}" Width="14" Height="14" />
+                              </Button>
+                            </StackPanel>
+                          </Border>
                           <Button Grid.Column="3" x:Name="NotesExpand" Classes="ghost" Width="28" Height="28" Padding="0" Command="{Binding ToggleNotesExpandedCommand}"
                                   ToolTip.Tip="{Binding NotesExpandTip}">
                             <Panel>
@@ -1236,9 +1242,9 @@
                             </Panel>
                           </Button>
                         </Grid>
-                        <!-- read: Markdown; a double click (or the pencil) edits -->
+                        <!-- read: Markdown; a click types there (a drag selects) -->
                         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Padding="0,4,4,0">
-                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" Background="Transparent" DoubleTapped="OnEditNotes" />
+                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt" />
                         </ScrollViewer>
                         <TextBox Grid.Row="1" x:Name="NotesBox" Classes="flat" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14"
                                  IsVisible="{Binding ShowNotesEditor}" VerticalContentAlignment="Top" GotFocus="OnNotesGotFocus" LostFocus="OnNotesLostFocus" PlaceholderText="{l:T notes.placeholder}" Padding="0,4" />

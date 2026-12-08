@@ -997,20 +997,41 @@ public class MainWindowTests : IDisposable
         Assert.True(rec.ShowConversation && rec.ShowNotes);
         Assert.Equal(1, rec.NotesColumn);
 
-        // the pencil shows the text, and stays (as an eye) to go back to Markdown
+        // the switch: the text, then formatted again; both stay to choose from
         rec.EditingNotes = false;
-        var toggle = window.FindDescendant<Button>("NotesEdit")!;
-        toggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        var text = window.FindDescendant<Button>("NotesText")!;
+        var formatted = window.FindDescendant<Button>("NotesFormatted")!;
+        text.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.EditingNotes && rec.ShowNotesEditor && toggle.IsVisible);
-        toggle.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.True(rec.EditingNotes && rec.ShowNotesEditor && text.IsEffectivelyVisible && formatted.IsEffectivelyVisible && text.Classes.Contains("active"));
+        formatted.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.ShowNotesView && !rec.EditingNotes && toggle.IsVisible);
+        Assert.True(rec.ShowNotesView && !rec.EditingNotes && formatted.Classes.Contains("active"));
+
+        // a click in the formatted notes types where it was: in bold, in a list, on a second line
+        rec.Notes = "Intro\n\n- **Ana** liga para o cliente\n\nlinha um\nlinha dois e *mais*";
+        Dispatcher.UIThread.RunJobs();
+        var box = window.FindDescendant<TextBox>("NotesBox")!;
+        foreach (var (shown, word) in new[] { ("Ana liga para o cliente", "para"), ("Ana liga para o cliente", "Ana"), ("linha um", "dois"), ("linha um", "mais") })
+        {
+            rec.EditingNotes = false;
+            Dispatcher.UIThread.RunJobs();
+            var block = window.FindDescendant<MarkdownView>("NotesView")!.GetVisualDescendants().OfType<SelectableTextBlock>()
+                .First(t => (t.Inlines?.Text ?? t.Text)?.StartsWith(shown, StringComparison.Ordinal) == true);
+            var at = (block.Inlines?.Text ?? block.Text)!.IndexOf(word, StringComparison.Ordinal);
+            var r = block.TextLayout.HitTestTextPosition(at);
+            var point = block.TranslatePoint(new Point(r.X + 1, r.Y + r.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(rec.EditingNotes, word);
+            Assert.Equal(rec.Notes.IndexOf(word, StringComparison.Ordinal), box.CaretIndex);
+        }
 
         rec.Notes = " ";
         Assert.True(rec.ShowNotesEditor && !rec.HasNotes); // nothing to read: the box, to write in
         Dispatcher.UIThread.RunJobs();
-        Assert.False(toggle.IsVisible);
+        Assert.False(text.IsEffectivelyVisible);
         window.FindDescendant<TextBox>("NotesBox")!.Focus();
         rec.Notes = "- a"; // typing there stays in the box
         Assert.True(rec.ShowNotesEditor);

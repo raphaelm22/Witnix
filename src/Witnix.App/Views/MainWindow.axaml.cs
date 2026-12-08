@@ -610,28 +610,37 @@ public sealed partial class MainWindow : Window
         if (Vm?.Selected is { } rec) rec.EditingNotes = true;
     }
 
-    /// The notes as text, the caret at their end.
-    void OnEditNotes(object? sender, RoutedEventArgs e) => EditNotes();
+    /// The switch: the notes as text (the caret at their end) or formatted (saving them).
+    void OnShowNotesText(object? sender, RoutedEventArgs e) => EditNotes();
 
-    /// The pencil and the eye: the text or the Markdown. Going back saves.
-    async void OnToggleNotesEditing(object? sender, RoutedEventArgs e)
+    async void OnShowNotesFormatted(object? sender, RoutedEventArgs e)
     {
-        if (Vm?.Selected is not { } rec) return;
-        if (!rec.EditingNotes) { EditNotes(); return; }
+        if (Vm?.Selected is not { EditingNotes: true } rec) return;
         await rec.SaveNotesCommand.ExecuteAsync(null);
         rec.EditingNotes = false;
     }
 
-    TextBox? EditNotes()
+    /// A click in the formatted notes: the text, the caret where it was.
+    void OnNotesEditAt(object? sender, EditAtEventArgs e) => EditNotes(e.Offset);
+
+    TextBox? EditNotes(int? at = null)
     {
         if (Vm?.Selected is not { } rec || this.FindDescendant<TextBox>("NotesBox") is not { } box) return null;
-        if (!rec.EditingNotes)
+        var caret = Math.Clamp(at ?? (rec.EditingNotes ? box.CaretIndex : int.MaxValue), 0, box.Text?.Length ?? 0);
+        rec.EditingNotes = true;
+        Place(box, caret);
+        Dispatcher.UIThread.Post(() =>
         {
-            rec.EditingNotes = true;
-            box.CaretIndex = box.Text?.Length ?? 0;
-        }
-        Dispatcher.UIThread.Post(() => box.Focus(), DispatcherPriority.Loaded);
+            box.Focus();
+            Place(box, caret);
+        }, DispatcherPriority.Loaded);
         return box;
+
+        static void Place(TextBox box, int caret)
+        {
+            box.SelectionStart = box.SelectionEnd = caret;
+            box.CaretIndex = caret;
+        }
     }
 
     /// Notes get "[mm:ss] " of the recording in progress, or the time of day otherwise.
