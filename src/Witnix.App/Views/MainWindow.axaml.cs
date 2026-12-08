@@ -83,7 +83,7 @@ public sealed partial class MainWindow : Window
     {
         if (notesDragFrom is not { } from || Vm?.Selected is not { } rec) return;
         rec.NotesPanelWidth = Math.Clamp(notesWidthFrom + from - e.GetPosition(this).X,
-            Witnix.Core.Settings.UiSettings.MinNotesWidth, Witnix.Core.Settings.UiSettings.MaxNotesWidth);
+            Witnix.Core.Settings.UiSettings.MinNotesWidth, Math.Max(Witnix.Core.Settings.UiSettings.MinNotesWidth, Vm!.NotesWidthLimit));
     }
 
     async void OnNotesEdgeReleased(object? sender, PointerReleasedEventArgs e)
@@ -109,6 +109,17 @@ public sealed partial class MainWindow : Window
         var w = SidebarColumn.Width.IsAbsolute ? SidebarColumn.Width.Value : SidebarColumn.ActualWidth;
         TopColumns.ColumnDefinitions[0].Width = new GridLength(w);
         Loading.ColumnDefinitions[0].Width = new GridLength(w);
+        if (Vm is { } vm) vm.NotesWidthLimit = Witnix.Core.Settings.UiSettings.NotesLimit(ClientSize.Width, w);
+    }
+
+    /// The sidebar and the notes as wide as dragged, but never so wide that the conversation is
+    /// squeezed out: narrower in a smaller window, back to their width when it grows again.
+    void FitPanels()
+    {
+        if (Vm is not { } vm) return;
+        SidebarColumn.MaxWidth = Witnix.Core.Settings.UiSettings.SidebarLimit(ClientSize.Width, vm.Wide);
+        SetSidebarWidth(vm.SidebarWidth); // aligns, and limits the notes for it
+        AlignToSidebar();
     }
 
     /// Below this width the notes become a tab instead of a column beside the conversation.
@@ -126,8 +137,8 @@ public sealed partial class MainWindow : Window
 
     void Watch(MainViewModel vm)
     {
-        SetSidebarWidth(vm.SidebarWidth);
         vm.Wide = ClientSize.Width >= WideWidth;
+        FitPanels();
         vm.AskContinue ??= AskContinueAsync;
         vm.PropertyChanged += OnVmChanged;
         WatchRecording(vm.Selected);
@@ -201,7 +212,7 @@ public sealed partial class MainWindow : Window
             DataContext = vm;
             Watch(vm);
             await vm.LoadAsync();
-            SetSidebarWidth(vm.SidebarWidth); // the width kept from last time, now that the settings are read
+            FitPanels(); // the widths kept from last time, now that the settings are read
             var settings = await vm.GetSettingsAsync();
             MainViewModel.ApplyLook(settings);
             ShowLoaded();
@@ -311,7 +322,11 @@ public sealed partial class MainWindow : Window
         if (change.Property == WindowStateProperty && this.FindControl<IconView>("MaximizeIcon") is { } icon)
             icon.Data = Theming.Themes.Icon(WindowState == WindowState.Maximized ? "window-restore" : "window-maximize");
         if (change.Property == WindowStateProperty) CenterIfNeverPlaced(change.OldValue is WindowState from ? from : WindowState.Normal);
-        if (change.Property == ClientSizeProperty && Vm is { } vm) vm.Wide = ClientSize.Width >= WideWidth;
+        if (change.Property == ClientSizeProperty && Vm is { } vm)
+        {
+            vm.Wide = ClientSize.Width >= WideWidth;
+            FitPanels();
+        }
     }
 
     /// Closing the window keeps the app in the tray (recording and processing go on), unless

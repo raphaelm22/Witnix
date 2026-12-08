@@ -297,7 +297,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             Item = value,
             Wide = Wide,
-            NotesPanelWidth = settings.Ui.NotesWidth,
+            NotesPanelWidth = NotesWidth,
         };
         AttachLive();
         UpdateCanContinue();
@@ -647,7 +647,19 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     public bool CloseToTray => settings.General.CloseToTray;
 
-    public double SidebarWidth => settings.Ui.SidebarWidth;
+    /// The sidebar's width as dragged, within its bounds (the window narrows it further).
+    public double SidebarWidth => UiSettings.Fit(settings.Ui.SidebarWidth, UiSettings.DefaultSidebarWidth, UiSettings.MinSidebarWidth, UiSettings.MaxSidebarWidth);
+
+    /// How wide the notes may be in the window as it is (the window sets it as it is resized).
+    [ObservableProperty] public partial double NotesWidthLimit { get; set; } = UiSettings.MaxNotesWidth;
+
+    /// The notes' width as dragged, as much of it as the window allows.
+    double NotesWidth => UiSettings.Fit(settings.Ui.NotesWidth, UiSettings.DefaultNotesWidth, UiSettings.MinNotesWidth, NotesWidthLimit);
+
+    partial void OnNotesWidthLimitChanged(double value)
+    {
+        if (Selected is { } s) s.NotesPanelWidth = NotesWidth;
+    }
 
     /// The notes' edge was let go: its width is kept for every recording and the next start.
     public async Task SaveNotesWidthAsync(double width)
