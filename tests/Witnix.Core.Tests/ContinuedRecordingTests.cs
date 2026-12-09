@@ -41,6 +41,45 @@ public class ContinuedRecordingTests : IDisposable
     }
 
     [Fact]
+    public void A_recording_paused_twice_is_three_parts_back_to_back()
+    {
+        var rec = new RecordingFolder(dir);
+        var meta = RecordingMetadata.Start(rec, new DateTime(2026, 10, 30, 10, 0, 0));
+        meta.Stop(new DateTime(2026, 10, 30, 10, 40, 0), 1500, Files);
+        meta.SplitLastPart([
+            (new DateTime(2026, 10, 30, 10, 0, 0), new DateTime(2026, 10, 30, 10, 10, 0), 0),
+            (new DateTime(2026, 10, 30, 10, 15, 0), new DateTime(2026, 10, 30, 10, 25, 0), 600),
+            (new DateTime(2026, 10, 30, 10, 35, 0), null, 1200),
+        ]);
+        rec.WriteMetadata(meta);
+        var back = rec.ReadMetadata()!;
+        Assert.Equal([0, 600, 1200], back.Parts.Select(p => p.Offset));
+        Assert.Equal([600.0, 600.0, 300.0], back.Parts.Select(p => p.Duration!.Value));
+        Assert.Equal(new DateTime(2026, 10, 30, 10, 40, 0), back.Parts[^1].StoppedAt); // the last runs to the stop
+        Assert.Equal(new DateTime(2026, 10, 30, 10, 25, 0), back.Parts[1].StoppedAt);
+        Assert.False(back.IsOpen);
+        Assert.Null(back.TranscribeFrom); // nothing transcribed yet: all of it
+        Assert.Equal(1500, back.Duration);
+    }
+
+    [Fact]
+    public void A_continued_part_paused_once_becomes_two_after_the_earlier_audio()
+    {
+        var rec = new RecordingFolder(dir);
+        var meta = RecordingMetadata.Start(rec, new DateTime(2026, 10, 30, 10, 0, 0));
+        meta.Stop(new DateTime(2026, 10, 30, 10, 20, 0), 1200, Files);
+        meta.BeginPart(new DateTime(2026, 10, 30, 10, 30, 0), 1200);
+        meta.EndPart(new DateTime(2026, 10, 30, 10, 50, 0), 900, Files);
+        meta.SplitLastPart([
+            (new DateTime(2026, 10, 30, 10, 30, 0), new DateTime(2026, 10, 30, 10, 35, 0), 0),
+            (new DateTime(2026, 10, 30, 10, 40, 0), null, 300),
+        ]);
+        Assert.Equal([0, 1200, 1500], meta.Parts.Select(p => p.Offset));
+        Assert.Equal([1200.0, 300.0, 600.0], meta.Parts.Select(p => p.Duration!.Value));
+        Assert.Equal(1200, meta.TranscribeFrom); // still from where the continued part began
+    }
+
+    [Fact]
     public void Two_parts_before_the_transcription_ran_wait_from_the_first_of_them()
     {
         var rec = new RecordingFolder(dir);

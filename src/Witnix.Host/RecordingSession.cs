@@ -16,6 +16,11 @@ sealed class RecordingSession : IAsyncDisposable
     readonly string? partDirectory;
     readonly Timer levelTimer;
     float micPeak, systemPeak;
+    // the stretches recorded between pauses: clock times, and where each starts in this
+    // session's audio (seconds)
+    readonly List<(DateTime StartedAt, DateTime? StoppedAt, double Offset)> stretches = [];
+    DateTime? pausedAtUtc;
+    TimeSpan pausedFor;
 
     public RecordingFolder Folder { get; }
     public DateTime StartedUtc { get; }
@@ -47,6 +52,7 @@ sealed class RecordingSession : IAsyncDisposable
         this.capture = capture;
         this.metadata = metadata;
         StartedUtc = DateTime.UtcNow;
+        stretches.Add((metadata.Parts[^1].StartedAt, null, 0));
         capture.Level += l =>
         {
             if (l.Track == "system") systemPeak = Math.Max(systemPeak, l.Peak);
@@ -165,6 +171,39 @@ sealed class RecordingSession : IAsyncDisposable
     }
 
     public void SetMicMuted(bool muted) => capture.SetMicMuted(muted);
+
+    public DateTime? PausedAtUtc => pausedAtUtc;
+
+    /// The time paused so far, the pause going on now excluded.
+    public double PausedSeconds => pausedFor.TotalSeconds;
+
+    /// What has been recorded, in seconds: the time since Start, less the pauses.
+    public double Recorded(DateTime utcNow) =>
+        (utcNow - StartedUtc - pausedFor - (pausedAtUtc is { } p ? utcNow - p : TimeSpan.Zero)).TotalSeconds;
+
+    /// Pauses or resumes; false when it already was. The paused time is cut out of the audio
+    /// and, at Stop, each stretch between pauses is a part of the recording.
+    public bool SetPaused(bool paused)
+    {
+        if (paused == pausedAtUtc is not null) return false;
+        var now = DateTime.UtcNow;
+        if (paused)
+        {
+            capture.SetPaused(true);
+            pausedAtUtc = now;
+            stretches[^1] = stretches[^1] with { StoppedAt = DateTime.Now };
+            HostLog.Write($"recording paused: {Folder.Name}, {Recorded(now):0} s recorded");
+        }
+        else
+        {
+            pausedFor += now - pausedAtUtc!.Value;
+            pausedAtUtc = null;
+            stretches.Add((DateTime.Now, null, Recorded(now)));
+            capture.SetPaused(false);
+            HostLog.Write($"recording resumed: {Folder.Name}");
+        }
+        return true;
+    }
     public void SetMicGain(float gain) => capture.SetMicGain(gain);
 
     /// Stops and mixes. Returns false (and deletes the folder) when the recording is shorter
@@ -173,7 +212,7 @@ sealed class RecordingSession : IAsyncDisposable
     {
         await levelTimer.DisposeAsync();
         var files = await capture.StopAsync();
-        var duration = (DateTime.UtcNow - StartedUtc).TotalSeconds;
+        var duration = Recorded(DateTime.UtcNow);
         if (partDirectory is not null)
         {
             if ((minSeconds > 0 && duration < minSeconds) || files.Count == 0)
@@ -184,6 +223,11 @@ sealed class RecordingSession : IAsyncDisposable
                 return false;
             }
             await Task.Run(() => FinishPart(Folder, metadata, partDirectory, files, DateTime.Now));
+            if (stretches.Count > 1)
+            {
+                metadata.SplitLastPart(stretches);
+                Folder.WriteMetadata(metadata);
+            }
             HostLog.Write($"recording continued and stopped: {Folder.Name}, part {metadata.Parts.Count} {duration:0} s, {metadata.Duration:0} s in all");
             return true;
         }
@@ -193,6 +237,7 @@ sealed class RecordingSession : IAsyncDisposable
             return false;
         }
         metadata.Stop(DateTime.Now, duration, files);
+        metadata.SplitLastPart(stretches);
         Folder.WriteMetadata(metadata);
         HostLog.Write($"recording stopped: {Folder.Name}, {duration:0} s; " + string.Join(", ", files.Select(f => $"{f.Key} {new FileInfo(f.Value).Length / 1024} KB")));
         return true;

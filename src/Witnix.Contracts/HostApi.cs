@@ -27,6 +27,10 @@ public partial interface IHostApi
 
     Task SetMicMutedAsync(bool muted, CancellationToken ct = default);
 
+    /// Pauses or resumes the recording. The paused time is cut out: the recording's parts say
+    /// where each stretch starts.
+    Task SetPausedAsync(bool paused, CancellationToken ct = default);
+
     Task SetMicGainAsync(float gain, CancellationToken ct = default);
 
     /// The answer to "did the meeting end?": keep recording, or stop now. Unanswered, the Host
@@ -150,6 +154,8 @@ public static class JobStages
 
 /// AutoStartedBy: the meeting app whose meeting started this recording (AutoRecord), null when
 /// started by hand. MeetingName: the meeting's name as read so far (NameFromMeeting).
+/// PausedAtUtc: when the recording was paused, null while it records; PausedSeconds: the time
+/// paused before that (the time recorded is now - RecordingStartedUtc - both).
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -164,7 +170,9 @@ public sealed record HostState(
     string? AutoStartedBy = null,
     string? MeetingName = null,
     AudioEndpoint? RecordingMic = null,
-    AudioEndpoint? RecordingOutput = null);
+    AudioEndpoint? RecordingOutput = null,
+    DateTime? PausedAtUtc = null,
+    double PausedSeconds = 0);
 
 /// The meeting apps released the microphone: the UI asks whether to stop, and the Host stops on
 /// its own at DeadlineUtc (people usually forget, which is why the question comes up).

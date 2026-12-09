@@ -125,6 +125,26 @@ public sealed class RecordingMetadata(JsonObject node)
         TranscribeFrom = Math.Min(TranscribeFrom ?? last.Offset, last.Offset);
     }
 
+    /// The last part was paused and resumed while it was recorded: it becomes one part per
+    /// stretch. Each stretch: its clock times and where it starts in that part's audio, in
+    /// seconds; the last one runs to the part's end. With one stretch nothing changes.
+    public void SplitLastPart(IReadOnlyList<(DateTime StartedAt, DateTime? StoppedAt, double Offset)> stretches)
+    {
+        if (stretches.Count < 2) return;
+        var parts = Parts.ToList();
+        var last = parts[^1];
+        var length = last.Duration ?? 0;
+        parts.RemoveAt(parts.Count - 1);
+        for (var i = 0; i < stretches.Count; i++)
+        {
+            var (started, stopped, offset) = stretches[i];
+            var end = i + 1 < stretches.Count ? Math.Min(stretches[i + 1].Offset, length) : length;
+            offset = Math.Min(offset, length);
+            parts.Add(new RecordingPart(started, i + 1 < stretches.Count ? stopped : last.StoppedAt, last.Offset + offset, Math.Max(0, end - offset)));
+        }
+        Node["parts"] = new JsonArray(parts.Select(p => (JsonNode)PartNode(p)).ToArray());
+    }
+
     /// The part being recorded was too short to keep: the recording is as it was.
     public void DropPart()
     {

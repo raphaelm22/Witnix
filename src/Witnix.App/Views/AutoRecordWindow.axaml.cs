@@ -14,7 +14,7 @@ public sealed partial class AutoRecordWindow : Window
     public static readonly TimeSpan ShownFor = TimeSpan.FromSeconds(10);
 
     readonly DispatcherTimer close = new() { Interval = ShownFor };
-    readonly Action? open, stop;
+    readonly Action? open, stop, pause;
 
     public AutoRecordWindow() : this("", null, null) { }
 
@@ -22,7 +22,7 @@ public sealed partial class AutoRecordWindow : Window
     readonly (int X, int Y)? meetingAt;
 
     /// ui: where to show it (the screen and the corner); meetingAt: where the meeting is, in pixels.
-    public AutoRecordWindow(string message, Action? open, Action? stop, UiSettings? ui = null, (int X, int Y)? meetingAt = null)
+    public AutoRecordWindow(string message, Action? open, Action? stop, Action? pause = null, UiSettings? ui = null, (int X, int Y)? meetingAt = null)
     {
         this.ui = ui ?? new UiSettings();
         this.meetingAt = meetingAt;
@@ -30,6 +30,8 @@ public sealed partial class AutoRecordWindow : Window
         Message.Text = message;
         this.open = open;
         this.stop = stop;
+        this.pause = pause;
+        PauseButton.IsVisible = pause is not null;
         close.Tick += (_, _) =>
         {
             if (IsPointerOver) return;
@@ -68,6 +70,12 @@ public sealed partial class AutoRecordWindow : Window
     void OnOpen(object? sender, RoutedEventArgs e)
     {
         open?.Invoke();
+        Close();
+    }
+
+    void OnPause(object? sender, RoutedEventArgs e)
+    {
+        pause?.Invoke();
         Close();
     }
 

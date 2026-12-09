@@ -76,6 +76,16 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public partial bool IsRecording { get; set; }
 
     public bool IsIdle => !IsRecording;
+
+    /// The recording is paused: the time is cut out of it until Resume.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCapturing))]
+    public partial bool IsPaused { get; set; }
+
+    /// Recording and not paused (the pulsing dot).
+    public bool IsCapturing => IsRecording && !IsPaused;
+
+    partial void OnIsRecordingChanged(bool value) => OnPropertyChanged(nameof(IsCapturing));
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string RecordButtonText { get; set; } = "";
     [ObservableProperty] public partial string Elapsed { get; set; } = "00:00";
@@ -429,7 +439,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             _ => Tr.Get("record.start"),
         };
         recordingStartedUtc = s.RecordingStartedUtc;
+        IsPaused = s.Recording == RecordingStatus.Recording && s.PausedAtUtc is not null;
         if (!IsRecording) Elapsed = "00:00";
+        else ShowElapsed();
 
         // a new recording: it appears in the list, selected, with the live view
         if (s.RecordingDirectory is { } dir && !string.Equals(dir, wasRecordingDir, StringComparison.OrdinalIgnoreCase))
@@ -558,11 +570,32 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     {
         UpdateMeetingEndText();
         if (++ticks % 3 == 0 && PerApp && CaptureSystem && !IsRecording) _ = RefreshAppsAsync();
-        if (recordingStartedUtc is { } t)
+        ShowElapsed();
+    }
+
+    /// The time recorded: since the start, less the pauses (it stands still while paused).
+    void ShowElapsed()
+    {
+        if (recordingStartedUtc is not { } t) return;
+        var now = DateTime.UtcNow;
+        var e = now - t - TimeSpan.FromSeconds(lastState?.PausedSeconds ?? 0) - (lastState?.PausedAtUtc is { } p ? now - p : TimeSpan.Zero);
+        if (e < TimeSpan.Zero) e = TimeSpan.Zero;
+        Elapsed = e.TotalHours >= 1 ? e.ToString(@"h\:mm\:ss") : e.ToString(@"mm\:ss");
+        if (Live is { IsRecording: true } live) live.Elapsed = Elapsed;
+    }
+
+    /// Pauses the recording, or resumes it.
+    [RelayCommand]
+    async Task TogglePauseAsync()
+    {
+        if (lastState?.Recording != RecordingStatus.Recording) return;
+        try
         {
-            var e = DateTime.UtcNow - t;
-            Elapsed = e.TotalHours >= 1 ? e.ToString(@"h\:mm\:ss") : e.ToString(@"mm\:ss");
-            if (Live is { IsRecording: true } live) live.Elapsed = Elapsed;
+            await host.SetPausedAsync(!IsPaused);
+        }
+        catch (Exception e)
+        {
+            Warning = e.Message;
         }
     }
 

@@ -45,6 +45,11 @@ public sealed class TrackRecorder : IAsyncDisposable
     public float Gain { get; set; } = 1;
     public bool Muted { get; set; }
 
+    /// Paused: what the device delivers is dropped, so the paused time is not in the file; the
+    /// device stays open, so resuming is instant.
+    public bool Paused { get => paused; set => paused = value; }
+    volatile bool paused;
+
     public event Action<TrackLevel>? Level;
 
     public TrackRecorder(ICaptureSource source, string track, string path, bool isMicrophone, bool held)
@@ -64,6 +69,11 @@ public sealed class TrackRecorder : IAsyncDisposable
 
     void OnSamples(float[] chunk)
     {
+        if (paused)
+        {
+            Level?.Invoke(new TrackLevel(track, 0));
+            return;
+        }
         resampler ??= new StreamingResampler(source.SampleRate, AudioFile.SpeechRate);
         if (isMicrophone)
         {
@@ -160,6 +170,12 @@ public sealed class RecordingCapture : IAsyncDisposable
     public void SetMicMuted(bool muted)
     {
         foreach (var m in mics) m.Muted = muted;
+    }
+
+    /// Every track at once, so they stay in step.
+    public void SetPaused(bool paused)
+    {
+        foreach (var t in Tracks) t.Paused = paused;
     }
 
     /// Stops every track (each step guarded, so one failing device never costs the others),

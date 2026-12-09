@@ -134,7 +134,7 @@ sealed class HostCore
             autoStarted = false;
             meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = session.Mic, RecordingOutput = session.Output });
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0 });
         }
         finally
         {
@@ -208,7 +208,7 @@ sealed class HostCore
             }
             finally
             {
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null });
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0 });
                 meetingWatcher = null;
             }
             if (!kept)
@@ -267,7 +267,8 @@ sealed class HostCore
     MeetingStartWatcher? startWatcher;
     MeetingTitleTracker? meetingTitle;
     MeetingSwitchWatcher? meetingSwitch;
-    bool autoStarted;
+    StoppedCall stoppedCall = new(MeetingSwitchWatcher.DefaultHold);
+    bool autoStarted, holdingLogged;
 
     /// Polled every 2 s, with the apps whose meeting has begun (MeetingPresence.Started), Teams'
     /// windows and which of them are calls (TeamsCallWindows), and whether Teams' call audio is open. Idle: starts a recording when
@@ -281,6 +282,8 @@ sealed class HostCore
         if (s.Recording == RecordingStatus.Recording)
         {
             startWatcher?.Recording();
+            stoppedCall.Recording(teamsWindows, callWindows);
+            holdingLogged = false;
             if (Settings.General.NameFromMeeting && meetingTitle is { } title)
             {
                 title.Sample(teamsWindows, callWindows);
@@ -300,6 +303,13 @@ sealed class HostCore
             startWatcher = null;
             return;
         }
+        if (stoppedCall.Holds(teamsWindows, teamsStream, DateTime.UtcNow) && meetingsStarted.Contains(MeetingPresence.Teams))
+        {
+            // the call the recording stopped in, still going on: Continue records more of it
+            if (!holdingLogged) HostLog.Write("the Teams call the recording stopped in goes on: not recording it again until it is left");
+            holdingLogged = true;
+            meetingsStarted = meetingsStarted.Where(a => a != MeetingPresence.Teams).ToHashSet(StringComparer.Ordinal);
+        }
         startWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
         if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, DateTime.UtcNow) is not { } app) return;
         await AutoStartAsync(app, teamsWindows, callWindows);
@@ -311,6 +321,7 @@ sealed class HostCore
     {
         if (State.Recording != RecordingStatus.Idle || Settings.General.AutoRecord) return true;
         startWatcher = null; // what it was seeing is forgotten: it starts afresh
+        stoppedCall = new(MeetingSwitchWatcher.DefaultHold);
         return false;
     }
 
@@ -334,7 +345,7 @@ sealed class HostCore
             await StartRecordingAsync(AutoRecordRequest(app), app);
             autoStarted = true;
             meetingSwitch = app == MeetingPresence.Teams && MeetingSwitchWatcher.CallWindow(teamsWindows) is { } call
-                ? new MeetingSwitchWatcher(call, MeetingSwitchWatcher.DefaultHold) : null;
+                ? new MeetingSwitchWatcher(call.Handle, MeetingSwitchWatcher.DefaultHold, call.Title) : null;
             if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindows, callWindows);
             Update(st => st with { AutoStartedBy = app, MeetingName = Settings.General.NameFromMeeting ? meetingTitle?.Best : null });
             HostLog.Write($"meeting started in {app}: recording automatically");
@@ -405,6 +416,21 @@ sealed class HostCore
     }
 
     public void SetMicMuted(bool muted) => session?.SetMicMuted(muted);
+
+    /// Pauses or resumes the recording. A meeting that ends while paused stops it as usual.
+    public async Task SetPausedAsync(bool paused)
+    {
+        await recordingGate.WaitAsync();
+        try
+        {
+            if (session is not { } s) throw new InvalidOperationException("Nothing is being recorded.");
+            if (s.SetPaused(paused)) Update(st => st with { PausedAtUtc = s.PausedAtUtc, PausedSeconds = s.PausedSeconds });
+        }
+        finally
+        {
+            recordingGate.Release();
+        }
+    }
     public void SetMicGain(float gain) => session?.SetMicGain(gain);
 
     /// Polled while recording: per-app capture of Teams or Zoom records silence (they opt out).
