@@ -679,7 +679,13 @@ sealed class HostCore
             if (string.Equals(dir, State.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) continue; // still recording
             if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
             Queue.Complete(dir);
-            DeleteFolder(dir);
+            try { DeleteFolder(dir); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                HostLog.Write($"could not delete {Path.GetFileName(dir)}: {e.Message}");
+                throw;
+            }
+            HostLog.Write($"recording deleted: {Path.GetFileName(dir)}");
             NotifyRecordingChanged(dir);
         }
         Update(s => s);
