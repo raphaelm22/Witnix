@@ -13,16 +13,18 @@ public sealed partial class AutoRecordWindow : Window
     public static readonly TimeSpan ShownFor = TimeSpan.FromSeconds(10);
 
     readonly DispatcherTimer close = new() { Interval = ShownFor };
-    readonly Action? open, stop;
+    readonly Action? open, stop, pause;
 
     public AutoRecordWindow() : this("", null, null) { }
 
-    public AutoRecordWindow(string message, Action? open, Action? stop)
+    public AutoRecordWindow(string message, Action? open, Action? stop, Action? pause = null)
     {
         InitializeComponent();
         Message.Text = message;
         this.open = open;
         this.stop = stop;
+        this.pause = pause;
+        PauseButton.IsVisible = pause is not null;
         close.Tick += (_, _) =>
         {
             if (IsPointerOver) return;
@@ -53,6 +55,12 @@ public sealed partial class AutoRecordWindow : Window
     void OnOpen(object? sender, RoutedEventArgs e)
     {
         open?.Invoke();
+        Close();
+    }
+
+    void OnPause(object? sender, RoutedEventArgs e)
+    {
+        pause?.Invoke();
         Close();
     }
 

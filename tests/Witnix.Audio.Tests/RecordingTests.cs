@@ -143,6 +143,31 @@ public class RecordingCaptureTests : IDisposable
         Assert.All(AudioFile.ReadWav(files["mic"]).Samples, x => Assert.Equal(0f, x));
         Assert.Equal(0.2f, AudioFile.ReadWav(files["system"]).Samples[500], 2);
     }
+
+    [Fact]
+    public async Task What_arrives_while_paused_is_left_out_of_every_track()
+    {
+        var system = new FakeSource("speakers", 16000, 0.2f);
+        var mic = new FakeSource("mic", 16000, 0.4f);
+        var capture = new RecordingCapture(dir);
+        capture.Start(system, [mic]);
+        var levels = new List<float>();
+        capture.Level += l => levels.Add(l.Peak);
+        system.Push(1600);
+        mic.Push(1600);
+        capture.SetPaused(true);
+        system.Push(8000);
+        mic.Push(8000);
+        Assert.All(levels.Skip(2), x => Assert.Equal(0f, x)); // the meters show nothing while paused
+        capture.SetPaused(false);
+        system.Push(1600);
+        mic.Push(1600);
+
+        var files = await capture.StopAsync();
+
+        Assert.InRange(AudioFile.ReadWav(files["system"]).Samples.Length, 3190, 3210);
+        Assert.InRange(AudioFile.ReadWav(files["mic"]).Samples.Length, 3190, 3200 + 1600); // plus the silence that aligns its start
+    }
 }
 
 public class WavJoinerTests : IDisposable

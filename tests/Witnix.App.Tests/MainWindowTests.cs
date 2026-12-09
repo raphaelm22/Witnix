@@ -63,6 +63,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     }
     public Task<string?> StopRecordingAsync(CancellationToken ct = default) { Calls.Add("stop"); return Task.FromResult<string?>(null); }
     public Task SetMicMutedAsync(bool m, CancellationToken ct = default) { Calls.Add($"mute {m}"); return Task.CompletedTask; }
+    public Task SetPausedAsync(bool p, CancellationToken ct = default) { Calls.Add($"pause {p}"); return Task.CompletedTask; }
     public Task SetMicGainAsync(float g, CancellationToken ct = default) => Task.CompletedTask;
     public Task AnswerMeetingEndAsync(bool keep, CancellationToken ct = default) { Calls.Add($"meeting-end keep={keep}"); return Task.CompletedTask; }
     public Task EnqueueAsync(string d, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d)); return Task.CompletedTask; }
@@ -331,8 +332,22 @@ public class MainWindowTests : IDisposable
         vm.Tick();
         Assert.Equal("Parar", vm.RecordButtonText);
         Assert.Equal("01:15", vm.Elapsed);
+
+        // paused: the time stands still, less what was paused before
+        await vm.TogglePauseCommand.ExecuteAsync(null);
+        host.Raise(host.State with { PausedAtUtc = DateTime.UtcNow.AddSeconds(-20), PausedSeconds = 30 });
+        Dispatcher.UIThread.RunJobs();
+        vm.Tick();
+        Assert.True(vm.IsPaused);
+        Assert.False(vm.IsCapturing);
+        Assert.Equal("00:25", vm.Elapsed); // 75 s since the start, 30 + 20 of them paused
+        await vm.TogglePauseCommand.ExecuteAsync(null);
+        host.Raise(host.State with { PausedAtUtc = null, PausedSeconds = 50 });
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.IsPaused);
+
         await vm.ToggleRecordCommand.ExecuteAsync(null);
-        Assert.Equal(["start mic1 out1 True", "settings", "stop"], host.Calls);
+        Assert.Equal(["start mic1 out1 True", "settings", "pause True", "pause False", "stop"], host.Calls);
         window.Close();
     });
 
