@@ -166,6 +166,68 @@ public class MeetingStartTests
         Assert.True(w.Update([W(2, Session), next], true, T0.AddSeconds(8)));
     }
 
+    // Teams' compact view: a new window each time the meeting window is minimized, closed when
+    // it is restored (titles as seen, names replaced)
+    const string Compact = "Meeting compact view | " + Session;
+
+    [Fact]
+    public void The_compact_view_is_the_same_meeting_both_ways()
+    {
+        var w = new MeetingSwitchWatcher(2, TimeSpan.FromSeconds(4), Session);
+        Assert.False(w.Update([W(1, Main), W(2, Session), W(5, Compact, call: true)], true, T0));      // minimized: compact view
+        Assert.False(w.Update([W(1, Main), W(2, Session), W(5, Compact, call: true)], true, T0.AddSeconds(10)));
+        Assert.False(w.Update([W(1, Main), W(2, Session, call: true)], true, T0.AddSeconds(12)));     // restored
+        var started = new MeetingSwitchWatcher(5, TimeSpan.FromSeconds(4), Compact);                   // started in compact view
+        Assert.False(started.Update([W(1, Main), W(2, Session, call: true)], true, T0));               // restored: the compact window closed
+        Assert.False(started.Update([W(1, Main), W(2, Session, call: true)], true, T0.AddSeconds(10)));
+        TeamsWindow next = W(3, "Next | CONTOSO | me@example.com | Microsoft Teams", call: true);       // a real next meeting still splits
+        Assert.False(started.Update([W(1, Main), W(2, Session), next], true, T0.AddSeconds(12)));
+        Assert.True(started.Update([W(1, Main), W(2, Session), next], true, T0.AddSeconds(16)));
+    }
+
+    [Fact]
+    public void A_call_the_recording_stopped_in_does_not_record_again_until_it_is_left()
+    {
+        var held = new StoppedCall(TimeSpan.FromSeconds(4));
+        Assert.False(held.Holds([W(1, Main)], true, T0));                                          // nothing recorded yet
+        held.Recording([W(1, Main), W(2, Session, call: true)], Calls(W(2, Session, call: true)));   // stopped by hand here
+        Assert.True(held.Holds([W(1, Main), W(2, Session, call: true)], true, T0));
+        Assert.True(held.Holds([W(1, Main), W(2, Session)], true, T0.AddSeconds(30)));              // quiet, or a dialog
+        Assert.True(held.Holds([W(1, Main), W(5, Compact, call: true)], true, T0.AddSeconds(40)));  // minimized: compact view
+        Assert.True(held.Holds([W(1, Main), W(2, Session)], false, T0.AddSeconds(41)));             // a moment's gap in the audio
+        Assert.True(held.Holds([W(1, Main), W(2, Session, call: true)], true, T0.AddSeconds(42)));
+        Assert.True(held.Holds([W(1, Main), W(2, Session)], false, T0.AddSeconds(50)));             // left...
+        Assert.False(held.Holds([W(1, Main), W(2, Session)], false, T0.AddSeconds(54)));            // ...for good
+        Assert.False(held.Holds([W(1, Main), W(2, Session, call: true)], true, T0.AddSeconds(60))); // the next call records
+    }
+
+    [Fact]
+    public void Another_meeting_or_closing_the_call_ends_the_hold()
+    {
+        var held = new StoppedCall(TimeSpan.FromSeconds(4));
+        held.Recording([W(2, Session, call: true)], Calls(W(2, Session, call: true)));
+        Assert.False(held.Holds([W(2, Session), W(3, "Next | CONTOSO | me@example.com | Microsoft Teams", call: true)], true, T0));
+        held.Recording([W(2, Session, call: true)], Calls(W(2, Session, call: true)));
+        Assert.False(held.Holds([W(1, Main)], true, T0)); // its window closed
+        held.Recording([W(1, Main)], new HashSet<nint>());  // stopped outside a call
+        Assert.False(held.Holds([W(1, Main), W(2, Session, call: true)], true, T0));
+    }
+
+    [Theory]
+    [InlineData(Session, Session, true)]
+    [InlineData(Compact, Session, true)]
+    [InlineData(Session, Compact, true)]
+    [InlineData(Main, Session, false)]
+    [InlineData("Chat | CONTOSO | me@example.com | Microsoft Teams", "CONTOSO | me@example.com | Microsoft Teams", false)] // nothing named: no match
+    public void Same_meeting_by_title(string a, string b, bool same) => Assert.Equal(same, MeetingTitle.SameMeeting(a, b));
+
+    [Fact]
+    public void The_compact_view_names_the_meeting_without_its_prefix()
+    {
+        TeamsWindow[] w = [W(1, Main), W(2, Session), W(5, Compact, call: true)];
+        Assert.Equal(["Inside Contoso | Policy Awareness | Session 04 - Travel Policy"], MeetingTitle.Meetings(w, Calls(w[2])));
+    }
+
     [Fact]
     public void A_call_joined_in_the_same_window_after_leaving_splits_the_recording()
     {
