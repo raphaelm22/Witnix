@@ -14,6 +14,9 @@ public sealed class App : Application
 {
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
+    /// Start in the tray, the window hidden.
+    public const string TrayArgument = "--tray";
+
     public override void OnFrameworkInitializationCompleted()
     {
         // theme and language before the first frame: read from the settings file (the Host
@@ -24,8 +27,11 @@ public sealed class App : Application
             // the window can hide in the tray: the app ends on "Quit", not when the window closes
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var window = new MainWindow();
-            desktop.MainWindow = window;
             AddTrayIcon(window);
+            // opened by the Host for an automatic recording: only the tray, no window that could
+            // show the recordings during a screen share; "Open" shows it
+            if (desktop.Args?.Contains(TrayArgument) == true) _ = window.ConnectAsync();
+            else desktop.MainWindow = window;
             SingleInstance.OnShowRequested(() => Avalonia.Threading.Dispatcher.UIThread.Post(window.ShowFromTray));
         }
         base.OnFrameworkInitializationCompleted();

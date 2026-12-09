@@ -196,7 +196,9 @@ public sealed partial class RecordingViewModel : ObservableObject
 
         var notesPath = Folder.PathOf(RecordingFolder.NotesFile);
         var notes = File.Exists(notesPath) ? File.ReadAllText(notesPath) : "";
-        if (Notes == savedNotes) Notes = notes; // unsaved typing is kept
+        if (Notes == savedNotes) Notes = notes;
+        // unsaved typing is kept; what an agent added at the end meanwhile comes after it
+        else if (notes != savedNotes && notes.StartsWith(savedNotes, StringComparison.Ordinal)) Notes += notes[savedNotes.Length..];
         savedNotes = notes;
 
         var names = Folder.ReadSpeakerNames();
@@ -539,8 +541,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     async Task SaveNotesAsync()
     {
         if (Notes == savedNotes) return;
+        var loaded = savedNotes; // what these notes were made from: an agent's block not in it is kept
         savedNotes = Notes;
-        await host.SaveNotesAsync(Folder.Directory, Notes);
+        await host.SaveNotesAsync(Folder.Directory, Notes, loaded);
     }
 
     [RelayCommand]
@@ -664,4 +667,7 @@ public interface IAudioPlayer
 
     void Play(string path, double fromSeconds);
     void Pause();
+
+    /// Stops and lets go of the audio file, so it can be deleted or replaced.
+    void Release();
 }

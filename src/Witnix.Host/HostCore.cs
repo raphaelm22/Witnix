@@ -198,6 +198,14 @@ sealed class HostCore
             {
                 kept = await current.StopAsync(Settings.General.MinRecordingLength);
             }
+            catch (Exception e) when (current.IsContinuation && e is IOException or UnauthorizedAccessException)
+            {
+                // the new part's audio is safe in its folder, and RecoverAsync joins it at the next start
+                HostLog.Write($"the new part could not be joined to {current.Folder.Name}: {e.Message}");
+                NotifyRecordingChanged(current.Folder.Directory);
+                _ = RetryPendingPartAsync(current.Folder.Directory);
+                throw new IOException("The new part could not be added to the recording because its audio file is in use. The part is kept and is added shortly, or at the latest the next time Witnix starts.", e);
+            }
             finally
             {
                 Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0 });
@@ -259,7 +267,8 @@ sealed class HostCore
     MeetingStartWatcher? startWatcher;
     MeetingTitleTracker? meetingTitle;
     MeetingSwitchWatcher? meetingSwitch;
-    bool autoStarted;
+    StoppedCall stoppedCall = new(MeetingSwitchWatcher.DefaultHold);
+    bool autoStarted, holdingLogged;
 
     /// Polled every 2 s, with the apps whose meeting has begun (MeetingPresence.Started), Teams'
     /// windows and which of them are calls (TeamsCallWindows), and whether Teams' call audio is open. Idle: starts a recording when
@@ -273,6 +282,8 @@ sealed class HostCore
         if (s.Recording == RecordingStatus.Recording)
         {
             startWatcher?.Recording();
+            stoppedCall.Recording(teamsWindows, callWindows);
+            holdingLogged = false;
             if (Settings.General.NameFromMeeting && meetingTitle is { } title)
             {
                 title.Sample(teamsWindows, callWindows);
@@ -292,6 +303,13 @@ sealed class HostCore
             startWatcher = null;
             return;
         }
+        if (stoppedCall.Holds(teamsWindows, teamsStream, DateTime.UtcNow) && meetingsStarted.Contains(MeetingPresence.Teams))
+        {
+            // the call the recording stopped in, still going on: Continue records more of it
+            if (!holdingLogged) HostLog.Write("the Teams call the recording stopped in goes on: not recording it again until it is left");
+            holdingLogged = true;
+            meetingsStarted = meetingsStarted.Where(a => a != MeetingPresence.Teams).ToHashSet(StringComparer.Ordinal);
+        }
         startWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
         if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, DateTime.UtcNow) is not { } app) return;
         await AutoStartAsync(app, teamsWindows, callWindows);
@@ -303,6 +321,7 @@ sealed class HostCore
     {
         if (State.Recording != RecordingStatus.Idle || Settings.General.AutoRecord) return true;
         startWatcher = null; // what it was seeing is forgotten: it starts afresh
+        stoppedCall = new(MeetingSwitchWatcher.DefaultHold);
         return false;
     }
 
@@ -310,11 +329,15 @@ sealed class HostCore
     /// MCP server can start the Host on its own, and a meeting is never recorded unseen.
     public Func<bool>? UiRunning { get; set; }
 
+    /// Starts the app in the tray, its window hidden; set by Program (tests leave it null).
+    public Action? OpenUiInTray { get; set; }
+
     async Task AutoStartAsync(string app, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows)
     {
-        if (UiRunning?.Invoke() == false && RelaunchUi is { } openUi)
+        // in the tray, not the window: in a screen share, the window would show the recordings
+        if (UiRunning?.Invoke() == false && OpenUiInTray is { } openUi)
         {
-            HostLog.Write("meeting started with no window open: opening Witnix to show the recording");
+            HostLog.Write("meeting started with the app closed: opening Witnix in the tray to show the recording");
             openUi();
         }
         try
@@ -322,7 +345,7 @@ sealed class HostCore
             await StartRecordingAsync(AutoRecordRequest(app), app);
             autoStarted = true;
             meetingSwitch = app == MeetingPresence.Teams && MeetingSwitchWatcher.CallWindow(teamsWindows) is { } call
-                ? new MeetingSwitchWatcher(call, MeetingSwitchWatcher.DefaultHold) : null;
+                ? new MeetingSwitchWatcher(call.Handle, MeetingSwitchWatcher.DefaultHold, call.Title) : null;
             if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindows, callWindows);
             Update(st => st with { AutoStartedBy = app, MeetingName = Settings.General.NameFromMeeting ? meetingTitle?.Best : null });
             HostLog.Write($"meeting started in {app}: recording automatically");
@@ -489,9 +512,37 @@ sealed class HostCore
         NotifyRecordingChanged(dir);
     }
 
-    public void SaveNotes(string dir, string notes)
+    readonly Lock notesGate = new();
+    readonly AddedNotes addedNotes = new(AddedNotes.DefaultWindow);
+
+    /// The notes as the app saves them. A block an agent added that the app had not read yet
+    /// when it saved (not in `loaded`) is kept; one it had read is the user's to edit or remove.
+    public void SaveNotes(string dir, string notes, string? loaded = null)
     {
-        AtomicFile.WriteAllText(new RecordingFolder(dir).PathOf(RecordingFolder.NotesFile), notes);
+        lock (notesGate)
+        {
+            notes = addedNotes.Keep(dir, notes, loaded, DateTime.UtcNow);
+            AtomicFile.WriteAllText(new RecordingFolder(dir).PathOf(RecordingFolder.NotesFile), notes);
+        }
+        NotifyRecordingChanged(dir);
+    }
+
+    /// An agent's notes, after the ones there (MeetingNotes); the app reloads them.
+    public void AddNotes(string dir, string? title, string author, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("There is no text to add.");
+        if (text.Length > MeetingNotes.MaxText) throw new ArgumentException($"The text is too long: at most {MeetingNotes.MaxText:N0} characters.");
+        var folder = new RecordingFolder(dir);
+        if (folder.ReadMetadata() is null) throw new InvalidOperationException("Not a recording: " + dir);
+        lock (notesGate)
+        {
+            var path = folder.PathOf(RecordingFolder.NotesFile);
+            var notes = File.Exists(path) ? File.ReadAllText(path) : "";
+            var block = MeetingNotes.Block(title, author, DateTime.Now, text);
+            AtomicFile.WriteAllText(path, MeetingNotes.Append(notes, block));
+            addedNotes.Added(dir, block, DateTime.UtcNow);
+        }
+        HostLog.Write($"notes added by {author}: {folder.Name}");
         NotifyRecordingChanged(dir);
     }
 
@@ -686,10 +737,33 @@ sealed class HostCore
             if (string.Equals(dir, State.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) continue; // still recording
             if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
             Queue.Complete(dir);
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            try { DeleteFolder(dir); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                HostLog.Write($"could not delete {Path.GetFileName(dir)}: {e.Message}");
+                throw;
+            }
+            HostLog.Write($"recording deleted: {Path.GetFileName(dir)}");
             NotifyRecordingChanged(dir);
         }
         Update(s => s);
+    }
+
+    /// A folder whose audio something still has open (the player, a scanner) is deleted a moment later.
+    static void DeleteFolder(string dir)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 9)
+            {
+                Thread.Sleep(200);
+            }
+        }
     }
 
     public async Task ShutdownAsync()
@@ -750,6 +824,46 @@ sealed class HostCore
             meta.Node["recovered"] = true;
             rec.WriteMetadata(meta);
             if (files.Count > 0 && !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))) Enqueue(dir);
+        }
+    }
+
+    internal static TimeSpan[] PartRetryDelays = [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
+
+    /// A part whose join failed (its audio was in use) stays in its folder and the recording looks
+    /// open: the join is tried again while the Host runs, so the recording does not wait for a restart.
+    internal async Task RetryPendingPartAsync(string dir)
+    {
+        foreach (var delay in PartRetryDelays)
+        {
+            try { await Task.Delay(delay, exit.Token); } catch (OperationCanceledException) { return; }
+            if (await TryJoinPendingPartAsync(dir)) return;
+        }
+    }
+
+    /// True when there is no pending part any more (joined now, or already).
+    internal async Task<bool> TryJoinPendingPartAsync(string dir)
+    {
+        await recordingGate.WaitAsync();
+        try
+        {
+            var rec = new RecordingFolder(dir);
+            if (rec.ReadMetadata() is not { IsContinuing: true } meta) return true;
+            if (session?.Folder.Directory == rec.Directory) return false;
+            try
+            {
+                await Task.Run(() => RecoverPart(rec, meta));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                HostLog.Write($"the pending part of {rec.Name} could not be joined yet: {e.Message}");
+                return false;
+            }
+            NotifyRecordingChanged(rec.Directory);
+            return true;
+        }
+        finally
+        {
+            recordingGate.Release();
         }
     }
 

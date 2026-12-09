@@ -16,6 +16,7 @@ public sealed class McpServerTests : IAsyncDisposable
     readonly string root = Directory.CreateTempSubdirectory("witnix-mcp-").FullName;
     readonly FakeSemantic semantic = new();
     readonly FakeLive live = new();
+    readonly FakeNotes notes = new();
     IHost? host;
     McpClient? client;
 
@@ -43,6 +44,21 @@ public sealed class McpServerTests : IAsyncDisposable
         }
     }
 
+    /// The Host's add_notes, as it does it: after what is there.
+    sealed class FakeNotes : INotesWriter
+    {
+        public readonly List<string> Authors = [];
+
+        public Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct)
+        {
+            Authors.Add(author);
+            var path = new RecordingFolder(recordingDirectory).PathOf(RecordingFolder.NotesFile);
+            var before = File.Exists(path) ? File.ReadAllText(path) : "";
+            File.WriteAllText(path, MeetingNotes.Append(before, MeetingNotes.Block(title, author, DateTime.Now, text)));
+            return Task.CompletedTask;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (client is not null) await client.DisposeAsync();
@@ -60,7 +76,7 @@ public sealed class McpServerTests : IAsyncDisposable
         var toClient = new Pipe();
         var builder = Host.CreateApplicationBuilder();
         builder.Logging.ClearProviders();
-        builder.Services.AddWitnixMcp(new RecordingLibrary(() => root, semantic, live))
+        builder.Services.AddWitnixMcp(new RecordingLibrary(() => root, semantic, live, notes))
             .WithStreamServerTransport(toServer.Reader.AsStream(), toClient.Writer.AsStream());
         host = builder.Build();
         await host.StartAsync(TestContext.Current.CancellationToken);
@@ -101,8 +117,8 @@ public sealed class McpServerTests : IAsyncDisposable
     {
         var c = await ConnectAsync();
         var tools = await c.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(["get_recording", "get_transcript", "list_recordings", "search_recordings", "start_live_transcription"], tools.Select(t => t.Name).Order());
-        Assert.All(tools.Where(t => t.Name != "start_live_transcription"), t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
+        Assert.Equal(["add_notes", "get_recording", "get_transcript", "list_recordings", "search_recordings", "start_live_transcription"], tools.Select(t => t.Name).Order());
+        Assert.All(tools.Where(t => t.Name is not ("start_live_transcription" or "add_notes")), t => Assert.True(t.ProtocolTool.Annotations?.ReadOnlyHint));
         Assert.All(tools, t => Assert.False(t.ProtocolTool.Annotations?.DestructiveHint));
         var prompts = await c.ListPromptsAsync(cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(["action_items", "meeting_minutes"], prompts.Select(p => p.Name).Order());
@@ -170,6 +186,40 @@ public sealed class McpServerTests : IAsyncDisposable
         var details = Text(await Call("get_recording", new() { ["recording_id"] = rec.Id }));
         Assert.Contains("- Ana Souza:", details);
         Assert.Contains(rec.Directory, details);
+    }
+
+    [Fact]
+    public async Task Notes_are_added_after_the_users_own_never_over_them()
+    {
+        var rec = Recording(new DateTime(2026, 10, 24, 15, 0, 0), "Kickoff", (0, "SPEAKER_00", "Vamos começar."));
+        File.WriteAllText(rec.PathOf(RecordingFolder.NotesFile), "Minhas notas: ligar para a Ana");
+        await ConnectAsync();
+        var r = Text(await Call("add_notes", new() { ["recording_id"] = rec.Id, ["title"] = "Summary", ["text"] = "Kickoff of the project [00:00:00]." }));
+        Assert.Contains("Kickoff", r);
+        Text(await Call("add_notes", new() { ["recording_id"] = rec.Id, ["text"] = "Second note." }));
+        var saved = File.ReadAllText(rec.PathOf(RecordingFolder.NotesFile));
+        Assert.StartsWith("Minhas notas: ligar para a Ana\n\n── Summary · ", saved);
+        Assert.Contains("Kickoff of the project [00:00:00].\n\n── Notes · ", saved);
+        Assert.EndsWith("Second note.\n", saved);
+        Assert.All(notes.Authors, a => Assert.False(string.IsNullOrEmpty(a)));
+        Assert.Contains("Second note.", Text(await Call("get_recording", new() { ["recording_id"] = rec.Id })));
+
+        Assert.True((await Call("add_notes", new() { ["recording_id"] = "live", ["text"] = "x" })).IsError); // nothing being recorded
+        Assert.True((await Call("add_notes", new() { ["recording_id"] = rec.Id, ["text"] = "  " })).IsError);
+        Assert.True((await Call("add_notes", new() { ["recording_id"] = rec.Id, ["text"] = new string('x', MeetingNotes.MaxText + 1) })).IsError); // too long
+    }
+
+    [Fact]
+    public async Task Notes_go_to_the_meeting_being_recorded()
+    {
+        var started = DateTime.Now.AddMinutes(-5);
+        var open = new RecordingFolder(Path.Combine(root, RecordingFolder.NewName(started)));
+        Directory.CreateDirectory(open.Directory);
+        open.WriteMetadata(RecordingMetadata.Start(open, started));
+        live.Now = new LiveMeeting(open.Directory, true, []);
+        await ConnectAsync();
+        Text(await Call("add_notes", new() { ["recording_id"] = "live", ["title"] = "So far", ["text"] = "Agenda agreed." }));
+        Assert.Contains("Agenda agreed.", File.ReadAllText(open.PathOf(RecordingFolder.NotesFile)));
     }
 
     [Fact]

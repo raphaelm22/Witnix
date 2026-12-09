@@ -203,9 +203,15 @@ public sealed partial class MainWindow : Window
         list.ScrollIntoView(turn);
     }, DispatcherPriority.Background);
 
-    async Task ConnectAsync()
+    Task? connecting;
+
+    /// Connects to the Host, once: when the window opens, or before that when the app starts in
+    /// the tray.
+    public Task ConnectAsync() => connecting ??= ConnectOnceAsync();
+
+    async Task ConnectOnceAsync()
     {
-        if (DataContext is not null) return;
+        if (DataContext is not null) return; // built with its view model (tests, previews)
         try
         {
             connection = new HostConnection();
@@ -219,7 +225,7 @@ public sealed partial class MainWindow : Window
             var settings = await vm.GetSettingsAsync();
             MainViewModel.ApplyLook(settings);
             ShowLoaded();
-            if (!settings.Ui.SetupDone) _ = Dispatcher.UIThread.InvokeAsync(() => FirstRunAsync(vm, connection.Api!));
+            if (!settings.Ui.SetupDone && IsVisible) _ = Dispatcher.UIThread.InvokeAsync(() => FirstRunAsync(vm, connection.Api!));
             var updates = this.updates = new Updates();
             var updateVm = vm.Updates = new UpdateViewModel(updates, () => _ = QuitAsync(restart: true), a => Dispatcher.UIThread.Post(a));
             // in the background: the window is usable while it checks
@@ -594,6 +600,7 @@ public sealed partial class MainWindow : Window
 
         public void Play(string path, double fromSeconds) => player.Play(path, fromSeconds);
         public void Pause() => player.Pause();
+        public void Release() => player.Release();
         public void Dispose() => player.Dispose();
     }
 }

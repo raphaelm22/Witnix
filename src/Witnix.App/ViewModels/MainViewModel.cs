@@ -805,7 +805,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         return Selected?.Segments.ElementAtOrDefault(result.Hit.SegmentIndex);
     }
 
-    public Task DeleteAsync(IReadOnlyList<RecordingItem> items) => host.DeleteRecordingsAsync(items.Select(i => i.Directory).ToList());
+    public async Task DeleteAsync(IReadOnlyList<RecordingItem> items)
+    {
+        // the player keeps the audio file open; Windows will not delete a folder with a file in use
+        Selected?.Detach();
+        player?.Release();
+        try { await host.DeleteRecordingsAsync(items.Select(i => i.Directory).ToList()); }
+        catch (Exception e) when (e is not OperationCanceledException) { Error = Tr.Format("error.delete", e.Message); }
+    }
 
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => host.ListVoiceProfilesAsync();
     public Task DeleteVoiceProfileAsync(string name) => host.DeleteVoiceProfileAsync(name);

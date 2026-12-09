@@ -76,7 +76,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.CompletedTask;
     }
     public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
-    public Task SaveNotesAsync(string d, string n, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
+    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
+    public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
     public Task<string?> GetSelfSpeakerAsync(string d, CancellationToken ct = default) => Task.FromResult(Self);
     public Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default) => Task.FromResult(LiveSoFar);
     public Task SetLiveTranscriptionAsync(bool on, CancellationToken ct = default) { Calls.Add(on ? "live on" : "live off"); return Task.CompletedTask; }
@@ -87,7 +88,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         Task.FromResult<IReadOnlyList<StatusCheck>>([new("check.mic", CheckLevel.Ok, "check.value", ["Headset"]), new("check.gpu", CheckLevel.Warning, "check.gpu.none", [])]);
     public Task RenameRecordingAsync(string d, string n, CancellationToken ct = default) { Calls.Add("rename " + n); return Task.CompletedTask; }
     public Task SetTagsAsync(string d, IReadOnlyList<string> t, CancellationToken ct = default) { Calls.Add("tags " + string.Join(",", t)); return Task.CompletedTask; }
-    public Task DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); return Task.CompletedTask; }
+    public Exception? DeleteError;
+    public Task DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); return DeleteError is { } e ? Task.FromException(e) : Task.CompletedTask; }
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);
     public Task SaveSettingsAsync(AppSettings s, CancellationToken ct = default) { Settings = s; Calls.Add("settings"); return Task.CompletedTask; }
     public bool HasToken = true;
@@ -127,6 +129,8 @@ sealed class FakePlayer : IAudioPlayer
     public event Action? Ended;
     public double Position { get; set; }
     public double Speed { get; set; } = 1;
+
+    public void Release() => Calls.Add("release");
 
     public void Play(string path, double fromSeconds)
     {
@@ -478,6 +482,21 @@ public class MainWindowTests : IDisposable
             Screenshot(window, "conversation-" + theme.ToString().ToLowerInvariant());
         }
         Themes.Apply(ThemeChoice.Dracula);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Deleting_a_recording_lets_go_of_its_audio_first_and_a_failure_is_shown_not_thrown() => Ui(async () =>
+    {
+        var output = new FakePlayer();
+        var (window, vm, host) = await OpenAsync(player: output);
+        vm.Selected!.Segments[0].PlayCommand.Execute(null); // the player now holds the audio
+
+        host.DeleteError = new IOException("in use");
+        await vm.DeleteAsync([vm.SelectedItem!]);
+
+        Assert.Equal("release", output.Calls[^1]);
+        Assert.Contains("in use", vm.Error);
         window.Close();
     });
 
