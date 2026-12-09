@@ -17,6 +17,7 @@
       <TextBlock x:Name="Message" TextWrapping="Wrap" Classes="muted" FontSize="13" LineHeight="20" />
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
         <Button Classes="subtle" Content="{l:T auto_record.open}" Click="OnOpen" />
+        <Button x:Name="PauseButton" Classes="subtle" Content="{l:T auto_record.pause}" Click="OnPause" />
         <Button Classes="primary" Content="{l:T auto_record.stop}" Click="OnStop" />
       </StackPanel>
     </StackPanel>

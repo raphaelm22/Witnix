@@ -134,7 +134,7 @@ sealed class HostCore
             autoStarted = false;
             meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = session.Mic, RecordingOutput = session.Output });
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0 });
         }
         finally
         {
@@ -208,7 +208,7 @@ sealed class HostCore
             }
             finally
             {
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null });
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0 });
                 meetingWatcher = null;
             }
             if (!kept)
@@ -416,6 +416,21 @@ sealed class HostCore
     }
 
     public void SetMicMuted(bool muted) => session?.SetMicMuted(muted);
+
+    /// Pauses or resumes the recording. A meeting that ends while paused stops it as usual.
+    public async Task SetPausedAsync(bool paused)
+    {
+        await recordingGate.WaitAsync();
+        try
+        {
+            if (session is not { } s) throw new InvalidOperationException("Nothing is being recorded.");
+            if (s.SetPaused(paused)) Update(st => st with { PausedAtUtc = s.PausedAtUtc, PausedSeconds = s.PausedSeconds });
+        }
+        finally
+        {
+            recordingGate.Release();
+        }
+    }
     public void SetMicGain(float gain) => session?.SetMicGain(gain);
 
     /// Polled while recording: per-app capture of Teams or Zoom records silence (they opt out).

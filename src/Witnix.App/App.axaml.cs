@@ -45,21 +45,26 @@ public sealed class App : Application
         show.Click += (_, _) => window.ShowFromTray();
         var record = new NativeMenuItem();
         record.Click += async (_, _) => await window.ToggleRecordFromTrayAsync();
+        var pause = new NativeMenuItem { IsVisible = false };
+        pause.Click += async (_, _) => await window.TogglePauseFromTrayAsync();
         var quit = new NativeMenuItem();
         quit.Click += (_, _) => window.Quit();
         var tray = new TrayIcon
         {
             Icon = idle,
-            Menu = new NativeMenu { Items = { show, record, new NativeMenuItemSeparator(), quit } },
+            Menu = new NativeMenu { Items = { show, record, pause, new NativeMenuItemSeparator(), quit } },
         };
         var recording = false;
+        var paused = false;
         MainViewModel? vm = null;
         void Texts()
         {
             show.Header = Tr.Get("tray.open");
             record.Header = Tr.Get(recording ? "tray.stop" : "tray.record");
+            pause.Header = Tr.Get(paused ? "tray.resume" : "tray.pause");
+            pause.IsVisible = recording;
             quit.Header = Tr.Get("tray.quit");
-            tray.ToolTipText = recording ? TrayIcons.RecordingTip(Tr.Get("tray.recording"), vm?.MeetingName, vm?.Elapsed) : "Witnix";
+            tray.ToolTipText = recording ? TrayIcons.RecordingTip(Tr.Get(paused ? "tray.paused" : "tray.recording"), vm?.MeetingName, vm?.Elapsed) : "Witnix";
         }
         Texts();
         Tr.Instance.Changed += Texts;
@@ -68,6 +73,12 @@ public sealed class App : Application
         {
             recording = r;
             tray.Icon = r ? recordingIcon : idle;
+            Texts();
+        };
+        window.PausedChanged += p =>
+        {
+            paused = p;
+            tray.Icon = recording && !p ? recordingIcon : idle;
             Texts();
         };
         window.DataContextChanged += (_, _) =>
@@ -82,7 +93,8 @@ public sealed class App : Application
             now.AutoRecordingStarted += (app, name) => new AutoRecordWindow(
                 name is null ? Tr.Format("auto_record.app", app) : Tr.Format("auto_record.named", name),
                 window.ShowFromTray,
-                () => _ = window.ToggleRecordFromTrayAsync()).Show();
+                () => _ = window.ToggleRecordFromTrayAsync(),
+                () => _ = window.TogglePauseFromTrayAsync()).Show();
         };
         TrayIcon.SetIcons(Current!, [tray]);
     }

@@ -162,6 +162,9 @@ public sealed partial class MainWindow : Window
             case nameof(MainViewModel.IsRecording):
                 RecordingChanged?.Invoke(vm.IsRecording);
                 break;
+            case nameof(MainViewModel.IsPaused):
+                PausedChanged?.Invoke(vm.IsPaused);
+                break;
             case nameof(MainViewModel.Selected):
                 WatchRecording(vm.Selected);
                 break;
@@ -279,11 +282,19 @@ public sealed partial class MainWindow : Window
     /// Raised when recording starts or stops (the tray shows it).
     public event Action<bool>? RecordingChanged;
 
+    /// Raised when the recording is paused or resumed (the tray shows it).
+    public event Action<bool>? PausedChanged;
+
     public void ShowFromTray()
     {
         Show();
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
+    }
+
+    public async Task TogglePauseFromTrayAsync()
+    {
+        if (Vm is { } vm) await vm.TogglePauseCommand.ExecuteAsync(null);
     }
 
     public async Task ToggleRecordFromTrayAsync()

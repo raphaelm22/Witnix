@@ -460,6 +460,20 @@
             </Panel>
           </ToggleButton>
 
+          <Button Classes="ghost toolbar fadein" IsVisible="{Binding IsRecording}" Command="{Binding TogglePauseCommand}"
+                  chrome:WindowDecorationProperties.ElementRole="User">
+            <ToolTip.Tip>
+              <Panel>
+                <TextBlock Text="{l:T record.pause.tip}" IsVisible="{Binding !IsPaused}" />
+                <TextBlock Text="{l:T record.resume.tip}" IsVisible="{Binding IsPaused}" />
+              </Panel>
+            </ToolTip.Tip>
+            <Panel>
+              <v:IconView Data="{StaticResource Icon.pause}" Width="18" Height="18" IsVisible="{Binding !IsPaused}" />
+              <v:IconView Data="{StaticResource Icon.play}" Width="18" Height="18" IsVisible="{Binding IsPaused}" />
+            </Panel>
+          </Button>
+
           <!-- record, and the devices behind the arrow -->
           <Border Classes="recwrap" Classes.recording="{Binding IsRecording}" chrome:WindowDecorationProperties.ElementRole="User">
             <Border CornerRadius="18" ClipToBounds="True">
@@ -468,7 +482,8 @@
                         Padding="16,0,12,0">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Ellipse Width="10" Height="10" Fill="{DynamicResource OnRecord}" IsVisible="{Binding IsIdle}" VerticalAlignment="Center" />
-                    <Ellipse Classes="pulse" Width="10" Height="10" Fill="{DynamicResource Record}" IsVisible="{Binding IsRecording}" VerticalAlignment="Center" />
+                    <Ellipse Classes="pulse" Width="10" Height="10" Fill="{DynamicResource Record}" IsVisible="{Binding IsCapturing}" VerticalAlignment="Center" />
+                    <Ellipse Width="10" Height="10" Fill="{DynamicResource TextMuted}" IsVisible="{Binding IsPaused}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding RecordButtonText}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Elapsed}" FontFamily="{StaticResource Numbers}" FontFeatures="tnum" IsVisible="{Binding IsRecording}" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextMuted}" />
