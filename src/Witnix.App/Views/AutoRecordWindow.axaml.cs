@@ -39,8 +39,12 @@ public sealed partial class AutoRecordWindow : Window
         Opened += (_, _) =>
         {
             PlaceAboveTray();
+            // the window is born on one screen and moved to another: with different scales (two
+            // monitors) Windows resizes it on arrival, so it is placed again once it has settled
+            Dispatcher.UIThread.Post(PlaceAboveTray, DispatcherPriority.Background);
             close.Start();
         };
+        ScalingChanged += (_, _) => PlaceAboveTray();
         Closed += (_, _) => close.Stop();
     }
 
@@ -51,8 +55,10 @@ public sealed partial class AutoRecordWindow : Window
     void PlaceAboveTray()
     {
         if (NoticePlacement.ScreenFor(Screens.All, Screens.Primary, ui.NoticeScreen, meetingAt) is not { } screen) return;
+        // the size in the target screen's pixels, whatever screen the window is on right now
         var scale = screen.Scaling;
-        var size = new PixelSize((int)(Bounds.Width * scale), (int)(Bounds.Height * scale));
+        var height = Bounds.Height > 0 ? Bounds.Height : DesiredSize.Height;
+        var size = new PixelSize((int)Math.Ceiling(Width * scale), (int)Math.Ceiling(height * scale));
         Position = NoticePlacement.Corner(screen.WorkingArea, size, (int)(12 * scale), ui.NoticeCorner);
     }
 
