@@ -62,6 +62,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// Where the "recording started" notice appears: the meeting's screen, or one of the screens.
     public IReadOnlyList<Choice<int>> NoticeScreens { get; }
 
+    /// The choice of screen only means something with two or more (read when the settings open).
+    public bool HasSeveralScreens { get; }
+
     public IReadOnlyList<Choice<Core.Settings.NoticeCorner>> NoticeCorners { get; } =
     [
         new(Tr.Get("settings.notice.bottom_right"), Core.Settings.NoticeCorner.BottomRight), new(Tr.Get("settings.notice.bottom_left"), Core.Settings.NoticeCorner.BottomLeft),
@@ -173,6 +176,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null,
         IReadOnlyList<string>? screens = null)
     {
+        HasSeveralScreens = screens is { Count: > 1 };
         NoticeScreens = [new(Tr.Get("settings.notice.screen.other"), UiSettings.OtherScreen), new(Tr.Get("settings.notice.screen.auto"), UiSettings.MeetingScreen), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
         original = settings;
         this.store = store;

@@ -1212,6 +1212,10 @@ public class MainWindowTests : IDisposable
         Assert.Equal(UiSettings.OtherScreen, vm.NoticeScreen.Value); // by default: not where the meeting is (it may be shared)
         Assert.Equal(NoticeCorner.BottomRight, vm.NoticeCorner.Value);
         Assert.Equal(4, vm.NoticeScreens.Count);
+        Assert.True(vm.HasSeveralScreens);
+        // one screen: there is nothing to choose, so the box is not shown
+        Assert.False(new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store, screens: ["Screen 1 (main)"]).HasSeveralScreens);
+        Assert.False(new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store).HasSeveralScreens);
 
         vm.NoticeScreen = vm.NoticeScreens[3];
         vm.NoticeCorner = vm.NoticeCorners.Single(c => c.Value == NoticeCorner.TopLeft);
