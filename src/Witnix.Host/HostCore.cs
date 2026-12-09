@@ -482,9 +482,37 @@ sealed class HostCore
         NotifyRecordingChanged(dir);
     }
 
-    public void SaveNotes(string dir, string notes)
+    readonly Lock notesGate = new();
+    readonly AddedNotes addedNotes = new(AddedNotes.DefaultWindow);
+
+    /// The notes as the app saves them. A block an agent added that the app had not read yet
+    /// when it saved (not in `loaded`) is kept; one it had read is the user's to edit or remove.
+    public void SaveNotes(string dir, string notes, string? loaded = null)
     {
-        AtomicFile.WriteAllText(new RecordingFolder(dir).PathOf(RecordingFolder.NotesFile), notes);
+        lock (notesGate)
+        {
+            notes = addedNotes.Keep(dir, notes, loaded, DateTime.UtcNow);
+            AtomicFile.WriteAllText(new RecordingFolder(dir).PathOf(RecordingFolder.NotesFile), notes);
+        }
+        NotifyRecordingChanged(dir);
+    }
+
+    /// An agent's notes, after the ones there (MeetingNotes); the app reloads them.
+    public void AddNotes(string dir, string? title, string author, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("There is no text to add.");
+        if (text.Length > MeetingNotes.MaxText) throw new ArgumentException($"The text is too long: at most {MeetingNotes.MaxText:N0} characters.");
+        var folder = new RecordingFolder(dir);
+        if (folder.ReadMetadata() is null) throw new InvalidOperationException("Not a recording: " + dir);
+        lock (notesGate)
+        {
+            var path = folder.PathOf(RecordingFolder.NotesFile);
+            var notes = File.Exists(path) ? File.ReadAllText(path) : "";
+            var block = MeetingNotes.Block(title, author, DateTime.Now, text);
+            AtomicFile.WriteAllText(path, MeetingNotes.Append(notes, block));
+            addedNotes.Added(dir, block, DateTime.UtcNow);
+        }
+        HostLog.Write($"notes added by {author}: {folder.Name}");
         NotifyRecordingChanged(dir);
     }
 

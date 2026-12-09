@@ -233,7 +233,7 @@
   "check.worker": "Processing",
   "check.worker.failed": "The inference process did not start: {0}",
   "settings.section.ai": "AI integration (MCP)",
-  "settings.ai.hint": "Lets AI tools look into your recordings: ask what was decided, read transcripts, write minutes and tasks. It reads your recordings and changes nothing, except turning on live transcription after asking you. What the tool reads goes to its AI service.",
+  "settings.ai.hint": "Lets AI tools look into your recordings: ask what was decided, read transcripts, write minutes and tasks. It reads your recordings and changes nothing in them, except two things: it can add to a meeting's notes when you ask (after your own notes, under a heading with its name), and turn on live transcription after asking you. What the tool reads goes to its AI service.",
   "mcp.status.not_found": "Not found on this computer",
   "mcp.status.available": "Not installed",
   "mcp.status.installed": "Installed",
