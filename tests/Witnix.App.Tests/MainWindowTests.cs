@@ -734,6 +734,16 @@ public class MainWindowTests : IDisposable
         Screenshot(popup, "auto-record-popup");
         popup.Close();
 
+        // the X only closes the notice: it neither opens the window nor stops the recording
+        var stopped = 0;
+        var closing = new AutoRecordWindow("x", () => opened++, () => stopped++);
+        closing.Show();
+        Dispatcher.UIThread.RunJobs();
+        closing.FindControl<Button>("CloseButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(closing.IsVisible);
+        Assert.Equal((0, 0), (opened, stopped));
+
         // the tray's red dot
         var dot = TrayIcons.WithDot(64);
         var pixel = new byte[4];

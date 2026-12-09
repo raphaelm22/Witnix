@@ -56,6 +56,9 @@ public sealed partial class AutoRecordWindow : Window
         Position = NoticePlacement.Corner(screen.WorkingArea, size, (int)(12 * scale), ui.NoticeCorner);
     }
 
+    /// Only closes the notice: the recording goes on.
+    void OnClose(object? sender, RoutedEventArgs e) => Close();
+
     void OnOpen(object? sender, RoutedEventArgs e)
     {
         open?.Invoke();

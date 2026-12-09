@@ -140,6 +140,7 @@
   "auto_record.title": "Gravação iniciada",
   "auto_record.named": "A reunião “{0}” está sendo gravada.",
   "auto_record.app": "Uma reunião do {0} começou: ela está sendo gravada.",
+  "auto_record.close": "Fechar",
   "auto_record.open": "Abrir",
   "auto_record.stop": "Parar gravação",
   "warning.system_silent": "Nenhum áudio do sistema chegou até agora. Se for uma chamada, confira a saída de áudio escolhida.",
