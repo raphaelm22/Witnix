@@ -148,6 +148,7 @@
   "warning.conferencing_per_app": "Teams, Zoom and other call apps do not allow capturing the call audio per app (only their sounds). To record the call, use the whole system audio.",
   "error.choose_app": "Choose at least one app, or record the whole system audio.",
   "error.record": "Could not record: {0}",
+  "error.delete": "Could not delete the recording: {0}",
   "error.record_refused": "Could not record: Windows refused to open the audio ({0}). If this happens with every device, security software may be blocking Witnix from capturing audio: ask for Witnix to be marked as trusted.",
   "error.start": "Could not start Witnix: {0}",
   "update.ready": "Version {0} was downloaded and will be installed when you quit.",
