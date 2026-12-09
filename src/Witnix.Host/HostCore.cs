@@ -322,7 +322,7 @@ sealed class HostCore
             await StartRecordingAsync(AutoRecordRequest(app), app);
             autoStarted = true;
             meetingSwitch = app == MeetingPresence.Teams && MeetingSwitchWatcher.CallWindow(teamsWindows) is { } call
-                ? new MeetingSwitchWatcher(call, MeetingSwitchWatcher.DefaultHold) : null;
+                ? new MeetingSwitchWatcher(call.Handle, MeetingSwitchWatcher.DefaultHold, call.Title) : null;
             if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindows, callWindows);
             Update(st => st with { AutoStartedBy = app, MeetingName = Settings.General.NameFromMeeting ? meetingTitle?.Best : null });
             HostLog.Write($"meeting started in {app}: recording automatically");
