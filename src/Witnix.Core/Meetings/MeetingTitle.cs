@@ -152,3 +152,37 @@ public sealed class MeetingSwitchWatcher(nint callWindow, TimeSpan hold, string?
     public static TeamsWindow? CallWindow(IReadOnlyList<TeamsWindow> windows) =>
         windows.FirstOrDefault(w => w.CallControls) is { Handle: not 0 } w ? w : null;
 }
+
+/// The Teams call a recording stopped in: it does not start another recording by itself. Teams
+/// joined without the microphone counts as in a meeting only while it makes sound, and a quiet
+/// stretch would otherwise read as the meeting over and the next voice as a new one. The call
+/// is over, and the next one records, when it is left (Teams' call audio closed for `hold`), its
+/// windows are gone, or another meeting shows call controls. Its windows are known by handle or
+/// by title (MeetingTitle.SameMeeting: the compact view comes and goes).
+public sealed class StoppedCall(TimeSpan hold)
+{
+    List<TeamsWindow> call = [];
+    DateTime? leaving;
+
+    /// While recording: the call windows now, kept for when it stops.
+    public void Recording(IReadOnlyList<TeamsWindow> windows, IReadOnlySet<nint> callWindows)
+    {
+        call = windows.Where(w => callWindows.Contains(w.Handle)).ToList();
+        leaving = null;
+    }
+
+    /// Idle: whether the call the last recording stopped in is still going on.
+    public bool Holds(IReadOnlyList<TeamsWindow> windows, bool? teamsStream, DateTime now)
+    {
+        if (call.Count == 0) return false;
+        bool Ours(TeamsWindow w) => call.Any(c => c.Handle == w.Handle || MeetingTitle.SameMeeting(w.Title, c.Title));
+        if (teamsStream == false)
+        {
+            leaving ??= now;
+            if (now - leaving >= hold) call = [];
+        }
+        else leaving = null;
+        if (!windows.Any(Ours) || windows.Any(w => w.CallControls && !Ours(w))) call = [];
+        return call.Count > 0;
+    }
+}

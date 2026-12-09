@@ -259,7 +259,8 @@ sealed class HostCore
     MeetingStartWatcher? startWatcher;
     MeetingTitleTracker? meetingTitle;
     MeetingSwitchWatcher? meetingSwitch;
-    bool autoStarted;
+    StoppedCall stoppedCall = new(MeetingSwitchWatcher.DefaultHold);
+    bool autoStarted, holdingLogged;
 
     /// Polled every 2 s, with the apps whose meeting has begun (MeetingPresence.Started), Teams'
     /// windows and which of them are calls (TeamsCallWindows), and whether Teams' call audio is open. Idle: starts a recording when
@@ -273,6 +274,8 @@ sealed class HostCore
         if (s.Recording == RecordingStatus.Recording)
         {
             startWatcher?.Recording();
+            stoppedCall.Recording(teamsWindows, callWindows);
+            holdingLogged = false;
             if (Settings.General.NameFromMeeting && meetingTitle is { } title)
             {
                 title.Sample(teamsWindows, callWindows);
@@ -292,6 +295,13 @@ sealed class HostCore
             startWatcher = null;
             return;
         }
+        if (stoppedCall.Holds(teamsWindows, teamsStream, DateTime.UtcNow) && meetingsStarted.Contains(MeetingPresence.Teams))
+        {
+            // the call the recording stopped in, still going on: Continue records more of it
+            if (!holdingLogged) HostLog.Write("the Teams call the recording stopped in goes on: not recording it again until it is left");
+            holdingLogged = true;
+            meetingsStarted = meetingsStarted.Where(a => a != MeetingPresence.Teams).ToHashSet(StringComparer.Ordinal);
+        }
         startWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
         if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, DateTime.UtcNow) is not { } app) return;
         await AutoStartAsync(app, teamsWindows, callWindows);
@@ -303,6 +313,7 @@ sealed class HostCore
     {
         if (State.Recording != RecordingStatus.Idle || Settings.General.AutoRecord) return true;
         startWatcher = null; // what it was seeing is forgotten: it starts afresh
+        stoppedCall = new(MeetingSwitchWatcher.DefaultHold);
         return false;
     }
 
