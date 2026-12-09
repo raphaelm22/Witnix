@@ -711,6 +711,19 @@
               </DataTemplate>
               <DataTemplate DataType="vm:RecordingItem">
                 <Border Classes="row" CornerRadius="8" Margin="12,1" Padding="12,0" Height="36" ToolTip.Tip="{Binding Subtitle}">
+                  <Border.ContextMenu>
+                    <ContextMenu Opening="OnRecordMenuOpening">
+                      <MenuItem Header="{l:T recording.find}" InputGesture="Ctrl+F" Click="OnFind"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
+                      <MenuItem Header="{l:T recording.undo}" InputGesture="Ctrl+Z" Click="OnUndo"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
+                      <MenuItem Header="{l:T recording.redo}" InputGesture="Ctrl+Y" Click="OnRedo"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
+                      <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
+                      <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
+                      <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
+                      <Separator />
+                      <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
+                    </ContextMenu>
+                  </Border.ContextMenu>
+                  
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                     <Ellipse Classes="state" Classes.done="{Binding HasTranscript}" Classes.working="{Binding IsWorking}" Classes.live="{Binding IsRecording}"
                              Width="8" Height="8" VerticalAlignment="Center" />
@@ -857,14 +870,14 @@
                         <v:IconView FillData="{StaticResource Icon.more.Fill}" Width="16" Height="16" />
                         <Button.Flyout>
                           <MenuFlyout Placement="BottomEdgeAlignedRight">
-                            <MenuItem Header="{l:T recording.find}" InputGesture="Ctrl+F" Command="{Binding ToggleFindCommand}" />
-                            <MenuItem Header="{l:T recording.undo}" InputGesture="Ctrl+Z" Command="{Binding UndoCommand}" />
-                            <MenuItem Header="{l:T recording.redo}" InputGesture="Ctrl+Y" Command="{Binding RedoCommand}" />
-                            <MenuItem Header="{l:T recording.export}" Click="OnExport" />
-                            <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath" />
-                            <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder" />
+                            <MenuItem Header="{l:T recording.find}" InputGesture="Ctrl+F" Command="{Binding ToggleFindCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="{l:T recording.undo}" InputGesture="Ctrl+Z" Command="{Binding UndoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="{l:T recording.redo}" InputGesture="Ctrl+Y" Command="{Binding RedoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
                             <Separator />
-                            <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}" />
+                            <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
                           </MenuFlyout>
                         </Button.Flyout>
                       </Button>

@@ -57,6 +57,15 @@ public sealed class App : Application
         var recording = false;
         var paused = false;
         MainViewModel? vm = null;
+        // the menu's icons: drawn in the theme's text color, again when the theme or the state changes
+        void Icons()
+        {
+            var text = Theming.Themes.Brush("Text");
+            show.Icon = MenuIcons.Render("recordings", text);
+            record.Icon = recording ? MenuIcons.Render("stop", text) : MenuIcons.Render("record", Theming.Themes.Brush("Record"));
+            pause.Icon = MenuIcons.Render(paused ? "play" : "pause", text);
+            quit.Icon = MenuIcons.Render("power", text);
+        }
         void Texts()
         {
             show.Header = Tr.Get("tray.open");
@@ -64,10 +73,12 @@ public sealed class App : Application
             pause.Header = Tr.Get(paused ? "tray.resume" : "tray.pause");
             pause.IsVisible = recording;
             quit.Header = Tr.Get("tray.quit");
+            Icons();
             tray.ToolTipText = recording ? TrayIcons.RecordingTip(Tr.Get(paused ? "tray.paused" : "tray.recording"), vm?.MeetingName, vm?.Elapsed) : "Witnix";
         }
         Texts();
         Tr.Instance.Changed += Texts;
+        Theming.Themes.Changed += Icons;
         tray.Clicked += (_, _) => window.ShowFromTray();
         window.RecordingChanged += r =>
         {
