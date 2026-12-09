@@ -486,6 +486,38 @@ public class MainWindowTests : IDisposable
     });
 
     [Fact]
+    public Task The_menus_icons_exist_and_draw() => Ui(async () =>
+    {
+        var (window, _, _) = await OpenAsync();
+        foreach (var name in new[] { "search", "undo", "redo", "export", "copy", "folder", "trash", "recordings", "record", "stop", "pause", "play", "power" })
+        {
+            Assert.NotNull(Theming.Themes.Icon(name));
+            var bitmap = MenuIcons.Render(name, Avalonia.Media.Brushes.Black);
+            var pixels = new byte[32 * 32 * 4];
+            var handle = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try { bitmap.CopyPixels(new PixelRect(0, 0, 32, 32), handle.AddrOfPinnedObject(), pixels.Length, 32 * 4); }
+            finally { handle.Free(); }
+            Assert.Contains(pixels.Where((_, i) => i % 4 == 3), a => a > 0); // something is drawn
+        }
+        if (Environment.GetEnvironmentVariable("WITNIX_SCREENSHOTS") is { } dir)
+        {
+            // a sheet of the menu icons, at 4x, for a look at the drawing
+            var names = new[] { "search", "undo", "redo", "export", "copy", "folder", "trash", "recordings", "record", "stop", "pause", "play", "power" };
+            var sheet = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(names.Length * 136 + 8, 144), new Vector(96, 96));
+            using (var ctx = sheet.CreateDrawingContext())
+            {
+                ctx.DrawRectangle(Theming.Themes.Brush("SurfaceLow"), null, new Rect(0, 0, sheet.PixelSize.Width, sheet.PixelSize.Height));
+                for (var i = 0; i < names.Length; i++)
+                    ctx.DrawImage(MenuIcons.Render(names[i], Theming.Themes.Brush("Text"), 128), new Rect(0, 0, 128, 128), new Rect(8 + i * 136, 8, 128, 128));
+            }
+#pragma warning disable CS0618 // as the other screenshots
+            sheet.Save(Path.Combine(dir, "menu-icons.png"));
+#pragma warning restore CS0618
+        }
+        window.Close();
+    });
+
+    [Fact]
     public Task Deleting_a_recording_lets_go_of_its_audio_first_and_a_failure_is_shown_not_thrown() => Ui(async () =>
     {
         var output = new FakePlayer();

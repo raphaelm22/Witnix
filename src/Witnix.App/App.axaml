@@ -419,7 +419,14 @@
       <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
       <Setter Property="Padding" Value="4" />
     </Style>
-    <Style Selector="MenuFlyoutPresenter MenuItem">
+    <Style Selector="ContextMenu">
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
+      <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter MenuItem, ContextMenu MenuItem">
       <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="Padding" Value="12,8" />
