@@ -82,6 +82,7 @@ sealed class RecordingSession : IAsyncDisposable
             metadata = folder.ReadMetadata() ?? throw new InvalidOperationException("The recording to continue has no metadata.");
             if (metadata.IsOpen) throw new InvalidOperationException("The recording to continue is still being recorded.");
             if (!folder.CanBeContinued()) throw new InvalidOperationException("Only a recording with WAV audio can be continued.");
+            WavJoiner.DeleteLeftovers(folder.Directory);
             partDir = PartDirectory(folder, metadata.Parts.Count + 1);
             if (Directory.Exists(partDir)) Directory.Delete(partDir, recursive: true); // left by a crash before any audio
             Directory.CreateDirectory(partDir);
@@ -141,18 +142,23 @@ sealed class RecordingSession : IAsyncDisposable
     /// then one recording again, longer. Also what recovers a part a crash interrupted.
     public static void FinishPart(RecordingFolder folder, RecordingMetadata metadata, string partDir, IReadOnlyDictionary<string, string> partFiles, DateTime stoppedAt)
     {
+        WavJoiner.DeleteLeftovers(folder.Directory);
         var before = (long)Math.Round(metadata.Parts[^1].Offset * AudioFile.SpeechRate);
         var added = partFiles.TryGetValue("combined", out var pc) ? WavJoiner.Frames(pc) : partFiles.Values.Select(WavJoiner.Frames).DefaultIfEmpty(0).Max();
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var joins = new List<(IReadOnlyList<(string? Path, long Frames)>, string)>();
         foreach (var (track, file) in new[] { ("mic", RecordingCapture.MicFile), ("system", RecordingCapture.SystemFile), ("combined", RecordingCapture.CombinedFile) })
         {
             var main = folder.AudioPath(track);
             var part = partFiles.GetValueOrDefault(track);
             if (main is null && part is null) continue;
             var dest = main ?? folder.PathOf(file);
-            WavJoiner.Join([(main, before), (part, added)], dest);
+            joins.Add(([(main, before), (part, added)], dest));
             files[track] = dest;
         }
+        // all tracks or none: if this fails the recording is as it was, and the part's audio is
+        // still in its folder (the part stays open, and joins at the next start of the Host)
+        WavJoiner.JoinAll(joins);
         metadata.EndPart(stoppedAt, added / (double)AudioFile.SpeechRate, files);
         folder.WriteMetadata(metadata);
         TryDelete(partDir);

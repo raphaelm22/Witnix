@@ -198,6 +198,14 @@ sealed class HostCore
             {
                 kept = await current.StopAsync(Settings.General.MinRecordingLength);
             }
+            catch (Exception e) when (current.IsContinuation && e is IOException or UnauthorizedAccessException)
+            {
+                // the new part's audio is safe in its folder, and RecoverAsync joins it at the next start
+                HostLog.Write($"the new part could not be joined to {current.Folder.Name}: {e.Message}");
+                NotifyRecordingChanged(current.Folder.Directory);
+                _ = RetryPendingPartAsync(current.Folder.Directory);
+                throw new IOException("The new part could not be added to the recording because its audio file is in use. The part is kept and is added shortly, or at the latest the next time Witnix starts.", e);
+            }
             finally
             {
                 Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null });
@@ -735,6 +743,46 @@ sealed class HostCore
             meta.Node["recovered"] = true;
             rec.WriteMetadata(meta);
             if (files.Count > 0 && !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))) Enqueue(dir);
+        }
+    }
+
+    internal static TimeSpan[] PartRetryDelays = [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
+
+    /// A part whose join failed (its audio was in use) stays in its folder and the recording looks
+    /// open: the join is tried again while the Host runs, so the recording does not wait for a restart.
+    internal async Task RetryPendingPartAsync(string dir)
+    {
+        foreach (var delay in PartRetryDelays)
+        {
+            try { await Task.Delay(delay, exit.Token); } catch (OperationCanceledException) { return; }
+            if (await TryJoinPendingPartAsync(dir)) return;
+        }
+    }
+
+    /// True when there is no pending part any more (joined now, or already).
+    internal async Task<bool> TryJoinPendingPartAsync(string dir)
+    {
+        await recordingGate.WaitAsync();
+        try
+        {
+            var rec = new RecordingFolder(dir);
+            if (rec.ReadMetadata() is not { IsContinuing: true } meta) return true;
+            if (session?.Folder.Directory == rec.Directory) return false;
+            try
+            {
+                await Task.Run(() => RecoverPart(rec, meta));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                HostLog.Write($"the pending part of {rec.Name} could not be joined yet: {e.Message}");
+                return false;
+            }
+            NotifyRecordingChanged(rec.Directory);
+            return true;
+        }
+        finally
+        {
+            recordingGate.Release();
         }
     }
 
