@@ -310,11 +310,15 @@ sealed class HostCore
     /// MCP server can start the Host on its own, and a meeting is never recorded unseen.
     public Func<bool>? UiRunning { get; set; }
 
+    /// Starts the app in the tray, its window hidden; set by Program (tests leave it null).
+    public Action? OpenUiInTray { get; set; }
+
     async Task AutoStartAsync(string app, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows)
     {
-        if (UiRunning?.Invoke() == false && RelaunchUi is { } openUi)
+        // in the tray, not the window: in a screen share, the window would show the recordings
+        if (UiRunning?.Invoke() == false && OpenUiInTray is { } openUi)
         {
-            HostLog.Write("meeting started with no window open: opening Witnix to show the recording");
+            HostLog.Write("meeting started with the app closed: opening Witnix in the tray to show the recording");
             openUi();
         }
         try

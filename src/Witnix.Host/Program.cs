@@ -30,7 +30,11 @@ var runner = new JobRunner(core, worker);
 core.Runner = runner;
 core.Worker = worker;
 var uiPath = Path.Combine(AppContext.BaseDirectory, "Witnix.exe");
-if (File.Exists(uiPath)) core.RelaunchUi = () => Process.Start(new ProcessStartInfo(uiPath) { UseShellExecute = false })?.Dispose();
+if (File.Exists(uiPath))
+{
+    core.RelaunchUi = () => Process.Start(new ProcessStartInfo(uiPath) { UseShellExecute = false })?.Dispose();
+    core.OpenUiInTray = () => Process.Start(new ProcessStartInfo(uiPath, "--tray") { UseShellExecute = false })?.Dispose();
+}
 var session = Process.GetCurrentProcess().SessionId;
 core.UiRunning = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(uiPath)).Any(p => p.SessionId == session);
 
