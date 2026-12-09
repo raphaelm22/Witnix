@@ -75,7 +75,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.CompletedTask;
     }
     public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
-    public Task SaveNotesAsync(string d, string n, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
+    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
     public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
     public Task<string?> GetSelfSpeakerAsync(string d, CancellationToken ct = default) => Task.FromResult(Self);
     public Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default) => Task.FromResult(LiveSoFar);

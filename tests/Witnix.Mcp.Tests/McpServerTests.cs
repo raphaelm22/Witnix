@@ -206,6 +206,7 @@ public sealed class McpServerTests : IAsyncDisposable
 
         Assert.True((await Call("add_notes", new() { ["recording_id"] = "live", ["text"] = "x" })).IsError); // nothing being recorded
         Assert.True((await Call("add_notes", new() { ["recording_id"] = rec.Id, ["text"] = "  " })).IsError);
+        Assert.True((await Call("add_notes", new() { ["recording_id"] = rec.Id, ["text"] = new string('x', MeetingNotes.MaxText + 1) })).IsError); // too long
     }
 
     [Fact]

@@ -358,13 +358,13 @@ sealed class HostCore
     readonly Lock notesGate = new();
     readonly AddedNotes addedNotes = new(AddedNotes.DefaultWindow);
 
-    /// The notes as the app saves them. A block an agent added a moment ago, which the app had
-    /// not read yet when it saved, is kept (AddedNotes).
-    public void SaveNotes(string dir, string notes)
+    /// The notes as the app saves them. A block an agent added that the app had not read yet
+    /// when it saved (not in `loaded`) is kept; one it had read is the user's to edit or remove.
+    public void SaveNotes(string dir, string notes, string? loaded = null)
     {
         lock (notesGate)
         {
-            notes = addedNotes.Keep(dir, notes, DateTime.UtcNow);
+            notes = addedNotes.Keep(dir, notes, loaded, DateTime.UtcNow);
             AtomicFile.WriteAllText(new RecordingFolder(dir).PathOf(RecordingFolder.NotesFile), notes);
         }
         NotifyRecordingChanged(dir);
@@ -374,6 +374,7 @@ sealed class HostCore
     public void AddNotes(string dir, string? title, string author, string text)
     {
         if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("There is no text to add.");
+        if (text.Length > MeetingNotes.MaxText) throw new ArgumentException($"The text is too long: at most {MeetingNotes.MaxText:N0} characters.");
         var folder = new RecordingFolder(dir);
         if (folder.ReadMetadata() is null) throw new InvalidOperationException("Not a recording: " + dir);
         lock (notesGate)

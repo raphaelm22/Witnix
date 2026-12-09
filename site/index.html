@@ -40,7 +40,7 @@
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Witnix",
-  "description": "Records calls (tested with Microsoft Teams; other call apps through the same system-audio capture), transcribes them locally with Whisper, identifies speakers and remembers voices across meetings, and lets AI tools query the meetings through an MCP server that reads your recordings and changes nothing; its only action is turning on live transcription, after asking you.",
+  "description": "Records calls (tested with Microsoft Teams; other call apps through the same system-audio capture), transcribes them locally with Whisper, identifies speakers and remembers voices across meetings, and lets AI tools query the meetings through an MCP server that reads your recordings and changes nothing in them; its only actions are adding to a meeting's notes when you ask (after your own, under a heading with its name) and turning on live transcription, after asking you.",
   "url": "https://raphaelm22.github.io/Witnix/",
   "downloadUrl": "https://github.com/raphaelm22/Witnix/releases/latest",
   "image": "https://raphaelm22.github.io/Witnix/img/og.png",
@@ -153,7 +153,7 @@
           <ul class="tool-list" aria-label="Supported AI tools">
             <li>Claude Code</li><li>Claude Desktop</li><li>VS Code (Copilot)</li><li>Cursor</li><li>Windsurf</li><li>Codex</li><li>Gemini CLI</li>
           </ul>
-          <p class="feature__note"><svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#shield"/></svg>It reads your recordings and changes nothing; its only action is turning on live transcription, after asking you. What a tool reads goes to its own AI service.</p>
+          <p class="feature__note"><svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#shield"/></svg>It reads your recordings and changes nothing in them; its only actions are adding to a meeting's notes when you ask (after your own, under a heading with its name) and turning on live transcription, after asking you. What a tool reads goes to its own AI service.</p>
         </article>
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#local-private"/></svg></span>
@@ -389,7 +389,7 @@
         </details>
         <details>
           <summary>How does the AI integration work?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>Witnix includes an MCP server. Set it up for Claude Code or Desktop, VS Code (Copilot), Cursor, Windsurf, Codex or Gemini CLI with one click in the settings, and they can list your meetings, read and quote transcripts and write minutes. It reads your recordings and changes nothing; its only action is turning on live transcription, after asking you. During a meeting, the AI can read it so far when live transcription is on; when it is off, the AI is told to ask you before turning it on.</p></div>
+          <div class="faq__body"><p>Witnix includes an MCP server. Set it up for Claude Code or Desktop, VS Code (Copilot), Cursor, Windsurf, Codex or Gemini CLI with one click in the settings, and they can list your meetings, read and quote transcripts and write minutes. It reads your recordings and changes nothing in them; its only actions are adding to a meeting's notes when you ask (after your own, under a heading with its name) and turning on live transcription, after asking you. During a meeting, the AI can read it so far when live transcription is on; when it is off, the AI is told to ask you before turning it on.</p></div>
         </details>
         <details>
           <summary>Is my voice profile stored anywhere?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>

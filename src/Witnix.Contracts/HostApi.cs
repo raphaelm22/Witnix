@@ -47,7 +47,10 @@ public partial interface IHostApi
     /// Replaces one segment's text, keeping the first original as original_text.
     Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default);
 
-    Task SaveNotesAsync(string recordingDirectory, string notes, CancellationToken ct = default);
+    /// The notes as the user left them. `loaded` is what the app last read from the file (or
+    /// saved): a block an agent added that it had not read yet is kept, one it had read and the
+    /// user edited or removed stays edited or removed.
+    Task SaveNotesAsync(string recordingDirectory, string notes, string? loaded = null, CancellationToken ct = default);
 
     /// Adds text at the end of a recording's notes, under a heading with the title, the author
     /// (an AI agent, through the MCP server) and the time. What is there is never changed.

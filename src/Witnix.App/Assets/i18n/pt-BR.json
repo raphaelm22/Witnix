@@ -226,7 +226,7 @@
   "check.worker": "Processamento",
   "check.worker.failed": "O processo de inferência não iniciou: {0}",
   "settings.section.ai": "Integração com IA (MCP)",
-  "settings.ai.hint": "Deixa ferramentas de IA consultarem suas gravações: perguntar o que foi decidido, ler transcrições, gerar atas e tarefas. Ele lê suas gravações e não altera nada, exceto ligar a transcrição ao vivo depois de pedir sua permissão. O que a ferramenta ler vai para o serviço de IA dela.",
+  "settings.ai.hint": "Deixa ferramentas de IA consultarem suas gravações: perguntar o que foi decidido, ler transcrições, gerar atas e tarefas. Ele lê suas gravações e não altera nada nelas, exceto duas coisas: pode acrescentar às notas de uma reunião quando você pedir (depois das suas notas, sob um título com o nome dele) e ligar a transcrição ao vivo depois de pedir sua permissão. O que a ferramenta ler vai para o serviço de IA dela.",
   "mcp.status.not_found": "Não encontrado neste computador",
   "mcp.status.available": "Não instalado",
   "mcp.status.installed": "Instalado",

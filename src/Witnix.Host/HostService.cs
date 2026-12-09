@@ -78,8 +78,8 @@ sealed class HostService : IHostApi, IDisposable
     public Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default) =>
         Task.Run(() => core.EditSegment(recordingDirectory, index, text), ct);
 
-    public Task SaveNotesAsync(string recordingDirectory, string notes, CancellationToken ct = default) =>
-        Task.Run(() => core.SaveNotes(recordingDirectory, notes), ct);
+    public Task SaveNotesAsync(string recordingDirectory, string notes, string? loaded = null, CancellationToken ct = default) =>
+        Task.Run(() => core.SaveNotes(recordingDirectory, notes, loaded), ct);
 
     public Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct = default) =>
         Task.Run(() => core.AddNotes(recordingDirectory, title, author, text), ct);

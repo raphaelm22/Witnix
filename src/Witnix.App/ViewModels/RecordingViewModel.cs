@@ -536,8 +536,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     async Task SaveNotesAsync()
     {
         if (Notes == savedNotes) return;
+        var loaded = savedNotes; // what these notes were made from: an agent's block not in it is kept
         savedNotes = Notes;
-        await host.SaveNotesAsync(Folder.Directory, Notes);
+        await host.SaveNotesAsync(Folder.Directory, Notes, loaded);
     }
 
     [RelayCommand]

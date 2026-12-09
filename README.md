@@ -83,7 +83,7 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 2. **Transcribe.** After Stop, or while recording if you turn live transcription on, Whisper large-v3-turbo turns speech into text. It runs on an NVIDIA GPU (whisper.cpp with CUDA), an Intel GPU (OpenVINO) or the CPU.
 3. **Identify speakers.** Speaker diarization (pyannote community-1, reimplemented in .NET) splits the conversation by speaker. With voice profiles on, people you have named before are recognised in later meetings.
 4. **Review and search.** Play, correct, tag, annotate and export the transcript, and search all meetings by text or by meaning.
-5. **Ask your AI.** The MCP server lets AI tools read your meetings.
+5. **Ask your AI.** The MCP server lets AI tools read your meetings and add to their notes.
 
 The app runs as three processes (UI, capture, inference), so a GPU driver hang cannot take the recording with it.
 
@@ -95,14 +95,14 @@ The app runs as three processes (UI, capture, inference), so a GPU driver hang c
 - **No telemetry, no Witnix account.** The app sends no usage data anywhere.
 - **Voice profiles are opt-in**, because voice embeddings are biometric data. You can manage and delete them in the settings.
 - **The Hugging Face token lives in the Windows Credential Manager**, not in a settings file.
-- **The MCP server only reads your recordings** (its one action is turning on live transcription, after asking you) and runs locally, started by your AI tool. What the AI tool then does with the text it reads depends on that tool.
+- **The MCP server reads your recordings** (its only actions are adding to a meeting's notes when you ask, and turning on live transcription, after asking you) and runs locally, started by your AI tool. What the AI tool then does with the text it reads depends on that tool.
 
 ## Use your meetings with Claude, Copilot and Cursor (MCP)
 
 Witnix includes an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server, so AI tools can answer questions about your meetings, quote them and write minutes.
 
 - **One-click setup** from the settings for Claude Code and Claude Desktop, VS Code (GitHub Copilot), Cursor, Windsurf, Codex and Gemini CLI. Any other MCP client takes the copied configuration.
-- **Reads, never edits.** The AI can list, search and read your recordings, including by your tags.
+- **Reads, and adds notes when asked.** The AI can list, search and read your recordings, including by your tags. Its one change is adding to a meeting's notes when you ask (`add_notes`): after your own notes, under a heading with its name and the time, never changing what is there. Transcripts and audio are never changed.
 - **Live meetings.** While a meeting is being recorded, the AI can read it so far (`get_transcript('live')`) once live transcription is on; when it is off, the AI is told to ask you first and can turn it on for you (`start_live_transcription`).
 
 Example questions: "What did we decide in yesterday's planning meeting?", "List the action items from my last call with the design team", "Write minutes for this meeting".

@@ -7,8 +7,8 @@ using Witnix.Core.Search;
 
 namespace Witnix.Mcp;
 
-/// The recordings as the AI sees them: read straight from the recording folders (read-only;
-/// the Host stays their only writer), semantic search and the meeting being recorded through
+/// The recordings as the AI sees them: read straight from the recording folders (never written
+/// here; notes are added through the Host, their only writer), semantic search and the meeting being recorded through
 /// the Host. Text is in English for the model; speaker names are the ones given in the app.
 sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? semantic, ILiveTranscripts? live = null, INotesWriter? notes = null)
 {
@@ -126,13 +126,13 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         "If the user wants to follow this meeting as it goes, ask them; when they agree, call start_live_transcription and read get_transcript('live') about 20 s later " +
         "(longer when much was already recorded: it catches up from the start). Otherwise the full transcript, with speakers, comes after the recording stops.";
 
-    /// start_live_transcription: on, for the meeting being recorded.
     /// add_notes: "live" (and "latest" while a meeting is being recorded) is the meeting being
     /// recorded; any other id a finished recording.
     public async Task<string> AddNotesAsync(string id, string? title, string author, string text, CancellationToken ct)
     {
         if (notes is null) throw new McpException("Notes cannot be added here.");
         if (string.IsNullOrWhiteSpace(text)) throw new McpException("text is empty: there is nothing to add.");
+        if (text.Length > MeetingNotes.MaxText) throw new McpException($"text is too long ({text.Length:N0} characters): add at most {MeetingNotes.MaxText:N0} at a time.");
         id = id.Trim();
         var isLive = id.Equals(LiveId, StringComparison.OrdinalIgnoreCase);
         var now = isLive || id.Equals(Latest, StringComparison.OrdinalIgnoreCase) ? await LiveAsync(ct) : null;
@@ -156,6 +156,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         return $"Added to the notes of '{name}' ({started.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}), after what was there.";
     }
 
+    /// start_live_transcription: on, for the meeting being recorded.
     public async Task<string> StartLiveAsync(CancellationToken ct)
     {
         var now = await LiveAsync(ct)
