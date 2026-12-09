@@ -152,11 +152,13 @@ public sealed class UiSettings
     /// The first-run guide was finished or skipped (it does not open again by itself).
     public bool SetupDone { get; set; }
 
-    /// Where the "recording started" notice appears: -1 on the screen of the meeting (else the
-    /// main one), or the position of a screen in the system's list (0 is the main one).
-    public int NoticeScreen { get; set; } = AutoScreen;
+    /// Where the "recording started" notice appears: OtherScreen, a screen without the meeting
+    /// (the meeting's own when there is only one), MeetingScreen, or the position of a screen in
+    /// the system's list (0 is the main one). Not on the meeting's screen by default: that is the
+    /// one that gets shared.
+    public int NoticeScreen { get; set; } = OtherScreen;
 
-    public const int AutoScreen = -1;
+    public const int MeetingScreen = -1, OtherScreen = -2;
 
     public NoticeCorner NoticeCorner { get; set; } = NoticeCorner.BottomRight;
 

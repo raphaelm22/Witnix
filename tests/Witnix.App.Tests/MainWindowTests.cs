@@ -1209,17 +1209,34 @@ public class MainWindowTests : IDisposable
     {
         var store = new FakeSettingsStore();
         var vm = new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store, screens: ["Screen 1 (main)", "Screen 2"]);
-        Assert.Equal(UiSettings.AutoScreen, vm.NoticeScreen.Value); // by default: where the meeting is
+        Assert.Equal(UiSettings.OtherScreen, vm.NoticeScreen.Value); // by default: not where the meeting is (it may be shared)
         Assert.Equal(NoticeCorner.BottomRight, vm.NoticeCorner.Value);
-        Assert.Equal(3, vm.NoticeScreens.Count);
+        Assert.Equal(4, vm.NoticeScreens.Count);
 
-        vm.NoticeScreen = vm.NoticeScreens[2];
+        vm.NoticeScreen = vm.NoticeScreens[3];
         vm.NoticeCorner = vm.NoticeCorners.Single(c => c.Value == NoticeCorner.TopLeft);
         var saved = vm.Apply(new AppSettings());
         Assert.Equal(1, saved.Ui.NoticeScreen);
         Assert.Equal(NoticeCorner.TopLeft, saved.Ui.NoticeCorner);
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public void A_notice_stays_off_the_screen_that_has_the_meeting()
+    {
+        PixelRect[] two = [new(0, 0, 2560, 1440), new(2560, 0, 1920, 1080)];
+        (int, int)? onFirst = (1000, 700), onSecond = (3000, 500);
+        // by default: the other screen, whichever has the meeting
+        Assert.Equal(1, NoticePlacement.ScreenIndex(two, 0, UiSettings.OtherScreen, onFirst));
+        Assert.Equal(0, NoticePlacement.ScreenIndex(two, 0, UiSettings.OtherScreen, onSecond));
+        // one screen only, or the meeting not found: the main one
+        Assert.Equal(0, NoticePlacement.ScreenIndex(two[..1], 0, UiSettings.OtherScreen, (100, 100)));
+        Assert.Equal(0, NoticePlacement.ScreenIndex(two, 0, UiSettings.OtherScreen, null));
+        // the meeting's screen, or one picked by hand
+        Assert.Equal(1, NoticePlacement.ScreenIndex(two, 0, UiSettings.MeetingScreen, onSecond));
+        Assert.Equal(1, NoticePlacement.ScreenIndex(two, 0, 1, onFirst));
+        Assert.Equal(0, NoticePlacement.ScreenIndex(two, 0, 5, onFirst)); // a screen that is gone: as if none was picked, here the meeting's
+    }
 
     [Fact]
     public void A_notice_goes_to_the_chosen_corner_of_the_work_area()

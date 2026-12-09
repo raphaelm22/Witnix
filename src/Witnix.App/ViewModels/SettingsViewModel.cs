@@ -173,7 +173,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null,
         IReadOnlyList<string>? screens = null)
     {
-        NoticeScreens = [new(Tr.Get("settings.notice.screen.auto"), UiSettings.AutoScreen), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
+        NoticeScreens = [new(Tr.Get("settings.notice.screen.other"), UiSettings.OtherScreen), new(Tr.Get("settings.notice.screen.auto"), UiSettings.MeetingScreen), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
         original = settings;
         this.store = store;
         Mcp = mcp ?? McpIntegrationViewModel.ForCurrentUser();

@@ -292,6 +292,7 @@
   "settings.meeting_end.hint": "Quando a janela da reunião do Teams fecha e a gravação continua, aparece uma pergunta para parar.",
   "settings.notice": "Onde aparece o aviso de \"gravação iniciada\": a tela e o canto.",
   "settings.notice.main": "principal",
+  "settings.notice.screen.other": "Uma tela sem a reunião",
   "settings.notice.screen.auto": "Tela da reunião",
   "settings.notice.screen": "Tela {0}",
   "settings.notice.bottom_right": "Inferior direito",
