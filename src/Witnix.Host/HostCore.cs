@@ -679,10 +679,33 @@ sealed class HostCore
             if (string.Equals(dir, State.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) continue; // still recording
             if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
             Queue.Complete(dir);
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            try { DeleteFolder(dir); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                HostLog.Write($"could not delete {Path.GetFileName(dir)}: {e.Message}");
+                throw;
+            }
+            HostLog.Write($"recording deleted: {Path.GetFileName(dir)}");
             NotifyRecordingChanged(dir);
         }
         Update(s => s);
+    }
+
+    /// A folder whose audio something still has open (the player, a scanner) is deleted a moment later.
+    static void DeleteFolder(string dir)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 9)
+            {
+                Thread.Sleep(200);
+            }
+        }
     }
 
     public async Task ShutdownAsync()

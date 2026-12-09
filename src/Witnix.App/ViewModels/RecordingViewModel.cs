@@ -664,4 +664,7 @@ public interface IAudioPlayer
 
     void Play(string path, double fromSeconds);
     void Pause();
+
+    /// Stops and lets go of the audio file, so it can be deleted or replaced.
+    void Release();
 }

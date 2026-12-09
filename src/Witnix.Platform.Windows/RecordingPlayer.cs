@@ -65,11 +65,17 @@ public sealed class RecordingPlayer : IDisposable
         w.Dispose();
     }
 
-    public void Dispose()
+    /// Stops and closes the audio file, so the recording can be deleted.
+    public void Release()
     {
         Pause();
         reader?.Dispose();
+        reader = null;
+        loadedPath = null;
+        provider = null;
     }
+
+    public void Dispose() => Release();
 
     /// The file through the time stretch, as float samples for WASAPI.
     sealed class StretchProvider(AudioReader reader, double speed) : IWaveProvider

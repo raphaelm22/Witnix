@@ -583,6 +583,7 @@ public sealed partial class MainWindow : Window
 
         public void Play(string path, double fromSeconds) => player.Play(path, fromSeconds);
         public void Pause() => player.Pause();
+        public void Release() => player.Release();
         public void Dispose() => player.Dispose();
     }
 }

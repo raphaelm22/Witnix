@@ -148,6 +148,7 @@
   "warning.conferencing_per_app": "Teams, Zoom e outros apps de chamada não deixam capturar o áudio da chamada por app (só os avisos sonoros). Para gravar a chamada, use todo o áudio do sistema.",
   "error.choose_app": "Escolha pelo menos um app, ou grave todo o áudio do sistema.",
   "error.record": "Não foi possível gravar: {0}",
+  "error.delete": "Não foi possível excluir a gravação: {0}",
   "error.record_refused": "Não foi possível gravar: o Windows recusou abrir o áudio ({0}). Se acontece com todos os dispositivos, um programa de segurança pode estar bloqueando a captura de áudio do Witnix: peça para marcar o Witnix como confiável.",
   "error.start": "Não foi possível iniciar o Witnix: {0}",
   "update.ready": "A versão {0} foi baixada e será instalada quando você sair.",

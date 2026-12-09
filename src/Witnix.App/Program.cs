@@ -11,6 +11,7 @@ static class Program
         // must run first: install, update and uninstall hooks exit here
         VelopackApp.Build().Run();
         if (!SingleInstance.Claim()) return; // the running one shows its window
+        AppLog.Hook();
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
