@@ -177,6 +177,39 @@ public class WavJoinerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_the_player_has_open_is_still_replaced_and_the_player_keeps_its_old_audio()
+    {
+        var first = await Tone("combined_audio.wav", 16000, 0.5f);
+        var second = await Tone("part.wav", 8000, -0.25f);
+        using var player = new AudioReader(first); // the app's player keeps the file open after playing it
+
+        WavJoiner.Join([(first, 16000), (second, 8000)], first);
+
+        Assert.Equal(24000, WavJoiner.Frames(first));
+        Assert.Equal(-0.25f, AudioFile.ReadWav(first).Samples[23999], 3);
+        Assert.Equal(16000, player.Frames); // what it had open is the old file
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Tracks_are_joined_all_or_none()
+    {
+        var mic = await Tone("mic_audio.wav", 16000, 0.5f);
+        var combined = await Tone("combined_audio.wav", 16000, 0.5f);
+        var part = await Tone("part.wav", 8000, -0.25f);
+        var bad = Path.Combine(dir, "bad.wav");
+        File.WriteAllText(bad, new string('x', 5000)); // not a WAV
+
+        Assert.ThrowsAny<Exception>(() => WavJoiner.JoinAll([
+            ([(mic, 16000), (part, 8000)], mic),
+            ([(combined, 16000), (bad, 8000)], combined)]));
+
+        Assert.Equal(16000, WavJoiner.Frames(mic)); // the first track was not left longer than the second
+        Assert.Equal(16000, WavJoiner.Frames(combined));
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"));
+    }
+
+    [Fact]
     public async Task A_file_longer_than_its_part_is_cut_and_a_shorter_one_padded()
     {
         var a = await Tone("a.wav", 1000, 0.5f);

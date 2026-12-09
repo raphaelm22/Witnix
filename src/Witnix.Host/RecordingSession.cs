@@ -144,15 +144,19 @@ sealed class RecordingSession : IAsyncDisposable
         var before = (long)Math.Round(metadata.Parts[^1].Offset * AudioFile.SpeechRate);
         var added = partFiles.TryGetValue("combined", out var pc) ? WavJoiner.Frames(pc) : partFiles.Values.Select(WavJoiner.Frames).DefaultIfEmpty(0).Max();
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var joins = new List<(IReadOnlyList<(string? Path, long Frames)>, string)>();
         foreach (var (track, file) in new[] { ("mic", RecordingCapture.MicFile), ("system", RecordingCapture.SystemFile), ("combined", RecordingCapture.CombinedFile) })
         {
             var main = folder.AudioPath(track);
             var part = partFiles.GetValueOrDefault(track);
             if (main is null && part is null) continue;
             var dest = main ?? folder.PathOf(file);
-            WavJoiner.Join([(main, before), (part, added)], dest);
+            joins.Add(([(main, before), (part, added)], dest));
             files[track] = dest;
         }
+        // all tracks or none: if this fails the recording is as it was, and the part's audio is
+        // still in its folder (the part stays open, and joins at the next start of the Host)
+        WavJoiner.JoinAll(joins);
         metadata.EndPart(stoppedAt, added / (double)AudioFile.SpeechRate, files);
         folder.WriteMetadata(metadata);
         TryDelete(partDir);

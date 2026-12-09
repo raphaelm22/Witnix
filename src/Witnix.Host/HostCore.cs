@@ -198,6 +198,13 @@ sealed class HostCore
             {
                 kept = await current.StopAsync(Settings.General.MinRecordingLength);
             }
+            catch (Exception e) when (current.IsContinuation && e is IOException or UnauthorizedAccessException)
+            {
+                // the new part's audio is safe in its folder, and RecoverAsync joins it at the next start
+                HostLog.Write($"the new part could not be joined to {current.Folder.Name}: {e.Message}");
+                NotifyRecordingChanged(current.Folder.Directory);
+                throw new IOException("The new part could not be added to the recording because its audio file is in use. The part is kept and is added the next time Witnix starts.", e);
+            }
             finally
             {
                 Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null });

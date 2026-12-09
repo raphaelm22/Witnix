@@ -10,41 +10,122 @@ public static class WavJoiner
 {
     const int HeaderSize = 44;
 
-    /// Each piece is a file (or null: silence) and its length in frames: a file is cut or padded
-    /// to it. Written to dest.tmp first, then moved over dest (dest may be one of the pieces).
-    public static void Join(IReadOnlyList<(string? Path, long Frames)> pieces, string dest)
+    public static void Join(IReadOnlyList<(string? Path, long Frames)> pieces, string dest) => JoinAll([(pieces, dest)]);
+
+    /// Joins several tracks, all or none: each is written to dest.tmp first, and only when every
+    /// one is ready are they put over their dests (a dest may be one of its pieces). A failure
+    /// leaves every dest as it was, so the tracks never end up with different lengths.
+    /// Each piece is a file (or null: silence) and its length in frames: a file is cut or padded to it.
+    public static void JoinAll(IReadOnlyList<(IReadOnlyList<(string? Path, long Frames)> Pieces, string Dest)> tracks)
     {
-        var tmp = dest + ".tmp";
-        var total = pieces.Sum(p => p.Frames);
-        using (var output = new FileStream(tmp, FileMode.Create, FileAccess.Write))
+        var written = new List<(string Tmp, string Dest)>();
+        try
         {
-            output.Write(Header(total));
-            var buffer = new byte[1 << 16];
-            foreach (var (path, frames) in pieces)
+            foreach (var (pieces, dest) in tracks)
             {
-                var left = frames * 2;
-                if (path is not null && File.Exists(path))
-                {
-                    using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    input.Position = DataOffset(input);
-                    while (left > 0)
-                    {
-                        var n = input.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
-                        if (n == 0) break;
-                        output.Write(buffer, 0, n);
-                        left -= n;
-                    }
-                }
-                Array.Clear(buffer);
+                var tmp = dest + ".tmp";
+                written.Add((tmp, dest));
+                Write(pieces, tmp);
+            }
+        }
+        catch
+        {
+            foreach (var (tmp, _) in written) TryDelete(tmp);
+            throw;
+        }
+        var replaced = new List<(string Dest, string? Old)>();
+        try
+        {
+            foreach (var (tmp, dest) in written) replaced.Add((dest, Replace(tmp, dest)));
+        }
+        catch
+        {
+            foreach (var (dest, old) in replaced)
+                if (old is not null)
+                    try { File.Move(old, dest, overwrite: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            foreach (var (tmp, _) in written) TryDelete(tmp);
+            throw;
+        }
+        foreach (var (_, old) in replaced)
+            if (old is not null) TryDelete(old);
+    }
+
+    static void Write(IReadOnlyList<(string? Path, long Frames)> pieces, string tmp)
+    {
+        var total = pieces.Sum(p => p.Frames);
+        using var output = new FileStream(tmp, FileMode.Create, FileAccess.Write);
+        output.Write(Header(total));
+        var buffer = new byte[1 << 16];
+        foreach (var (path, frames) in pieces)
+        {
+            var left = frames * 2;
+            if (path is not null && File.Exists(path))
+            {
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                input.Position = DataOffset(input);
                 while (left > 0)
                 {
-                    var n = (int)Math.Min(buffer.Length, left);
+                    var n = input.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
+                    if (n == 0) break;
                     output.Write(buffer, 0, n);
                     left -= n;
                 }
             }
+            Array.Clear(buffer);
+            while (left > 0)
+            {
+                var n = (int)Math.Min(buffer.Length, left);
+                output.Write(buffer, 0, n);
+                left -= n;
+            }
         }
-        File.Move(tmp, dest, overwrite: true);
+    }
+
+    /// Puts tmp in dest's place; returns where the old dest went (null when there was none).
+    /// Windows refuses to replace a file that anything has open, even one opened with
+    /// FileShare.Delete (the app's player keeps the recording's audio open after playing it),
+    /// but it lets such a file be renamed: the old one is moved aside, then tmp takes its name.
+    /// The holder keeps reading the old file, and its deletion waits for it to close.
+    static string? Replace(string tmp, string dest)
+    {
+        string? old = null;
+        if (File.Exists(dest))
+        {
+            old = dest + "." + Guid.NewGuid().ToString("N")[..8] + ".old";
+            Retry(() => File.Move(dest, old));
+        }
+        try
+        {
+            Retry(() => File.Move(tmp, dest));
+        }
+        catch
+        {
+            if (old is not null) File.Move(old, dest);
+            throw;
+        }
+        return old;
+    }
+
+    // an antivirus scan or the search indexer may hold a new file for a moment
+    static void Retry(Action action)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 10)
+            {
+                Thread.Sleep(200);
+            }
+        }
+    }
+
+    static void TryDelete(string path)
+    {
+        try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// Frames in a 16-bit mono WAV (0 for none).
