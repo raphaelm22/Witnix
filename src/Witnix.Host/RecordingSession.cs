@@ -82,6 +82,7 @@ sealed class RecordingSession : IAsyncDisposable
             metadata = folder.ReadMetadata() ?? throw new InvalidOperationException("The recording to continue has no metadata.");
             if (metadata.IsOpen) throw new InvalidOperationException("The recording to continue is still being recorded.");
             if (!folder.CanBeContinued()) throw new InvalidOperationException("Only a recording with WAV audio can be continued.");
+            WavJoiner.DeleteLeftovers(folder.Directory);
             partDir = PartDirectory(folder, metadata.Parts.Count + 1);
             if (Directory.Exists(partDir)) Directory.Delete(partDir, recursive: true); // left by a crash before any audio
             Directory.CreateDirectory(partDir);
@@ -141,6 +142,7 @@ sealed class RecordingSession : IAsyncDisposable
     /// then one recording again, longer. Also what recovers a part a crash interrupted.
     public static void FinishPart(RecordingFolder folder, RecordingMetadata metadata, string partDir, IReadOnlyDictionary<string, string> partFiles, DateTime stoppedAt)
     {
+        WavJoiner.DeleteLeftovers(folder.Directory);
         var before = (long)Math.Round(metadata.Parts[^1].Offset * AudioFile.SpeechRate);
         var added = partFiles.TryGetValue("combined", out var pc) ? WavJoiner.Frames(pc) : partFiles.Values.Select(WavJoiner.Frames).DefaultIfEmpty(0).Max();
         var files = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -192,6 +192,19 @@ public class WavJoinerTests : IDisposable
     }
 
     [Fact]
+    public void Leftovers_of_an_earlier_join_are_removed_and_the_audio_is_not()
+    {
+        File.WriteAllText(Path.Combine(dir, "combined_audio.wav"), "keep");
+        File.WriteAllText(Path.Combine(dir, "combined_audio.wav.1a2b3c4d.old"), "x");
+        File.WriteAllText(Path.Combine(dir, "mic_audio.wav.tmp"), "x");
+        File.WriteAllText(Path.Combine(dir, "metadata.json"), "keep");
+
+        WavJoiner.DeleteLeftovers(dir);
+
+        Assert.Equal(["combined_audio.wav", "metadata.json"], Directory.GetFiles(dir).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
     public async Task Tracks_are_joined_all_or_none()
     {
         var mic = await Tone("mic_audio.wav", 16000, 0.5f);

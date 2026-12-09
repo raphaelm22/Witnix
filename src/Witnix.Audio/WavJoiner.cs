@@ -123,6 +123,15 @@ public static class WavJoiner
         }
     }
 
+    /// Removes what an earlier join left in a recording's folder: the old tracks it moved aside
+    /// (their deletion waited for a reader) and half-written ones.
+    public static void DeleteLeftovers(string directory)
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (var pattern in new[] { "*.wav.????????.old", "*.wav.tmp" })
+            foreach (var f in Directory.GetFiles(directory, pattern)) TryDelete(f);
+    }
+
     static void TryDelete(string path)
     {
         try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
