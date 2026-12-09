@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Witnix.Core.Settings;
 
 namespace Witnix.App.Views;
 
@@ -17,8 +18,14 @@ public sealed partial class AutoRecordWindow : Window
 
     public AutoRecordWindow() : this("", null, null) { }
 
-    public AutoRecordWindow(string message, Action? open, Action? stop)
+    readonly UiSettings ui = new();
+    readonly (int X, int Y)? meetingAt;
+
+    /// ui: where to show it (the screen and the corner); meetingAt: where the meeting is, in pixels.
+    public AutoRecordWindow(string message, Action? open, Action? stop, UiSettings? ui = null, (int X, int Y)? meetingAt = null)
     {
+        this.ui = ui ?? new UiSettings();
+        this.meetingAt = meetingAt;
         InitializeComponent();
         Message.Text = message;
         this.open = open;
@@ -39,15 +46,14 @@ public sealed partial class AutoRecordWindow : Window
 
     public string MessageText => Message.Text ?? "";
 
-    /// Bottom right of the screen's work area, where the tray is on a usual taskbar.
+    /// A corner of a screen's work area: by default the bottom right of the meeting's screen,
+    /// where the tray is on a usual taskbar.
     void PlaceAboveTray()
     {
-        if ((Screens.Primary ?? Screens.All.FirstOrDefault()) is not { } screen) return;
-        var area = screen.WorkingArea;
+        if (NoticePlacement.ScreenFor(Screens.All, Screens.Primary, ui.NoticeScreen, meetingAt) is not { } screen) return;
         var scale = screen.Scaling;
         var size = new PixelSize((int)(Bounds.Width * scale), (int)(Bounds.Height * scale));
-        var margin = (int)(12 * scale);
-        Position = new PixelPoint(area.Right - size.Width - margin, area.Bottom - size.Height - margin);
+        Position = NoticePlacement.Corner(screen.WorkingArea, size, (int)(12 * scale), ui.NoticeCorner);
     }
 
     void OnOpen(object? sender, RoutedEventArgs e)

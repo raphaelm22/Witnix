@@ -1194,6 +1194,34 @@ public class MainWindowTests : IDisposable
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public Task The_notice_corner_and_screen_are_chosen_in_the_settings_and_saved() => Ui(() =>
+    {
+        var store = new FakeSettingsStore();
+        var vm = new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store, screens: ["Screen 1 (main)", "Screen 2"]);
+        Assert.Equal(UiSettings.AutoScreen, vm.NoticeScreen.Value); // by default: where the meeting is
+        Assert.Equal(NoticeCorner.BottomRight, vm.NoticeCorner.Value);
+        Assert.Equal(3, vm.NoticeScreens.Count);
+
+        vm.NoticeScreen = vm.NoticeScreens[2];
+        vm.NoticeCorner = vm.NoticeCorners.Single(c => c.Value == NoticeCorner.TopLeft);
+        var saved = vm.Apply(new AppSettings());
+        Assert.Equal(1, saved.Ui.NoticeScreen);
+        Assert.Equal(NoticeCorner.TopLeft, saved.Ui.NoticeCorner);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void A_notice_goes_to_the_chosen_corner_of_the_work_area()
+    {
+        var area = new PixelRect(100, 50, 1920, 1000);
+        var size = new PixelSize(360, 160);
+        Assert.Equal(new PixelPoint(100 + 1920 - 360 - 12, 50 + 1000 - 160 - 12), NoticePlacement.Corner(area, size, 12, NoticeCorner.BottomRight));
+        Assert.Equal(new PixelPoint(112, 50 + 1000 - 160 - 12), NoticePlacement.Corner(area, size, 12, NoticeCorner.BottomLeft));
+        Assert.Equal(new PixelPoint(100 + 1920 - 360 - 12, 62), NoticePlacement.Corner(area, size, 12, NoticeCorner.TopRight));
+        Assert.Equal(new PixelPoint(112, 62), NoticePlacement.Corner(area, size, 12, NoticeCorner.TopLeft));
+    }
+
     /// MCP clients in an empty temporary profile: tests never touch the real tools' files.
     static McpIntegrationViewModel NoAiTools(string? home = null)
     {

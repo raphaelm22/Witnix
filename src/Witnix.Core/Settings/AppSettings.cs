@@ -127,6 +127,14 @@ public sealed class GeneralSettings
     public bool CloseToTray { get; set; } = true;
 }
 
+public enum NoticeCorner
+{
+    [JsonStringEnumMemberName("bottom_right")] BottomRight,
+    [JsonStringEnumMemberName("bottom_left")] BottomLeft,
+    [JsonStringEnumMemberName("top_right")] TopRight,
+    [JsonStringEnumMemberName("top_left")] TopLeft,
+}
+
 public enum ThemeChoice
 {
     /// Dracula when Windows is in dark mode, Hero when it is in light mode.
@@ -143,6 +151,14 @@ public sealed class UiSettings
 
     /// The first-run guide was finished or skipped (it does not open again by itself).
     public bool SetupDone { get; set; }
+
+    /// Where the "recording started" notice appears: -1 on the screen of the meeting (else the
+    /// main one), or the position of a screen in the system's list (0 is the main one).
+    public int NoticeScreen { get; set; } = AutoScreen;
+
+    public const int AutoScreen = -1;
+
+    public NoticeCorner NoticeCorner { get; set; } = NoticeCorner.BottomRight;
 
     /// The left column's width, as last dragged (shown narrower when the window is small).
     public double SidebarWidth { get; set; } = DefaultSidebarWidth;

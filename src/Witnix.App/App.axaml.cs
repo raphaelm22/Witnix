@@ -82,7 +82,9 @@ public sealed class App : Application
             now.AutoRecordingStarted += (app, name) => new AutoRecordWindow(
                 name is null ? Tr.Format("auto_record.app", app) : Tr.Format("auto_record.named", name),
                 window.ShowFromTray,
-                () => _ = window.ToggleRecordFromTrayAsync()).Show();
+                () => _ = window.ToggleRecordFromTrayAsync(),
+                AppSettings.Load(new AppPaths().Settings).Ui,
+                Platform.Windows.MeetingWindows.MeetingCenter(name)).Show();
         };
         TrayIcon.SetIcons(Current!, [tray]);
     }

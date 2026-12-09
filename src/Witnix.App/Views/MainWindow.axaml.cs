@@ -200,6 +200,10 @@ public sealed partial class MainWindow : Window
         list.ScrollIntoView(turn);
     }, DispatcherPriority.Background);
 
+    /// "Screen 1 (main)", "Screen 2"...: the screens a notice can be sent to, in the system's order.
+    List<string> ScreenNames() => Screens.All.Select((s, i) =>
+        Tr.Format("settings.notice.screen", i + 1) + (s.IsPrimary ? " (" + Tr.Get("settings.notice.main") + ")" : "") + $" - {s.Bounds.Width}x{s.Bounds.Height}").ToList();
+
     Task? connecting;
 
     /// Connects to the Host, once: when the window opens, or before that when the app starts in
@@ -377,7 +381,7 @@ public sealed partial class MainWindow : Window
     async void OnSettings(object? sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm) return;
-        var settings = new SettingsViewModel(await vm.GetSettingsAsync(), await vm.HasTokenAsync(), store: vm, version: updates?.CurrentVersion)
+        var settings = new SettingsViewModel(await vm.GetSettingsAsync(), await vm.HasTokenAsync(), store: vm, version: updates?.CurrentVersion, screens: ScreenNames())
         {
             Updates = vm.Updates,
         };
