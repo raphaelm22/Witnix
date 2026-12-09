@@ -94,7 +94,9 @@ public sealed class App : Application
                 name is null ? Tr.Format("auto_record.app", app) : Tr.Format("auto_record.named", name),
                 window.ShowFromTray,
                 () => _ = window.ToggleRecordFromTrayAsync(),
-                () => _ = window.TogglePauseFromTrayAsync()).Show();
+                () => _ = window.TogglePauseFromTrayAsync(),
+                AppSettings.Load(new AppPaths().Settings).Ui,
+                Platform.Windows.MeetingWindows.MeetingCenter(name)).Show();
         };
         TrayIcon.SetIcons(Current!, [tray]);
     }

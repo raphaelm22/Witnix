@@ -749,6 +749,16 @@ public class MainWindowTests : IDisposable
         Screenshot(popup, "auto-record-popup");
         popup.Close();
 
+        // the X only closes the notice: it neither opens the window nor stops the recording
+        var stopped = 0;
+        var closing = new AutoRecordWindow("x", () => opened++, () => stopped++);
+        closing.Show();
+        Dispatcher.UIThread.RunJobs();
+        closing.FindControl<Button>("CloseButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(closing.IsVisible);
+        Assert.Equal((0, 0), (opened, stopped));
+
         // the tray's red dot
         var dot = TrayIcons.WithDot(64);
         var pixel = new byte[4];
@@ -1208,6 +1218,55 @@ public class MainWindowTests : IDisposable
         Assert.Equal("en", vm.Language.Value);
         return Task.CompletedTask;
     });
+
+    [Fact]
+    public Task The_notice_corner_and_screen_are_chosen_in_the_settings_and_saved() => Ui(() =>
+    {
+        var store = new FakeSettingsStore();
+        var vm = new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store, screens: ["Screen 1 (main)", "Screen 2"]);
+        Assert.Equal(UiSettings.OtherScreen, vm.NoticeScreen.Value); // by default: not where the meeting is (it may be shared)
+        Assert.Equal(NoticeCorner.BottomRight, vm.NoticeCorner.Value);
+        Assert.Equal(4, vm.NoticeScreens.Count);
+        Assert.True(vm.HasSeveralScreens);
+        // one screen: there is nothing to choose, so the box is not shown
+        Assert.False(new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store, screens: ["Screen 1 (main)"]).HasSeveralScreens);
+        Assert.False(new SettingsViewModel(store.Current.Clone(), hasToken: true, NoAiTools(), store).HasSeveralScreens);
+
+        vm.NoticeScreen = vm.NoticeScreens[3];
+        vm.NoticeCorner = vm.NoticeCorners.Single(c => c.Value == NoticeCorner.TopLeft);
+        var saved = vm.Apply(new AppSettings());
+        Assert.Equal(1, saved.Ui.NoticeScreen);
+        Assert.Equal(NoticeCorner.TopLeft, saved.Ui.NoticeCorner);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void A_notice_stays_off_the_screen_that_has_the_meeting()
+    {
+        PixelRect[] two = [new(0, 0, 2560, 1440), new(2560, 0, 1920, 1080)];
+        (int, int)? onFirst = (1000, 700), onSecond = (3000, 500);
+        // by default: the other screen, whichever has the meeting
+        Assert.Equal(1, NoticePlacement.ScreenIndex(two, 0, UiSettings.OtherScreen, onFirst));
+        Assert.Equal(0, NoticePlacement.ScreenIndex(two, 0, UiSettings.OtherScreen, onSecond));
+        // one screen only, or the meeting not found: the main one
+        Assert.Equal(0, NoticePlacement.ScreenIndex(two[..1], 0, UiSettings.OtherScreen, (100, 100)));
+        Assert.Equal(0, NoticePlacement.ScreenIndex(two, 0, UiSettings.OtherScreen, null));
+        // the meeting's screen, or one picked by hand
+        Assert.Equal(1, NoticePlacement.ScreenIndex(two, 0, UiSettings.MeetingScreen, onSecond));
+        Assert.Equal(1, NoticePlacement.ScreenIndex(two, 0, 1, onFirst));
+        Assert.Equal(0, NoticePlacement.ScreenIndex(two, 0, 5, onFirst)); // a screen that is gone: as if none was picked, here the meeting's
+    }
+
+    [Fact]
+    public void A_notice_goes_to_the_chosen_corner_of_the_work_area()
+    {
+        var area = new PixelRect(100, 50, 1920, 1000);
+        var size = new PixelSize(360, 160);
+        Assert.Equal(new PixelPoint(100 + 1920 - 360 - 12, 50 + 1000 - 160 - 12), NoticePlacement.Corner(area, size, 12, NoticeCorner.BottomRight));
+        Assert.Equal(new PixelPoint(112, 50 + 1000 - 160 - 12), NoticePlacement.Corner(area, size, 12, NoticeCorner.BottomLeft));
+        Assert.Equal(new PixelPoint(100 + 1920 - 360 - 12, 62), NoticePlacement.Corner(area, size, 12, NoticeCorner.TopRight));
+        Assert.Equal(new PixelPoint(112, 62), NoticePlacement.Corner(area, size, 12, NoticeCorner.TopLeft));
+    }
 
     /// MCP clients in an empty temporary profile: tests never touch the real tools' files.
     static McpIntegrationViewModel NoAiTools(string? home = null)

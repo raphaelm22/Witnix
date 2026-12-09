@@ -59,6 +59,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         new(Tr.Get("settings.theme.system"), ThemeChoice.System), new("Dracula", ThemeChoice.Dracula), new("Hero", ThemeChoice.Hero),
     ];
 
+    /// Where the "recording started" notice appears: the meeting's screen, or one of the screens.
+    public IReadOnlyList<Choice<int>> NoticeScreens { get; }
+
+    /// The choice of screen only means something with two or more (read when the settings open).
+    public bool HasSeveralScreens { get; }
+
+    public IReadOnlyList<Choice<Core.Settings.NoticeCorner>> NoticeCorners { get; } =
+    [
+        new(Tr.Get("settings.notice.bottom_right"), Core.Settings.NoticeCorner.BottomRight), new(Tr.Get("settings.notice.bottom_left"), Core.Settings.NoticeCorner.BottomLeft),
+        new(Tr.Get("settings.notice.top_right"), Core.Settings.NoticeCorner.TopRight), new(Tr.Get("settings.notice.top_left"), Core.Settings.NoticeCorner.TopLeft),
+    ];
+
     /// The left column. Keys match the pages' tags in the window.
     public IReadOnlyList<SettingsCategory> Categories { get; } =
     [
@@ -77,6 +89,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial Choice<string> WhisperModel { get; set; }
     [ObservableProperty] public partial Choice<string?> UiLanguage { get; set; }
     [ObservableProperty] public partial Choice<ThemeChoice> Theme { get; set; }
+    [ObservableProperty] public partial Choice<int> NoticeScreen { get; set; }
+    [ObservableProperty] public partial Choice<Core.Settings.NoticeCorner> NoticeCorner { get; set; }
     [ObservableProperty] public partial bool AutoTranscribe { get; set; }
     [ObservableProperty] public partial decimal MinRecordingLength { get; set; }
     [ObservableProperty] public partial decimal MinTranscribeDuration { get; set; }
@@ -97,7 +111,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     // what changes the saved settings (the folder is saved when its box is left, not per key)
     static readonly HashSet<string> Saved =
     [
-        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(AutoTranscribe),
+        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(NoticeCorner), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
         nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
@@ -159,8 +173,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// AI tools that can read the recordings (MCP).
     public McpIntegrationViewModel Mcp { get; }
 
-    public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null)
+    public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null,
+        IReadOnlyList<string>? screens = null)
     {
+        HasSeveralScreens = screens is { Count: > 1 };
+        NoticeScreens = [new(Tr.Get("settings.notice.screen.other"), UiSettings.OtherScreen), new(Tr.Get("settings.notice.screen.auto"), UiSettings.MeetingScreen), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
         original = settings;
         this.store = store;
         Mcp = mcp ?? McpIntegrationViewModel.ForCurrentUser();
@@ -172,6 +189,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.Get(settings.Transcription.Model).Id);
         UiLanguage = UiLanguages.FirstOrDefault(l => string.Equals(l.Value, settings.Ui.Language, StringComparison.OrdinalIgnoreCase)) ?? UiLanguages[0];
         Theme = Themes.First(t => t.Value == settings.Ui.Theme);
+        NoticeScreen = NoticeScreens.FirstOrDefault(s => s.Value == settings.Ui.NoticeScreen) ?? NoticeScreens[0];
+        NoticeCorner = NoticeCorners.First(c => c.Value == settings.Ui.NoticeCorner);
         AutoTranscribe = settings.General.AutoTranscribe;
         MinRecordingLength = settings.General.MinRecordingLength;
         MinTranscribeDuration = settings.Transcription.MinDuration;
@@ -264,6 +283,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.Transcription.Model = WhisperModel.Value;
         s.Ui.Language = UiLanguage.Value;
         s.Ui.Theme = Theme.Value;
+        s.Ui.NoticeScreen = NoticeScreen.Value;
+        s.Ui.NoticeCorner = NoticeCorner.Value;
         s.General.AutoTranscribe = AutoTranscribe;
         s.General.MinRecordingLength = (int)MinRecordingLength;
         s.Transcription.MinDuration = (int)MinTranscribeDuration;

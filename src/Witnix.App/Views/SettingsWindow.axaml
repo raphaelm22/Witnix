@@ -222,6 +222,11 @@
                 <TextBlock Classes="hint" Text="{l:T settings.auto_record.hint}" />
                 <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.meeting_end_delay}" />
                 <NumericUpDown Classes="value" Width="160" Value="{Binding MeetingEndDelay}" Minimum="5" Maximum="600" FormatString="0" />
+                <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.notice}" />
+                <WrapPanel>
+                  <ComboBox Classes="value" Margin="0,0,12,0" IsVisible="{Binding HasSeveralScreens}" ItemsSource="{Binding NoticeScreens}" SelectedItem="{Binding NoticeScreen}" />
+                  <ComboBox Classes="value" ItemsSource="{Binding NoticeCorners}" SelectedItem="{Binding NoticeCorner}" />
+                </WrapPanel>
               </StackPanel>
             </Border>
             <Border Classes="setting">

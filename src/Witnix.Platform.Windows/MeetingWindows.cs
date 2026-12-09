@@ -36,6 +36,33 @@ public static partial class MeetingWindows
         return found.Select(w => new TeamsWindow(w.Item1, w.Item2, checkCalls && HasCallControls(w.Item1))).ToList();
     }
 
+    /// The middle of the meeting's window on the desktop, in pixels: the Teams window with this
+    /// text in its title, else the window the user is in. Null when neither is found.
+    public static (int X, int Y)? MeetingCenter(string? titleContains)
+    {
+        if (titleContains is { Length: > 0 } && Teams(checkCalls: false).FirstOrDefault(w => w.Title.Contains(titleContains, StringComparison.OrdinalIgnoreCase)) is { Handle: not 0 } teams
+            && CenterOf(teams.Handle) is { } found)
+            return found;
+        var foreground = GetForegroundWindow();
+        return foreground == 0 ? null : CenterOf(foreground);
+    }
+
+    static (int X, int Y)? CenterOf(nint hwnd) =>
+        GetWindowRect(hwnd, out var r) && r.Right > r.Left ? ((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2) : null;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Rect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(nint hwnd, out Rect rect);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetForegroundWindow();
+
     static IUIAutomation? automation;
     static IUIAutomationCondition? hangUp;
 
