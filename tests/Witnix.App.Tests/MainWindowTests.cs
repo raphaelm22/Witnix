@@ -971,6 +971,10 @@ public class MainWindowTests : IDisposable
         Assert.True(side <= UiSettings.MaxSidebarWidth);
         Assert.InRange(vm.Selected!.NotesPanelWidth, UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth); // not a number: the default, as much as fits
         Assert.True(1200 - side - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+        window.Close();
+    });
+
+    [Fact]
     public Task Notes_show_as_Markdown_and_can_take_the_whole_view() => Ui(async () =>
     {
         var (window, vm, _) = await OpenAsync();
