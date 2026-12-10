@@ -1,0 +1,29 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:Witnix.App.Localization"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Views.DiscardWindow"
+        Title="{l:T discard.title}" Width="440" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="28,28,28,24" Spacing="20">
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <Border Width="48" Height="48" CornerRadius="24" Background="{DynamicResource DangerSoft}" VerticalAlignment="Top">
+        <v:IconView Data="{StaticResource Icon.trash}" Width="22" Height="22" Foreground="{DynamicResource Record}" />
+      </Border>
+      <StackPanel Width="296" Spacing="8" VerticalAlignment="Center">
+        <TextBlock Text="{l:T discard.title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock x:Name="Message" Classes="muted" FontSize="13" LineHeight="20" TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
+    <!-- the safe answer is the one that is focused and the main one; the destructive one is red and apart -->
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <Button x:Name="DiscardButton" Classes="danger" Click="OnDiscard">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <v:IconView Data="{StaticResource Icon.trash}" Width="14" Height="14" />
+          <TextBlock Text="{l:T discard.confirm}" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="KeepButton" Grid.Column="2" Classes="primary" IsDefault="True" IsCancel="True" Content="{l:T discard.keep}" Click="OnKeep" />
+    </Grid>
+  </StackPanel>
+</Window>

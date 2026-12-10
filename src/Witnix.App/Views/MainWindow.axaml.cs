@@ -458,6 +458,17 @@ public sealed partial class MainWindow : Window
 
     async void OnDelete(object? sender, RoutedEventArgs e) => await DeleteSelectedAsync();
 
+    /// "Discard" while recording: asks, in a window of its own that keeps the recording by
+    /// default (Enter and Escape both keep it), and only then stops and deletes it.
+    async void OnDiscard(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { Selected: { Live: { IsRecording: true } live } rec } vm) return;
+        var message = rec.PartPending && rec.HasTranscript
+            ? Tr.Format("discard.part", live.Elapsed)
+            : Tr.Format("discard.message", live.Elapsed);
+        if (await new DiscardWindow(message).ShowDialog<bool>(this)) await vm.DiscardRecordingAsync();
+    }
+
     /// Deletes every selected recording (Ctrl/Shift+click selects several), after asking.
     async Task DeleteSelectedAsync()
     {

@@ -25,6 +25,10 @@ public partial interface IHostApi
     /// discarded for being shorter than the minimum length.
     Task<string?> StopRecordingAsync(CancellationToken ct = default);
 
+    /// Stops the recording in progress and deletes it, whatever its length, with nothing queued.
+    /// A continued recording loses only the new part: it stays as it was.
+    Task DiscardRecordingAsync(CancellationToken ct = default);
+
     Task SetMicMutedAsync(bool muted, CancellationToken ct = default);
 
     /// Pauses or resumes the recording. The paused time is cut out: the recording's parts say
