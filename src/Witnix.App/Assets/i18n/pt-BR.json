@@ -302,6 +302,7 @@
   "settings.min_length.title": "Gravações curtas",
   "settings.meeting_end.title": "Fim da reunião",
   "settings.meeting_end.hint": "Quando a janela da reunião do Teams fecha e a gravação continua, aparece uma pergunta para parar.",
+  "settings.notice_seconds": "Segundos que o aviso de \"gravação iniciada\" fica na tela (o mouse sobre ele o mantém).",
   "settings.notice": "Onde aparece o aviso de \"gravação iniciada\": a tela e o canto.",
   "settings.notice.main": "principal",
   "settings.notice.screen.other": "Uma tela sem a reunião",

@@ -162,6 +162,13 @@ public sealed class UiSettings
 
     public NoticeCorner NoticeCorner { get; set; } = NoticeCorner.BottomRight;
 
+    /// How many seconds the "recording started" notice stays (the mouse on it holds it).
+    public int NoticeSeconds { get; set; } = DefaultNoticeSeconds;
+
+    public const int DefaultNoticeSeconds = 15, MinNoticeSeconds = 3, MaxNoticeSeconds = 120;
+
+    public static int FitNoticeSeconds(int seconds) => Math.Clamp(seconds, MinNoticeSeconds, MaxNoticeSeconds);
+
     /// The left column's width, as last dragged (shown narrower when the window is small).
     public double SidebarWidth { get; set; } = DefaultSidebarWidth;
 

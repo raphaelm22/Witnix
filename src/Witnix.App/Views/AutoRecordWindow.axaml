@@ -22,10 +22,28 @@
       </Grid>
       <TextBlock x:Name="Message" TextWrapping="Wrap" Classes="muted" FontSize="13" LineHeight="20" />
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-        <Button Classes="subtle" Content="{l:T auto_record.open}" Click="OnOpen" />
-        <Button x:Name="PauseButton" Classes="subtle" Content="{l:T auto_record.pause}" Click="OnPause" />
-        <Button Classes="primary" Content="{l:T auto_record.stop}" Click="OnStop" />
+        <Button Classes="subtle" Click="OnOpen">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <v:IconView Data="{StaticResource Icon.expand}" Width="14" Height="14" />
+            <TextBlock Text="{l:T auto_record.open}" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="PauseButton" Classes="subtle" Click="OnPause">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <v:IconView Data="{StaticResource Icon.pause}" Width="14" Height="14" />
+            <TextBlock Text="{l:T auto_record.pause}" />
+          </StackPanel>
+        </Button>
+        <Button Classes="stop" Click="OnStop">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <v:IconView Data="{StaticResource Icon.stop}" Width="14" Height="14" />
+            <TextBlock Text="{l:T auto_record.stop}" />
+          </StackPanel>
+        </Button>
       </StackPanel>
+      <!-- the time left: it empties as the notice goes -->
+      <ProgressBar x:Name="TimeLeft" Minimum="0" Maximum="1" Value="1" Height="3" MinHeight="3" Margin="-20,2,-20,-16"
+                   Foreground="{DynamicResource Accent}" Background="Transparent" CornerRadius="0" />
     </StackPanel>
   </Border>
 </Window>

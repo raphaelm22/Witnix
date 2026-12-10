@@ -11,9 +11,9 @@ namespace Witnix.App.Views;
 /// unless the mouse is on it.
 public sealed partial class AutoRecordWindow : Window
 {
-    public static readonly TimeSpan ShownFor = TimeSpan.FromSeconds(10);
-
-    readonly DispatcherTimer close = new() { Interval = ShownFor };
+    readonly DispatcherTimer close = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    readonly TimeSpan shownFor;
+    TimeSpan left;
     readonly Action? open, stop, pause;
 
     public AutoRecordWindow() : this("", null, null) { }
@@ -26,17 +26,17 @@ public sealed partial class AutoRecordWindow : Window
     {
         this.ui = ui ?? new UiSettings();
         this.meetingAt = meetingAt;
+        shownFor = left = TimeSpan.FromSeconds(UiSettings.FitNoticeSeconds(this.ui.NoticeSeconds));
         InitializeComponent();
         Message.Text = message;
         this.open = open;
         this.stop = stop;
         this.pause = pause;
         PauseButton.IsVisible = pause is not null;
+        // the time left runs down, held while the mouse is on the notice
         close.Tick += (_, _) =>
         {
-            if (IsPointerOver) return;
-            close.Stop();
-            Close();
+            if (!IsPointerOver) Advance(close.Interval);
         };
         Opened += (_, _) =>
         {
@@ -49,6 +49,19 @@ public sealed partial class AutoRecordWindow : Window
         ScalingChanged += (_, _) => PlaceAboveTray();
         Closed += (_, _) => close.Stop();
     }
+
+    /// Lets time pass: the bar runs down, and the notice goes when it is empty.
+    public void Advance(TimeSpan elapsed)
+    {
+        left -= elapsed;
+        TimeLeft.Value = Math.Max(0, left / shownFor);
+        if (left > TimeSpan.Zero) return;
+        close.Stop();
+        Close();
+    }
+
+    /// What is left of the time the notice stays, from 1 down to 0.
+    public double TimeLeftFraction => TimeLeft.Value;
 
     public string MessageText => Message.Text ?? "";
 

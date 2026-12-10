@@ -227,6 +227,8 @@
                   <ComboBox Classes="value" Margin="0,0,12,0" IsVisible="{Binding HasSeveralScreens}" ItemsSource="{Binding NoticeScreens}" SelectedItem="{Binding NoticeScreen}" />
                   <ComboBox Classes="value" ItemsSource="{Binding NoticeCorners}" SelectedItem="{Binding NoticeCorner}" />
                 </WrapPanel>
+                <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.notice_seconds}" />
+                <NumericUpDown Classes="value" Width="160" Value="{Binding NoticeSeconds}" Minimum="3" Maximum="120" FormatString="0" />
               </StackPanel>
             </Border>
             <Border Classes="setting">
