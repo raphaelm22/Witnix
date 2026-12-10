@@ -69,6 +69,10 @@ public sealed partial class RecordingItem(string directory) : ListEntry
     /// More than one: the meeting was paused and continued.
     public int Parts { get; private set; } = 1;
 
+    /// The meeting's name read so far, while this is the recording in progress: shown in place
+    /// of the date until the Host names the recording at Stop (a name of its own still wins).
+    public string? MeetingName { get; set; }
+
     public bool HasStatus => Status.Length > 0;
 
     /// What the header's badge says: the status, or "Transcribed".
@@ -104,8 +108,9 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         StoppedAt = meta.IsOpen ? null : meta.StoppedAt;
         Parts = meta.Parts.Count;
         var time = StartedAt.ToString("t", Tr.Culture);
-        Title = meta.Name ?? Tr.Format("recording.list_title", time);
-        FullTitle = meta.Name ?? DefaultTitle(StartedAt);
+        var name = meta.Name ?? MeetingName;
+        Title = name ?? Tr.Format("recording.list_title", time);
+        FullTitle = name ?? DefaultTitle(StartedAt);
         IsRecording = meta.IsOpen;
         IsWorking = false;
         HasTranscript = !meta.IsOpen && File.Exists(rec.PathOf(RecordingFolder.TranscriptFile));
@@ -113,7 +118,7 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         if (!Tags.SequenceEqual(meta.Tags)) Tags = meta.Tags;
         // an unnamed recording has the time in its title already
         var parts = new List<string>();
-        if (meta.Name is not null) parts.Add(time);
+        if (name is not null) parts.Add(time);
         if (!meta.IsOpen) parts.Add(FormatDuration(DurationSeconds));
         if (Parts > 1) parts.Add(Tr.Plural("recording.parts", Parts));
         Subtitle = string.Join(" · ", parts);

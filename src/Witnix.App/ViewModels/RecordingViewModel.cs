@@ -93,6 +93,15 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string DefaultName { get; set; } = "";
+
+    /// The meeting's name read so far, while this is the recording in progress: the title shown
+    /// while it has no name of its own (RecordingItem.MeetingName).
+    [ObservableProperty] public partial string? MeetingName { get; set; }
+
+    partial void OnMeetingNameChanged(string? value) => DefaultName = value ?? RecordingItem.DefaultTitle(started);
+
+    DateTime started;
+
     [ObservableProperty] public partial string Details { get; set; } = "";
     [ObservableProperty] public partial bool HasTranscript { get; set; }
     [ObservableProperty] public partial bool IsOpen { get; set; }
@@ -175,9 +184,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     public void Reload()
     {
         var meta = Folder.ReadMetadata();
-        var started = meta?.StartedAt ?? Directory.GetCreationTime(Folder.Directory);
+        started = meta?.StartedAt ?? Directory.GetCreationTime(Folder.Directory);
         Name = meta?.Name ?? "";
-        DefaultName = RecordingItem.DefaultTitle(started);
+        DefaultName = MeetingName ?? RecordingItem.DefaultTitle(started);
         IsOpen = meta?.IsOpen == true;
         // being recorded when opened, or continued since: now there is (more) audio to play
         if (AudioOf(meta) is { } audio && (audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten))

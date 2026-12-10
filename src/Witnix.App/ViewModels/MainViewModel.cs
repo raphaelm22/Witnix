@@ -314,6 +314,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             Item = value,
             Wide = Wide,
             NotesPanelWidth = NotesWidth,
+            MeetingName = MeetingNameOf(value.Directory),
         };
         AttachLive();
         UpdateCanContinue();
@@ -492,13 +493,19 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (lastState is null) return;
         foreach (var r in Recordings)
         {
+            r.MeetingName = MeetingNameOf(r.Directory);
             var running = string.Equals(lastState.CurrentJob?.RecordingDirectory, r.Directory, StringComparison.OrdinalIgnoreCase);
             var queued = lastState.QueuedJobs.Any(q => string.Equals(q, r.Directory, StringComparison.OrdinalIgnoreCase));
             if (running) r.SetWorking(Tr.Get("status.processing"));
             else if (queued) r.SetWorking(Tr.Get("status.queued"));
             else r.Refresh();
         }
+        if (Selected is { } open) open.MeetingName = MeetingNameOf(open.Folder.Directory);
     }
+
+    /// The meeting's name read so far, for the recording in progress; null for any other.
+    string? MeetingNameOf(string dir) =>
+        string.Equals(lastState?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase) ? lastState?.MeetingName : null;
 
     void OnLanguageChanged()
     {
