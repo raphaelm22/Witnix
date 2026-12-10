@@ -33,6 +33,24 @@ public class HostApiTests : IDisposable
     string Recordings => Path.Combine(home, "recordings");
 
     [Fact]
+    public void A_recording_with_a_read_only_file_is_deleted()
+    {
+        var core = Core();
+        var dir = Directory.CreateDirectory(Path.Combine(Recordings, "recording_20261210_100125")).FullName;
+        var rec = new RecordingFolder(dir);
+        rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 10, 10, 1, 25)));
+        var audio = Path.Combine(dir, "mic.wav");
+        File.WriteAllText(audio, "x");
+        File.SetAttributes(audio, FileAttributes.ReadOnly); // as a sync client can leave it
+        Directory.CreateDirectory(Path.Combine(dir, "sub"));
+        File.WriteAllText(Path.Combine(dir, "sub", "a.txt"), "x");
+
+        core.Delete([dir]);
+
+        Assert.False(Directory.Exists(dir));
+    }
+
+    [Fact]
     public void Meetings_are_only_watched_when_something_needs_it()
     {
         var core = Core();
