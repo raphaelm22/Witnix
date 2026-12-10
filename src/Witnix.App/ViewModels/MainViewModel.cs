@@ -452,7 +452,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             SelectedItem = Recordings.FirstOrDefault(r => string.Equals(r.Directory, dir, StringComparison.OrdinalIgnoreCase)) ?? SelectedItem;
         }
         if (s.RecordingDirectory is { } current && Live is { } open && string.Equals(open.Directory, current, StringComparison.OrdinalIgnoreCase))
+        {
             open.Transcribing = s.LiveTranscribing;
+            open.Stopping = s.Recording == RecordingStatus.Stopping;
+        }
         if (s.RecordingDirectory is null && Live is { IsRecording: true } live)
         {
             live.IsRecording = false;

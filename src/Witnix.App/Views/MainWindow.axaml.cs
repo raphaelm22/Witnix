@@ -462,7 +462,7 @@ public sealed partial class MainWindow : Window
     /// default (Enter and Escape both keep it), and only then stops and deletes it.
     async void OnDiscard(object? sender, RoutedEventArgs e)
     {
-        if (Vm is not { Selected: { Live: { IsRecording: true } live } rec } vm) return;
+        if (Vm is not { Selected: { Live: { CanDiscard: true } live } rec } vm) return;
         var message = rec.PartPending && rec.HasTranscript
             ? Tr.Format("discard.part", live.Elapsed)
             : Tr.Format("discard.message", live.Elapsed);
