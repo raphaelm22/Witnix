@@ -604,6 +604,17 @@ public sealed partial class MainWindow : Window
         if (Vm?.Selected is { } rec) await rec.SaveNotesCommand.ExecuteAsync(null);
     }
 
+    /// Expanded, the text being edited is a column of a readable width in the middle, as when it
+    /// is read; the box itself fills the width, so that its scroll bar is at the right edge.
+    void OnNotesBoxSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (sender is not TextBox box || Vm?.Selected is not { } rec) return;
+        var side = Math.Max(0, (e.NewSize.Width - 12 - rec.NotesMaxWidth) / 2);
+        // inside the box's scroll viewer (its text and placeholder), so its scroll bar stays at the edge
+        if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(box).OfType<ScrollViewer>().FirstOrDefault() is { Content: Control text })
+            text.Margin = new Avalonia.Thickness(side, 0, side + 12, 0);
+    }
+
     // typing in the empty box is editing: the first letter does not turn it into Markdown
     void OnNotesGotFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
     {

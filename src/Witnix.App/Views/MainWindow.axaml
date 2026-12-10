@@ -1212,7 +1212,7 @@
                     <!-- notes: beside the conversation when there is room -->
                     <Border Grid.Column="{Binding NotesColumn}" Grid.ColumnSpan="{Binding NotesColumnSpan}" Classes="panel" Width="{Binding NotesWidth}" Margin="{Binding NotesMargin}" Padding="16,12,16,12"
                             IsVisible="{Binding ShowNotes}" VerticalAlignment="Stretch">
-                      <Grid RowDefinitions="Auto,*" RowSpacing="8" MaxWidth="{Binding NotesMaxWidth}">
+                      <Grid RowDefinitions="Auto,*" RowSpacing="8">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" MinHeight="28">
                           <TextBlock Text="{l:T notes.title}" Classes="section" VerticalAlignment="Center" />
                           <!-- saved, or changes saved when the box is left -->
@@ -1259,12 +1259,16 @@
                             </StackPanel>
                           </Border>
                         </Grid>
-                        <!-- read: Markdown; a click types there (a drag selects) -->
-                        <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Padding="0,4,4,0">
-                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt" />
+                        <!-- read: Markdown; a click types there (a drag selects). The scroll bar is at the
+                             box's right edge, beside the text, not over it; expanded, the text is a
+                             column of a readable width in the middle (the box's padding, in NotesBox) -->
+                        <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" Padding="0,4,12,0">
+                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
+                                          MaxWidth="{Binding NotesMaxWidth}" />
                         </ScrollViewer>
                         <TextBox Grid.Row="1" x:Name="NotesBox" Classes="flat" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14"
-                                 IsVisible="{Binding ShowNotesEditor}" VerticalContentAlignment="Top" GotFocus="OnNotesGotFocus" LostFocus="OnNotesLostFocus" PlaceholderText="{l:T notes.placeholder}" Padding="0,4" />
+                                 IsVisible="{Binding ShowNotesEditor}" VerticalContentAlignment="Top" GotFocus="OnNotesGotFocus" LostFocus="OnNotesLostFocus" PlaceholderText="{l:T notes.placeholder}"
+                                 Margin="0,0,-12,0" Padding="0,4" SizeChanged="OnNotesBoxSizeChanged" />
                       </Grid>
                     </Border>
 

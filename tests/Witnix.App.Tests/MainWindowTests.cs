@@ -1000,6 +1000,28 @@ public class MainWindowTests : IDisposable
         Assert.Equal((0, 2), (rec.NotesColumn, rec.NotesColumnSpan));
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, "notes-expanded");
+        // a wide window: the text a column in the middle, the scroll bar at the box's right edge
+        var width = window.Width;
+        window.Width = 1900;
+        rec.Notes += "\n" + string.Join("\n", Enumerable.Range(1, 40).Select(i => $"- line {i}"));
+        Dispatcher.UIThread.RunJobs();
+        var notesView = window.FindDescendant<MarkdownView>("NotesView")!;
+        var panel = notesView.FindAncestorOfType<Border>(includeSelf: false)!;
+        while (!panel.Classes.Contains("panel")) panel = panel.FindAncestorOfType<Border>()!;
+        var scroller = notesView.FindAncestorOfType<ScrollViewer>()!;
+        var right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
+        Assert.InRange(panel.Bounds.Width - right, 0, 6);                     // the scroll bar at the edge
+        var left = notesView.TranslatePoint(new Point(0, 0), panel)!.Value.X;
+        Assert.InRange(left, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20); // in the middle
+        Screenshot(window, "notes-expanded-wide");
+        rec.EditingNotes = true;
+        Dispatcher.UIThread.RunJobs();
+        var editor = window.FindDescendant<TextBox>("NotesBox")!.GetVisualDescendants().OfType<ScrollViewer>().First();
+        Assert.InRange(panel.Bounds.Width - editor.TranslatePoint(new Point(editor.Bounds.Width, 0), panel)!.Value.X, 0, 6); // editing too
+        Screenshot(window, "notes-expanded-wide-edit");
+        rec.EditingNotes = false;
+        window.Width = width;
+        Dispatcher.UIThread.RunJobs();
 
         rec.EditingNotes = true;
         Assert.True(rec.ShowNotesEditor);

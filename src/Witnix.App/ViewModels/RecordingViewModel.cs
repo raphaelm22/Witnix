@@ -96,7 +96,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotesWidth))]
     public partial double NotesPanelWidth { get; set; } = Witnix.Core.Settings.UiSettings.DefaultNotesWidth;
-    public Avalonia.Thickness NotesMargin => Beside ? new(14, 0, 0, 16) : new(0, 4, 0, 16);
+    public Avalonia.Thickness NotesMargin => Beside ? new(14, 0, 0, 16) : NotesExpanded ? new(0, 0, 0, 16) : new(0, 4, 0, 16);
     /// Expanded, the text keeps a readable line length.
     public double NotesMaxWidth => NotesExpanded ? 880 : double.PositiveInfinity;
     public int NotesColumnSpan => NotesExpanded ? 2 : 1;
