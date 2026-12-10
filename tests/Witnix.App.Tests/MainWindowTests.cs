@@ -971,6 +971,9 @@ public class MainWindowTests : IDisposable
         Assert.True(side <= UiSettings.MaxSidebarWidth);
         Assert.InRange(vm.Selected!.NotesPanelWidth, UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth); // not a number: the default, as much as fits
         Assert.True(1200 - side - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+        // a wide screen: the notes as wide as the window allows, the conversation keeping its least
+        Assert.Equal(2560 - 240 - 78 - UiSettings.MinConversationWidth, UiSettings.NotesLimit(2560, 240));
+        Assert.Equal(UiSettings.MinNotesWidth, UiSettings.NotesLimit(700, 240));
         window.Close();
     });
 

@@ -727,7 +727,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public double SidebarWidth => UiSettings.Fit(settings.Ui.SidebarWidth, UiSettings.DefaultSidebarWidth, UiSettings.MinSidebarWidth, UiSettings.MaxSidebarWidth);
 
     /// How wide the notes may be in the window as it is (the window sets it as it is resized).
-    [ObservableProperty] public partial double NotesWidthLimit { get; set; } = UiSettings.MaxNotesWidth;
+    [ObservableProperty] public partial double NotesWidthLimit { get; set; } = double.PositiveInfinity; // until the window is measured
 
     /// The notes' width as dragged, as much of it as the window allows.
     double NotesWidth => UiSettings.Fit(settings.Ui.NotesWidth, UiSettings.DefaultNotesWidth, UiSettings.MinNotesWidth, NotesWidthLimit);
