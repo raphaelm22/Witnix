@@ -862,7 +862,7 @@
                         </StackPanel>
                       </Button>
                       <!-- while it records: abandon it (asks first) -->
-                      <Button Classes="ghost discard" Height="36" Padding="12,0" Click="OnDiscard" ToolTip.Tip="{l:T discard.tip}" IsVisible="{Binding Live.CanDiscard}">
+                      <Button Classes="ghost discard" Height="36" Padding="12,0" Click="OnDiscard" ToolTip.Tip="{l:T discard.tip}" IsVisible="{Binding Live.CanDiscard, FallbackValue=False}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                           <v:IconView Data="{StaticResource Icon.trash}" Width="16" Height="16" />
                           <TextBlock Text="{l:T discard.button}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />

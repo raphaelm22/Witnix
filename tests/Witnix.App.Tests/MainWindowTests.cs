@@ -1162,6 +1162,9 @@ public class MainWindowTests : IDisposable
     [Fact]
     public Task A_recording_in_progress_can_be_discarded_after_asking() => Ui(async () =>
     {
+        var other = Path.Combine(root, "recording_20261209_090000");
+        var otherRec = new RecordingFolder(Directory.CreateDirectory(other).FullName);
+        otherRec.WriteMetadata(RecordingMetadata.Start(otherRec, new DateTime(2026, 12, 9, 9, 0, 0)));
         var (window, vm, host) = await OpenAsync();
         await vm.LoadAsync();
         // nothing recording: no way to discard
@@ -1186,6 +1189,14 @@ public class MainWindowTests : IDisposable
         Assert.Contains("danger", ask.FindControl<Button>("DiscardButton")!.Classes);
         Screenshot(ask, "discard-confirm");
         ask.Close();
+
+        // another recording, open while this one records: no discard there (the button is the live one's)
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-450) });
+        vm.SelectedItem = vm.Recordings.First(r => r.Directory == other);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("discard")).IsEffectivelyVisible);
+        vm.SelectedItem = vm.Recordings.First(r => r.Directory == dir);
+        Dispatcher.UIThread.RunJobs();
 
         await vm.DiscardRecordingAsync();
         Assert.Contains("discard", host.Calls);
