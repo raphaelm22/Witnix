@@ -358,6 +358,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             RebuildTags();
             RebuildEntries();
             if (SelectedItem == item) SelectedItem = next;
+            // the open view goes with it (the list may have dropped the selection already)
+            if (Selected is { } open && string.Equals(open.Folder.Directory, item.Directory, StringComparison.OrdinalIgnoreCase))
+            {
+                open.Detach();
+                Selected = null;
+                SelectedItem = next;
+            }
             OnPropertyChanged(nameof(HasRecordings));
             OnPropertyChanged(nameof(AllCount));
             return;

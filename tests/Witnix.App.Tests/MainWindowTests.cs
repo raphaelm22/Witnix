@@ -1205,6 +1205,30 @@ public class MainWindowTests : IDisposable
     });
 
     [Fact]
+    public Task A_discarded_recording_leaves_the_list_and_the_screen() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        await vm.LoadAsync();
+        var dir = Path.Combine(root, "recording_20261210_135900");
+        var rec = new RecordingFolder(Directory.CreateDirectory(dir).FullName);
+        rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 10, 13, 59, 0)));
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-30) });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(dir, vm.Selected?.Folder.Directory);
+
+        // what the Host does: the state goes idle, the folder goes, then the change is announced
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null });
+        Directory.Delete(dir, true);
+        host.RaiseChanged(dir);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.DoesNotContain(vm.Recordings, r => r.Directory == dir);
+        Assert.NotEqual(dir, vm.Selected?.Folder.Directory);
+        Assert.Null(vm.Live);
+        window.Close();
+    });
+
+    [Fact]
     public Task Recording_shows_the_live_text_then_the_transcript_replaces_it() => Ui(async () =>
     {
         var player = new FakePlayer();
