@@ -598,15 +598,66 @@ public sealed partial class MainWindow : Window
         await writer.WriteAsync(rec.ExportText());
     }
 
+    /// Leaving the box saves the notes; they stay as text until switched back to Markdown.
     async void OnNotesLostFocus(object? sender, RoutedEventArgs e)
     {
         if (Vm?.Selected is { } rec) await rec.SaveNotesCommand.ExecuteAsync(null);
     }
 
+    /// The text being edited is a column of a readable width in the middle, as when it is read;
+    /// the box itself fills the width, so that its scroll bar is at the right edge.
+    void OnNotesBoxSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (sender is not TextBox box || Vm?.Selected is not { } rec) return;
+        var side = Math.Max(0, (e.NewSize.Width - 12 - rec.NotesMaxWidth) / 2);
+        // inside the box's scroll viewer (its text and placeholder), so its scroll bar stays at the edge
+        if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(box).OfType<ScrollViewer>().FirstOrDefault() is { Content: Control text })
+            text.Margin = new Avalonia.Thickness(side, 0, side + 12, 0);
+    }
+
+    // typing in the empty box is editing: the first letter does not turn it into Markdown
+    void OnNotesGotFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
+    {
+        if (Vm?.Selected is { } rec) rec.EditingNotes = true;
+    }
+
+    /// The switch: the notes as text (the caret at their end) or formatted (saving them).
+    void OnShowNotesText(object? sender, RoutedEventArgs e) => EditNotes();
+
+    async void OnShowNotesFormatted(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.Selected is not { EditingNotes: true } rec) return;
+        await rec.SaveNotesCommand.ExecuteAsync(null);
+        rec.EditingNotes = false;
+    }
+
+    /// A click in the formatted notes: the text, the caret where it was.
+    void OnNotesEditAt(object? sender, EditAtEventArgs e) => EditNotes(e.Offset);
+
+    TextBox? EditNotes(int? at = null)
+    {
+        if (Vm?.Selected is not { } rec || this.FindDescendant<TextBox>("NotesBox") is not { } box) return null;
+        var caret = Math.Clamp(at ?? (rec.EditingNotes ? box.CaretIndex : int.MaxValue), 0, box.Text?.Length ?? 0);
+        rec.EditingNotes = true;
+        Place(box, caret);
+        Dispatcher.UIThread.Post(() =>
+        {
+            box.Focus();
+            Place(box, caret);
+        }, DispatcherPriority.Loaded);
+        return box;
+
+        static void Place(TextBox box, int caret)
+        {
+            box.SelectionStart = box.SelectionEnd = caret;
+            box.CaretIndex = caret;
+        }
+    }
+
     /// Notes get "[mm:ss] " of the recording in progress, or the time of day otherwise.
     void OnInsertTime(object? sender, RoutedEventArgs e)
     {
-        if (this.FindDescendant<TextBox>("NotesBox") is not { } box || Vm is not { } vm) return;
+        if (EditNotes() is not { } box || Vm is not { } vm) return;
         var stamp = vm.IsRecording ? $"[{vm.Elapsed}] " : $"[{DateTime.Now:HH:mm}] ";
         var text = box.Text ?? "";
         var at = Math.Clamp(box.CaretIndex, 0, text.Length);

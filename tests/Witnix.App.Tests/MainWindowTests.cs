@@ -971,6 +971,115 @@ public class MainWindowTests : IDisposable
         Assert.True(side <= UiSettings.MaxSidebarWidth);
         Assert.InRange(vm.Selected!.NotesPanelWidth, UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth); // not a number: the default, as much as fits
         Assert.True(1200 - side - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+        // a wide screen: the notes as wide as the window allows, the conversation keeping its least
+        Assert.Equal(2560 - 240 - 78 - UiSettings.MinConversationWidth, UiSettings.NotesLimit(2560, 240));
+        Assert.Equal(UiSettings.MinNotesWidth, UiSettings.NotesLimit(700, 240));
+        window.Close();
+    });
+
+    [Fact]
+    public Task Notes_show_as_Markdown_and_can_take_the_whole_view() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        var rec = vm.Selected!;
+        rec.Notes = "# Kickoff\n- **Ana** liga para o cliente\n- [x] contrato\n\n── Summary · Claude Code · 2026-12-08 11:40 ──\nTudo `ok`, ver [site](https://example.com).";
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.ShowNotesView);
+        var state = window.FindDescendant<StackPanel>("NotesState")!;
+        Assert.False(rec.NotesSaved); // typed, not saved yet: "Not saved", before the toolbar
+        Assert.True(state.IsEffectivelyVisible);
+        Screenshot(window, "notes-unsaved");
+        await rec.SaveNotesCommand.ExecuteAsync(null);
+        Assert.True(rec.NotesSaved);
+        Assert.False(rec.ShowNotesEditor);
+        var view = window.FindDescendant<MarkdownView>("NotesView")!;
+        Assert.Equal(3, view.Children.Count); // heading, list, what the agent added
+        var texts = view.GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Inlines?.Count > 0 ? t.Inlines.Text : t.Text).ToList();
+        Assert.Contains("Summary · Claude Code · 2026-12-08 11:40", texts);
+        Assert.Contains(texts, t => t?.StartsWith("Tudo ", StringComparison.Ordinal) == true); // the agent's text, under its title
+
+        rec.ToggleNotesExpandedCommand.Execute(null);
+        Assert.True(rec.ShowNotes && !rec.ShowConversation && !rec.ShowTabs);
+        Assert.Equal((0, 2), (rec.NotesColumn, rec.NotesColumnSpan));
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "notes-expanded");
+        // a wide window: the text a column in the middle, the scroll bar at the box's right edge
+        var width = window.Width;
+        window.Width = 1900;
+        rec.Notes += "\n" + string.Join("\n", Enumerable.Range(1, 40).Select(i => $"- line {i}"));
+        Dispatcher.UIThread.RunJobs();
+        var notesView = window.FindDescendant<MarkdownView>("NotesView")!;
+        var panel = notesView.FindAncestorOfType<Border>(includeSelf: false)!;
+        while (!panel.Classes.Contains("panel")) panel = panel.FindAncestorOfType<Border>()!;
+        var scroller = notesView.FindAncestorOfType<ScrollViewer>()!;
+        var right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
+        Assert.InRange(panel.Bounds.Width - right, 0, 6);                     // the scroll bar at the edge
+        var left = notesView.TranslatePoint(new Point(0, 0), panel)!.Value.X;
+        Assert.InRange(left, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20); // in the middle
+        Screenshot(window, "notes-expanded-wide");
+        rec.EditingNotes = true;
+        Dispatcher.UIThread.RunJobs();
+        var editor = window.FindDescendant<TextBox>("NotesBox")!.GetVisualDescendants().OfType<ScrollViewer>().First();
+        Assert.InRange(panel.Bounds.Width - editor.TranslatePoint(new Point(editor.Bounds.Width, 0), panel)!.Value.X, 0, 6); // editing too
+        Screenshot(window, "notes-expanded-wide-edit");
+        rec.EditingNotes = false;
+        // beside the conversation, dragged wider than the column: the same, in the box's middle
+        vm.Selected!.NotesExpanded = false;
+        vm.Selected.NotesPanelWidth = 1100;
+        Dispatcher.UIThread.RunJobs();
+        right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
+        Assert.InRange(panel.Bounds.Width - right, 0, 6);
+        left = notesView.TranslatePoint(new Point(0, 0), panel)!.Value.X;
+        Assert.InRange(left, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20);
+        Screenshot(window, "notes-beside-wide");
+        vm.Selected.NotesExpanded = true;
+        window.Width = width;
+        Dispatcher.UIThread.RunJobs();
+
+        rec.EditingNotes = true;
+        Assert.True(rec.ShowNotesEditor);
+        rec.ToggleNotesExpandedCommand.Execute(null);
+        Assert.True(rec.ShowConversation && rec.ShowNotes);
+        Assert.Equal(1, rec.NotesColumn);
+
+        // the switch: the text, then formatted again; both stay to choose from
+        rec.EditingNotes = false;
+        var text = window.FindDescendant<Button>("NotesText")!;
+        var formatted = window.FindDescendant<Button>("NotesFormatted")!;
+        text.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.EditingNotes && rec.ShowNotesEditor && text.IsEffectivelyVisible && formatted.IsEffectivelyVisible && text.Classes.Contains("active"));
+        formatted.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.ShowNotesView && !rec.EditingNotes && formatted.Classes.Contains("active"));
+
+        // a click in the formatted notes types where it was: in bold, in a list, on a second line
+        rec.Notes = "Intro\n\n- **Ana** liga para o cliente\n\nlinha um\nlinha dois e *mais*";
+        Dispatcher.UIThread.RunJobs();
+        var box = window.FindDescendant<TextBox>("NotesBox")!;
+        foreach (var (shown, word) in new[] { ("Ana liga para o cliente", "para"), ("Ana liga para o cliente", "Ana"), ("linha um", "dois"), ("linha um", "mais") })
+        {
+            rec.EditingNotes = false;
+            Dispatcher.UIThread.RunJobs();
+            var block = window.FindDescendant<MarkdownView>("NotesView")!.GetVisualDescendants().OfType<SelectableTextBlock>()
+                .First(t => (t.Inlines?.Text ?? t.Text)?.StartsWith(shown, StringComparison.Ordinal) == true);
+            var at = (block.Inlines?.Text ?? block.Text)!.IndexOf(word, StringComparison.Ordinal);
+            var r = block.TextLayout.HitTestTextPosition(at);
+            var point = block.TranslatePoint(new Point(r.X + 1, r.Y + r.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(rec.EditingNotes, word);
+            Assert.Equal(rec.Notes.IndexOf(word, StringComparison.Ordinal), box.CaretIndex);
+        }
+
+        rec.Notes = " ";
+        Assert.True(rec.ShowNotesEditor && !rec.HasNotes); // nothing to read: the box, to write in
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(text.IsEffectivelyVisible);
+        window.FindDescendant<TextBox>("NotesBox")!.Focus();
+        rec.Notes = "- a"; // typing there stays in the box
+        Assert.True(rec.ShowNotesEditor);
         window.Close();
     });
 

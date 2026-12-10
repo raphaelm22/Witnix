@@ -80,6 +80,14 @@
   <!-- Minimize -->
   <StreamGeometry x:Key="Icon.window-minimize">M6 12h12</StreamGeometry>
   <!-- Maximize -->
+  <!-- Expand to the whole view -->
+  <StreamGeometry x:Key="Icon.expand">M15 3h6v6 M9 21H3v-6 M21 3l-7 7 M3 21l7-7</StreamGeometry>
+  <!-- Back from the whole view -->
+  <StreamGeometry x:Key="Icon.collapse">M4 14h6v6 M20 10h-6V4 M14 10l7-7 M3 21l7-7</StreamGeometry>
+  <!-- The notes as Markdown -->
+  <StreamGeometry x:Key="Icon.eye">M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z</StreamGeometry>
+  <!-- Edit -->
+  <StreamGeometry x:Key="Icon.edit">M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.window-maximize">M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2Z</StreamGeometry>
   <!-- Restore -->
   <StreamGeometry x:Key="Icon.window-restore">M8 8.5h5.5a2 2 0 0 1 2 2v5.5a2 2 0 0 1 -2 2h-5.5a2 2 0 0 1 -2 -2v-5.5a2 2 0 0 1 2 -2Z M9 6h7a2 2 0 0 1 2 2v7</StreamGeometry>

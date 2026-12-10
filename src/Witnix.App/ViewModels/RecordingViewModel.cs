@@ -72,24 +72,71 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// A wide window shows the notes beside the conversation; a narrow one, as a tab.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin))]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(ShowNotesEdge))]
     public partial bool Wide { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes))]
     public partial bool NotesTab { get; set; }
 
-    public bool ShowTabs => !Wide;
-    public bool ShowConversation => Wide || !NotesTab;
-    public bool ShowNotes => Wide || NotesTab;
-    public int NotesColumn => Wide ? 1 : 0;
-    public double NotesWidth => Wide ? NotesPanelWidth : double.NaN;
+    /// The notes take the whole view, for reading or writing at length.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(NotesColumnSpan), nameof(NotesExpandTip), nameof(ShowNotesEdge))]
+    public partial bool NotesExpanded { get; set; }
+
+    public bool ShowTabs => !Wide && !NotesExpanded;
+    public bool ShowConversation => !NotesExpanded && (Wide || !NotesTab);
+    public bool ShowNotes => NotesExpanded || Wide || NotesTab;
+    bool Beside => Wide && !NotesExpanded;
+    public bool ShowNotesEdge => Beside;
+    public int NotesColumn => Beside ? 1 : 0;
+    public double NotesWidth => Beside ? NotesPanelWidth : double.NaN;
 
     /// The notes column's width when beside the conversation (dragged by its left edge).
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotesWidth))]
     public partial double NotesPanelWidth { get; set; } = Witnix.Core.Settings.UiSettings.DefaultNotesWidth;
-    public Avalonia.Thickness NotesMargin => Wide ? new(14, 0, 0, 16) : new(0, 4, 0, 16);
+    public Avalonia.Thickness NotesMargin => Beside ? new(14, 0, 0, 16) : NotesExpanded ? new(0, 0, 0, 16) : new(0, 4, 0, 16);
+    /// Expanded, the text keeps a readable line length.
+    /// The notes' text is a column of a readable width, in the middle of a wider box (beside the
+    /// conversation or the whole view alike).
+    public double NotesMaxWidth => 880;
+    public int NotesColumnSpan => NotesExpanded ? 2 : 1;
+    public string NotesExpandTip => Tr.Get(NotesExpanded ? "notes.collapse.tip" : "notes.expand.tip");
+
+    /// The notes are shown as Markdown; they are edited as text when asked (and when empty).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowNotesView), nameof(ShowNotesEditor))]
+    public partial bool EditingNotes { get; set; }
+
+    public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
+    public bool ShowNotesView => !EditingNotes && HasNotes;
+    public bool ShowNotesEditor => !ShowNotesView;
+
+    partial void OnNotesChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasNotes));
+        OnPropertyChanged(nameof(ShowNotesView));
+        OnPropertyChanged(nameof(ShowNotesEditor));
+        OnPropertyChanged(nameof(NotesSaved));
+        OnPropertyChanged(nameof(ShowNotesState));
+    }
+
+    /// The notes as shown are the ones in the file ("Saved"), or changes not saved yet: they
+    /// are when the box is left.
+    public bool NotesSaved => Notes == savedNotes;
+    /// Nothing to say before anything is written.
+    public bool ShowNotesState => HasNotes || !NotesSaved;
+
+    void SetSavedNotes(string notes)
+    {
+        savedNotes = notes;
+        OnPropertyChanged(nameof(NotesSaved));
+        OnPropertyChanged(nameof(ShowNotesState));
+    }
+
+    [RelayCommand]
+    void ToggleNotesExpanded() => NotesExpanded = !NotesExpanded;
 
     [ObservableProperty] public partial string Name { get; set; } = "";
     [ObservableProperty] public partial string DefaultName { get; set; } = "";
@@ -199,7 +246,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (Notes == savedNotes) Notes = notes;
         // unsaved typing is kept; what an agent added at the end meanwhile comes after it
         else if (notes != savedNotes && notes.StartsWith(savedNotes, StringComparison.Ordinal)) Notes += notes[savedNotes.Length..];
-        savedNotes = notes;
+        SetSavedNotes(notes);
 
         var names = Folder.ReadSpeakerNames();
         var matches = RecordingVoices.LoadMatches(Folder);
@@ -542,7 +589,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     {
         if (Notes == savedNotes) return;
         var loaded = savedNotes; // what these notes were made from: an agent's block not in it is kept
-        savedNotes = Notes;
+        SetSavedNotes(Notes);
         await host.SaveNotesAsync(Folder.Directory, Notes, loaded);
     }
 
