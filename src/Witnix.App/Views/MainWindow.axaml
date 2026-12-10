@@ -719,6 +719,7 @@
                       <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
                       <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
                       <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
+                      <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
                       <Separator />
                       <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
                     </ContextMenu>
@@ -860,12 +861,6 @@
                           <TextBlock Text="{l:T recording.continue}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                         </StackPanel>
                       </Button>
-                      <Button Classes="ghost" Height="36" Padding="12,0" Click="OnReprocess" ToolTip.Tip="{l:T recording.reprocess.tip}" IsVisible="{Binding !IsOpen}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <v:IconView Data="{StaticResource Icon.transcribe}" Width="16" Height="16" />
-                          <TextBlock Text="{l:T recording.reprocess}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
                       <Button Classes="ghost toolbar" ToolTip.Tip="{l:T menu.tip}">
                         <v:IconView FillData="{StaticResource Icon.more.Fill}" Width="16" Height="16" />
                         <Button.Flyout>
@@ -876,6 +871,7 @@
                             <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
                             <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
                             <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
+                            <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" IsVisible="{Binding !IsOpen}" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
                             <Separator />
                             <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
                           </MenuFlyout>

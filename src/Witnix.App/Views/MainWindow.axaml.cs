@@ -567,7 +567,8 @@ public sealed partial class MainWindow : Window
             var header = item.Header as string;
             item.IsEnabled = header == Tr.Get("recording.delete") || (rec is not null && !several
                 && (header == Tr.Get("recording.undo") ? rec.UndoCommand.CanExecute(null)
-                    : header == Tr.Get("recording.redo") ? rec.RedoCommand.CanExecute(null) : true));
+                    : header == Tr.Get("recording.redo") ? rec.RedoCommand.CanExecute(null)
+                    : header == Tr.Get("recording.reprocess") ? !rec.IsOpen : true));
         }
     }
 
