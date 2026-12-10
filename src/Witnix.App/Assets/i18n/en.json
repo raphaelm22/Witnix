@@ -120,7 +120,7 @@
   "notes.preview.tip": "Show the notes formatted",
   "notes.expand.tip": "Show the notes in the whole window",
   "notes.collapse.tip": "Show the notes beside the conversation",
-  "notes.insert_time.tip": "Inserts the time of the recording in progress, or the time of day",
+  "notes.insert_time.tip": "Insert time: of the recording in progress, or the time of day",
   "notes.saved_on_leave": "Saved when you leave the box",
   "notes.placeholder": "Notes for this meeting",
   "empty.title": "No recordings yet",

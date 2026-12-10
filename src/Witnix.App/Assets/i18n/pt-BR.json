@@ -120,7 +120,7 @@
   "notes.preview.tip": "Mostrar as notas formatadas",
   "notes.expand.tip": "Mostrar as notas na janela inteira",
   "notes.collapse.tip": "Mostrar as notas ao lado da conversa",
-  "notes.insert_time.tip": "Insere o tempo da gravação em andamento, ou a hora atual",
+  "notes.insert_time.tip": "Inserir hora: o tempo da gravação em andamento, ou a hora atual",
   "notes.saved_on_leave": "Salvas ao sair do campo",
   "notes.placeholder": "Anotações desta reunião",
   "empty.title": "Nenhuma gravação ainda",

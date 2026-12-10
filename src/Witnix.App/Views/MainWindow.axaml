@@ -1213,34 +1213,44 @@
                     <Border Grid.Column="{Binding NotesColumn}" Grid.ColumnSpan="{Binding NotesColumnSpan}" Classes="panel" Width="{Binding NotesWidth}" Margin="{Binding NotesMargin}" Padding="16,12,16,12"
                             IsVisible="{Binding ShowNotes}" VerticalAlignment="Stretch">
                       <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8" MaxWidth="{Binding NotesMaxWidth}">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="2" MinHeight="28">
+                        <Grid ColumnDefinitions="*,Auto" MinHeight="28">
                           <TextBlock Text="{l:T notes.title}" Classes="section" VerticalAlignment="Center" />
-                          <Button Grid.Column="1" Classes="ghost" Height="28" Padding="8,0" Click="OnInsertTime" ToolTip.Tip="{l:T notes.insert_time.tip}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                              <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
-                              <TextBlock Text="{l:T notes.insert_time}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
-                            </StackPanel>
-                          </Button>
-                          <!-- the two views, formatted or the text: shown once there are notes -->
-                          <Border Grid.Column="2" Background="{DynamicResource Surface}" CornerRadius="8" Padding="2" Margin="4,0" VerticalAlignment="Center" IsVisible="{Binding HasNotes}">
+                          <!-- the toolbar: one bar of icon buttons, each named in its tooltip -->
+                          <Border Grid.Column="1" x:Name="NotesToolbar" Background="{DynamicResource Surface}" CornerRadius="8" Padding="2" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="2">
+                              <StackPanel.Styles>
+                                <Style Selector="Border.divider">
+                                  <Setter Property="Width" Value="1" />
+                                  <Setter Property="Height" Value="14" />
+                                  <Setter Property="Margin" Value="3,0" />
+                                  <Setter Property="VerticalAlignment" Value="Center" />
+                                  <Setter Property="Background" Value="{DynamicResource Hairline}" />
+                                </Style>
+                              </StackPanel.Styles>
+                              <Button x:Name="NotesInsertTime" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
+                                      Click="OnInsertTime" ToolTip.Tip="{l:T notes.insert_time.tip}">
+                                <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
+                              </Button>
+                              <!-- the two views, formatted or the text: shown once there are notes -->
+                              <Border Classes="divider" IsVisible="{Binding HasNotes}" />
                               <Button x:Name="NotesFormatted" Classes="speed" Classes.active="{Binding !EditingNotes}" Width="28" Height="24" Padding="0"
-                                      HorizontalContentAlignment="Center" Click="OnShowNotesFormatted" ToolTip.Tip="{l:T notes.preview.tip}">
+                                      HorizontalContentAlignment="Center" IsVisible="{Binding HasNotes}" Click="OnShowNotesFormatted" ToolTip.Tip="{l:T notes.preview.tip}">
                                 <v:IconView Data="{StaticResource Icon.eye}" Width="14" Height="14" />
                               </Button>
                               <Button x:Name="NotesText" Classes="speed" Classes.active="{Binding EditingNotes}" Width="28" Height="24" Padding="0"
-                                      HorizontalContentAlignment="Center" Click="OnShowNotesText" ToolTip.Tip="{l:T notes.edit.tip}">
+                                      HorizontalContentAlignment="Center" IsVisible="{Binding HasNotes}" Click="OnShowNotesText" ToolTip.Tip="{l:T notes.edit.tip}">
                                 <v:IconView Data="{StaticResource Icon.edit}" Width="14" Height="14" />
+                              </Button>
+                              <Border Classes="divider" />
+                              <Button x:Name="NotesExpand" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
+                                      Command="{Binding ToggleNotesExpandedCommand}" ToolTip.Tip="{Binding NotesExpandTip}">
+                                <Panel>
+                                  <v:IconView Data="{StaticResource Icon.expand}" Width="14" Height="14" IsVisible="{Binding !NotesExpanded}" />
+                                  <v:IconView Data="{StaticResource Icon.collapse}" Width="14" Height="14" IsVisible="{Binding NotesExpanded}" />
+                                </Panel>
                               </Button>
                             </StackPanel>
                           </Border>
-                          <Button Grid.Column="3" x:Name="NotesExpand" Classes="ghost" Width="28" Height="28" Padding="0" Command="{Binding ToggleNotesExpandedCommand}"
-                                  ToolTip.Tip="{Binding NotesExpandTip}">
-                            <Panel>
-                              <v:IconView Data="{StaticResource Icon.expand}" Width="14" Height="14" IsVisible="{Binding !NotesExpanded}" />
-                              <v:IconView Data="{StaticResource Icon.collapse}" Width="14" Height="14" IsVisible="{Binding NotesExpanded}" />
-                            </Panel>
-                          </Button>
                         </Grid>
                         <!-- read: Markdown; a click types there (a drag selects) -->
                         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Padding="0,4,4,0">
