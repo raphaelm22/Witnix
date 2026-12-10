@@ -1023,6 +1023,16 @@ public class MainWindowTests : IDisposable
         Assert.InRange(panel.Bounds.Width - editor.TranslatePoint(new Point(editor.Bounds.Width, 0), panel)!.Value.X, 0, 6); // editing too
         Screenshot(window, "notes-expanded-wide-edit");
         rec.EditingNotes = false;
+        // beside the conversation, dragged wider than the column: the same, in the box's middle
+        vm.Selected!.NotesExpanded = false;
+        vm.Selected.NotesPanelWidth = 1100;
+        Dispatcher.UIThread.RunJobs();
+        right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
+        Assert.InRange(panel.Bounds.Width - right, 0, 6);
+        left = notesView.TranslatePoint(new Point(0, 0), panel)!.Value.X;
+        Assert.InRange(left, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20);
+        Screenshot(window, "notes-beside-wide");
+        vm.Selected.NotesExpanded = true;
         window.Width = width;
         Dispatcher.UIThread.RunJobs();
 

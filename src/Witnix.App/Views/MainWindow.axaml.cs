@@ -604,8 +604,8 @@ public sealed partial class MainWindow : Window
         if (Vm?.Selected is { } rec) await rec.SaveNotesCommand.ExecuteAsync(null);
     }
 
-    /// Expanded, the text being edited is a column of a readable width in the middle, as when it
-    /// is read; the box itself fills the width, so that its scroll bar is at the right edge.
+    /// The text being edited is a column of a readable width in the middle, as when it is read;
+    /// the box itself fills the width, so that its scroll bar is at the right edge.
     void OnNotesBoxSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         if (sender is not TextBox box || Vm?.Selected is not { } rec) return;

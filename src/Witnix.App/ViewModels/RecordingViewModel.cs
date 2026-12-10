@@ -81,7 +81,7 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// The notes take the whole view, for reading or writing at length.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(NotesMaxWidth), nameof(NotesColumnSpan), nameof(NotesExpandTip), nameof(ShowNotesEdge))]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(NotesColumnSpan), nameof(NotesExpandTip), nameof(ShowNotesEdge))]
     public partial bool NotesExpanded { get; set; }
 
     public bool ShowTabs => !Wide && !NotesExpanded;
@@ -98,7 +98,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     public partial double NotesPanelWidth { get; set; } = Witnix.Core.Settings.UiSettings.DefaultNotesWidth;
     public Avalonia.Thickness NotesMargin => Beside ? new(14, 0, 0, 16) : NotesExpanded ? new(0, 0, 0, 16) : new(0, 4, 0, 16);
     /// Expanded, the text keeps a readable line length.
-    public double NotesMaxWidth => NotesExpanded ? 880 : double.PositiveInfinity;
+    /// The notes' text is a column of a readable width, in the middle of a wider box (beside the
+    /// conversation or the whole view alike).
+    public double NotesMaxWidth => 880;
     public int NotesColumnSpan => NotesExpanded ? 2 : 1;
     public string NotesExpandTip => Tr.Get(NotesExpanded ? "notes.collapse.tip" : "notes.expand.tip");
 
