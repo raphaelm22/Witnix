@@ -351,7 +351,7 @@
     </Style>
 
     <!-- the one that ends the recording: the record red -->
-    <Style Selector="Button.stop">
+    <Style Selector="Button.stop, Button.danger">
       <Setter Property="Background" Value="{DynamicResource Record}" />
       <Setter Property="Foreground" Value="{DynamicResource OnRecord}" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -361,9 +361,18 @@
       <Setter Property="MinHeight" Value="36" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.stop:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.stop:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.stop:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.stop:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.danger:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RecordHover}" />
       <Setter Property="Foreground" Value="{DynamicResource OnRecord}" />
+    </Style>
+
+    <!-- the quiet red of a way out: a ghost button that turns red when it is reached for -->
+    <Style Selector="Button.discard">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="Button.discard:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
+      <Setter Property="Foreground" Value="{DynamicResource Record}" />
     </Style>
 
     <!-- ── inputs ───────────────────────────────────────────── -->

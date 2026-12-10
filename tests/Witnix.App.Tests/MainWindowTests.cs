@@ -62,6 +62,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.CompletedTask;
     }
     public Task<string?> StopRecordingAsync(CancellationToken ct = default) { Calls.Add("stop"); return Task.FromResult<string?>(null); }
+    public Task DiscardRecordingAsync(CancellationToken ct = default) { Calls.Add("discard"); return Task.CompletedTask; }
     public Task SetMicMutedAsync(bool m, CancellationToken ct = default) { Calls.Add($"mute {m}"); return Task.CompletedTask; }
     public Task SetPausedAsync(bool p, CancellationToken ct = default) { Calls.Add($"pause {p}"); return Task.CompletedTask; }
     public Task SetMicGainAsync(float g, CancellationToken ct = default) => Task.CompletedTask;
@@ -1155,6 +1156,40 @@ public class MainWindowTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("Mine", vm.SelectedItem.Title);
         Assert.Equal("Mine", vm.Selected.Name);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_recording_in_progress_can_be_discarded_after_asking() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        await vm.LoadAsync();
+        // nothing recording: no way to discard
+        await vm.DiscardRecordingAsync();
+        Assert.DoesNotContain("discard", host.Calls);
+
+        var dir = Path.Combine(root, "recording_20261210_100125");
+        var rec = new RecordingFolder(Directory.CreateDirectory(dir).FullName);
+        rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 10, 10, 1, 25)));
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-450) });
+        Dispatcher.UIThread.RunJobs();
+        var button = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("discard"));
+        Assert.True(button.IsEffectivelyVisible);
+        Screenshot(window, "discard-button");
+
+        // the question: the safe answer is the main, focused one; the red one is the only yes
+        var ask = new DiscardWindow(Tr.Format("discard.message", "07:30"));
+        ask.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("07:30", ask.MessageText);
+        Assert.True(ask.FindControl<Button>("KeepButton")!.IsDefault && ask.FindControl<Button>("KeepButton")!.IsCancel);
+        Assert.Contains("danger", ask.FindControl<Button>("DiscardButton")!.Classes);
+        Screenshot(ask, "discard-confirm");
+        ask.Close();
+
+        await vm.DiscardRecordingAsync();
+        Assert.Contains("discard", host.Calls);
+        Assert.DoesNotContain("stop", host.Calls); // not a stop that keeps it
         window.Close();
     });
 

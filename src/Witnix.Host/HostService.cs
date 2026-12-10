@@ -62,6 +62,7 @@ sealed class HostService : IHostApi, IDisposable
     }
 
     public Task<string?> StopRecordingAsync(CancellationToken ct = default) => core.StopRecordingAsync();
+    public Task DiscardRecordingAsync(CancellationToken ct = default) => core.DiscardRecordingAsync();
 
     public Task SetMicMutedAsync(bool muted, CancellationToken ct = default) => Run(() => core.SetMicMuted(muted));
     public Task SetPausedAsync(bool paused, CancellationToken ct = default) => core.SetPausedAsync(paused);

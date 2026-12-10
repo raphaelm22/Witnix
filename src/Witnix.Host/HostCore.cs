@@ -181,7 +181,12 @@ sealed class HostCore
         }
     }
 
-    public async Task<string?> StopRecordingAsync()
+    /// Stops the recording and deletes it, asked for by the user: nothing is kept or queued.
+    public async Task DiscardRecordingAsync() => await StopRecordingAsync(discard: true);
+
+    public Task<string?> StopRecordingAsync() => StopRecordingAsync(discard: false);
+
+    async Task<string?> StopRecordingAsync(bool discard)
     {
         await recordingGate.WaitAsync();
         try
@@ -196,7 +201,7 @@ sealed class HostCore
             var kept = false;
             try
             {
-                kept = await current.StopAsync(Settings.General.MinRecordingLength);
+                kept = await current.StopAsync(discard ? int.MaxValue : Settings.General.MinRecordingLength);
             }
             catch (Exception e) when (current.IsContinuation && e is IOException or UnauthorizedAccessException)
             {
@@ -217,6 +222,14 @@ sealed class HostCore
             if (!kept)
             {
                 lock (live) live.Remove(current.Folder.Directory);
+                if (discard)
+                {
+                    // a new recording's folder goes (a continued one stays as it was)
+                    if (!current.IsContinuation) DeleteFolder(current.Folder.Directory);
+                    HostLog.Write($"recording discarded by the user: {current.Folder.Name}");
+                    NotifyRecordingChanged(current.Folder.Directory);
+                    return null;
+                }
                 if (current.IsContinuation) NotifyRecordingChanged(current.Folder.Directory); // as it was before the part
                 return null;
             }

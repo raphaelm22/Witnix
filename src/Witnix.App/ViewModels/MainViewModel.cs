@@ -655,6 +655,25 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
+    /// Stops the recording in progress and deletes it (the window has asked first).
+    public async Task DiscardRecordingAsync()
+    {
+        if (IsBusy || lastState?.Recording != RecordingStatus.Recording) return;
+        IsBusy = true;
+        try
+        {
+            await host.DiscardRecordingAsync();
+        }
+        catch (Exception e)
+        {
+            Error = RecordError(e);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     /// The header's "Continue recording": another part of the open recording.
     [RelayCommand]
     async Task ContinueRecordingAsync()
