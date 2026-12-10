@@ -982,6 +982,12 @@ public class MainWindowTests : IDisposable
         rec.Notes = "# Kickoff\n- **Ana** liga para o cliente\n- [x] contrato\n\n── Summary · Claude Code · 2026-12-08 11:40 ──\nTudo `ok`, ver [site](https://example.com).";
         Dispatcher.UIThread.RunJobs();
         Assert.True(rec.ShowNotesView);
+        var state = window.FindDescendant<StackPanel>("NotesState")!;
+        Assert.False(rec.NotesSaved); // typed, not saved yet: "Not saved", before the toolbar
+        Assert.True(state.IsEffectivelyVisible);
+        Screenshot(window, "notes-unsaved");
+        await rec.SaveNotesCommand.ExecuteAsync(null);
+        Assert.True(rec.NotesSaved);
         Assert.False(rec.ShowNotesEditor);
         var view = window.FindDescendant<MarkdownView>("NotesView")!;
         Assert.Equal(3, view.Children.Count); // heading, list, what the agent added

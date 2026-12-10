@@ -116,6 +116,21 @@ public sealed partial class RecordingViewModel : ObservableObject
         OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(ShowNotesView));
         OnPropertyChanged(nameof(ShowNotesEditor));
+        OnPropertyChanged(nameof(NotesSaved));
+        OnPropertyChanged(nameof(ShowNotesState));
+    }
+
+    /// The notes as shown are the ones in the file ("Saved"), or changes not saved yet: they
+    /// are when the box is left.
+    public bool NotesSaved => Notes == savedNotes;
+    /// Nothing to say before anything is written.
+    public bool ShowNotesState => HasNotes || !NotesSaved;
+
+    void SetSavedNotes(string notes)
+    {
+        savedNotes = notes;
+        OnPropertyChanged(nameof(NotesSaved));
+        OnPropertyChanged(nameof(ShowNotesState));
     }
 
     [RelayCommand]
@@ -229,7 +244,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (Notes == savedNotes) Notes = notes;
         // unsaved typing is kept; what an agent added at the end meanwhile comes after it
         else if (notes != savedNotes && notes.StartsWith(savedNotes, StringComparison.Ordinal)) Notes += notes[savedNotes.Length..];
-        savedNotes = notes;
+        SetSavedNotes(notes);
 
         var names = Folder.ReadSpeakerNames();
         var matches = RecordingVoices.LoadMatches(Folder);
@@ -572,7 +587,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     {
         if (Notes == savedNotes) return;
         var loaded = savedNotes; // what these notes were made from: an agent's block not in it is kept
-        savedNotes = Notes;
+        SetSavedNotes(Notes);
         await host.SaveNotesAsync(Folder.Directory, Notes, loaded);
     }
 
