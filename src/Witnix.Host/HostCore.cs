@@ -759,20 +759,58 @@ sealed class HostCore
         Update(s => s);
     }
 
-    /// A folder whose audio something still has open (the player, a scanner) is deleted a moment later.
+    /// Deletes a recording's folder. Its files go first, one by one (a read-only mark is cleared),
+    /// and what still has one open (the player, a scanner) a moment later. A folder inside a
+    /// synced one (OneDrive) can be refused for a while after its files are gone, as the sync
+    /// client holds it: it is then empty, so no longer a recording, and is removed again later.
     static void DeleteFolder(string dir)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-                return;
+                DeleteFiles(dir);
+                break;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 9)
             {
                 Thread.Sleep(200);
             }
+        }
+        if (TryRemove(dir)) return;
+        HostLog.Write($"{Path.GetFileName(dir)} is empty but the folder is held (a sync client?): removing it later");
+        _ = Task.Run(async () =>
+        {
+            foreach (var wait in new[] { 5, 30, 120, 600 })
+            {
+                await Task.Delay(TimeSpan.FromSeconds(wait));
+                if (TryRemove(dir)) { HostLog.Write($"{Path.GetFileName(dir)}: folder removed"); return; }
+            }
+            HostLog.Write($"{Path.GetFileName(dir)}: the empty folder could not be removed; delete it by hand");
+        });
+    }
+
+    static void DeleteFiles(string dir)
+    {
+        if (!Directory.Exists(dir)) return;
+        foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+            File.Delete(file);
+        }
+    }
+
+    /// Removes the folder (and any empty ones in it); false if it is refused.
+    static bool TryRemove(string dir)
+    {
+        try
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
