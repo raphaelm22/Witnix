@@ -193,7 +193,7 @@ sealed class HostCore
             LiveTranscription? liveRun;
             lock (live) live.TryGetValue(current.Folder.Directory, out liveRun);
             liveRun?.Stop();
-            bool kept;
+            var kept = false;
             try
             {
                 kept = await current.StopAsync(Settings.General.MinRecordingLength);
@@ -208,6 +208,9 @@ sealed class HostCore
             }
             finally
             {
+                // named before the app hears of the stop: its title does not go back to the date
+                // for a moment (the app shows the meeting's name until then)
+                if (kept) NameAfterMeeting(current.Folder);
                 Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0 });
                 meetingWatcher = null;
             }
@@ -218,7 +221,6 @@ sealed class HostCore
                 return null;
             }
             var dir = current.Folder.Directory;
-            NameAfterMeeting(current.Folder);
             NotifyRecordingChanged(dir);
             var duration = current.Folder.ReadMetadata()?.Duration ?? 0;
             if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) Enqueue(dir);
@@ -365,16 +367,24 @@ sealed class HostCore
         new(Platform.Windows.AppAudioDevices.ForMeeting(app, capture: true, null), null, Platform.Windows.AppAudioDevices.ForMeeting(app, capture: false, null), CaptureSystem: true);
 
     /// Names a recording after the Teams meeting seen while it ran, unless it already has a name
-    /// (a continued recording, or one renamed while it recorded).
+    /// (a continued recording, or one renamed while it recorded). A name that cannot be saved
+    /// is only logged: the recording is kept, and transcribed, all the same.
     void NameAfterMeeting(RecordingFolder folder)
     {
         var name = meetingTitle?.Best;
         meetingTitle = null;
         if (name is null || !Settings.General.NameFromMeeting) return;
-        var meta = folder.ReadMetadata();
-        if (meta is null || meta.Name is not null) return;
-        meta.Name = name;
-        folder.WriteMetadata(meta);
+        try
+        {
+            var meta = folder.ReadMetadata();
+            if (meta is null || meta.Name is not null) return;
+            meta.Name = name;
+            folder.WriteMetadata(meta);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"the recording could not be named after the meeting: {e.Message}");
+        }
     }
 
     public async Task AnswerMeetingEndAsync(bool keepRecording)

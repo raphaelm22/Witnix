@@ -1107,6 +1107,39 @@ public class MainWindowTests : IDisposable
     }, TestContext.Current.CancellationToken);
 
     [Fact]
+    public Task Recording_in_progress_is_titled_after_the_meeting_until_it_has_a_name() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        await vm.LoadAsync();
+        var dir = Path.Combine(root, "recording_20261023_110000");
+        var rec = new RecordingFolder(Directory.CreateDirectory(dir).FullName);
+        rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 10, 23, 11, 0, 0)));
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow, AutoStartedBy = "Microsoft Teams", MeetingName = "Weekly sync" });
+        Dispatcher.UIThread.RunJobs();
+
+        // the name read from the meeting's window, as the notice shows it, not the date
+        Assert.Equal("Weekly sync", vm.SelectedItem!.Title);
+        Assert.Equal("Weekly sync", vm.SelectedItem.FullTitle);
+        Assert.Equal("Weekly sync", vm.Selected!.DefaultName);
+        Assert.Equal("", vm.Selected.Name); // nothing saved: the Host names it at Stop
+
+        host.Raise(host.State with { MeetingName = "Weekly sync | Planning" });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Weekly sync | Planning", vm.SelectedItem.Title);
+        Assert.Equal("Weekly sync | Planning", vm.Selected.DefaultName);
+
+        // a name of its own wins
+        var meta = rec.ReadMetadata()!;
+        meta.Name = "Mine";
+        rec.WriteMetadata(meta);
+        host.RaiseChanged(dir);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Mine", vm.SelectedItem.Title);
+        Assert.Equal("Mine", vm.Selected.Name);
+        window.Close();
+    });
+
+    [Fact]
     public Task Recording_shows_the_live_text_then_the_transcript_replaces_it() => Ui(async () =>
     {
         var player = new FakePlayer();
