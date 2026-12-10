@@ -302,6 +302,7 @@
   "settings.min_length.title": "Short recordings",
   "settings.meeting_end.title": "End of the meeting",
   "settings.meeting_end.hint": "When the Teams meeting window closes and the recording goes on, a question asks to stop it.",
+  "settings.notice_seconds": "Seconds the \"recording started\" notice stays on screen (the mouse on it holds it).",
   "settings.notice": "Where the \"recording started\" notice appears: the screen and the corner.",
   "settings.notice.main": "main",
   "settings.notice.screen.other": "A screen without the meeting",

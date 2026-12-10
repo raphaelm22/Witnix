@@ -350,6 +350,22 @@
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
 
+    <!-- the one that ends the recording: the record red -->
+    <Style Selector="Button.stop">
+      <Setter Property="Background" Value="{DynamicResource Record}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnRecord}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+      <Setter Property="Padding" Value="14,8" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.stop:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.stop:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RecordHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource OnRecord}" />
+    </Style>
+
     <!-- ── inputs ───────────────────────────────────────────── -->
     <Style Selector="TextBox, AutoCompleteBox, ComboBox, NumericUpDown">
       <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />

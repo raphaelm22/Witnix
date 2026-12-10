@@ -791,6 +791,25 @@ public class MainWindowTests : IDisposable
         Assert.False(closing.IsVisible);
         Assert.Equal((0, 0), (opened, stopped));
 
+        // it stays 15 seconds unless set otherwise, the bar running down; it goes when it is empty
+        var timed = new AutoRecordWindow(Tr.Format("auto_record.named", "Weekly sync"), null, null, () => { });
+        timed.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(1, timed.TimeLeftFraction);
+        timed.Advance(TimeSpan.FromSeconds(3));
+        Assert.Equal(0.8, timed.TimeLeftFraction, 3);
+        await Task.Delay(800, TestContext.Current.CancellationToken); // the entrance has settled
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(timed, "auto-record-popup-timed");
+        Assert.True(timed.IsVisible);
+        timed.Advance(TimeSpan.FromSeconds(12));
+        Assert.False(timed.IsVisible);
+        var longer = new AutoRecordWindow("x", null, null, ui: new UiSettings { NoticeSeconds = 30 });
+        longer.Show();
+        longer.Advance(TimeSpan.FromSeconds(15));
+        Assert.Equal(0.5, longer.TimeLeftFraction, 3);
+        longer.Close();
+
         // the tray's red dot
         var dot = TrayIcons.WithDot(64);
         var pixel = new byte[4];
@@ -1411,6 +1430,12 @@ public class MainWindowTests : IDisposable
         var saved = vm.Apply(new AppSettings());
         Assert.Equal(1, saved.Ui.NoticeScreen);
         Assert.Equal(NoticeCorner.TopLeft, saved.Ui.NoticeCorner);
+
+        Assert.Equal(15, vm.NoticeSeconds);
+        vm.NoticeSeconds = 40;
+        Assert.Equal(40, vm.Apply(new AppSettings()).Ui.NoticeSeconds);
+        vm.NoticeSeconds = 1; // below the least
+        Assert.Equal(UiSettings.MinNoticeSeconds, vm.Apply(new AppSettings()).Ui.NoticeSeconds);
         return Task.CompletedTask;
     });
 
