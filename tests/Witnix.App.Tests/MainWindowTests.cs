@@ -792,12 +792,14 @@ public class MainWindowTests : IDisposable
         Assert.Equal((0, 0), (opened, stopped));
 
         // it stays 15 seconds unless set otherwise, the bar running down; it goes when it is empty
-        var timed = new AutoRecordWindow("x", null, null);
+        var timed = new AutoRecordWindow(Tr.Format("auto_record.named", "Weekly sync"), null, null, () => { });
         timed.Show();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(1, timed.TimeLeftFraction);
         timed.Advance(TimeSpan.FromSeconds(3));
         Assert.Equal(0.8, timed.TimeLeftFraction, 3);
+        await Task.Delay(800, TestContext.Current.CancellationToken); // the entrance has settled
+        Dispatcher.UIThread.RunJobs();
         Screenshot(timed, "auto-record-popup-timed");
         Assert.True(timed.IsVisible);
         timed.Advance(TimeSpan.FromSeconds(12));
