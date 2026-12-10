@@ -225,7 +225,7 @@ sealed class HostCore
                 if (discard)
                 {
                     // a new recording's folder goes (a continued one stays as it was)
-                    if (!current.IsContinuation) DeleteFolder(current.Folder.Directory);
+                    if (!current.IsContinuation) DiscardFolder(current.Folder.Directory);
                     HostLog.Write($"recording discarded by the user: {current.Folder.Name}");
                     NotifyRecordingChanged(current.Folder.Directory);
                     return null;
@@ -764,6 +764,7 @@ sealed class HostCore
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 HostLog.Write($"could not delete {Path.GetFileName(dir)}: {e.Message}");
+                NotifyRecordingChanged(dir); // its metadata went first: it is no longer a recording
                 throw;
             }
             HostLog.Write($"recording deleted: {Path.GetFileName(dir)}");
@@ -792,6 +793,10 @@ sealed class HostCore
         }
         if (TryRemove(dir)) return;
         HostLog.Write($"{Path.GetFileName(dir)} is empty but the folder is held (a sync client?): removing it later");
+        RemoveLater(dir);
+    }
+
+    static void RemoveLater(string dir) =>
         _ = Task.Run(async () =>
         {
             foreach (var wait in new[] { 5, 30, 120, 600 })
@@ -801,11 +806,32 @@ sealed class HostCore
             }
             HostLog.Write($"{Path.GetFileName(dir)}: the empty folder could not be removed; delete it by hand");
         });
+
+    /// A discarded recording's folder: it never fails the discard. What stays (a file something
+    /// still holds) is removed later; without its metadata it is already off the list.
+    void DiscardFolder(string dir)
+    {
+        try
+        {
+            DeleteFolder(dir);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"discarded {Path.GetFileName(dir)}, but part of it is held ({e.Message}): removing it later");
+            RemoveLater(dir);
+        }
     }
 
     static void DeleteFiles(string dir)
     {
         if (!Directory.Exists(dir)) return;
+        // the metadata first: whatever happens next, the folder is no longer a recording
+        var metadata = Path.Combine(dir, RecordingFolder.MetadataFile);
+        if (File.Exists(metadata))
+        {
+            File.SetAttributes(metadata, FileAttributes.Normal);
+            File.Delete(metadata);
+        }
         foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
         {
             File.SetAttributes(file, FileAttributes.Normal);
