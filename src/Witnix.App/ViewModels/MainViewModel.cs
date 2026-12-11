@@ -616,21 +616,6 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    /// Start this long after a recording stopped offers to continue it (a pause in the meeting).
-    public static readonly TimeSpan ContinueOffer = TimeSpan.FromMinutes(30);
-
-    /// Asks whether Start continues this recording (true), starts a new one (false), or does
-    /// nothing (null). Set by the window; without it, Start always starts a new recording.
-    public Func<RecordingItem, Task<bool?>>? AskContinue { get; set; }
-
-    /// The recording stopped last, if that was within ContinueOffer and it can be continued.
-    RecordingItem? RecentToContinue()
-    {
-        var recent = Recordings.Where(r => r.StoppedAt is not null && !r.IsRecording).MaxBy(r => r.StoppedAt);
-        return recent is { StoppedAt: { } stopped, IsWorking: false } && DateTime.Now - stopped <= ContinueOffer
-               && new RecordingFolder(recent.Directory).CanBeContinued() ? recent : null;
-    }
-
     [RelayCommand]
     async Task ToggleRecordAsync()
     {
@@ -645,14 +630,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             }
             else if (lastState?.Recording != RecordingStatus.Stopping)
             {
-                string? continued = null;
-                if (RecentToContinue() is { } recent && AskContinue is { } ask)
-                {
-                    var answer = await ask(recent);
-                    if (answer is null) return;
-                    if (answer.Value) continued = recent.Directory;
-                }
-                await StartAsync(continued);
+                // Record always starts a new recording; continuing one is "Continue recording" on it
+                await StartAsync(null);
             }
         }
         catch (Exception e)

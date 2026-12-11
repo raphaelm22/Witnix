@@ -139,7 +139,6 @@ public sealed partial class MainWindow : Window
     {
         vm.Wide = ClientSize.Width >= WideWidth;
         FitPanels();
-        vm.AskContinue ??= AskContinueAsync;
         vm.PropertyChanged += OnVmChanged;
         WatchRecording(vm.Selected);
         WatchLive(vm.Live);
@@ -478,17 +477,6 @@ public sealed partial class MainWindow : Window
     async void OnContinueRecording(object? sender, RoutedEventArgs e)
     {
         if (Vm is { } vm) await vm.ContinueRecordingCommand.ExecuteAsync(null);
-    }
-
-    /// Start soon after a recording stopped: continue it (a pause in the meeting) or start a
-    /// new one. From the tray, with the window hidden, a new one is started.
-    async Task<bool?> AskContinueAsync(RecordingItem recent)
-    {
-        if (!IsVisible) return false;
-        var ask = new ChoiceWindow(Tr.Get("continue.title"),
-            Tr.Format("continue.message", recent.FullTitle, recent.StoppedAt!.Value.ToString("t", Tr.Culture)),
-            Tr.Get("continue.yes"), Tr.Get("continue.new"));
-        return await ask.ShowDialog<bool?>(this);
     }
 
     async void OnReprocess(object? sender, RoutedEventArgs e)

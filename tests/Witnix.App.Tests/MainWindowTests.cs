@@ -638,30 +638,14 @@ public class MainWindowTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.True(rec.CanContinue);
 
-        // Start: these stopped long ago, so a new recording starts without asking
-        var asked = new List<string>();
-        bool? answer = true;
-        vm.AskContinue = r => { asked.Add(r.FullTitle); return Task.FromResult(answer); };
-        await vm.ToggleRecordCommand.ExecuteAsync(null);
-        Assert.Empty(asked);
-        Assert.Equal("start mic1 out1 True", LastStart());
-
-        // stopped five minutes ago: Start asks
+        // Record is always a new recording, even right after one stopped: continuing is "Continue recording" on it
         var meta = rec.Folder.ReadMetadata()!;
         meta.Stop(DateTime.Now.AddMinutes(-5), meta.Duration!.Value, meta.AudioFiles);
         rec.Folder.WriteMetadata(meta);
         host.RaiseChanged(rec.Folder.Directory);
         Dispatcher.UIThread.RunJobs();
         await vm.ToggleRecordCommand.ExecuteAsync(null);
-        Assert.Equal(["Daily do time"], asked);
-        Assert.Equal("start mic1 out1 True continue recording_20261023_100000", LastStart());
-        answer = false;
-        await vm.ToggleRecordCommand.ExecuteAsync(null);
         Assert.Equal("start mic1 out1 True", LastStart());
-        answer = null; // closed: nothing starts
-        var starts = host.Calls.Count(c => c.StartsWith("start ", StringComparison.Ordinal));
-        await vm.ToggleRecordCommand.ExecuteAsync(null);
-        Assert.Equal(starts, host.Calls.Count(c => c.StartsWith("start ", StringComparison.Ordinal)));
 
         // while recording, there is nothing to continue
         host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = rec.Folder.Directory, RecordingStartedUtc = DateTime.UtcNow });
