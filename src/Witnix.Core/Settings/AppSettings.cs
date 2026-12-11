@@ -149,6 +149,10 @@ public sealed class UiSettings
     public string? Language { get; set; }
     public ThemeChoice Theme { get; set; } = ThemeChoice.Dracula;
 
+    /// Also take the pre-releases (v1.5.0-beta.1…) when looking for an update. Off by default; the
+    /// stable release that follows a beta is newer than it, so a beta install moves on by itself.
+    public bool BetaUpdates { get; set; }
+
     /// The first-run guide was finished or skipped (it does not open again by itself).
     public bool SetupDone { get; set; }
 

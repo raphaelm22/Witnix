@@ -230,7 +230,7 @@ public sealed partial class MainWindow : Window
             MainViewModel.ApplyLook(settings);
             ShowLoaded();
             if (!settings.Ui.SetupDone && IsVisible) _ = Dispatcher.UIThread.InvokeAsync(() => FirstRunAsync(vm, connection.Api!));
-            var updates = this.updates = new Updates();
+            var updates = this.updates = new Updates(settings.Ui.BetaUpdates);
             var updateVm = vm.Updates = new UpdateViewModel(updates, () => _ = QuitAsync(restart: true), a => Dispatcher.UIThread.Post(a));
             // in the background: the window is usable while it checks
             _ = Dispatcher.UIThread.InvokeAsync(async () =>

@@ -110,6 +110,8 @@
   "live.system": "System",
   "live.waiting": "The text shows up here within seconds, while you record.",
   "live.speakers_later": "Who said what shows up when the recording ends.",
+  "settings.beta": "Get beta versions (testing)",
+  "settings.beta.tip": "Also offers test versions before they reach everyone. Applies the next time Witnix opens. A test version is replaced by the stable one that follows it by itself; going back to stable before that means reinstalling.",
   "live.start": "Transcribe now",
   "live.start_hint": "Live transcription shows the text during the meeting and has it ready seconds after you stop, but uses memory and CPU for as long as the meeting lasts. Without it, the text is made after you stop.",
   "live.stop": "Stop live transcription",
