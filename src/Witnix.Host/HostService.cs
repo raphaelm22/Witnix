@@ -86,6 +86,9 @@ sealed class HostService : IHostApi, IDisposable
     public Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct = default) =>
         Task.Run(() => core.AddNotes(recordingDirectory, title, author, text), ct);
 
+    public Task<long> GetMeetingWindowAsync(CancellationToken ct = default) =>
+        Task.Run(() => (long)Platform.Windows.MeetingWindows.FindMeetingWindow(), ct);
+
     public Task<string?> GetSelfSpeakerAsync(string recordingDirectory, CancellationToken ct = default) => core.GetSelfSpeakerAsync(recordingDirectory, ct);
     public Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default) => Task.FromResult(core.CurrentLiveTranscript());
     public Task SetLiveTranscriptionAsync(bool on, CancellationToken ct = default) => core.SetLiveTranscriptionAsync(on);

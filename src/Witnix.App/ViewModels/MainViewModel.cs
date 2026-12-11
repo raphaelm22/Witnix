@@ -684,13 +684,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             var screen = settings.Ui.ScreenshotScreen;
             var region = screen >= 0 ? ScreenBounds?.Invoke(screen) : null;
+            // the meeting's window is found by the Host (UI Automation does not work in this NativeAOT process)
+            var window = screen >= 0 ? 0 : await host.GetMeetingWindowAsync();
+            if (screen < 0 && window == 0) throw new NoMeetingWindowException();
             var name = await Task.Run(() =>
             {
-                Platform.Windows.ScreenCapture.Shot? shot;
-                if (screen >= 0)
-                    shot = region is { } r ? Platform.Windows.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null;
-                else
-                    shot = Platform.Windows.MeetingWindows.FindMeetingWindow() is var window and not 0 ? Platform.Windows.ScreenCapture.CaptureWindow(window) : throw new NoMeetingWindowException();
+                var shot = screen >= 0
+                    ? region is { } r ? Platform.Windows.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null
+                    : Platform.Windows.ScreenCapture.CaptureWindow((nint)window);
                 return Screenshots.Save(dir, shot ?? throw new InvalidOperationException("The picture could not be taken."));
             });
             await host.AddNotesAsync(dir, Tr.Get("screenshot.title"), "Witnix", $"![]({name})");
@@ -700,9 +701,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             SetScreenshotStatus(Tr.Get("screenshot.no_window"));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or RemoteInvocationException or ConnectionLostException)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            AppLog.Write("screenshot: " + e.Message);
+            AppLog.Write("screenshot: " + e); // whatever it was, the app stays up
             SetScreenshotStatus(Tr.Get("screenshot.failed"));
         }
     }
