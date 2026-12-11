@@ -1162,6 +1162,9 @@ public class MainWindowTests : IDisposable
     [Fact]
     public Task A_recording_in_progress_can_be_discarded_after_asking() => Ui(async () =>
     {
+        var other = Path.Combine(root, "recording_20261209_090000");
+        var otherRec = new RecordingFolder(Directory.CreateDirectory(other).FullName);
+        otherRec.WriteMetadata(RecordingMetadata.Start(otherRec, new DateTime(2026, 12, 9, 9, 0, 0)));
         var (window, vm, host) = await OpenAsync();
         await vm.LoadAsync();
         // nothing recording: no way to discard
@@ -1187,9 +1190,41 @@ public class MainWindowTests : IDisposable
         Screenshot(ask, "discard-confirm");
         ask.Close();
 
+        // another recording, open while this one records: no discard there (the button is the live one's)
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-450) });
+        vm.SelectedItem = vm.Recordings.First(r => r.Directory == other);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("discard")).IsEffectivelyVisible);
+        vm.SelectedItem = vm.Recordings.First(r => r.Directory == dir);
+        Dispatcher.UIThread.RunJobs();
+
         await vm.DiscardRecordingAsync();
         Assert.Contains("discard", host.Calls);
         Assert.DoesNotContain("stop", host.Calls); // not a stop that keeps it
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_discarded_recording_leaves_the_list_and_the_screen() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        await vm.LoadAsync();
+        var dir = Path.Combine(root, "recording_20261210_135900");
+        var rec = new RecordingFolder(Directory.CreateDirectory(dir).FullName);
+        rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 10, 13, 59, 0)));
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-30) });
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(dir, vm.Selected?.Folder.Directory);
+
+        // what the Host does: the state goes idle, the folder goes, then the change is announced
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null });
+        Directory.Delete(dir, true);
+        host.RaiseChanged(dir);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.DoesNotContain(vm.Recordings, r => r.Directory == dir);
+        Assert.NotEqual(dir, vm.Selected?.Folder.Directory);
+        Assert.Null(vm.Live);
         window.Close();
     });
 

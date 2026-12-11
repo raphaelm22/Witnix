@@ -21,9 +21,17 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
     public partial bool Transcribing { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(Paused), nameof(CanToggleTranscribing))]
+    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(Paused), nameof(CanToggleTranscribing), nameof(CanDiscard))]
     [NotifyCanExecuteChangedFor(nameof(ToggleTranscribingCommand))]
     public partial bool IsRecording { get; set; } = true;
+
+    /// Stop was pressed and the recording is being closed.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanDiscard))]
+    public partial bool Stopping { get; set; }
+
+    /// The header's "Discard": only while the meeting is being recorded.
+    public bool CanDiscard => IsRecording && !Stopping;
 
     /// The Host is being asked to turn live transcription on or off.
     [ObservableProperty]
