@@ -7,12 +7,13 @@ namespace Witnix.App;
 
 /// Updates from the GitHub releases. A new version is downloaded in the background and applied
 /// when the app quits (or restarts from the updates button), never during a recording or a job:
-/// quitting stops both first, and queued jobs resume after the restart.
-sealed class Updates : IUpdater
+/// quitting stops both first, and queued jobs resume after the restart. beta: the pre-releases
+/// count too (the newest version wins, a stable one over the beta it follows).
+sealed class Updates(bool beta) : IUpdater
 {
     const string Repository = "https://github.com/raphaelm22/Witnix";
 
-    readonly UpdateManager manager = new(new GithubSource(Repository, null, false, null), null, null);
+    readonly UpdateManager manager = new(new GithubSource(Repository, null, beta, null), null, null);
     UpdateInfo? ready;
 
     public string? CurrentVersion => AppPackage.IsPackaged ? PackagedVersion

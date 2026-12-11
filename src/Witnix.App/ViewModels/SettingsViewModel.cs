@@ -107,6 +107,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool AutoRecordSlack { get; set; }
     [ObservableProperty] public partial decimal MeetingEndDelay { get; set; }
     [ObservableProperty] public partial decimal NoticeSeconds { get; set; }
+    [ObservableProperty] public partial bool BetaUpdates { get; set; }
     [ObservableProperty] public partial bool NameFromMeeting { get; set; }
     List<string> autoRecordApps = [];
     [ObservableProperty] public partial bool CloseToTray { get; set; }
@@ -114,7 +115,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     // what changes the saved settings (the folder is saved when its box is left, not per key)
     static readonly HashSet<string> Saved =
     [
-        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(AutoTranscribe),
+        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
         nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
@@ -197,6 +198,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotScreen = ScreenshotScreens.FirstOrDefault(s => s.Value == settings.Ui.ScreenshotScreen) ?? ScreenshotScreens[0];
         NoticeCorner = NoticeCorners.First(c => c.Value == settings.Ui.NoticeCorner);
         NoticeSeconds = UiSettings.FitNoticeSeconds(settings.Ui.NoticeSeconds);
+        BetaUpdates = settings.Ui.BetaUpdates;
         AutoTranscribe = settings.General.AutoTranscribe;
         MinRecordingLength = settings.General.MinRecordingLength;
         MinTranscribeDuration = settings.Transcription.MinDuration;
@@ -293,6 +295,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.Ui.ScreenshotScreen = ScreenshotScreen.Value;
         s.Ui.NoticeCorner = NoticeCorner.Value;
         s.Ui.NoticeSeconds = UiSettings.FitNoticeSeconds((int)NoticeSeconds);
+        s.Ui.BetaUpdates = BetaUpdates;
         s.General.AutoTranscribe = AutoTranscribe;
         s.General.MinRecordingLength = (int)MinRecordingLength;
         s.Transcription.MinDuration = (int)MinTranscribeDuration;
