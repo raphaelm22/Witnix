@@ -177,7 +177,6 @@
               <StackPanel>
                 <TextBlock Classes="name" Text="{l:T settings.close_to_tray.title}" />
                 <CheckBox IsChecked="{Binding CloseToTray}" Content="{l:T settings.close_to_tray}" />
-                <CheckBox IsChecked="{Binding BetaUpdates}" Content="{l:T settings.beta}" ToolTip.Tip="{l:T settings.beta.tip}" />
                 <TextBlock Classes="hint" Text="{l:T settings.close_to_tray.hint}" />
               </StackPanel>
             </Border>
@@ -474,6 +473,7 @@
                   </StackPanel>
                 </StackPanel>
                 </Panel>
+                <CheckBox IsChecked="{Binding BetaUpdates}" Content="{l:T settings.beta}" ToolTip.Tip="{l:T settings.beta.tip}" />
               </StackPanel>
             </Border>
             <Border Classes="setting" Tag="tutorial guia guide primeiros passos getting started modelos models">
