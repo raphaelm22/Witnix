@@ -298,6 +298,7 @@ sealed class HostCore
         if (s.Recording == RecordingStatus.Recording)
         {
             startWatcher?.Recording();
+            pendingStart = null;
             stoppedCall.Recording(teamsWindows, callWindows);
             holdingLogged = false;
             if (Settings.General.NameFromMeeting && meetingTitle is { } title)
@@ -317,6 +318,7 @@ sealed class HostCore
         if (!Settings.General.AutoRecord)
         {
             startWatcher = null;
+            pendingStart = null;
             return;
         }
         if (stoppedCall.Holds(teamsWindows, teamsStream, DateTime.UtcNow) && meetingsStarted.Contains(MeetingPresence.Teams))
@@ -327,9 +329,34 @@ sealed class HostCore
             meetingsStarted = meetingsStarted.Where(a => a != MeetingPresence.Teams).ToHashSet(StringComparer.Ordinal);
         }
         startWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
-        if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, DateTime.UtcNow) is not { } app) return;
+        var now = DateTime.UtcNow;
+        if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, now) is { } started) pendingStart = (started, new MeetingMicWait(MeetingMicWait.DefaultLimit));
+        if (pendingStart is not var (app, wait)) return;
+        if (!meetingsStarted.Contains(app))
+        {
+            pendingStart = null; // it was a ring or a notification, not a call
+            return;
+        }
+        // A Teams call is seen by its sound, before it is answered: opening the microphone now
+        // can leave Teams' own stream silent for the other side (a USB speakerphone, as seen).
+        // So Teams gets the microphone first; a listen-only meeting never takes it, and is
+        // recorded all the same after the wait.
+        if (!wait.Ready(app != MeetingPresence.Teams || AppOnMicrophone(app), now))
+        {
+            if (!waitingLogged) HostLog.Write($"meeting seen in {app}: waiting for it to take the microphone before recording");
+            waitingLogged = true;
+            return;
+        }
+        pendingStart = null;
+        waitingLogged = false;
         await AutoStartAsync(app, teamsWindows, callWindows);
     }
+
+    (string App, MeetingMicWait Wait)? pendingStart;
+    bool waitingLogged;
+
+    /// Whether the app has the microphone open now; tests replace it.
+    public Func<string, bool> AppOnMicrophone { get; set; } = app => Platform.Windows.AppAudioDevices.InUse(app, capture: true).Count > 0;
 
     /// The meeting check is only needed while recording (the end, the name, a switch) or to
     /// start recording automatically; idle with that off, it does not run.
