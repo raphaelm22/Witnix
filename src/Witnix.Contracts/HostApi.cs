@@ -64,6 +64,11 @@ public partial interface IHostApi
     /// (an AI agent, through the MCP server) and the time. What is there is never changed.
     Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct = default);
 
+    /// The window of the meeting to take a picture of: Teams' call window, else Zoom's meeting
+    /// window; 0 when there is none. It is looked up here because the app (NativeAOT) cannot use
+    /// the UI Automation COM calls that tell a call window from Teams' main one.
+    Task<long> GetMeetingWindowAsync(CancellationToken ct = default);
+
     /// The speaker who is the person recording (their speech comes from the microphone), or
     /// null when none stands out. Worked out once per recording, on first ask, then saved.
     Task<string?> GetSelfSpeakerAsync(string recordingDirectory, CancellationToken ct = default);
