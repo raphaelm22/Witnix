@@ -245,7 +245,7 @@ sealed class RecordingSession : IAsyncDisposable
 
     internal static void TryDelete(string dir)
     {
-        try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        HostCore.DiscardFolder(dir); // metadata first, and what a sync client holds is removed later
     }
 
     public async ValueTask DisposeAsync()

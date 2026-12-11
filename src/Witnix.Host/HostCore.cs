@@ -230,7 +230,8 @@ sealed class HostCore
                     NotifyRecordingChanged(current.Folder.Directory);
                     return null;
                 }
-                if (current.IsContinuation) NotifyRecordingChanged(current.Folder.Directory); // as it was before the part
+                // too short: a new recording's folder went (the list drops it), a continued one is as it was before the part
+                NotifyRecordingChanged(current.Folder.Directory);
                 return null;
             }
             var dir = current.Folder.Directory;
@@ -809,7 +810,7 @@ sealed class HostCore
 
     /// A discarded recording's folder: it never fails the discard. What stays (a file something
     /// still holds) is removed later; without its metadata it is already off the list.
-    void DiscardFolder(string dir)
+    internal static void DiscardFolder(string dir)
     {
         try
         {
