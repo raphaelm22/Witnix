@@ -61,6 +61,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// Where the "recording started" notice appears: the meeting's screen, or one of the screens.
     public IReadOnlyList<Choice<int>> NoticeScreens { get; }
+    public IReadOnlyList<Choice<int>> ScreenshotScreens { get; }
 
     /// The choice of screen only means something with two or more (read when the settings open).
     public bool HasSeveralScreens { get; }
@@ -90,6 +91,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial Choice<string?> UiLanguage { get; set; }
     [ObservableProperty] public partial Choice<ThemeChoice> Theme { get; set; }
     [ObservableProperty] public partial Choice<int> NoticeScreen { get; set; }
+    [ObservableProperty] public partial Choice<int> ScreenshotScreen { get; set; }
     [ObservableProperty] public partial Choice<Core.Settings.NoticeCorner> NoticeCorner { get; set; }
     [ObservableProperty] public partial bool AutoTranscribe { get; set; }
     [ObservableProperty] public partial decimal MinRecordingLength { get; set; }
@@ -112,7 +114,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     // what changes the saved settings (the folder is saved when its box is left, not per key)
     static readonly HashSet<string> Saved =
     [
-        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(AutoTranscribe),
+        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
         nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
@@ -179,6 +181,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         HasSeveralScreens = screens is { Count: > 1 };
         NoticeScreens = [new(Tr.Get("settings.notice.screen.other"), UiSettings.OtherScreen), new(Tr.Get("settings.notice.screen.auto"), UiSettings.MeetingScreen), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
+        ScreenshotScreens = [new(Tr.Get("settings.screenshot.window"), UiSettings.ScreenshotWindow), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
         original = settings;
         this.store = store;
         Mcp = mcp ?? McpIntegrationViewModel.ForCurrentUser();
@@ -191,6 +194,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         UiLanguage = UiLanguages.FirstOrDefault(l => string.Equals(l.Value, settings.Ui.Language, StringComparison.OrdinalIgnoreCase)) ?? UiLanguages[0];
         Theme = Themes.First(t => t.Value == settings.Ui.Theme);
         NoticeScreen = NoticeScreens.FirstOrDefault(s => s.Value == settings.Ui.NoticeScreen) ?? NoticeScreens[0];
+        ScreenshotScreen = ScreenshotScreens.FirstOrDefault(s => s.Value == settings.Ui.ScreenshotScreen) ?? ScreenshotScreens[0];
         NoticeCorner = NoticeCorners.First(c => c.Value == settings.Ui.NoticeCorner);
         NoticeSeconds = UiSettings.FitNoticeSeconds(settings.Ui.NoticeSeconds);
         AutoTranscribe = settings.General.AutoTranscribe;
@@ -286,6 +290,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.Ui.Language = UiLanguage.Value;
         s.Ui.Theme = Theme.Value;
         s.Ui.NoticeScreen = NoticeScreen.Value;
+        s.Ui.ScreenshotScreen = ScreenshotScreen.Value;
         s.Ui.NoticeCorner = NoticeCorner.Value;
         s.Ui.NoticeSeconds = UiSettings.FitNoticeSeconds((int)NoticeSeconds);
         s.General.AutoTranscribe = AutoTranscribe;

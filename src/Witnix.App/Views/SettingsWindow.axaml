@@ -229,6 +229,8 @@
                 </WrapPanel>
                 <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.notice_seconds}" />
                 <NumericUpDown Classes="value" Width="160" Value="{Binding NoticeSeconds}" Minimum="3" Maximum="120" FormatString="0" />
+                <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.screenshot}" />
+                <ComboBox Classes="value" ItemsSource="{Binding ScreenshotScreens}" SelectedItem="{Binding ScreenshotScreen}" />
               </StackPanel>
             </Border>
             <Border Classes="setting">

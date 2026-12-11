@@ -684,6 +684,58 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
+    /// A line under the recording's title for a moment: the screenshot was added (or failed).
+    [ObservableProperty] public partial string? ScreenshotStatus { get; set; }
+
+    CancellationTokenSource? screenshotStatusCts;
+
+    sealed class NoMeetingWindowException : Exception;
+
+    /// The pixels of the screen at this position in the system's list (set by the window).
+    public Func<int, (int X, int Y, int Width, int Height)?>? ScreenBounds { get; set; }
+
+    /// A picture of the screen the user is on, saved in the recording's folder and shown in its
+    /// notes (an entry under "Screenshot"). Only while a recording is in progress.
+    [RelayCommand]
+    public async Task ScreenshotAsync()
+    {
+        if (Live is not { CanDiscard: true } live) return;
+        var dir = live.Directory;
+        try
+        {
+            var screen = settings.Ui.ScreenshotScreen;
+            var region = screen >= 0 ? ScreenBounds?.Invoke(screen) : null;
+            var name = await Task.Run(() =>
+            {
+                Platform.Windows.ScreenCapture.Shot? shot;
+                if (screen >= 0)
+                    shot = region is { } r ? Platform.Windows.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null;
+                else
+                    shot = Platform.Windows.MeetingWindows.FindMeetingWindow() is var window and not 0 ? Platform.Windows.ScreenCapture.CaptureWindow(window) : throw new NoMeetingWindowException();
+                return Screenshots.Save(dir, shot ?? throw new InvalidOperationException("The picture could not be taken."));
+            });
+            await host.AddNotesAsync(dir, Tr.Get("screenshot.title"), "Witnix", $"![]({name})");
+            SetScreenshotStatus(Tr.Get("screenshot.saved"));
+        }
+        catch (NoMeetingWindowException)
+        {
+            SetScreenshotStatus(Tr.Get("screenshot.no_window"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or RemoteInvocationException or ConnectionLostException)
+        {
+            AppLog.Write("screenshot: " + e.Message);
+            SetScreenshotStatus(Tr.Get("screenshot.failed"));
+        }
+    }
+
+    void SetScreenshotStatus(string text)
+    {
+        screenshotStatusCts?.Cancel();
+        var cts = screenshotStatusCts = new CancellationTokenSource();
+        ScreenshotStatus = text;
+        _ = Task.Delay(3000, cts.Token).ContinueWith(_ => post(() => ScreenshotStatus = null), TaskContinuationOptions.OnlyOnRanToCompletion);
+    }
+
     /// The header's "Continue recording": another part of the open recording.
     [RelayCommand]
     async Task ContinueRecordingAsync()
