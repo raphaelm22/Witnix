@@ -16,14 +16,17 @@ public static partial class MeetingWindows
 
     /// checkCalls: look for call controls (a UI Automation search of each window, ~0.1 s; done
     /// only while Teams has call audio open). Otherwise CallControls is false for every window.
-    public static List<TeamsWindow> Teams(bool checkCalls)
+    public static List<TeamsWindow> Teams(bool checkCalls) =>
+        WindowsOf(TeamsProcesses).Select(w => new TeamsWindow(w.Item1, w.Item2, checkCalls && HasCallControls(w.Item1))).ToList();
+
+    static List<(nint, string)> WindowsOf(string[] processes)
     {
         var pids = new HashSet<uint>();
-        foreach (var name in TeamsProcesses)
+        foreach (var name in processes)
             foreach (var p in Process.GetProcessesByName(name))
                 using (p) pids.Add((uint)p.Id);
         var found = new List<(nint, string)>();
-        if (pids.Count == 0) return [];
+        if (pids.Count == 0) return found;
         var handle = GCHandle.Alloc((pids, found));
         try
         {
@@ -33,8 +36,30 @@ public static partial class MeetingWindows
         {
             handle.Free();
         }
-        return found.Select(w => new TeamsWindow(w.Item1, w.Item2, checkCalls && HasCallControls(w.Item1))).ToList();
+        return found;
     }
+
+    /// The window of the meeting to take a screenshot of: a Teams call's, else a Zoom meeting's
+    /// (the one the user is in when there are several). 0 when there is no meeting window.
+    public static nint FindMeetingWindow()
+    {
+        var foreground = GetForegroundWindow();
+        var calls = Teams(checkCalls: true).Where(w => w.CallControls).Select(w => w.Handle).ToList();
+        if (calls.Count > 0) return calls.Contains(foreground) ? foreground : calls[0];
+        // Zoom's meeting window has its own window class, the same in every language
+        var zoom = WindowsOf(ZoomProcesses).Where(w => ClassOf(w.Item1) == ZoomMeetingClass).Select(w => w.Item1).ToList();
+        return zoom.Contains(foreground) ? foreground : zoom.FirstOrDefault();
+    }
+
+    static string ClassOf(nint hwnd)
+    {
+        var buffer = new char[128];
+        var read = GetClassNameW(hwnd, buffer, buffer.Length);
+        return new string(buffer, 0, read);
+    }
+
+    static readonly string[] ZoomProcesses = ["Zoom"];
+    const string ZoomMeetingClass = "ZPPTMainFrmWndClass";
 
     /// The middle of the meeting's window on the desktop, in pixels: the Teams window with this
     /// text in its title, else the window the user is in. Null when neither is found.
@@ -159,6 +184,9 @@ public static partial class MeetingWindows
 
     [LibraryImport("user32.dll")]
     private static partial uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetClassNameW(nint hwnd, [Out] char[] name, int max);
 
     [LibraryImport("user32.dll")]
     private static partial int GetWindowTextLengthW(nint hwnd);

@@ -161,6 +161,7 @@ public sealed partial class MainWindow : Window
                 break;
             case nameof(MainViewModel.IsRecording):
                 RecordingChanged?.Invoke(vm.IsRecording);
+                UpdateScreenshotKey(vm.IsRecording);
                 break;
             case nameof(MainViewModel.IsPaused):
                 PausedChanged?.Invoke(vm.IsPaused);
@@ -187,6 +188,37 @@ public sealed partial class MainWindow : Window
     LiveSession? watchedLive;
 
     /// Live text keeps the newest line in view.
+    // Ctrl+Alt+S takes a screenshot of the meeting from any program, but only while recording:
+    // the key is not taken from other programs the rest of the time
+    const int ScreenshotKeyId = 0x5754;
+    bool screenshotKeyOn, screenshotKeyHooked;
+
+    void UpdateScreenshotKey(bool recording)
+    {
+        if (TryGetPlatformHandle()?.Handle is not { } handle || handle == 0) return;
+        if (!screenshotKeyHooked)
+        {
+            Avalonia.Controls.Win32Properties.AddWndProcHookCallback(this, OnWindowMessage);
+            screenshotKeyHooked = true;
+        }
+        if (recording && !screenshotKeyOn) screenshotKeyOn = ScreenshotKey.Register(handle, ScreenshotKeyId);
+        else if (!recording && screenshotKeyOn)
+        {
+            ScreenshotKey.Unregister(handle, ScreenshotKeyId);
+            screenshotKeyOn = false;
+        }
+    }
+
+    nint OnWindowMessage(nint hwnd, uint msg, nint wParam, nint lParam, ref bool handled)
+    {
+        if (msg == ScreenshotKey.Message && wParam == ScreenshotKeyId)
+        {
+            handled = true;
+            if (Vm is { } vm) _ = vm.ScreenshotAsync();
+        }
+        return 0;
+    }
+
     void WatchLive(LiveSession? live)
     {
         if (watchedLive is not null) watchedLive.Lines.CollectionChanged -= OnLiveLines;
@@ -204,6 +236,14 @@ public sealed partial class MainWindow : Window
     }, DispatcherPriority.Background);
 
     /// "Screen 1 (main)", "Screen 2"...: the screens a notice can be sent to, in the system's order.
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        // a whole screen for the screenshot: its pixels, by its place in the list
+        if (DataContext is MainViewModel vm)
+            vm.ScreenBounds = i => Screens.All.ElementAtOrDefault(i) is { } s ? (s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height) : null;
+    }
+
     List<string> ScreenNames() => Screens.All.Select((s, i) =>
         Tr.Format("settings.notice.screen", i + 1) + (s.IsPrimary ? " (" + Tr.Get("settings.notice.main") + ")" : "") + $" - {s.Bounds.Width}x{s.Bounds.Height}").ToList();
 

@@ -452,28 +452,6 @@
         </Grid>
 
         <StackPanel Grid.Column="2" x:Name="TopTools" IsVisible="False" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <ToggleButton Classes="ghost toolbar fadein" IsVisible="{Binding IsRecording}" IsChecked="{Binding MicMuted}"
-                        ToolTip.Tip="{l:T record.mute.tip}" chrome:WindowDecorationProperties.ElementRole="User">
-            <Panel>
-              <v:IconView Data="{StaticResource Icon.mic}" Width="18" Height="18" IsVisible="{Binding !MicMuted}" />
-              <v:IconView Data="{StaticResource Icon.mic-off}" Width="18" Height="18" IsVisible="{Binding MicMuted}" />
-            </Panel>
-          </ToggleButton>
-
-          <Button Classes="ghost toolbar fadein" IsVisible="{Binding IsRecording}" Command="{Binding TogglePauseCommand}"
-                  chrome:WindowDecorationProperties.ElementRole="User">
-            <ToolTip.Tip>
-              <Panel>
-                <TextBlock Text="{l:T record.pause.tip}" IsVisible="{Binding !IsPaused}" />
-                <TextBlock Text="{l:T record.resume.tip}" IsVisible="{Binding IsPaused}" />
-              </Panel>
-            </ToolTip.Tip>
-            <Panel>
-              <v:IconView Data="{StaticResource Icon.pause}" Width="18" Height="18" IsVisible="{Binding !IsPaused}" />
-              <v:IconView Data="{StaticResource Icon.play}" Width="18" Height="18" IsVisible="{Binding IsPaused}" />
-            </Panel>
-          </Button>
-
           <!-- record, and the devices behind the arrow -->
           <Border Classes="recwrap" Classes.recording="{Binding IsRecording}" chrome:WindowDecorationProperties.ElementRole="User">
             <Border CornerRadius="18" ClipToBounds="True">
@@ -861,13 +839,6 @@
                           <TextBlock Text="{l:T recording.continue}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                         </StackPanel>
                       </Button>
-                      <!-- while it records: abandon it (asks first) -->
-                      <Button Classes="ghost discard" Height="36" Padding="12,0" Click="OnDiscard" ToolTip.Tip="{l:T discard.tip}" IsVisible="{Binding Live.CanDiscard, FallbackValue=False}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <v:IconView Data="{StaticResource Icon.trash}" Width="16" Height="16" />
-                          <TextBlock Text="{l:T discard.button}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
                       <Button Classes="ghost toolbar" ToolTip.Tip="{l:T menu.tip}">
                         <v:IconView FillData="{StaticResource Icon.more.Fill}" Width="16" Height="16" />
                         <Button.Flyout>
@@ -1128,7 +1099,7 @@
                                 <Grid RowDefinitions="Auto,*" IsVisible="{Binding ShowText}">
                                   <Border Classes="panel" Margin="0,0,12,16" Padding="20,16">
                                     <!-- time and sound on top; levels and the switch below, so nothing is squeezed out when narrow -->
-                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="16">
+                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="24" RowSpacing="16">
                                       <StackPanel VerticalAlignment="Center" Spacing="4">
                                         <Border Classes="pill live" HorizontalAlignment="Left" IsVisible="{Binding IsRecording}">
                                           <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1153,6 +1124,36 @@
                                           <Button Classes="subtle" Command="{Binding ToggleTranscribingCommand}" Content="{l:T live.resume}" IsVisible="{Binding !Transcribing}" />
                                         </Panel>
                                       </Grid>
+                                      <!-- while it records: mute, pause, a picture for the notes, and abandoning it (asks first) -->
+                                      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left" Grid.Row="2" Grid.ColumnSpan="2" IsVisible="{Binding IsRecording}">
+                                        <ToggleButton Classes="ghost toolbar" IsChecked="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}" ToolTip.Tip="{l:T record.mute.tip}">
+                                          <Panel>
+                                            <v:IconView Data="{StaticResource Icon.mic}" Width="18" Height="18" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
+                                            <v:IconView Data="{StaticResource Icon.mic-off}" Width="18" Height="18" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
+                                          </Panel>
+                                        </ToggleButton>
+                                        <Button Classes="ghost toolbar" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).TogglePauseCommand}">
+                                          <ToolTip.Tip>
+                                            <Panel>
+                                              <TextBlock Text="{l:T record.pause.tip}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
+                                              <TextBlock Text="{l:T record.resume.tip}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
+                                            </Panel>
+                                          </ToolTip.Tip>
+                                          <Panel>
+                                            <v:IconView Data="{StaticResource Icon.pause}" Width="18" Height="18" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
+                                            <v:IconView Data="{StaticResource Icon.play}" Width="18" Height="18" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
+                                          </Panel>
+                                        </Button>
+                                        <Button Classes="ghost toolbar" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ScreenshotCommand}" ToolTip.Tip="{l:T screenshot.tip}">
+                                          <v:IconView Data="{StaticResource Icon.camera}" Width="18" Height="18" />
+                                        </Button>
+                                        <Button Classes="ghost discard" Height="36" Padding="12,0" Click="OnDiscard" ToolTip.Tip="{l:T discard.tip}" IsVisible="{Binding CanDiscard}">
+                                          <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <v:IconView Data="{StaticResource Icon.trash}" Width="16" Height="16" />
+                                            <TextBlock Text="{l:T discard.button}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                          </StackPanel>
+                                        </Button>
+                                      </StackPanel>
                                     </Grid>
                                   </Border>
                                   <ScrollViewer Grid.Row="1" x:Name="LiveScroll" Padding="0,0,12,32">
@@ -1188,14 +1189,56 @@
                                   </Border>
                                   <TextBlock Text="{Binding Elapsed}" FontSize="64" FontWeight="SemiBold" LetterSpacing="-1.5" FontFamily="{StaticResource Numbers}" FontFeatures="tnum" HorizontalAlignment="Center" />
                                   <v:Waveform History="{Binding Levels}" Height="96" MaxWidth="720" Foreground="{DynamicResource Wave}" />
+                                  <!-- the things you reach for during a meeting -->
+                                  <StackPanel Orientation="Horizontal" Spacing="28" HorizontalAlignment="Center" IsVisible="{Binding IsRecording}">
+                                    <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                      <ToggleButton Classes="ghost" Width="52" Height="52" CornerRadius="26" Padding="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" HorizontalAlignment="Center" ToolTip.Tip="{l:T record.mute.tip}" IsChecked="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}">
+                                        <Panel>
+                                          <v:IconView Data="{StaticResource Icon.mic}" Width="22" Height="22" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
+                                          <v:IconView Data="{StaticResource Icon.mic-off}" Width="22" Height="22" Foreground="{DynamicResource Record}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
+                                        </Panel>
+                                      </ToggleButton>
+                                      <TextBlock Text="{l:T record.mute.label}" Classes="faint" FontSize="12" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                      <Button Classes="ghost" Width="52" Height="52" CornerRadius="26" Padding="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" HorizontalAlignment="Center" ToolTip.Tip="{l:T record.pause.tip}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).TogglePauseCommand}">
+                                        <Panel>
+                                          <v:IconView Data="{StaticResource Icon.pause}" Width="22" Height="22" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
+                                          <v:IconView Data="{StaticResource Icon.play}" Width="22" Height="22" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
+                                        </Panel>
+                                      </Button>
+                                      <TextBlock Text="{l:T record.pause.label}" Classes="faint" FontSize="12" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="6" HorizontalAlignment="Center">
+                                      <Button Classes="ghost" Width="52" Height="52" CornerRadius="26" Padding="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" HorizontalAlignment="Center" ToolTip.Tip="{l:T screenshot.tip}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ScreenshotCommand}">
+                                        <v:IconView Data="{StaticResource Icon.camera}" Width="22" Height="22" />
+                                      </Button>
+                                      <TextBlock Text="{l:T screenshot.label}" Classes="faint" FontSize="12" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                  </StackPanel>
                                   <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="12" MaxWidth="480" HorizontalAlignment="Stretch">
                                     <TextBlock Text="{l:T live.mic}" Classes="faint" VerticalAlignment="Center" />
                                     <ProgressBar Grid.Column="1" Classes="meter" Value="{Binding MicLevel}" Maximum="100" Foreground="{DynamicResource Good}" VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{l:T live.system}" Classes="faint" VerticalAlignment="Center" Margin="12,0,0,0" />
                                     <ProgressBar Grid.Column="3" Classes="meter" Value="{Binding SystemLevel}" Maximum="100" Foreground="{DynamicResource Wave}" VerticalAlignment="Center" />
                                   </Grid>
-                                  <Button Classes="primary" Command="{Binding ToggleTranscribingCommand}" Content="{l:T live.start}" HorizontalAlignment="Center" Margin="0,8,0,0" />
-                                  <TextBlock Text="{l:T live.start_hint}" Classes="faint" TextWrapping="Wrap" TextAlignment="Center" LineHeight="18" MaxWidth="440" HorizontalAlignment="Center" />
+                                  <!-- live transcription is a state, so a switch; it costs memory, hence the hint -->
+                                  <Border Classes="panel" Padding="16,14" MaxWidth="520" HorizontalAlignment="Stretch">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                      <StackPanel Spacing="2">
+                                        <TextBlock Text="{l:T live.title}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{l:T live.start_hint}" Classes="faint" TextWrapping="Wrap" LineHeight="18" />
+                                      </StackPanel>
+                                      <ToggleSwitch Grid.Column="1" OnContent="" OffContent="" VerticalAlignment="Center" IsChecked="{Binding Transcribing, Mode=OneWay}" Command="{Binding ToggleTranscribingCommand}" />
+                                    </Grid>
+                                  </Border>
+                                  <!-- quiet, away from the frequent controls; asks first -->
+                                  <Button Classes="ghost discard" Height="32" Padding="10,0" HorizontalAlignment="Center" Click="OnDiscard" ToolTip.Tip="{l:T discard.tip}" IsVisible="{Binding CanDiscard}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                      <v:IconView Data="{StaticResource Icon.trash}" Width="16" Height="16" />
+                                      <TextBlock Text="{l:T discard.button}" FontSize="12.5" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                  </Button>
                                 </StackPanel>
                               </Panel>
                             </DataTemplate>
@@ -1266,7 +1309,7 @@
                              box's right edge, beside the text, not over it; expanded, the text is a
                              column of a readable width in the middle (the box's padding, in NotesBox) -->
                         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" Padding="0,4,12,0">
-                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
+                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" BaseDirectory="{Binding Folder.Directory}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
                                           MaxWidth="{Binding NotesMaxWidth}" />
                         </ScrollViewer>
                         <TextBox Grid.Row="1" x:Name="NotesBox" Classes="flat" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14"
@@ -1305,5 +1348,13 @@
         </StackPanel>
       </Grid>
     </Grid>
+    <!-- what the screenshot did, in the window's bottom-right corner; goes away by itself -->
+    <Border Grid.Row="0" Grid.RowSpan="2" Classes="panel fadein" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,16" Padding="12,10"
+            IsVisible="{Binding ScreenshotStatus, Converter={x:Static ObjectConverters.IsNotNull}}" IsHitTestVisible="False">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <v:IconView Data="{StaticResource Icon.camera}" Width="18" Height="18" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding ScreenshotStatus}" FontSize="13" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
   </Grid>
 </Window>

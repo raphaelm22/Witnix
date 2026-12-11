@@ -97,6 +97,7 @@
   <StreamGeometry x:Key="Icon.export">M12 4v10 M8 10.5l4 4 4-4 M5 19.5h14</StreamGeometry>
   <StreamGeometry x:Key="Icon.copy">M9 9h9a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2Z M15 9V6a2 2 0 0 0 -2 -2H6a2 2 0 0 0 -2 2v7a2 2 0 0 0 2 2h1</StreamGeometry>
   <StreamGeometry x:Key="Icon.folder">M5.5 5.5h3.6l2 2.5h7.4a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-13a2 2 0 0 1 -2 -2v-9.5a2 2 0 0 1 2 -2Z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.camera">M4 8.5a2 2 0 0 1 2-2h1.6l1.2-2h6.4l1.2 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.trash">M4.5 7h15 M9.5 7V5a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v2 M6.5 7l.8 11.5a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2 -1.9L17.5 7 M10 11v5 M14 11v5</StreamGeometry>
   <StreamGeometry x:Key="Icon.stop">M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.power">M12 3.5v8 M7 6.5a7.5 7.5 0 1 0 10 0</StreamGeometry>

@@ -998,6 +998,81 @@ public class MainWindowTests : IDisposable
     });
 
     [Fact]
+    public Task A_screenshot_in_the_notes_shows_as_a_picture() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        var rec = vm.Selected!;
+        // a picture saved with the recording (a gradient, so a screenshot's size and colors show)
+        var width = 640;
+        var height = 360;
+        var pixels = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+            for (var x = 0; x < width; x++)
+            {
+                var i = (y * width + x) * 4;
+                pixels[i] = (byte)(40 + x * 120 / width);
+                pixels[i + 1] = (byte)(90 + y * 100 / height);
+                pixels[i + 2] = 200;
+                pixels[i + 3] = 255;
+            }
+        Directory.CreateDirectory(Path.Combine(rec.Folder.Directory, "screenshots"));
+        var file = Path.Combine(rec.Folder.Directory, "screenshots", "screenshot_20261211_101530.png");
+        Screenshots.WritePng(new Witnix.Platform.Windows.ScreenCapture.Shot(width, height, pixels), file);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, File.ReadAllBytes(file)[..4]); // a PNG
+
+        rec.Notes = "Pauta\n\n── Screenshot · Witnix · 2026-12-11 10:15 ──\n![](screenshots/screenshot_20261211_101530.png)\n\n![fora](../outside.png)";
+        Dispatcher.UIThread.RunJobs();
+        var view = window.FindDescendant<MarkdownView>("NotesView")!;
+        var images = view.GetVisualDescendants().OfType<Image>().ToList();
+        Assert.Single(images); // the one in the recording's folder; a path out of it is only its text
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "fora");
+        Screenshot(window, "notes-with-screenshot");
+        window.Close();
+    });
+
+    [Fact]
+    public Task Saving_a_screenshot_writes_a_PNG_in_the_recordings_folder() => Ui(() =>
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(root, "recording_20261211_090000")).FullName;
+        if (Witnix.Platform.Windows.ScreenCapture.CaptureRegion(0, 0, 400, 300) is not { } shot) return Task.CompletedTask; // no desktop to read (a build agent without a session)
+        var name = Screenshots.Save(dir, shot);
+        Assert.StartsWith("screenshots/screenshot_", name);
+        var file = Path.Combine(dir, name.Replace('/', Path.DirectorySeparatorChar));
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, File.ReadAllBytes(file)[..4]);
+        Assert.NotEqual(name, Screenshots.Save(dir, shot)); // two in the same second do not overwrite
+        if (Environment.GetEnvironmentVariable("WITNIX_SCREENSHOTS") is { Length: > 0 } shots) File.Copy(file, Path.Combine(shots, "real-screen.png"), true);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task The_screenshot_button_shows_only_while_recording() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        await vm.LoadAsync();
+        Dispatcher.UIThread.RunJobs();
+        var camera = () => window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.Command, vm.ScreenshotCommand) && b.IsEffectivelyVisible);
+        Assert.True(camera() is null);
+        var dir = Path.Combine(root, "recording_20261211_101500");
+        var rec = new RecordingFolder(Directory.CreateDirectory(dir).FullName);
+        rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 11, 10, 15, 0)));
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-20) });
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(camera() is not null);
+        await Task.Delay(800);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "screenshot-button");
+        vm.ScreenshotStatus = Tr.Get("screenshot.saved");
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(500);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "screenshot-toast");
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null });
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(camera() is null);
+        window.Close();
+    });
+
+    [Fact]
     public Task Notes_show_as_Markdown_and_can_take_the_whole_view() => Ui(async () =>
     {
         var (window, vm, _) = await OpenAsync();
@@ -1167,6 +1242,7 @@ public class MainWindowTests : IDisposable
         otherRec.WriteMetadata(RecordingMetadata.Start(otherRec, new DateTime(2026, 12, 9, 9, 0, 0)));
         var (window, vm, host) = await OpenAsync();
         await vm.LoadAsync();
+        bool Discarding() => window.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("discard") && b.IsEffectivelyVisible);
         // nothing recording: no way to discard
         await vm.DiscardRecordingAsync();
         Assert.DoesNotContain("discard", host.Calls);
@@ -1176,8 +1252,7 @@ public class MainWindowTests : IDisposable
         rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 10, 10, 1, 25)));
         host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-450) });
         Dispatcher.UIThread.RunJobs();
-        var button = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("discard"));
-        Assert.True(button.IsEffectivelyVisible);
+        Assert.True(Discarding());
         Screenshot(window, "discard-button");
 
         // the question: the safe answer is the main, focused one; the red one is the only yes
@@ -1194,7 +1269,7 @@ public class MainWindowTests : IDisposable
         host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-450) });
         vm.SelectedItem = vm.Recordings.First(r => r.Directory == other);
         Dispatcher.UIThread.RunJobs();
-        Assert.False(window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("discard")).IsEffectivelyVisible);
+        Assert.False(Discarding());
         vm.SelectedItem = vm.Recordings.First(r => r.Directory == dir);
         Dispatcher.UIThread.RunJobs();
 
