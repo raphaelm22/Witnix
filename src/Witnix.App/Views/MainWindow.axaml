@@ -474,6 +474,14 @@
             </Panel>
           </Button>
 
+          <!-- a picture of the screen into the notes (Ctrl+Alt+S anywhere); what happened shows beside it -->
+          <TextBlock Text="{Binding ScreenshotStatus}" IsVisible="{Binding ScreenshotStatus, Converter={x:Static ObjectConverters.IsNotNull}}"
+                     Classes="muted" FontSize="12" VerticalAlignment="Center" />
+          <Button Classes="ghost toolbar fadein" IsVisible="{Binding IsRecording}" Command="{Binding ScreenshotCommand}"
+                  ToolTip.Tip="{l:T screenshot.tip}" chrome:WindowDecorationProperties.ElementRole="User">
+            <v:IconView Data="{StaticResource Icon.camera}" Width="18" Height="18" />
+          </Button>
+
           <!-- record, and the devices behind the arrow -->
           <Border Classes="recwrap" Classes.recording="{Binding IsRecording}" chrome:WindowDecorationProperties.ElementRole="User">
             <Border CornerRadius="18" ClipToBounds="True">
@@ -1266,7 +1274,7 @@
                              box's right edge, beside the text, not over it; expanded, the text is a
                              column of a readable width in the middle (the box's padding, in NotesBox) -->
                         <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" Padding="0,4,12,0">
-                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
+                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" BaseDirectory="{Binding Folder.Directory}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
                                           MaxWidth="{Binding NotesMaxWidth}" />
                         </ScrollViewer>
                         <TextBox Grid.Row="1" x:Name="NotesBox" Classes="flat" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14"

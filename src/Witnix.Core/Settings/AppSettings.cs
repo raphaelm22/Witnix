@@ -162,6 +162,12 @@ public sealed class UiSettings
 
     public NoticeCorner NoticeCorner { get; set; } = NoticeCorner.BottomRight;
 
+    /// What the screenshot button takes: the meeting's window (Teams or Zoom), or a whole screen,
+    /// by its position in the system's list (0 is the main one).
+    public int ScreenshotScreen { get; set; } = ScreenshotWindow;
+
+    public const int ScreenshotWindow = -1;
+
     /// How many seconds the "recording started" notice stays (the mouse on it holds it).
     public int NoticeSeconds { get; set; } = DefaultNoticeSeconds;
 

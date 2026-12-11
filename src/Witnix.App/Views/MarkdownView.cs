@@ -24,6 +24,10 @@ public sealed class MarkdownView : StackPanel
     public static readonly StyledProperty<string?> MarkdownProperty =
         AvaloniaProperty.Register<MarkdownView, string?>(nameof(Markdown));
 
+    /// Where relative image paths start (the recording's folder); an image outside it is not shown.
+    public static readonly StyledProperty<string?> BaseDirectoryProperty =
+        AvaloniaProperty.Register<MarkdownView, string?>(nameof(BaseDirectory));
+
     public static readonly RoutedEvent<EditAtEventArgs> EditAtEvent =
         RoutedEvent.Register<MarkdownView, EditAtEventArgs>(nameof(EditAt), RoutingStrategies.Bubble);
 
@@ -31,6 +35,12 @@ public sealed class MarkdownView : StackPanel
     {
         get => GetValue(MarkdownProperty);
         set => SetValue(MarkdownProperty, value);
+    }
+
+    public string? BaseDirectory
+    {
+        get => GetValue(BaseDirectoryProperty);
+        set => SetValue(BaseDirectoryProperty, value);
     }
 
     public event EventHandler<EditAtEventArgs>? EditAt
@@ -81,7 +91,7 @@ public sealed class MarkdownView : StackPanel
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == MarkdownProperty) Render();
+        if (change.Property == MarkdownProperty || change.Property == BaseDirectoryProperty) Render();
     }
 
     void Render()
@@ -99,6 +109,7 @@ public sealed class MarkdownView : StackPanel
         {
             HeadingBlock h => Text(h.Inline, size: h.Level switch { 1 => 20, 2 => 17, 3 => 15, _ => 14 }, weight: FontWeight.SemiBold, top: depth == 0 ? 4 : 0),
             ParagraphBlock p when AgentHeading(p) is { } title => AgentTitle(title, p),
+            ParagraphBlock p when ImagesOnly(p) is { Count: > 0 } images => Pictures(images),
             ParagraphBlock p => Text(p.Inline),
             ListBlock l => List(l, depth),
             QuoteBlock q => Quote(q, depth),
@@ -112,6 +123,81 @@ public sealed class MarkdownView : StackPanel
         };
         origins.TryAdd(control, block.Span.Start);
         return control;
+    }
+
+    /// The images of a paragraph that is only images (one to a line), else null.
+    static List<LinkInline>? ImagesOnly(ParagraphBlock p) => ImagesFrom(p.Inline?.FirstChild);
+
+    static List<LinkInline>? ImagesFrom(MdInline? first)
+    {
+        var images = new List<LinkInline>();
+        for (var i = first; i is not null; i = i.NextSibling)
+        {
+            if (i is LinkInline { IsImage: true } image) images.Add(image);
+            else if (i is not LineBreakInline) return null;
+        }
+        return images;
+    }
+
+    /// Pictures saved with the recording (a screenshot): shown at the width of the notes, a click
+    /// opens one in the viewer. One that is missing, or outside the recording's folder, is a note.
+    StackPanel Pictures(List<LinkInline> images)
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        foreach (var image in images)
+        {
+            var path = ImagePath(image.Url);
+            Control shown;
+            if (path is not null && TryLoad(path) is { } bitmap)
+            {
+                var picture = new Image { Source = bitmap, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxHeight = 520, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+                var frame = new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = picture, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, Cursor = new Cursor(StandardCursorType.Hand) };
+                frame.Classes.Add(LinkClass);
+                ToolTip.SetTip(frame, Path.GetFileName(path));
+                frame.PointerPressed += (_, e) =>
+                {
+                    if (!e.GetCurrentPoint(frame).Properties.IsLeftButtonPressed) return;
+                    e.Handled = true;
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException) { }
+                };
+                shown = frame;
+            }
+            else
+            {
+                shown = Themed(new TextBlock { Text = string.Concat(image.Descendants<LiteralInline>().Select(x => x.Content.ToString())) is { Length: > 0 } alt ? alt : image.Url ?? "", FontSize = 13, FontStyle = FontStyle.Italic }, "TextMuted");
+            }
+            origins.TryAdd(shown, image.Span.Start);
+            panel.Children.Add(shown);
+        }
+        return panel;
+    }
+
+    string? ImagePath(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || BaseDirectory is not { Length: > 0 } baseDir) return null;
+        try
+        {
+            var root = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var full = Path.GetFullPath(Path.Combine(root, Uri.UnescapeDataString(url)));
+            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(full) ? full : null;
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    static Avalonia.Media.Imaging.Bitmap? TryLoad(string path)
+    {
+        try
+        {
+            return new Avalonia.Media.Imaging.Bitmap(path);
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     StackPanel Stack(ContainerBlock c, int depth)
@@ -210,6 +296,11 @@ public sealed class MarkdownView : StackPanel
         panel.Children.Add(heading);
         if (p.Inline!.FirstChild!.NextSibling is LineBreakInline { NextSibling: not null } br)
         {
+            if (ImagesFrom(br.NextSibling) is { Count: > 0 } images)
+            {
+                panel.Children.Add(Pictures(images)); // a screenshot: the block is a title over its picture
+                return panel;
+            }
             var rest = Text(null);
             var built = new Built(rest);
             for (var i = br.NextSibling; i is not null; i = i.NextSibling) Add(rest.Inlines!, i, built);
@@ -351,7 +442,7 @@ public sealed class MarkdownView : StackPanel
     {
         for (var v = source; v is not null && v != this; v = v.GetVisualParent())
         {
-            if (v is TextBlock { } link && link.Classes.Contains(LinkClass)) return null;
+            if (v is Control { } link && link.Classes.Contains(LinkClass)) return null;
             if (v is SelectableTextBlock text && pieces.TryGetValue(text, out var list) && list.Count > 0)
             {
                 var hit = text.TextLayout.HitTestPoint(e.GetPosition(text) - new Point(text.Padding.Left, text.Padding.Top));
