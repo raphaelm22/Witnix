@@ -1050,17 +1050,25 @@ public class MainWindowTests : IDisposable
         var (window, vm, host) = await OpenAsync();
         await vm.LoadAsync();
         Dispatcher.UIThread.RunJobs();
-        var camera = () => window.GetVisualDescendants().OfType<Button>().First(b => ReferenceEquals(b.Command, vm.ScreenshotCommand));
-        Assert.False(camera().IsEffectivelyVisible);
+        var camera = () => window.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.Command, vm.ScreenshotCommand) && b.IsEffectivelyVisible);
+        Assert.True(camera() is null);
         var dir = Path.Combine(root, "recording_20261211_101500");
         var rec = new RecordingFolder(Directory.CreateDirectory(dir).FullName);
         rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 11, 10, 15, 0)));
         host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-20) });
         Dispatcher.UIThread.RunJobs();
-        Assert.True(camera().IsEffectivelyVisible);
+        Assert.True(camera() is not null);
+        await Task.Delay(800);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "screenshot-button");
+        vm.ScreenshotStatus = Tr.Get("screenshot.saved");
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(500);
+        Dispatcher.UIThread.RunJobs();
+        Screenshot(window, "screenshot-toast");
         host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null });
         Dispatcher.UIThread.RunJobs();
-        Assert.False(camera().IsEffectivelyVisible);
+        Assert.True(camera() is null);
         window.Close();
     });
 
@@ -1234,6 +1242,7 @@ public class MainWindowTests : IDisposable
         otherRec.WriteMetadata(RecordingMetadata.Start(otherRec, new DateTime(2026, 12, 9, 9, 0, 0)));
         var (window, vm, host) = await OpenAsync();
         await vm.LoadAsync();
+        bool Discarding() => window.GetVisualDescendants().OfType<Button>().Any(b => b.Classes.Contains("discard") && b.IsEffectivelyVisible);
         // nothing recording: no way to discard
         await vm.DiscardRecordingAsync();
         Assert.DoesNotContain("discard", host.Calls);
@@ -1243,8 +1252,7 @@ public class MainWindowTests : IDisposable
         rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 10, 10, 1, 25)));
         host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-450) });
         Dispatcher.UIThread.RunJobs();
-        var button = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("discard"));
-        Assert.True(button.IsEffectivelyVisible);
+        Assert.True(Discarding());
         Screenshot(window, "discard-button");
 
         // the question: the safe answer is the main, focused one; the red one is the only yes
@@ -1261,7 +1269,7 @@ public class MainWindowTests : IDisposable
         host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = dir, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-450) });
         vm.SelectedItem = vm.Recordings.First(r => r.Directory == other);
         Dispatcher.UIThread.RunJobs();
-        Assert.False(window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("discard")).IsEffectivelyVisible);
+        Assert.False(Discarding());
         vm.SelectedItem = vm.Recordings.First(r => r.Directory == dir);
         Dispatcher.UIThread.RunJobs();
 
