@@ -137,7 +137,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # a tag with a hyphen (v1.5.0-beta.1) is a pre-release: GitHub's "latest", the site and winget stay on the stable one
-          $pre = if ($env:GITHUB_REF_NAME.Contains('-')) { @('--pre') } else { @() }
+          [string[]]$pre = @()
+          if ($env:GITHUB_REF_NAME.Contains('-')) { $pre = @('--pre') }
           dotnet vpk upload github --outputDir artifacts/releases --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" `
             --token $env:GITHUB_TOKEN --tag $env:GITHUB_REF_NAME --releaseName "Witnix ${{ steps.version.outputs.value }}" --publish @pre
       # SignPath Foundation asks for the code signing policy on the release pages
