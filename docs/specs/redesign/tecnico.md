@@ -133,3 +133,16 @@ Tamanho: P até 2 dias, M até 1 semana, G mais (mesma régua do brief, sem medi
 1. **`Ctrl+F`:** recomendo valer pelo foco (na barra lateral filtra a lista; na conversa localiza na gravação). O protótipo usa sempre para filtrar.
 2. **Desfazer exclusão:** recomendo não na v1 (restaurar pela Lixeira).
 3. **Sem Lixeira disponível:** recomendo perguntar antes de excluir definitivamente.
+
+## SP2: resultado do spike da Lixeira (2026-12-12)
+- `IFileOperation` move a pasta inteira como um item, íntegra e restaurável (acentos, caminho longo). Arquivo aberto: nada muda,
+  repetir depois funciona (soltar o player antes).
+- O sink recusa quando falta `TSF_DELETE_RECYCLE_IF_POSSIBLE` (0x80) (testado em UNC), mas **não detecta item acima da cota**.
+- Item 6: STA, `[GeneratedComInterface]`, sucesso = HRESULT de PostDelete/Perform e pasta sumida; antes de chamar, somar o tamanho
+  e comparar com `BitBucket\Volume\{guid}` (`MaxCapacity`, `NukeOnDelete`); acima ou sem chave, perguntar "Excluir definitivamente?".
+- Não testado: NativeAOT, OneDrive, pendrive, rede real, `NukeOnDelete=1`, apagar de fato acima da cota, Lixeira cheia.
+
+## SP1: resultado do spike de arraste (2026-12-12): usar o `DragDrop` do Avalonia
+Publicado em NativeAOT; o usuário testou à mão (várias linhas para uma pasta, abrir ao pairar, rolar na borda, soltar inválido
+e Esc): os quatro funcionaram. Para os itens 11 e 17: `[STAThread]` (o app já tem); tratar o press em Tunnel com `Handled=true`
+e reduzir a seleção só no release; decidir se recolher uma pasta desmarca as linhas escondidas (senão são arrastadas junto).
