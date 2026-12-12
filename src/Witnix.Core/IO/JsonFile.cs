@@ -34,20 +34,26 @@ public static class JsonFile
     /// a second for a held file: not for the UI thread.
     public static JsonNode? Read(string path, bool retry = true)
     {
+        try
+        {
+            return JsonNode.Parse(ReadText(path, retry));
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// The file's text, waiting as Read does; throws when it is missing or cannot be read.
+    internal static string ReadText(string path, bool retry)
+    {
         string Text()
         {
             // sharing everything: a reader is never in the way of a writer's swap
             using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
             return reader.ReadToEnd();
         }
-        try
-        {
-            return JsonNode.Parse(retry ? Retry.WhileHeld(Text) : Text());
-        }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException)
-        {
-            return null;
-        }
+        return retry ? Retry.WhileHeld(Text) : Text();
     }
 
     public static void Write(string path, JsonNode node) =>

@@ -40,7 +40,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 ## Items
 | # | Item | Wave | Depends on | Parallel with | Repo · owner | ADRs | Size | Stage | Loops | Flag | Spec |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Escrita segura do metadata: nome e tags postos durante a gravação não se perdem (F1) | 1 | — | 2,3,4,5 | witnix | novo (D2) | M | integrate | 4 | | 1-escrita-segura-metadata.md |
+| 1 | Escrita segura do metadata: nome e tags postos durante a gravação não se perdem (F1) | 1 | — | 2,3,4,5 | witnix | novo (D2) | M | validate:local | 4 | | 1-escrita-segura-metadata.md |
 | 2 | Separar a janela em `SidebarView` e `RecordingHeaderView`, sem mudança visual | 1 | — | 1,4,5 | witnix | | P | todo | 0 | | |
 | 3 | Design system grafite/violeta, com teste de contraste (F2) | 1 | — | 1,4,5 | witnix | | M | todo | 0 | | |
 | 4 | Biblioteca em memória: carga fora da UI, medição com 500 gravações | 1 | — | 1,2,3,5 | witnix | | M | todo | 0 | | |
@@ -58,6 +58,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 16 | Lupa: filtrar a lista por pasta, título, pessoas, tags (F10) | 4 | 4,7,11 | — | witnix | | M | todo | 0 | | |
 | 17 | Arrastar e soltar gravações e pastas (F8) | 5 | 10,11,15 | 18 | witnix | | M | todo | 0 | | |
 | 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | todo | 0 | | |
+| 19 | Arquivo preso não é arquivo corrompido: não apagar perfis de voz nem configurações | 1 | — | 2,3,4,5 | witnix | | P | integrate | 0 | | 19-arquivo-preso-perfis-de-voz.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -76,3 +77,5 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-12 item 1: usuário liberou um 4o loop, só para o nome de falante não salvo.
 - 2026-12-12 item 1, loop 4 revisado: 391 testes ok; 2 fix na nova tentativa (antiga sobrescreve nome mais novo; uma exceção deixa a repetição travada). Aguardando decisão do usuário.
 - 2026-12-12 item 1: usuário aprovou retirar a nova tentativa; código idêntico ao revisado (390 testes ok, 85,5%). Nome de falante com arquivo preso fica como limitação conhecida.
+- 2026-12-12 item 1: PR #48 integrado na main (CI verde, auto-merge do usuário). Falta validar no app; NativeAOT não compila na máquina local.
+- 2026-12-12 item 19 criado a pedido do usuário (risco antigo achado na revisão do item 1) e iniciado antes do visual novo.

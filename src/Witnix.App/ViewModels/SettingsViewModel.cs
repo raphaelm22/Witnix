@@ -469,15 +469,30 @@ public sealed class SettingsCategory(string key, string icon)
 }
 
 /// A saved voice profile, with its delete button.
-public sealed partial class VoiceProfileRow(VoiceProfileInfo info, int index, Func<string, Task> delete)
+public sealed partial class VoiceProfileRow(VoiceProfileInfo info, int index, Func<string, Task> delete) : ObservableObject
 {
     public string Name => info.Name;
     public string Initials => SpeakerViewModel.InitialsOf(info.Name);
     public Avalonia.Media.IBrush Color => Theming.Themes.SpeakerBrush(index);
-    public string RecordingsText => Tr.Plural("voices.recordings", info.Recordings);
+    /// How many recordings the profile has, or that it could not be deleted.
+    public string RecordingsText => failed ? Tr.Get("voices.delete_failed") : Tr.Plural("voices.recordings", info.Recordings);
+
+    bool failed;
 
     [RelayCommand]
-    Task Delete() => delete(info.Name);
+    async Task Delete()
+    {
+        try
+        {
+            await delete(info.Name);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            AppLog.Write("voice profile not deleted: " + e.Message);
+            failed = true;
+            OnPropertyChanged(nameof(RecordingsText));
+        }
+    }
 }
 
 /// A system check with what to do when it fails.

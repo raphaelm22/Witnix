@@ -20,18 +20,36 @@ public sealed class AppSettings
     public string? ImportedFrom { get; set; }
 
     /// The saved settings; defaults when the file is missing. A corrupt file is moved aside as
-    /// ".bak" and defaults are used, as the Python app does.
-    public static AppSettings Load(string path)
+    /// ".bak" and defaults are used, as the Python app does. Throws when the file is there but
+    /// cannot be read, so it is never taken for defaults and saved over. `retry` waits up to
+    /// about a second for a held file: not for the UI thread.
+    public static AppSettings Load(string path, bool retry = true)
     {
-        if (!File.Exists(path)) return new AppSettings();
         try
         {
-            return JsonSerializer.Deserialize(File.ReadAllText(path), CoreJson.Default.AppSettings) ?? new AppSettings();
+            return JsonSerializer.Deserialize(JsonFile.ReadText(path, retry), CoreJson.Default.AppSettings) ?? new AppSettings();
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new AppSettings();
         }
         catch (JsonException)
         {
             JsonFile.BackupCorrupt(path);
             return new AppSettings();
+        }
+    }
+
+    /// Load in one try, for the UI thread: null when the file cannot be read now.
+    public static AppSettings? TryLoad(string path)
+    {
+        try
+        {
+            return Load(path, retry: false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

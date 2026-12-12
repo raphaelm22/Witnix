@@ -59,7 +59,25 @@ sealed class HostCore
     }
 
     /// First run: the Python app's settings are imported once, its token moved to the credential store.
+    /// Settings another program holds are waited for: defaults in their place would send
+    /// recordings elsewhere, and be saved over them.
     AppSettings LoadOrImportSettings()
+    {
+        for (var logged = false; ; logged = true)
+        {
+            try
+            {
+                return ReadOrImportSettings();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (!logged) HostLog.Write("settings cannot be read, waiting for them: " + e.Message);
+                if (exit.Token.WaitHandle.WaitOne(1000)) throw;
+            }
+        }
+    }
+
+    AppSettings ReadOrImportSettings()
     {
         if (File.Exists(Paths.Settings)) return AppSettings.Load(Paths.Settings);
         var imported = SettingsImporter.Import(Paths.PythonSettings);
@@ -546,7 +564,15 @@ sealed class HostCore
         rec.WriteSpeakerNames(names);
         if (rec.ReadTranscript(retry: true) is { } t) rec.SaveTranscript(t);
         // only names the user typed train voice profiles (untouched auto-fills never do)
-        if (Settings.Diarization.VoiceProfiles) RecordingVoices.TrainFromNames(rec, names, VoiceProfiles);
+        try
+        {
+            if (Settings.Diarization.VoiceProfiles) RecordingVoices.TrainFromNames(rec, names, VoiceProfiles);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // the names are saved; the profiles learn them the next time one is saved here
+            HostLog.Write($"voice profiles not updated from {rec.Name}: {e.Message}");
+        }
         NotifyRecordingChanged(dir);
     }
 
