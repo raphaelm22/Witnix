@@ -146,6 +146,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         Tr.Instance.Changed += () => post(OnLanguageChanged);
     }
 
+    /// Test seam: runs on the thread that read the library, before the list gets it.
+    internal Action? AfterLibraryRead;
+
     public async Task LoadAsync()
     {
         settings = await host.GetSettingsAsync();
@@ -161,7 +164,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         MicGain = settings.Audio.MicGain;
         PerApp = settings.Audio.CaptureMode == CaptureMode.PerApp;
         await RefreshAppsAsync();
-        ReloadRecordings();
+        await ReloadRecordingsAsync();
         Apply(await host.GetStateAsync());
         await LoadKnownNamesAsync();
         if (Live is { } live && await host.GetLiveTranscriptAsync() is { } sofar) live.Add(sofar);
@@ -185,31 +188,98 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             foreach (var p in await host.ListVoiceProfilesAsync()) names.Add(p.Name);
         }
         catch (Exception) { /* suggestions only */ }
-        await Task.Run(() =>
-        {
-            foreach (var r in Recordings.ToList())
-                foreach (var n in new RecordingFolder(r.Directory).ReadSpeakerNames().Values)
-                    if (n.Trim().Length > 0)
-                        lock (names) names.Add(n.Trim());
-        });
+        foreach (var n in Recordings.SelectMany(r => r.Participants)) names.Add(n);
         knownNames = names.Order(StringComparer.CurrentCulture).ToList();
     }
 
-    public void ReloadRecordings()
+    Task loading = Task.CompletedTask;
+    int loads;
+
+    /// While the library is being read: the folders that changed, to read again once it is in.
+    HashSet<string>? changedWhileLoading;
+
+    /// The recording in progress, when it started before the list had it.
+    string? selectWhenLoaded;
+
+    public Task ReloadRecordingsAsync() => loading = LoadLibraryAsync(++loads);
+
+    /// Reads every recording off the UI thread and puts them in the list. A later call wins.
+    async Task LoadLibraryAsync(int load)
     {
-        var keep = SelectedItem?.Directory;
-        Recordings.Clear();
+        changedWhileLoading ??= new(StringComparer.OrdinalIgnoreCase);
         var root = settings.Output.Directory;
-        if (Directory.Exists(root))
-            foreach (var item in Directory.GetDirectories(root, RecordingFolder.Prefix + "*")
-                         .Select(RecordingItem.Read).OfType<RecordingItem>().OrderByDescending(r => r.StartedAt))
+        var items = Recordings.ToDictionary(r => r.Directory, StringComparer.OrdinalIgnoreCase);
+        var had = items.ToDictionary(p => p.Key, p => p.Value.Data, StringComparer.OrdinalIgnoreCase);
+        var hook = AfterLibraryRead;
+        try
+        {
+            var read = await Task.Run(() =>
+            {
+                // full paths, as the Host names the folders that change
+                var found = !Directory.Exists(root) ? [] : Directory.GetDirectories(Path.GetFullPath(root), RecordingFolder.Prefix + "*")
+                    .Select(d => (Directory: d, Data: RecordingData.Read(d, had.GetValueOrDefault(d), retry: true)))
+                    .Where(r => r.Data is not null).OrderByDescending(r => r.Data!.StartedAt).ToList();
+                hook?.Invoke();
+                return found;
+            });
+            if (load != loads)
+            {
+                await loading;
+                return;
+            }
+            var keep = SelectedItem?.Directory;
+            Recordings.Clear();
+            foreach (var (directory, data) in read)
+            {
+                // the same recording keeps its row's object: the selection and the open view hold it
+                var item = items.GetValueOrDefault(directory) ?? new RecordingItem(directory);
+                // a held file read in the background says less than what a change brought meanwhile
+                if (item.Data is null || !data!.Unread || !changedWhileLoading!.Contains(directory)) item.Data = data;
+                item.Show();
                 Recordings.Add(item);
+            }
+            ShowLibrary();
+            SelectedItem = Find(keep) ?? Entries.OfType<RecordingItem>().FirstOrDefault();
+
+            var changed = changedWhileLoading;
+            changedWhileLoading = null;
+            foreach (var dir in changed) OnRecordingChanged(dir);
+            if (Find(selectWhenLoaded) is { } live) SelectedItem = live;
+            selectWhenLoaded = null;
+            if (lastState is { } state) ShowJob(state);
+            UpdateCanContinue();
+        }
+        finally
+        {
+            if (load == loads) changedWhileLoading = null;
+        }
+    }
+
+    RecordingItem? Find(string? dir) => Recordings.FirstOrDefault(r => string.Equals(r.Directory, dir, StringComparison.OrdinalIgnoreCase));
+
+    /// What follows from the recordings in the list: their status, tags, headings and count.
+    void ShowLibrary()
+    {
         UpdateQueueStatus();
         RebuildTags();
         RebuildEntries();
-        SelectedItem = Recordings.FirstOrDefault(r => r.Directory == keep) ?? Entries.OfType<RecordingItem>().FirstOrDefault();
         OnPropertyChanged(nameof(HasRecordings));
         OnPropertyChanged(nameof(AllCount));
+    }
+
+    /// A recording the list does not have yet: only it is read, and takes its place by date.
+    void Add(string dir)
+    {
+        var root = settings.Output.Directory;
+        if (!Directory.Exists(root) || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(dir)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase)) return;
+        if (!Path.GetFileName(dir).StartsWith(RecordingFolder.Prefix, StringComparison.OrdinalIgnoreCase)) return;
+        if (!Directory.Exists(dir) || RecordingItem.Read(dir) is not { } added) return;
+        var at = 0;
+        while (at < Recordings.Count && Recordings[at].StartedAt >= added.StartedAt) at++;
+        Recordings.Insert(at, added);
+        ShowLibrary();
+        SelectedItem ??= Entries.OfType<RecordingItem>().FirstOrDefault();
     }
 
     /// The tags of every recording, most used first; the first spelling seen wins.
@@ -344,10 +414,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     void OnRecordingChanged(string dir)
     {
-        var item = Recordings.FirstOrDefault(r => string.Equals(r.Directory, dir, StringComparison.OrdinalIgnoreCase));
+        changedWhileLoading?.Add(dir);
+        var item = Find(dir);
         if (item is null)
         {
-            if (Directory.Exists(dir)) ReloadRecordings(); // a new recording
+            if (changedWhileLoading is null) Add(dir); // a new recording
             return;
         }
         var tags = item.Tags;
@@ -455,8 +526,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (s.RecordingDirectory is { } dir && !string.Equals(dir, wasRecordingDir, StringComparison.OrdinalIgnoreCase))
         {
             Live = new LiveSession(dir, SetLiveTranscriptionAsync);
-            if (!Recordings.Any(r => string.Equals(r.Directory, dir, StringComparison.OrdinalIgnoreCase)) && Directory.Exists(dir)) ReloadRecordings();
-            SelectedItem = Recordings.FirstOrDefault(r => string.Equals(r.Directory, dir, StringComparison.OrdinalIgnoreCase)) ?? SelectedItem;
+            if (Find(dir) is null) OnRecordingChanged(dir);
+            if (Find(dir) is { } recording) SelectedItem = recording;
+            else if (changedWhileLoading is not null) selectWhenLoaded = dir;
         }
         if (s.RecordingDirectory is { } current && Live is { } open && string.Equals(open.Directory, current, StringComparison.OrdinalIgnoreCase))
         {
@@ -475,6 +547,33 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         Error = s.LastError;
         MeetingEnd = s.MeetingEnd;
         UpdateMeetingEndText();
+        ShowJob(s);
+        UpdateQueueStatus();
+        // its files changed as the recording stopped; and what was held is tried again
+        if (s.RecordingDirectory is null && wasRecordingDir is not null) OnRecordingChanged(wasRecordingDir);
+        RetryUnread();
+        UpdateCanContinue();
+    }
+
+    /// Tries again what was held. With nothing new in it, only the row is updated; the open view
+    /// is read again if it could not be read whole.
+    void RetryUnread()
+    {
+        foreach (var r in Recordings.Where(r => r.Data is { Unread: true }).ToList())
+        {
+            var read = RecordingData.Read(r.Directory, r.Data, retry: false);
+            if (read is null || !read.SameAs(r.Data!)) OnRecordingChanged(r.Directory);
+            else if (!read.Unread)
+            {
+                r.Data = read;
+                UpdateQueueStatus();
+                if (Selected is { Incomplete: true } open && open.Folder.Directory == r.Directory) open.Reload();
+            }
+        }
+    }
+
+    void ShowJob(HostState s)
+    {
         HasJob = s.CurrentJob is not null;
         if (s.CurrentJob is { } j)
         {
@@ -494,8 +593,6 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             JobProgress = 0;
             JobIndeterminate = false;
         }
-        UpdateQueueStatus();
-        UpdateCanContinue();
     }
 
     void UpdateQueueStatus()
@@ -508,7 +605,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             var queued = lastState.QueuedJobs.Any(q => string.Equals(q, r.Directory, StringComparison.OrdinalIgnoreCase));
             if (running) r.SetWorking(Tr.Get("status.processing"));
             else if (queued) r.SetWorking(Tr.Get("status.queued"));
-            else r.Refresh();
+            else r.Show();
         }
         if (Selected is { } open) open.MeetingName = MeetingNameOf(open.Folder.Directory);
     }
@@ -520,7 +617,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     void OnLanguageChanged()
     {
         if (lastState is { } s) Apply(s);
-        foreach (var r in Recordings) r.Refresh();
+        foreach (var r in Recordings) r.Show();
         UpdateQueueStatus();
         RebuildEntries();
         OnPropertyChanged(nameof(ListTitle));
@@ -838,6 +935,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         try
         {
             var hits = await host.SearchAsync(q, SemanticSearch);
+            await loading; // the titles come from the list
             SearchResults.Clear();
             foreach (var h in hits)
             {
@@ -915,7 +1013,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         var folderChanged = updated.Output.Directory != settings.Output.Directory;
         settings = updated;
         ApplyLook(updated);
-        if (folderChanged) ReloadRecordings();
+        if (folderChanged) await ReloadRecordingsAsync();
     }
 
     /// The Host refuses a save while another program holds the file: said, and the app stays up.

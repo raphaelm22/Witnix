@@ -187,7 +187,10 @@ public sealed partial class RecordingViewModel : ObservableObject
     RecordingMetadata? meta;
     string savedName = "";
     Dictionary<string, string> diskNames = new(StringComparer.Ordinal);
-    bool metaRead, namesRead, notesRead, notesEverRead;
+    bool metaRead, namesRead, notesRead, notesEverRead, transcriptRead;
+
+    /// Some file was held at the last read.
+    internal bool Incomplete => !(metaRead && namesRead && notesRead && transcriptRead);
     string? self;
     bool selfAsked;
 
@@ -255,7 +258,8 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (metaRead)
         {
             meta = read;
-            Name = savedName = meta?.Name ?? "";
+            if (Name == savedName) Name = meta?.Name ?? ""; // a name being typed stays
+            savedName = meta?.Name ?? "";
             SetTags(meta?.Tags ?? []);
         }
         started = meta?.StartedAt ?? Directory.GetCreationTime(Folder.Directory);
@@ -277,7 +281,8 @@ public sealed partial class RecordingViewModel : ObservableObject
         LoadNotes();
         LoadNames();
         var matches = RecordingVoices.LoadMatches(Folder);
-        if (!TryLoad(() => Folder.LoadTranscript(retry: false), out var transcript))
+        transcriptRead = TryLoad(() => Folder.LoadTranscript(retry: false), out var transcript);
+        if (!transcriptRead)
         {
             SetDetails(started, meta?.Duration, Segments.Sum(s => SegmentViewModel.Words(s.Text)));
             return;
