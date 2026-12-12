@@ -1,6 +1,6 @@
 ---
 title: Escrita segura do metadata.json
-status: review
+status: done
 plan: docs/specs/plan.md#1
 baseline: 13682eb0ed82ae7b45a9b957ea832fe3e7c53516
 ---

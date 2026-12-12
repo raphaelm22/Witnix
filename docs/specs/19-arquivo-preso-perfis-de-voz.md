@@ -1,6 +1,6 @@
 ---
 title: Arquivo preso não é arquivo corrompido (perfis de voz e configurações)
-status: review
+status: done
 plan: docs/specs/plan.md#19
 baseline: b33389e986dd1d929abb21aeaaaf5a560467c458
 ---

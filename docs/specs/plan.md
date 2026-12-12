@@ -40,25 +40,25 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 ## Items
 | # | Item | Wave | Depends on | Parallel with | Repo · owner | ADRs | Size | Stage | Loops | Flag | Spec |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Escrita segura do metadata: nome e tags postos durante a gravação não se perdem (F1) | 1 | — | 2,3,4,5 | witnix | novo (D2) | M | validate:local | 4 | | 1-escrita-segura-metadata.md |
-| 2 | Separar a janela em `SidebarView` e `RecordingHeaderView`, sem mudança visual | 1 | — | 1,4,5 | witnix | | P | todo | 0 | | |
+| 1 | Escrita segura do metadata: nome e tags postos durante a gravação não se perdem (F1) | 1 | — | 2,3,4,5 | witnix | novo (D2) | M | done | 4 | | 1-escrita-segura-metadata.md |
+| 2 | Separar a janela em `SidebarView` e `RecordingHeaderView`, sem mudança visual | 1 | — | 1,4,5 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
 | 3 | Design system grafite/violeta, com teste de contraste (F2) | 1 | — | 1,4,5 | witnix | | M | todo | 0 | | |
 | 4 | Biblioteca em memória: carga fora da UI, medição com 500 gravações | 1 | — | 1,2,3,5 | witnix | | M | todo | 0 | | |
-| 5 | Spike Lixeira (`IFileOperation`: OneDrive, rede, arquivo aberto, acima da cota) | 1 | — | 1-4 | witnix | | P | todo | 0 | | |
+| 5 | Spike Lixeira (`IFileOperation`: OneDrive, rede, arquivo aberto, acima da cota) | 1 | — | 1-4 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
 | 6 | Excluir para a Lixeira (F5) | 1 | 1,5 | 3,4 | witnix | | M | todo | 0 | | |
 | 7 | Lista em duas linhas, grupos recolhíveis, menu da linha (F3) | 2 | 2,3,4 | 8,9,10 | witnix | | M | todo | 0 | | |
 | 8 | Cabeçalho compacto, player fixo, tempo de fala (F4) | 2 | 2,3 | 7,9,10 | witnix | | M | todo | 0 | | |
 | 9 | Atribuir pasta: modelo de dados, "Mover para...", Desfazer (F6 parte) | 2 | 1,4 | 7,8,10 | witnix | novo (D1) | M | todo | 0 | | |
-| 10 | Spike arraste em dois ListBox, publicado com NativeAOT | 2 | — | 7,8,9 | witnix | | P | todo | 0 | | |
+| 10 | Spike arraste em dois ListBox, publicado com NativeAOT | 2 | — | 7,8,9 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
 | 11 | Visão Pastas: alternância, dois painéis, divisor (F6) | 3 | 7,9,10 | 12,13 | witnix | | G | todo | 0 | | |
-| 12 | Pastas no MCP (F9) | 3 | 9 | 11,13 | witnix | | P | todo | 0 | | |
+| 12 | Pastas no MCP (F9) | 3 | 9 | 11,13 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
 | 13 | Busca global Ctrl+K: títulos, notas, tags, agrupada (F11) | 3 | 4,9 | 11,12 | witnix | | M | todo | 0 | | |
 | 14 | Lote e menus: Mover, Tag, Excluir (F8 parte) | 4 | 6,7,9 | — | witnix | | M | todo | 0 | | |
 | 15 | Gerir pastas: subpastas, renomear, mover, apagar (F7) | 4 | 11 | — | witnix | | M | todo | 0 | | |
 | 16 | Lupa: filtrar a lista por pasta, título, pessoas, tags (F10) | 4 | 4,7,11 | — | witnix | | M | todo | 0 | | |
 | 17 | Arrastar e soltar gravações e pastas (F8) | 5 | 10,11,15 | 18 | witnix | | M | todo | 0 | | |
 | 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | todo | 0 | | |
-| 19 | Arquivo preso não é arquivo corrompido: não apagar perfis de voz nem configurações | 1 | — | 2,3,4,5 | witnix | | P | integrate | 0 | | 19-arquivo-preso-perfis-de-voz.md |
+| 19 | Arquivo preso não é arquivo corrompido: não apagar perfis de voz nem configurações | 1 | — | 2,3,4,5 | witnix | | P | done | 0 | | 19-arquivo-preso-perfis-de-voz.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -79,3 +79,5 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-12 item 1: usuário aprovou retirar a nova tentativa; código idêntico ao revisado (390 testes ok, 85,5%). Nome de falante com arquivo preso fica como limitação conhecida.
 - 2026-12-12 item 1: PR #48 integrado na main (CI verde, auto-merge do usuário). Falta validar no app; NativeAOT não compila na máquina local.
 - 2026-12-12 item 19 criado a pedido do usuário (risco antigo achado na revisão do item 1) e iniciado antes do visual novo.
+- 2026-12-12 item 19: PR #49 integrado na main (CI verde). Falta validar no app, junto com o item 1.
+- 2026-12-12 itens 1 e 19 concluídos: o usuário testou no app (build Release local, não NativeAOT).
