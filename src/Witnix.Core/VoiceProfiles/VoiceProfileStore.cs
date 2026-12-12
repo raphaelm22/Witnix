@@ -9,7 +9,9 @@ namespace Witnix.Core.VoiceProfiles;
 /// Stores contributions, not averages: one entry per (recording, speaker) the user named; a
 /// profile is the mean of its contributions' unit vectors. That makes every update idempotent,
 /// moves a voice when it is renamed and drops it cleanly. The file is re-read on every call,
-/// so another instance's edits are never overwritten with stale data.
+/// so another instance's edits are never overwritten with stale data. A file that cannot be read
+/// throws (IOException, UnauthorizedAccessException) and stays as it is: every operation here
+/// may, and none of them is for the UI thread.
 public sealed class VoiceProfileStore(string path)
 {
     const int StoreVersion = 1;
@@ -20,7 +22,7 @@ public sealed class VoiceProfileStore(string path)
 
     public List<Contribution> Load()
     {
-        var node = JsonFile.TryRead(Path, retry: true);
+        var node = JsonFile.Read(Path);
         if (node is null)
         {
             if (File.Exists(Path)) JsonFile.BackupCorrupt(Path);

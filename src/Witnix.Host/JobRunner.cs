@@ -199,13 +199,33 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             for (var i = firstNew; i < labels.Length; i++) segs[i].Speaker = labels[i];
         if (voices is not null && settings.Diarization.VoiceProfiles)
         {
-            var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.ReadSpeakerNames(retry: true), core.VoiceProfiles);
-            rec.WriteSpeakerNames(names);
+            note = ApplyVoices(rec, voices, core.VoiceProfiles) ?? note;
         }
         rec.SaveTranscript(current);
         if (pending is not null) RecordingStore.Update(rec, m => m.TranscribeFrom = null);
         core.NotifyRecordingChanged(dir);
         return note;
+    }
+
+    /// Keeps the recording's voices and names the known ones. Returns what went wrong, or null:
+    /// held voice profiles never cost the job its transcript. (An IOException escaping here
+    /// would read as a Worker failure.)
+    internal static string? ApplyVoices(RecordingFolder rec, IReadOnlyDictionary<string, double[]> voices, VoiceProfileStore store)
+    {
+        Exception? failed = null;
+        try
+        {
+            var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.ReadSpeakerNames(retry: true), store,
+                trainingFailed: e => failed = e);
+            rec.WriteSpeakerNames(names);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            failed = e;
+        }
+        if (failed is null) return null;
+        HostLog.Write($"voice profiles not applied to {rec.Name}: {failed.Message}");
+        return "voice profiles not applied (" + failed.Message + ")";
     }
 
     /// The speaker heard mostly on the microphone, from the Worker's per-segment comparison of

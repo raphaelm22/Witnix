@@ -94,7 +94,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Exception? DeleteError;
     public Task DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); return DeleteError is { } e ? Task.FromException(e) : Task.CompletedTask; }
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);
-    public Task SaveSettingsAsync(AppSettings s, CancellationToken ct = default) { Settings = s; Calls.Add("settings"); return Task.CompletedTask; }
+    public Exception? SaveFails;
+    public Task SaveSettingsAsync(AppSettings s, CancellationToken ct = default) { if (SaveFails is { } e) return Task.FromException(e); Settings = s; Calls.Add("settings"); return Task.CompletedTask; }
     public bool HasToken = true;
     public TokenCheck Check = TokenCheck.Ok;
     public Task<bool> HasHuggingFaceTokenAsync(CancellationToken ct = default) => Task.FromResult(HasToken);
@@ -174,8 +175,11 @@ sealed class FakeSettingsStore : ISettingsStore
 
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => Task.FromResult<IReadOnlyList<VoiceProfileInfo>>(Profiles.ToList());
 
+    public Exception? DeleteFails;
+
     public Task DeleteVoiceProfileAsync(string name)
     {
+        if (DeleteFails is { } e) return Task.FromException(e);
         Profiles.RemoveAll(p => p.Name == name);
         Calls.Add("delete " + name);
         return Task.CompletedTask;

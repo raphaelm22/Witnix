@@ -757,7 +757,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             settings.Audio.CaptureMode = mode;
             if (PerApp) settings.Audio.SelectedApps = names;
-            await host.SaveSettingsAsync(settings);
+            await TrySaveSettingsAsync(settings);
         }
         // remember the choice, as the Python app does
         var count = mic2 is null ? 1 : 2;
@@ -766,7 +766,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             settings.Audio.LastMic = Microphone?.Name ?? "";
             settings.Audio.MicCount = count;
             if (mic2 is not null) settings.Audio.LastMic2 = mic2.Name;
-            await host.SaveSettingsAsync(settings);
+            await TrySaveSettingsAsync(settings);
         }
     }
 
@@ -785,7 +785,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             if (t.IsCanceled || Math.Abs(settings.Audio.MicGain - value) < 1e-6) return;
             settings.Audio.MicGain = value;
-            await host.SaveSettingsAsync(settings);
+            await TrySaveSettingsAsync(settings);
         }, TaskScheduler.Default);
     }
 
@@ -811,7 +811,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         width = Math.Round(width);
         if (Math.Abs(settings.Ui.NotesWidth - width) < 1) return;
         settings.Ui.NotesWidth = width;
-        await host.SaveSettingsAsync(settings);
+        await TrySaveSettingsAsync(settings);
     }
 
     /// The sidebar's edge was let go: its width is kept for the next start.
@@ -820,7 +820,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         width = Math.Round(width);
         if (Math.Abs(settings.Ui.SidebarWidth - width) < 1) return;
         settings.Ui.SidebarWidth = width;
-        await host.SaveSettingsAsync(settings);
+        await TrySaveSettingsAsync(settings);
     }
 
     [RelayCommand]
@@ -911,11 +911,26 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     public async Task SaveSettingsAsync(AppSettings updated)
     {
-        await host.SaveSettingsAsync(updated);
+        if (!await TrySaveSettingsAsync(updated)) return;
         var folderChanged = updated.Output.Directory != settings.Output.Directory;
         settings = updated;
         ApplyLook(updated);
         if (folderChanged) ReloadRecordings();
+    }
+
+    /// The Host refuses a save while another program holds the file: said, and the app stays up.
+    async Task<bool> TrySaveSettingsAsync(AppSettings updated)
+    {
+        try
+        {
+            await host.SaveSettingsAsync(updated);
+            return true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            post(() => Error = Tr.Format("error.save_settings", e.Message));
+            return false;
+        }
     }
 
     /// Theme and language from the settings.

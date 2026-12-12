@@ -171,7 +171,14 @@ public sealed partial class SetupViewModel : ObservableObject
             settings.Transcription.Language = Language.Value;
             settings.Diarization.Enabled = Diarization;
         }
-        await host.SaveSettingsAsync(settings);
+        try
+        {
+            await host.SaveSettingsAsync(settings);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            AppLog.Write("first-run guide: not saved: " + e.Message); // the guide goes on
+        }
     }
 
     async Task LoadModelsAsync()

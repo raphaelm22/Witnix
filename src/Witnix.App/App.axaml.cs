@@ -21,7 +21,7 @@ public sealed class App : Application
     {
         // theme and language before the first frame: read from the settings file (the Host
         // writes it; reading it here only saves a flash of the wrong theme)
-        MainViewModel.ApplyLook(AppSettings.Load(new AppPaths().Settings));
+        MainViewModel.ApplyLook(AppSettings.TryLoad(new AppPaths().Settings) ?? new AppSettings());
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             // the window can hide in the tray: the app ends on "Quit", not when the window closes
@@ -106,7 +106,7 @@ public sealed class App : Application
                 window.ShowFromTray,
                 () => _ = window.ToggleRecordFromTrayAsync(),
                 () => _ = window.TogglePauseFromTrayAsync(),
-                AppSettings.Load(new AppPaths().Settings).Ui,
+                ((ISettingsStore)now).Current.Ui,
                 Platform.Windows.MeetingWindows.MeetingCenter(name)).Show();
         };
         TrayIcon.SetIcons(Current!, [tray]);

@@ -58,10 +58,12 @@ public static class RecordingVoices
     /// speakers without a name get one, never a name already used in the recording. Names the
     /// user typed on a previous run are kept and train the store; untouched auto-fills from a
     /// previous run are dropped and matched afresh. Returns the new names and the matches.
+    /// Throws, with the names and matches untouched, when the store cannot be read; when it
+    /// cannot be written after that, trainingFailed gets the error and the names still come.
     public static (Dictionary<string, string> Names, Dictionary<string, Match> Matches) ApplyToRecording(
         RecordingFolder rec, IReadOnlyDictionary<string, double[]> embeddings,
         IReadOnlyDictionary<string, string> speakerNames, VoiceProfileStore store,
-        double threshold = VoiceMatching.MatchThreshold)
+        double threshold = VoiceMatching.MatchThreshold, Action<Exception>? trainingFailed = null)
     {
         var previous = LoadMatches(rec, retry: true);
         SaveEmbeddings(rec, embeddings);
@@ -78,7 +80,14 @@ public static class RecordingVoices
         var filled = new Dictionary<string, string>(names, StringComparer.Ordinal);
         foreach (var (label, m) in matches) filled[label] = m.Name;
 
-        store.SetRecording(rec.Name, Training(VoiceMatching.TrainedNames(filled, LoadMatches(rec, retry: true)), embeddings));
+        try
+        {
+            store.SetRecording(rec.Name, Training(VoiceMatching.TrainedNames(filled, LoadMatches(rec, retry: true)), embeddings));
+        }
+        catch (Exception e) when (trainingFailed is not null && e is IOException or UnauthorizedAccessException)
+        {
+            trainingFailed(e);
+        }
         return (filled, matches);
     }
 

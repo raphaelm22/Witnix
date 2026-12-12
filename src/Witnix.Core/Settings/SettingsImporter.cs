@@ -11,10 +11,11 @@ public static class SettingsImporter
 {
     public sealed record Result(AppSettings Settings, string? HuggingFaceToken);
 
-    /// The imported settings, or null when there is no readable Python settings file.
+    /// The imported settings, or null when there is no Python settings file, or it is not JSON.
+    /// Throws when it cannot be read: this happens once, and defaults would take its place.
     public static Result? Import(string pythonSettingsPath)
     {
-        if (JsonFile.TryRead(pythonSettingsPath) is not JsonObject root) return null;
+        if (JsonFile.Read(pythonSettingsPath) is not JsonObject root) return null;
         var s = new AppSettings { ImportedFrom = pythonSettingsPath };
 
         var audio = root["audio"] as JsonObject;
