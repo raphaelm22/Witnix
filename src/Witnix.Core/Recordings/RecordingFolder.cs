@@ -27,13 +27,23 @@ public sealed class RecordingFolder(string directory)
     public static string NewName(DateTime startedAt) =>
         Prefix + startedAt.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
 
-    public RecordingMetadata? ReadMetadata() =>
-        JsonFile.TryRead(PathOf(MetadataFile)) is JsonObject o ? new RecordingMetadata(o) : null;
+    /// The reads below try a held file once; `retry` waits for it (the Host, before it writes).
+    public RecordingMetadata? ReadMetadata(bool retry = false) =>
+        JsonFile.TryRead(PathOf(MetadataFile), retry) is JsonObject o ? new RecordingMetadata(o) : null;
+
+    /// As ReadMetadata, but throws when the file is there and cannot be read (another program
+    /// holds it): that is not a folder without metadata.
+    public RecordingMetadata? LoadMetadata(bool retry = true) =>
+        JsonFile.Read(PathOf(MetadataFile), retry) is JsonObject o ? new RecordingMetadata(o) : null;
 
     public void WriteMetadata(RecordingMetadata metadata) => JsonFile.Write(PathOf(MetadataFile), metadata.Node);
 
-    public Transcript? ReadTranscript() =>
-        JsonFile.TryRead(PathOf(TranscriptFile)) is JsonObject o ? new Transcript(o) : null;
+    public Transcript? ReadTranscript(bool retry = false) =>
+        JsonFile.TryRead(PathOf(TranscriptFile), retry) is JsonObject o ? new Transcript(o) : null;
+
+    /// As ReadTranscript, but throws when the file is there and cannot be read (see LoadMetadata).
+    public Transcript? LoadTranscript(bool retry = true) =>
+        JsonFile.Read(PathOf(TranscriptFile), retry) is JsonObject o ? new Transcript(o) : null;
 
     public void WriteTranscript(Transcript transcript) => JsonFile.Write(PathOf(TranscriptFile), transcript.Node);
 
@@ -41,17 +51,24 @@ public sealed class RecordingFolder(string directory)
     /// recording's speaker names, as the Python app saves them.
     public void SaveTranscript(Transcript transcript)
     {
-        var names = ReadSpeakerNames();
+        var names = ReadSpeakerNames(retry: true);
         transcript.ApplySpeakerNames(names);
         WriteTranscript(transcript);
         AtomicFile.WriteAllText(PathOf(TranscriptTextFile), transcript.ToText(names));
     }
 
     /// {label: name}; empty when missing or unreadable.
-    public Dictionary<string, string> ReadSpeakerNames()
+    public Dictionary<string, string> ReadSpeakerNames(bool retry = false) =>
+        Names(JsonFile.TryRead(PathOf(SpeakerNamesFile), retry));
+
+    /// As ReadSpeakerNames, but throws when the file is there and cannot be read (see LoadMetadata).
+    public Dictionary<string, string> LoadSpeakerNames(bool retry = true) =>
+        Names(JsonFile.Read(PathOf(SpeakerNamesFile), retry));
+
+    static Dictionary<string, string> Names(JsonNode? node)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (JsonFile.TryRead(PathOf(SpeakerNamesFile)) is JsonObject o)
+        if (node is JsonObject o)
             foreach (var (label, value) in o)
                 if (value is JsonValue v && v.TryGetValue<string>(out var name))
                     names[label] = name;
@@ -70,16 +87,16 @@ public sealed class RecordingFolder(string directory)
     /// (the recordings folder was moved), and to the default file names when metadata is missing.
     /// Stopped, with WAV tracks a new part can be joined to (MP3 output replaces them in a
     /// Python app library).
-    public bool CanBeContinued()
+    public bool CanBeContinued(bool retry = false)
     {
-        if (ReadMetadata() is not { IsOpen: false }) return false;
-        var tracks = new[] { "combined", "mic", "system" }.Select(AudioPath).OfType<string>().ToList();
+        if (ReadMetadata(retry) is not { IsOpen: false }) return false;
+        var tracks = new[] { "combined", "mic", "system" }.Select(t => AudioPath(t, retry)).OfType<string>().ToList();
         return tracks.Count > 0 && tracks.All(t => t.EndsWith(".wav", StringComparison.OrdinalIgnoreCase));
     }
 
-    public string? AudioPath(string track)
+    public string? AudioPath(string track, bool retry = false)
     {
-        var stored = ReadMetadata()?.AudioFiles.GetValueOrDefault(track);
+        var stored = ReadMetadata(retry)?.AudioFiles.GetValueOrDefault(track);
         if (stored is not null)
         {
             if (File.Exists(stored)) return stored;

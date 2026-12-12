@@ -134,7 +134,8 @@ public class JobEndToEndTests
 
             meta = rec.ReadMetadata()!;
             meta.BeginPart(started.AddMinutes(30), half / 16000.0);
-            RecordingSession.FinishPart(rec, meta, part, partFiles, started.AddMinutes(30).AddSeconds((total - half) / 16000.0));
+            rec.WriteMetadata(meta);
+            RecordingSession.FinishPart(rec, part, partFiles, started.AddMinutes(30).AddSeconds((total - half) / 16000.0));
             Assert.Equal(total, WavJoiner.Frames(rec.PathOf(RecordingCapture.CombinedFile)));
             var sw = System.Diagnostics.Stopwatch.StartNew();
             core.Enqueue(rec.Directory);

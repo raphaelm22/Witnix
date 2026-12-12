@@ -182,6 +182,12 @@ public sealed partial class RecordingViewModel : ObservableObject
     public event Action<SegmentViewModel>? ScrollRequested;
 
     string savedNotes = "";
+    // what is on disk, as last read. A file another program holds is not read, which is not the
+    // same as missing: what is shown stays, and nothing built without it is sent to the Host
+    RecordingMetadata? meta;
+    string savedName = "";
+    Dictionary<string, string> diskNames = new(StringComparer.Ordinal);
+    bool metaRead, namesRead, notesRead, notesEverRead;
     string? self;
     bool selfAsked;
 
@@ -227,12 +233,32 @@ public sealed partial class RecordingViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowTranscript));
     }
 
+    /// One try, as this runs on the UI thread: false when the file is held.
+    static bool TryLoad<T>(Func<T> load, out T? value)
+    {
+        try
+        {
+            value = load();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            value = default;
+            return false;
+        }
+    }
+
     /// Re-reads the folder (the Host saved something). Text being edited is not overwritten.
     public void Reload()
     {
-        var meta = Folder.ReadMetadata();
+        metaRead = TryLoad(() => Folder.LoadMetadata(retry: false), out var read);
+        if (metaRead)
+        {
+            meta = read;
+            Name = savedName = meta?.Name ?? "";
+            SetTags(meta?.Tags ?? []);
+        }
         started = meta?.StartedAt ?? Directory.GetCreationTime(Folder.Directory);
-        Name = meta?.Name ?? "";
         DefaultName = MeetingName ?? RecordingItem.DefaultTitle(started);
         IsOpen = meta?.IsOpen == true;
         // being recorded when opened, or continued since: now there is (more) audio to play
@@ -243,23 +269,19 @@ public sealed partial class RecordingViewModel : ObservableObject
         }
         Parts = meta?.Parts ?? [];
         PartPending = meta is { IsContinuing: true } or { TranscribeFrom: not null };
-        CanBeContinued = Folder.CanBeContinued();
+        if (metaRead) CanBeContinued = Folder.CanBeContinued();
         PartsText = Parts.Count > 1 ? Tr.Plural("recording.parts", Parts.Count) : "";
         if (meta?.Duration is > 0 && Parts.Count > 1)
             Player.PartMarks = Parts.Skip(1).Select(p => p.Offset / meta.Duration.Value).ToArray();
 
-        SetTags(meta?.Tags ?? []);
-
-        var notesPath = Folder.PathOf(RecordingFolder.NotesFile);
-        var notes = File.Exists(notesPath) ? File.ReadAllText(notesPath) : "";
-        if (Notes == savedNotes) Notes = notes;
-        // unsaved typing is kept; what an agent added at the end meanwhile comes after it
-        else if (notes != savedNotes && notes.StartsWith(savedNotes, StringComparison.Ordinal)) Notes += notes[savedNotes.Length..];
-        SetSavedNotes(notes);
-
-        var names = Folder.ReadSpeakerNames();
+        LoadNotes();
+        LoadNames();
         var matches = RecordingVoices.LoadMatches(Folder);
-        var transcript = Folder.ReadTranscript();
+        if (!TryLoad(() => Folder.LoadTranscript(retry: false), out var transcript))
+        {
+            SetDetails(started, meta?.Duration, Segments.Sum(s => SegmentViewModel.Words(s.Text)));
+            return;
+        }
         HasTranscript = transcript is not null;
         EmptyMessage = IsOpen ? Tr.Get("conversation.recording") : Tr.Get("conversation.empty");
         if (transcript is null)
@@ -286,11 +308,10 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (!Speakers.Select(s => s.Label).SequenceEqual(labels))
         {
             Speakers.Clear();
-            foreach (var l in labels) Speakers.Add(new SpeakerViewModel(this, l, names.GetValueOrDefault(l, ""), ColorOf(l, labels)));
+            foreach (var l in labels) Speakers.Add(new SpeakerViewModel(this, l, diskNames.GetValueOrDefault(l, ""), ColorOf(l, labels)));
         }
         foreach (var sp in Speakers)
         {
-            sp.SetFromDisk(names.GetValueOrDefault(sp.Label, ""));
             sp.IsMe = sp.Label == self;
             sp.RecognisedByVoice = matches.TryGetValue(sp.Label, out var m) && m.Name == sp.Name;
             sp.Turns = transcript.Segments.Count(s => s.Speaker == sp.Label);
@@ -311,6 +332,28 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (FilterSpeaker is { } only) FilterSpeaker = Speakers.FirstOrDefault(sp => sp.Label == only.Label);
         RebuildShown();
         SetDetails(started, meta?.Duration, segs.Sum(s => SegmentViewModel.Words(s.Text)));
+    }
+
+    void LoadNotes()
+    {
+        var path = Folder.PathOf(RecordingFolder.NotesFile);
+        notesRead = TryLoad(() => File.Exists(path) ? File.ReadAllText(path) : "", out var notes);
+        if (!notesRead || notes is null) return;
+        if (Notes == savedNotes) Notes = notes;
+        // typed before the file could be read: it goes after what the file has
+        else if (!notesEverRead && notes.Length > 0) Notes = notes.TrimEnd() + "\n\n" + Notes;
+        // unsaved typing is kept; what an agent added at the end meanwhile comes after it
+        else if (notes != savedNotes && notes.StartsWith(savedNotes, StringComparison.Ordinal)) Notes += notes[savedNotes.Length..];
+        notesEverRead = true;
+        SetSavedNotes(notes);
+    }
+
+    void LoadNames()
+    {
+        namesRead = TryLoad(() => Folder.LoadSpeakerNames(retry: false), out var names);
+        if (!namesRead || names is null) return;
+        diskNames = names;
+        foreach (var sp in Speakers) sp.SetFromDisk(names.GetValueOrDefault(sp.Label, ""));
     }
 
     void SetDetails(DateTime started, double? duration, int words)
@@ -477,12 +520,20 @@ public sealed partial class RecordingViewModel : ObservableObject
     [RelayCommand]
     async Task AddTagAsync()
     {
+        if (!TagsKnown()) return; // the whole list is saved: what was typed stays to be added
         var tags = RecordingMetadata.CleanTags(Tags.Select(t => t.Name).Append(NewTag));
         NewTag = "";
         await SaveTagsAsync(tags);
     }
 
-    Task RemoveTagAsync(string tag) => SaveTagsAsync(Tags.Select(t => t.Name).Where(t => t != tag).ToList());
+    Task RemoveTagAsync(string tag) =>
+        TagsKnown() ? SaveTagsAsync(Tags.Select(t => t.Name).Where(t => t != tag).ToList()) : Task.CompletedTask;
+
+    bool TagsKnown()
+    {
+        if (!metaRead) Reload();
+        return metaRead;
+    }
 
     async Task SaveTagsAsync(List<string> tags)
     {
@@ -554,13 +605,21 @@ public sealed partial class RecordingViewModel : ObservableObject
     [RelayCommand]
     async Task RenameAsync()
     {
-        await host.RenameRecordingAsync(Folder.Directory, Name);
+        // only what the user changed: the box losing focus must not send back what it was shown
+        // (empty, or old, when the file could not be read)
+        var name = Name;
+        if (name == savedName) return;
+        await host.RenameRecordingAsync(Folder.Directory, name);
+        savedName = name;
     }
 
     internal async Task SaveSpeakerNamesAsync()
     {
+        if (!namesRead) LoadNames(); // the rows the user did not type get their names from it
+        if (!namesRead) return; // all names are saved at once: without the others, they would be lost
         var names = Speakers.Where(s => s.Name.Trim().Length > 0).ToDictionary(s => s.Label, s => s.Name.Trim(), StringComparer.Ordinal);
         await host.SaveSpeakerNamesAsync(Folder.Directory, names);
+        foreach (var sp in Speakers) sp.Saved();
     }
 
     /// A typed edit: saved, and undoable.
@@ -597,6 +656,8 @@ public sealed partial class RecordingViewModel : ObservableObject
     async Task SaveNotesAsync()
     {
         if (Notes == savedNotes) return;
+        if (!notesEverRead) LoadNotes();
+        if (!notesEverRead) return; // the file is replaced whole: not without what it has
         var loaded = savedNotes; // what these notes were made from: an agent's block not in it is kept
         SetSavedNotes(Notes);
         await host.SaveNotesAsync(Folder.Directory, Notes, loaded);

@@ -26,7 +26,7 @@ public static class RecordingVoices
     public static Dictionary<string, double[]> LoadEmbeddings(RecordingFolder rec, string modelId = VoiceMatching.EmbeddingModelId)
     {
         var result = new Dictionary<string, double[]>(StringComparer.Ordinal);
-        if (JsonFile.TryRead(rec.PathOf(EmbeddingsFile)) is not JsonObject o
+        if (JsonFile.TryRead(rec.PathOf(EmbeddingsFile), retry: true) is not JsonObject o
             || o["model"] is not JsonValue m || !m.TryGetValue<string>(out var model) || model != modelId
             || o["speakers"] is not JsonObject speakers)
             return result;
@@ -44,10 +44,10 @@ public static class RecordingVoices
         JsonFile.Write(rec.PathOf(MatchesFile), o);
     }
 
-    public static Dictionary<string, Match> LoadMatches(RecordingFolder rec)
+    public static Dictionary<string, Match> LoadMatches(RecordingFolder rec, bool retry = false)
     {
         var result = new Dictionary<string, Match>(StringComparer.Ordinal);
-        if (JsonFile.TryRead(rec.PathOf(MatchesFile)) is not JsonObject o) return result;
+        if (JsonFile.TryRead(rec.PathOf(MatchesFile), retry) is not JsonObject o) return result;
         foreach (var (label, node) in o)
             if (node is JsonObject e && e["name"] is JsonValue n && n.TryGetValue<string>(out var name))
                 result[label] = new Match(name, e["score"] is JsonValue s && s.TryGetValue<double>(out var score) ? score : 0);
@@ -63,7 +63,7 @@ public static class RecordingVoices
         IReadOnlyDictionary<string, string> speakerNames, VoiceProfileStore store,
         double threshold = VoiceMatching.MatchThreshold)
     {
-        var previous = LoadMatches(rec);
+        var previous = LoadMatches(rec, retry: true);
         SaveEmbeddings(rec, embeddings);
 
         var names = speakerNames
@@ -78,7 +78,7 @@ public static class RecordingVoices
         var filled = new Dictionary<string, string>(names, StringComparer.Ordinal);
         foreach (var (label, m) in matches) filled[label] = m.Name;
 
-        store.SetRecording(rec.Name, Training(VoiceMatching.TrainedNames(filled, LoadMatches(rec)), embeddings));
+        store.SetRecording(rec.Name, Training(VoiceMatching.TrainedNames(filled, LoadMatches(rec, retry: true)), embeddings));
         return (filled, matches);
     }
 
@@ -87,7 +87,7 @@ public static class RecordingVoices
     {
         var embeddings = LoadEmbeddings(rec);
         if (embeddings.Count == 0) return false;
-        return store.SetRecording(rec.Name, Training(VoiceMatching.TrainedNames(speakerNames, LoadMatches(rec)), embeddings));
+        return store.SetRecording(rec.Name, Training(VoiceMatching.TrainedNames(speakerNames, LoadMatches(rec, retry: true)), embeddings));
     }
 
     static Dictionary<string, (string, double[])> Training(Dictionary<string, string> trained, IReadOnlyDictionary<string, double[]> embeddings) =>

@@ -23,7 +23,7 @@ public sealed class ContinueRecordingTests : IDisposable
     }
 
     /// A stopped recording of 1 s, and a continued part of 0.5 s waiting in part_2.
-    async Task<(RecordingFolder Rec, RecordingMetadata Meta, string Part, Dictionary<string, string> PartFiles)> ContinuedAsync()
+    async Task<(RecordingFolder Rec, string Part, Dictionary<string, string> PartFiles)> ContinuedAsync()
     {
         var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(home, "recordings", "recording_20261209_100000")).FullName);
         var combined = rec.PathOf(RecordingCapture.CombinedFile);
@@ -37,17 +37,17 @@ public sealed class ContinueRecordingTests : IDisposable
         rec.WriteMetadata(meta);
         var part = Directory.CreateDirectory(RecordingSession.PartDirectory(rec, 2)).FullName;
         await Tone(Path.Combine(part, RecordingCapture.MicFile), 8000, -0.25f);
-        return (rec, meta, part, new() { ["mic"] = Path.Combine(part, RecordingCapture.MicFile) });
+        return (rec, part, new() { ["mic"] = Path.Combine(part, RecordingCapture.MicFile) });
     }
 
     [Fact]
     public async Task A_part_is_joined_while_the_player_has_the_recordings_audio_open()
     {
-        var (rec, meta, part, files) = await ContinuedAsync();
+        var (rec, part, files) = await ContinuedAsync();
         var combined = rec.PathOf(RecordingCapture.CombinedFile);
         using var player = new AudioReader(combined);
 
-        RecordingSession.FinishPart(rec, meta, part, files, new DateTime(2026, 12, 9, 10, 30, 1));
+        RecordingSession.FinishPart(rec, part, files, new DateTime(2026, 12, 9, 10, 30, 1));
 
         Assert.Equal(24000, WavJoiner.Frames(combined));
         Assert.Equal(16000, player.Frames);
@@ -60,7 +60,7 @@ public sealed class ContinueRecordingTests : IDisposable
     [Fact]
     public async Task A_part_that_cannot_be_joined_stays_pending_and_joins_when_the_audio_is_free()
     {
-        var (rec, meta, part, files) = await ContinuedAsync();
+        var (rec, part, files) = await ContinuedAsync();
         var combined = rec.PathOf(RecordingCapture.CombinedFile);
         var core = new HostCore(new AppPaths(home), new MemorySecrets(), exit);
         var settings = new AppSettings { Output = { Directory = Path.Combine(home, "recordings") } };
@@ -70,7 +70,7 @@ public sealed class ContinueRecordingTests : IDisposable
         var holder = new FileStream(combined, FileMode.Open, FileAccess.Read, FileShare.Read);
         try
         {
-            Assert.ThrowsAny<IOException>(() => RecordingSession.FinishPart(rec, meta, part, files, DateTime.Now));
+            Assert.ThrowsAny<IOException>(() => RecordingSession.FinishPart(rec, part, files, DateTime.Now));
             Assert.Equal(16000, WavJoiner.Frames(combined)); // as it was
             Assert.True(File.Exists(files["mic"])); // the part's audio is safe
             Assert.True(rec.ReadMetadata()!.IsContinuing);

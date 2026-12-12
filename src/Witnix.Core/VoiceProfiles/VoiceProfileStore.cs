@@ -20,7 +20,7 @@ public sealed class VoiceProfileStore(string path)
 
     public List<Contribution> Load()
     {
-        var node = JsonFile.TryRead(Path);
+        var node = JsonFile.TryRead(Path, retry: true);
         if (node is null)
         {
             if (File.Exists(Path)) JsonFile.BackupCorrupt(Path);

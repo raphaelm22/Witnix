@@ -113,6 +113,7 @@ public sealed partial class SpeakerViewModel : ObservableObject
     readonly RecordingViewModel owner;
     CancellationTokenSource? pending;
     bool loading;
+    bool unsaved; // typed here and not sent to the Host yet
 
     public SpeakerViewModel(RecordingViewModel owner, string label, string name, IBrush color)
     {
@@ -193,15 +194,18 @@ public sealed partial class SpeakerViewModel : ObservableObject
 
     internal void SetFromDisk(string name)
     {
-        if (pending is not null) return; // the user is typing
+        if (pending is not null || unsaved) return; // the user is typing, or it was not saved yet
         loading = true;
         Name = name;
         loading = false;
     }
 
+    internal void Saved() => unsaved = false;
+
     partial void OnNameChanged(string value)
     {
         if (loading) return;
+        unsaved = true;
         RecognisedByVoice = false; // edited: it is the user's name now, and it trains the profile
         pending?.Cancel();
         var cts = pending = new CancellationTokenSource();

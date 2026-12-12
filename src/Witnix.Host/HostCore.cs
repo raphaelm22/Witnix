@@ -105,6 +105,9 @@ sealed class HostCore
         Settings = settings;
     }
 
+    /// What a recording captures from, when not the devices asked for; tests replace it.
+    public Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? CaptureSources { get; set; }
+
     public async Task StartRecordingAsync(StartRecording request) => await StartRecordingAsync(request, meetingApp: null);
 
     /// meetingApp: see RecordingSession.Start.
@@ -119,7 +122,7 @@ sealed class HostCore
             Directory.CreateDirectory(Settings.Output.Directory);
             try
             {
-                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l), meetingApp);
+                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l), meetingApp, CaptureSources);
             }
             catch (Exception e)
             {
@@ -236,7 +239,7 @@ sealed class HostCore
             }
             var dir = current.Folder.Directory;
             NotifyRecordingChanged(dir);
-            var duration = current.Folder.ReadMetadata()?.Duration ?? 0;
+            var duration = current.Folder.ReadMetadata(retry: true)?.Duration ?? 0;
             if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) Enqueue(dir);
             return dir;
         }
@@ -417,10 +420,7 @@ sealed class HostCore
         if (name is null || !Settings.General.NameFromMeeting) return;
         try
         {
-            var meta = folder.ReadMetadata();
-            if (meta is null || meta.Name is not null) return;
-            meta.Name = name;
-            folder.WriteMetadata(meta);
+            RecordingStore.Update(folder, m => m.Name ??= name);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -454,9 +454,9 @@ sealed class HostCore
     public async Task<string?> GetSelfSpeakerAsync(string dir, CancellationToken ct)
     {
         var rec = new RecordingFolder(dir);
-        var (computed, speaker) = SelfSpeaker.Read(rec);
+        var (computed, speaker) = SelfSpeaker.Read(rec, retry: true);
         if (computed) return speaker;
-        if (Worker is null || rec.ReadTranscript() is not { } transcript) return null;
+        if (Worker is null || rec.ReadTranscript(retry: true) is not { } transcript) return null;
         if (string.Equals(State.CurrentJob?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase)) return null; // its job will save it
         var segs = transcript.Segments;
         if (segs.Count == 0 || segs.All(s => s.Speaker.Length == 0)) return null;
@@ -523,7 +523,7 @@ sealed class HostCore
         foreach (var dir in TranscribedRecordings())
         {
             var rec = new RecordingFolder(dir);
-            var segs = rec.ReadTranscript()?.Segments ?? [];
+            var segs = rec.ReadTranscript(retry: true)?.Segments ?? [];
             var cache = EmbeddingCache.Load(rec, q.ModelId);
             var hashes = segs.Select(s => EmbeddingCache.Hash(s.Text)).ToList();
             var missing = hashes.Select((h, i) => (h, i)).Where(x => !cache.ContainsKey(x.h)).ToList();
@@ -544,7 +544,7 @@ sealed class HostCore
     {
         var rec = new RecordingFolder(dir);
         rec.WriteSpeakerNames(names);
-        if (rec.ReadTranscript() is { } t) rec.SaveTranscript(t);
+        if (rec.ReadTranscript(retry: true) is { } t) rec.SaveTranscript(t);
         // only names the user typed train voice profiles (untouched auto-fills never do)
         if (Settings.Diarization.VoiceProfiles) RecordingVoices.TrainFromNames(rec, names, VoiceProfiles);
         NotifyRecordingChanged(dir);
@@ -553,7 +553,7 @@ sealed class HostCore
     public void EditSegment(string dir, int index, string text)
     {
         var rec = new RecordingFolder(dir);
-        var t = rec.ReadTranscript() ?? throw new FileNotFoundException("The recording has no transcript.");
+        var t = rec.ReadTranscript(retry: true) ?? throw new FileNotFoundException("The recording has no transcript.");
         var segments = t.Segments;
         if (index < 0 || index >= segments.Count) throw new ArgumentOutOfRangeException(nameof(index));
         var s = segments[index];
@@ -584,7 +584,7 @@ sealed class HostCore
         if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("There is no text to add.");
         if (text.Length > MeetingNotes.MaxText) throw new ArgumentException($"The text is too long: at most {MeetingNotes.MaxText:N0} characters.");
         var folder = new RecordingFolder(dir);
-        if (folder.ReadMetadata() is null) throw new InvalidOperationException("Not a recording: " + dir);
+        if (folder.LoadMetadata() is null) throw new InvalidOperationException("Not a recording: " + dir);
         lock (notesGate)
         {
             var path = folder.PathOf(RecordingFolder.NotesFile);
@@ -766,18 +766,16 @@ sealed class HostCore
     public void Rename(string dir, string name)
     {
         var rec = new RecordingFolder(dir);
-        var meta = rec.ReadMetadata() ?? throw new FileNotFoundException("The recording has no metadata.");
-        meta.Name = name.Trim().Length == 0 ? null : name.Trim();
-        rec.WriteMetadata(meta);
+        _ = RecordingStore.Update(rec, m => m.Name = name.Trim().Length == 0 ? null : name.Trim())
+            ?? throw new FileNotFoundException("The recording has no metadata.");
         NotifyRecordingChanged(dir);
     }
 
     public void SetTags(string dir, IReadOnlyList<string> tags)
     {
         var rec = new RecordingFolder(dir);
-        var meta = rec.ReadMetadata() ?? throw new FileNotFoundException("The recording has no metadata.");
-        meta.Tags = RecordingMetadata.CleanTags(tags);
-        rec.WriteMetadata(meta);
+        _ = RecordingStore.Update(rec, m => m.Tags = RecordingMetadata.CleanTags(tags))
+            ?? throw new FileNotFoundException("The recording has no metadata.");
         NotifyRecordingChanged(dir);
     }
 
@@ -854,12 +852,7 @@ sealed class HostCore
     {
         if (!Directory.Exists(dir)) return;
         // the metadata first: whatever happens next, the folder is no longer a recording
-        var metadata = Path.Combine(dir, RecordingFolder.MetadataFile);
-        if (File.Exists(metadata))
-        {
-            File.SetAttributes(metadata, FileAttributes.Normal);
-            File.Delete(metadata);
-        }
+        RecordingStore.Delete(dir);
         foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
         {
             File.SetAttributes(file, FileAttributes.Normal);
@@ -920,7 +913,17 @@ sealed class HostCore
         foreach (var dir in Directory.GetDirectories(root, RecordingFolder.Prefix + "*"))
         {
             var rec = new RecordingFolder(dir);
-            if (rec.ReadMetadata() is not { IsOpen: true } meta) continue;
+            RecordingMetadata? meta;
+            try
+            {
+                meta = rec.LoadMetadata();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                HostLog.Write($"{rec.Name} could not be read, recovery is left for the next start: {e.Message}");
+                continue;
+            }
+            if (meta is not { IsOpen: true }) continue;
             if (meta.IsContinuing)
             {
                 await Task.Run(() => RecoverPart(rec, meta));
@@ -935,10 +938,12 @@ sealed class HostCore
                 if (Audio.WavMixer.Mix(files.Values.ToList(), combined, Audio.WavMixer.Normalize.Always)) files["combined"] = combined;
             });
             var duration = files.TryGetValue("combined", out var c) ? Audio.AudioFile.ReadWav(c).Samples.Length / (double)Audio.AudioFile.SpeechRate : 0;
-            meta.Stop(File.GetLastWriteTime(dir), duration, files);
-            meta.Node["recovered"] = true;
-            rec.WriteMetadata(meta);
-            if (files.Count > 0 && !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))) Enqueue(dir);
+            var saved = RecordingStore.Update(rec, m =>
+            {
+                m.Stop(File.GetLastWriteTime(dir), duration, files);
+                m.Node["recovered"] = true;
+            });
+            if (saved is not null && files.Count > 0 && !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))) Enqueue(dir);
         }
     }
 
@@ -962,10 +967,10 @@ sealed class HostCore
         try
         {
             var rec = new RecordingFolder(dir);
-            if (rec.ReadMetadata() is not { IsContinuing: true } meta) return true;
             if (session?.Folder.Directory == rec.Directory) return false;
             try
             {
+                if (rec.LoadMetadata() is not { IsContinuing: true } meta) return true;
                 await Task.Run(() => RecoverPart(rec, meta));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -995,13 +1000,10 @@ sealed class HostCore
         if (files.Count == 0)
         {
             RecordingSession.TryDelete(partDir);
-            meta.DropPart();
-            rec.WriteMetadata(meta);
+            RecordingStore.Update(rec, m => m.DropPart());
             return;
         }
-        RecordingSession.FinishPart(rec, meta, partDir, files, File.GetLastWriteTime(combined));
-        meta.Node["recovered"] = true;
-        rec.WriteMetadata(meta);
-        Enqueue(rec.Directory);
+        if (RecordingSession.FinishPart(rec, partDir, files, File.GetLastWriteTime(combined), m => m.Node["recovered"] = true))
+            Enqueue(rec.Directory);
     }
 }
