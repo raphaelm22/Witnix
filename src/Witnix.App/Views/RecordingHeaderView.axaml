@@ -18,7 +18,7 @@
           </StackPanel>
         </Border>
         <!-- unnamed, the default title shows as a title, not as a faded hint -->
-        <TextBox Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" PlaceholderForeground="{DynamicResource Text}"
+        <TextBox x:Name="TitleBox" Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" PlaceholderForeground="{DynamicResource Text}"
                  Classes="inline onsurface title" FontSize="22" FontWeight="Bold" LetterSpacing="-0.3"
                  LostFocus="OnRenameLostFocus" ToolTip.Tip="{l:T recording.rename.tip}" />
         <WrapPanel>

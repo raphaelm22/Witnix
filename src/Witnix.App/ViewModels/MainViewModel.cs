@@ -239,7 +239,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
                 Recordings.Add(item);
             }
             ShowLibrary();
-            SelectedItem = Find(keep) ?? Entries.OfType<RecordingItem>().FirstOrDefault();
+            SelectedItem = Find(keep) ?? Recordings.FirstOrDefault(Visible);
 
             var changed = changedWhileLoading;
             changedWhileLoading = null;
@@ -279,7 +279,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         while (at < Recordings.Count && Recordings[at].StartedAt >= added.StartedAt) at++;
         Recordings.Insert(at, added);
         ShowLibrary();
-        SelectedItem ??= Entries.OfType<RecordingItem>().FirstOrDefault();
+        SelectedItem ??= Recordings.FirstOrDefault(Visible);
     }
 
     /// The tags of every recording, most used first; the first spelling seen wins.
@@ -306,7 +306,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     {
         foreach (var t in TagFilters) t.IsActive = value is not null && SameTag(t.Name, value);
         RebuildEntries();
-        if (SelectedItem is null || !Visible(SelectedItem)) SelectedItem = Entries.OfType<RecordingItem>().FirstOrDefault();
+        if (SelectedItem is null || !Visible(SelectedItem)) SelectedItem = Recordings.FirstOrDefault(Visible);
     }
 
     /// A tag in the sidebar: shows only its recordings, or all again when it was the one.
@@ -336,46 +336,80 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     bool rebuilding;
 
+    // by key, so that a heading is the same row from one rebuild to the next
+    readonly Dictionary<string, RecordingGroup> groups = [];
+
+    /// The headings collapsed, while the app is open.
+    readonly HashSet<string> collapsed = [];
+
+    [RelayCommand]
+    void ToggleGroup(RecordingGroup group)
+    {
+        if (!collapsed.Remove(group.Key)) collapsed.Add(group.Key);
+        RebuildEntries();
+    }
+
     /// Headings between recordings of different days: Today, Yesterday, the weekday, Last week, the month.
     void RebuildEntries()
     {
+        // the list may drop the selection while its rows change: it is put back after
+        var keep = SelectedItem;
+        SyncEntries(keep);
+        SelectedItem = keep is not null && Entries.Contains(keep) ? keep : null;
+    }
+
+    /// A collapsed heading hides its recordings, all but the selected one: that stays in sight.
+    void SyncEntries(RecordingItem? selected)
+    {
         var wanted = new List<ListEntry>();
-        string? group = null;
+        RecordingGroup? group = null;
         foreach (var r in Recordings.Where(Visible))
         {
-            var title = RecordingGroup.TitleFor(r.StartedAt, DateTime.Now, Tr.Culture);
-            if (title != group)
+            var (key, title, when) = RecordingGroup.For(r.StartedAt, DateTime.Now, Tr.Culture);
+            if (key != group?.Key)
             {
-                wanted.Add(new RecordingGroup(title));
-                group = title;
+                if (!groups.TryGetValue(key, out group)) groups[key] = group = new RecordingGroup(key);
+                group.Title = title;
+                group.Count = 0;
+                group.IsCollapsed = collapsed.Contains(key);
+                wanted.Add(group);
             }
-            wanted.Add(r);
+            group.Count++;
+            r.SetWhen(when);
+            if (!group.IsCollapsed || r == selected) wanted.Add(r);
         }
-        // the same rows (a language change): only the headings change, the selection stays
-        if (wanted.Count == Entries.Count && wanted.Zip(Entries).All(p => p.First is RecordingGroup ? p.Second is RecordingGroup : ReferenceEquals(p.First, p.Second)))
-        {
-            for (var i = 0; i < wanted.Count; i++)
-                if (Entries[i] is RecordingGroup g) g.Title = ((RecordingGroup)wanted[i]).Title;
-            return;
-        }
-        // the list clears the selection while its rows are replaced: it is put back after
-        var keep = SelectedItem;
+        // only what differs: the rows that stay keep their containers and the list its place
         rebuilding = true;
         try
         {
-            Entries.Clear();
-            foreach (var e in wanted) Entries.Add(e);
+            var stay = wanted.ToHashSet();
+            for (var i = Entries.Count - 1; i >= 0; i--)
+                if (!stay.Contains(Entries[i])) Entries.RemoveAt(i);
+            for (var i = 0; i < wanted.Count; i++)
+            {
+                if (i < Entries.Count && Entries[i] == wanted[i]) continue;
+                var at = Entries.IndexOf(wanted[i]);
+                if (at < 0) Entries.Insert(i, wanted[i]);
+                else Entries.Move(at, i);
+            }
         }
         finally
         {
             rebuilding = false;
         }
-        SelectedItem = keep is not null && wanted.Contains(keep) ? keep : null;
+    }
+
+    // a row hidden by its collapsed heading joins the list before the list is told to select it
+    partial void OnSelectedItemChanging(RecordingItem? value)
+    {
+        if (!rebuilding && value is not null && collapsed.Count > 0 && !Entries.Contains(value)) SyncEntries(value);
     }
 
     partial void OnSelectedItemChanged(RecordingItem? value)
     {
         if (rebuilding) return;
+        // the row left behind is hidden again, once the list is done with this selection
+        if (value is not null && collapsed.Count > 0) post(RebuildEntries);
         // the same recording (the list was reloaded): the open view keeps what is being typed
         if (value is not null && Selected is { } open && string.Equals(open.Folder.Directory, value.Directory, StringComparison.OrdinalIgnoreCase)) return;
         Selected?.Detach();
@@ -889,7 +923,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public bool CloseToTray => settings.General.CloseToTray;
 
     /// The sidebar's width as dragged, within its bounds (the window narrows it further).
-    public double SidebarWidth => UiSettings.Fit(settings.Ui.SidebarWidth, UiSettings.DefaultSidebarWidth, UiSettings.MinSidebarWidth, UiSettings.MaxSidebarWidth);
+    public double SidebarWidth => settings.Ui.SidebarWidth == UiSettings.OldDefaultSidebarWidth ? UiSettings.DefaultSidebarWidth
+        : UiSettings.Fit(settings.Ui.SidebarWidth, UiSettings.DefaultSidebarWidth, UiSettings.MinSidebarWidth, UiSettings.MaxSidebarWidth);
 
     /// How wide the notes may be in the window as it is (the window sets it as it is resized).
     [ObservableProperty] public partial double NotesWidthLimit { get; set; } = double.PositiveInfinity; // until the window is measured
@@ -915,6 +950,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public async Task SaveSidebarWidthAsync(double width)
     {
         width = Math.Round(width);
+        // saved, the old default means "never chosen": one pixel more says it was
+        if (width == UiSettings.OldDefaultSidebarWidth) width++;
         if (Math.Abs(settings.Ui.SidebarWidth - width) < 1) return;
         settings.Ui.SidebarWidth = width;
         await TrySaveSettingsAsync(settings);

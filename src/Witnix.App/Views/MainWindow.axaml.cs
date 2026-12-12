@@ -513,6 +513,11 @@ public sealed partial class MainWindow : Window
     protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (!e.Handled && e.Key == Avalonia.Input.Key.F2 && e.KeyModifiers == Avalonia.Input.KeyModifiers.None)
+        {
+            Rename();
+            e.Handled = true;
+        }
         if (e.Handled || e.KeyModifiers != Avalonia.Input.KeyModifiers.Control) return;
         if (e.Key == Avalonia.Input.Key.K)
         {
@@ -539,6 +544,14 @@ public sealed partial class MainWindow : Window
                 break;
         }
     }
+
+    /// The selected recording's name is edited where it is: in its header, saved on leaving it.
+    internal void Rename() => Dispatcher.UIThread.Post(() =>
+    {
+        if (this.FindDescendant<TextBox>("TitleBox") is not { } title) return;
+        title.Focus();
+        title.SelectAll();
+    }, DispatcherPriority.Background); // after a menu gives the focus back
 
     // the actions of a recording's menu, the same in the sidebar's rows and in the header
     internal async Task ReprocessAsync()
