@@ -1,0 +1,150 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Witnix.App.ViewModels"
+             xmlns:l="using:Witnix.App.Localization"
+             xmlns:v="using:Witnix.App.Views"
+             x:Class="Witnix.App.Views.RecordingHeaderView"
+             x:DataType="vm:RecordingViewModel">
+  <!-- the styles used here are the window's (MainWindow.axaml) -->
+  <!-- header: state, name, when, tags and who; straight on the canvas, no box -->
+  <StackPanel Spacing="8">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+      <StackPanel Spacing="8">
+        <Border Classes="badge" Classes.done="{Binding Item.HasTranscript}" Classes.live="{Binding Item.IsRecording}"
+                IsVisible="{Binding Item, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse Width="6" Height="6" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Item.Badge}" />
+          </StackPanel>
+        </Border>
+        <!-- unnamed, the default title shows as a title, not as a faded hint -->
+        <TextBox Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" PlaceholderForeground="{DynamicResource Text}"
+                 Classes="inline onsurface title" FontSize="28" FontWeight="Bold" LetterSpacing="-0.4"
+                 LostFocus="OnRenameLostFocus" ToolTip.Tip="{l:T recording.rename.tip}" />
+        <WrapPanel>
+          <StackPanel Classes="meta" Orientation="Horizontal" Spacing="8" Margin="0,0,20,0">
+            <v:IconView Data="{StaticResource Icon.calendar}" Width="16" Height="16" />
+            <TextBlock Text="{Binding DateText}" Classes="muted" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Classes="meta" Orientation="Horizontal" Spacing="8" Margin="0,0,20,0">
+            <v:IconView Data="{StaticResource Icon.clock}" Width="16" Height="16" />
+            <TextBlock Text="{Binding TimeText}" Classes="muted" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Classes="meta" Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasPeople}">
+            <v:IconView Data="{StaticResource Icon.speakers}" Width="16" Height="16" />
+            <TextBlock Text="{Binding PeopleText}" Classes="muted" VerticalAlignment="Center" />
+          </StackPanel>
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
+        <Button Classes="ghost" Height="36" Padding="12,0" Click="OnContinueRecording" ToolTip.Tip="{l:T recording.continue.tip}" IsVisible="{Binding CanContinue}">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <v:IconView Data="{StaticResource Icon.record}" FillData="{StaticResource Icon.record.Fill}" Width="16" Height="16" Foreground="{DynamicResource Record}" />
+            <TextBlock Text="{l:T recording.continue}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="ghost toolbar" ToolTip.Tip="{l:T menu.tip}">
+          <v:IconView FillData="{StaticResource Icon.more.Fill}" Width="16" Height="16" />
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="{l:T recording.find}" InputGesture="Ctrl+F" Command="{Binding ToggleFindCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.undo}" InputGesture="Ctrl+Z" Command="{Binding UndoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.redo}" InputGesture="Ctrl+Y" Command="{Binding RedoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" IsVisible="{Binding !IsOpen}" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
+              <Separator />
+              <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- tags: chips, and a box that suggests the ones already used -->
+    <WrapPanel Margin="0,8,0,0">
+      <ItemsControl ItemsSource="{Binding Tags}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TagChip">
+            <Border Classes="tagchip fadein">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Label}" />
+                <Button Classes="ghost" Command="{Binding RemoveCommand}" ToolTip.Tip="{l:T tag.remove}" VerticalAlignment="Center">
+                  <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+                </Button>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <AutoCompleteBox Classes="newtag" Text="{Binding NewTag, Mode=TwoWay}" ItemsSource="{Binding KnownTags}" FilterMode="Contains"
+                       MinimumPrefixLength="1" PlaceholderText="{l:T tag.add}" KeyDown="OnTagKey" ToolTip.Tip="{l:T tag.add.tip}" />
+    </WrapPanel>
+
+    <!-- who spoke -->
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" IsVisible="{Binding HasPeople}">
+      <TextBlock Text="{l:T recording.voices}" Classes="section" VerticalAlignment="Top" Margin="0,10,0,0" />
+      <ItemsControl Grid.Column="1" ItemsSource="{Binding Speakers}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:SpeakerViewModel">
+            <Button Classes="chip" Background="{Binding SoftColor}" ToolTip.Tip="{l:T speaker.chip.tip}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Border Classes="avatar small" Background="{Binding Color}">
+                  <TextBlock Text="{Binding Initials}" />
+                </Border>
+                <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                <TextBlock Text="{l:T speaker.me_tag}" Classes="faint" VerticalAlignment="Center" IsVisible="{Binding IsMe}" />
+                <v:IconView Data="{StaticResource Icon.voice-check}" Width="14" Height="14" Foreground="{DynamicResource Good}" VerticalAlignment="Center" IsVisible="{Binding RecognisedByVoice}" />
+                <v:IconView Data="{StaticResource Icon.filter}" Width="14" Height="14" Foreground="{DynamicResource Accent}" IsVisible="{Binding IsFilter}" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <StackPanel Width="300" Spacing="16" Margin="4">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                      <Border Classes="avatar" Width="40" Height="40" CornerRadius="20" Background="{Binding Color}">
+                        <TextBlock Text="{Binding Initials}" FontSize="14" />
+                      </Border>
+                      <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" />
+                        <TextBlock Text="{Binding TurnsText}" Classes="muted" />
+                      </StackPanel>
+                    </StackPanel>
+                    <StackPanel Spacing="8" IsVisible="{Binding CanBeNamed}">
+                      <TextBlock Text="{l:T speaker.name}" Classes="section" />
+                      <AutoCompleteBox Text="{Binding Name, Mode=TwoWay}" ItemsSource="{Binding KnownNames}" FilterMode="Contains" MinimumPrefixLength="1" />
+                      <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding RecognisedByVoice}">
+                        <v:IconView Data="{StaticResource Icon.voice-check}" Width="14" Height="14" Foreground="{DynamicResource Good}" VerticalAlignment="Center" />
+                        <TextBlock Text="{l:T speaker.recognised}" Foreground="{DynamicResource Good}" FontSize="12" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </StackPanel>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                      <Button Classes="subtle" Command="{Binding OnlyCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                        <Panel>
+                          <TextBlock Text="{l:T speaker.only}" IsVisible="{Binding !IsFilter}" />
+                          <TextBlock Text="{l:T speaker.all}" IsVisible="{Binding IsFilter}" />
+                        </Panel>
+                      </Button>
+                      <Button Grid.Column="1" Classes="subtle" Command="{Binding NextTurnCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{l:T speaker.next_turn}" VerticalAlignment="Center" />
+                          <v:IconView Data="{StaticResource Icon.arrow-right}" Width="14" Height="14" />
+                        </StackPanel>
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Grid>
+  </StackPanel>
+</UserControl>

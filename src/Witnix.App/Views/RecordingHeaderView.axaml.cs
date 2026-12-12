@@ -1,0 +1,63 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+
+namespace Witnix.App.Views;
+
+/// The selected recording's state, name, when, tags and who spoke, with its menu.
+public sealed partial class RecordingHeaderView : UserControl
+{
+    // kept from when the view is shown: a box can lose focus after it was taken out of the window
+    MainWindow? window;
+
+    public RecordingHeaderView() => InitializeComponent();
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        window = TopLevel.GetTopLevel(this) as MainWindow ?? window;
+    }
+
+    async void OnRenameLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (window?.Vm?.Selected is { } r) await r.RenameCommand.ExecuteAsync(null);
+    }
+
+    async void OnContinueRecording(object? sender, RoutedEventArgs e)
+    {
+        if (window?.Vm is { } vm) await vm.ContinueRecordingCommand.ExecuteAsync(null);
+    }
+
+    /// The "+ tag" box: Enter adds the tag (picking a suggestion fills the box first).
+    async void OnTagKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || window?.Vm?.Selected is not { } rec) return;
+        if (sender is AutoCompleteBox box) rec.NewTag = box.Text ?? "";
+        e.Handled = true;
+        await rec.AddTagCommand.ExecuteAsync(null);
+        if (sender is AutoCompleteBox b) b.Text = "";
+    }
+
+    async void OnExport(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.ExportAsync();
+    }
+
+    async void OnCopyPath(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.CopyPathAsync();
+    }
+
+    void OnOpenFolder(object? sender, RoutedEventArgs e) => window?.OpenFolder();
+
+    async void OnReprocess(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.ReprocessAsync();
+    }
+
+    async void OnDelete(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.DeleteSelectedAsync();
+    }
+}
