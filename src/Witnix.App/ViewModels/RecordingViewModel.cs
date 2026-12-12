@@ -52,7 +52,6 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     [ObservableProperty] public partial string DateText { get; set; } = "";
     [ObservableProperty] public partial string TimeText { get; set; } = "";
-    [ObservableProperty] public partial string PeopleText { get; set; } = "";
     [ObservableProperty] public partial string CountsText { get; set; } = "";
     [ObservableProperty] public partial string NewTag { get; set; } = "";
 
@@ -178,6 +177,56 @@ public sealed partial class RecordingViewModel : ObservableObject
     public bool ShowTranscript => HasTranscript && !ShowLive;
     public bool HasPeople => Speakers.Count > 0;
 
+    /// Each person's stretch of the talk bar, in the order of Speakers.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTalk))]
+    public partial IReadOnlyList<TalkShare> Talk { get; private set; } = [];
+
+    public bool HasTalk => Talk.Any(t => t.Seconds > 0);
+
+    /// The conversation is scrolled: who spoke folds away to leave it the room.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowVoices))]
+    public partial bool Compact { get; set; }
+
+    public bool ShowVoices => HasPeople && !Compact;
+
+    /// Folding takes a real scroll and only the very top unfolds, so that the height gained by
+    /// folding cannot undo it; a conversation that barely scrolls is left alone.
+    internal void Scrolled(double offset, double scrollable)
+    {
+        if (offset > 60 && scrollable > 130) Compact = true;
+        else if (offset < 4) Compact = false;
+    }
+
+    /// Whole percentages that add up to 100: what rounding down leaves over goes to the
+    /// largest remainders.
+    internal static int[] Percentages(IReadOnlyList<double> seconds)
+    {
+        var result = new int[seconds.Count];
+        var total = seconds.Sum();
+        if (total <= 0) return result;
+        var exact = seconds.Select(s => s * 100 / total).ToArray();
+        for (var i = 0; i < result.Length; i++) result[i] = (int)exact[i];
+        foreach (var i in Enumerable.Range(0, result.Length).OrderByDescending(i => exact[i] - result[i]).Take(100 - result.Sum()))
+            result[i]++;
+        return result;
+    }
+
+    void SetTalk()
+    {
+        var percents = Percentages(Speakers.Select(s => s.Seconds).ToList());
+        for (var i = 0; i < percents.Length; i++) Speakers[i].Percent = percents[i];
+        Talk = Speakers.Select(s => new TalkShare(s.Seconds, s.Color)).ToList();
+    }
+
+    void OnSpeakersChanged()
+    {
+        SetTalk();
+        OnPropertyChanged(nameof(HasPeople));
+        OnPropertyChanged(nameof(ShowVoices));
+    }
+
     /// Asks the view to bring a segment into view (next turn of a speaker, search hit).
     public event Action<SegmentViewModel>? ScrollRequested;
 
@@ -295,7 +344,7 @@ public sealed partial class RecordingViewModel : ObservableObject
             Speakers.Clear();
             RebuildShown();
             SetDetails(started, meta?.Duration, 0);
-            OnPropertyChanged(nameof(HasPeople));
+            OnSpeakersChanged();
             return;
         }
 
@@ -319,9 +368,11 @@ public sealed partial class RecordingViewModel : ObservableObject
         {
             sp.IsMe = sp.Label == self;
             sp.RecognisedByVoice = matches.TryGetValue(sp.Label, out var m) && m.Name == sp.Name;
-            sp.Turns = transcript.Segments.Count(s => s.Speaker == sp.Label);
+            var said = transcript.Segments.Where(s => s.Speaker == sp.Label).ToList();
+            sp.Turns = said.Count;
+            sp.Seconds = said.Sum(s => Math.Max(0, s.End - SpeechStart(s.Start, s.End, s.Text)));
         }
-        OnPropertyChanged(nameof(HasPeople));
+        OnSpeakersChanged();
 
         var segs = transcript.Segments;
         if (Segments.Count != segs.Count)
@@ -371,7 +422,6 @@ public sealed partial class RecordingViewModel : ObservableObject
         Details = string.Join(" · ", parts);
         DateText = started.ToString(Tr.Get("recording.day_format"), Tr.Culture);
         TimeText = started.ToString("t", Tr.Culture) + (length is null ? "" : " · " + length) + (PartsText.Length > 0 ? " · " + PartsText : "");
-        PeopleText = people > 0 ? Tr.Plural("recording.people", people) : "";
         CountsText = words > 0 ? Tr.Plural("filter.words", words) : "";
     }
 
@@ -591,6 +641,7 @@ public sealed partial class RecordingViewModel : ObservableObject
             sp.Color = ColorOf(sp.Label, labels);
             sp.AvatarColor = AvatarOf(sp.Label, labels);
         }
+        SetTalk();
         RefreshSpeakerNames();
     }
 
@@ -773,6 +824,9 @@ public sealed partial class RecordingViewModel : ObservableObject
         ScrollRequested?.Invoke(segment);
     }
 }
+
+/// One person's part of the talk, for the bar over the conversation.
+public sealed record TalkShare(double Seconds, IBrush Color);
 
 /// A tag in the recording's header, with its remove button.
 public sealed partial class TagChip(string name, Func<string, Task> remove) : ObservableObject

@@ -136,11 +136,11 @@ public sealed partial class SpeakerViewModel : ObservableObject
     public bool CanBeNamed => Label != "Unknown";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(Initials))]
+    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(Initials), nameof(FilterTip))]
     public partial string Name { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(Initials))]
+    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(Initials), nameof(FilterTip))]
     public partial bool IsMe { get; set; }
 
     [ObservableProperty] public partial bool RecognisedByVoice { get; set; }
@@ -155,6 +155,17 @@ public sealed partial class SpeakerViewModel : ObservableObject
     public partial int Turns { get; set; }
 
     public string TurnsText => Tr.Plural("speaker.turns", Turns);
+
+    /// How long they talked, and that as a share of everyone's talk.
+    internal double Seconds { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PercentText))]
+    public partial int Percent { get; set; }
+
+    public string PercentText => Percent + "%";
+
+    public string FilterTip => Tr.Format("speaker.filter.tip", DisplayName);
 
     /// The name, or what stands for it: "Person 3" for SPEAKER_02, "Me", "Remote", "No speaker".
     public string DisplayName => Name.Trim() is { Length: > 0 } n ? n : Placeholder(Label, IsMe);
@@ -190,6 +201,7 @@ public sealed partial class SpeakerViewModel : ObservableObject
         OnPropertyChanged(nameof(DisplayName));
         OnPropertyChanged(nameof(Initials));
         OnPropertyChanged(nameof(TurnsText));
+        OnPropertyChanged(nameof(FilterTip));
     }
 
     internal void SetFromDisk(string name)

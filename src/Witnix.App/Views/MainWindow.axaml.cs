@@ -499,9 +499,11 @@ public sealed partial class MainWindow : Window
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.ClearSearchCommand.Execute(null);
     }
 
-    void OnFilterKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    void OnTranscriptScrolled(object? sender, ScrollChangedEventArgs e)
     {
-        if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ClearFilterCommand.Execute(null);
+        // not the scroll of a box inside a turn
+        if (sender is ListBox { Scroll: ScrollViewer scroll } && ReferenceEquals(e.Source, scroll) && Vm?.Selected is { } rec)
+            rec.Scrolled(scroll.Offset.Y, scroll.Extent.Height - scroll.Viewport.Height);
     }
 
     void OnFindKey(object? sender, Avalonia.Input.KeyEventArgs e)
