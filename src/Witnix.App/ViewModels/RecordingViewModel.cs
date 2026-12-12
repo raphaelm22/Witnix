@@ -362,7 +362,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (!Speakers.Select(s => s.Label).SequenceEqual(labels))
         {
             Speakers.Clear();
-            foreach (var l in labels) Speakers.Add(new SpeakerViewModel(this, l, diskNames.GetValueOrDefault(l, ""), ColorOf(l, labels), AvatarOf(l, labels)));
+            foreach (var l in labels) Speakers.Add(new SpeakerViewModel(this, l, diskNames.GetValueOrDefault(l, ""), ColorOf(l), AvatarOf(l)));
         }
         foreach (var sp in Speakers)
         {
@@ -425,11 +425,11 @@ public sealed partial class RecordingViewModel : ObservableObject
         CountsText = words > 0 ? Tr.Plural("filter.words", words) : "";
     }
 
-    static IBrush ColorOf(string label, List<string> labels) =>
-        label == "Unknown" ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(labels.IndexOf(label));
+    static IBrush ColorOf(string label) =>
+        Voice.ColorIndex(label) is var i && i < 0 ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(i);
 
-    static IBrush AvatarOf(string label, List<string> labels) =>
-        label == "Unknown" ? Themes.Brush("SpeakerSoftUnknown") : Themes.SpeakerAvatarBrush(labels.IndexOf(label));
+    static IBrush AvatarOf(string label) =>
+        Voice.ColorIndex(label) is var i && i < 0 ? Themes.Brush("SpeakerSoftUnknown") : Themes.SpeakerAvatarBrush(i);
 
     /// A turn is one card: it starts (avatar and name) when the speaker changes, after a pause
     /// of a minute, or when one person has talked long enough for a new paragraph (LongTurn),
@@ -635,11 +635,10 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// The theme changed: avatar colors come from it.
     public void RefreshColors()
     {
-        var labels = Speakers.Select(s => s.Label).ToList();
         foreach (var sp in Speakers)
         {
-            sp.Color = ColorOf(sp.Label, labels);
-            sp.AvatarColor = AvatarOf(sp.Label, labels);
+            sp.Color = ColorOf(sp.Label);
+            sp.AvatarColor = AvatarOf(sp.Label);
         }
         SetTalk();
         RefreshSpeakerNames();
