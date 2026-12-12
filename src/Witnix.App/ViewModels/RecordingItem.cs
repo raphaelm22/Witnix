@@ -101,7 +101,15 @@ public sealed partial class RecordingItem(string directory) : ListEntry
     public bool Refresh()
     {
         var rec = new RecordingFolder(Directory);
-        var meta = rec.ReadMetadata();
+        RecordingMetadata? meta;
+        try
+        {
+            meta = rec.LoadMetadata(retry: false); // on the UI thread: one try
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return StartedAt != default; // held by another program, not deleted: what is shown stays
+        }
         if (meta is null) return false;
         StartedAt = meta.StartedAt ?? System.IO.Directory.GetCreationTime(Directory);
         DurationSeconds = meta.Duration ?? 0;

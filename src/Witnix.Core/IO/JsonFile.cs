@@ -15,14 +15,36 @@ public static class JsonFile
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// The parsed file, or null when it is missing or unreadable.
-    public static JsonNode? TryRead(string path)
+    /// The parsed file, or null when it is missing or unreadable. One try, as the UI thread
+    /// reads this way; `retry` is for what goes on to save over the file (see Read).
+    public static JsonNode? TryRead(string path, bool retry = false)
     {
         try
         {
-            return JsonNode.Parse(File.ReadAllText(path));
+            return Read(path, retry);
         }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// The parsed file, or null when it is missing or not JSON. Throws when it is there but
+    /// cannot be read, for callers that must not take that as missing. `retry` waits up to about
+    /// a second for a held file: not for the UI thread.
+    public static JsonNode? Read(string path, bool retry = true)
+    {
+        string Text()
+        {
+            // sharing everything: a reader is never in the way of a writer's swap
+            using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            return reader.ReadToEnd();
+        }
+        try
+        {
+            return JsonNode.Parse(retry ? Retry.WhileHeld(Text) : Text());
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or JsonException)
         {
             return null;
         }

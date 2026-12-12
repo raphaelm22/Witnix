@@ -12,6 +12,7 @@ namespace Witnix.Host;
 sealed class RecordingSession : IAsyncDisposable
 {
     readonly RecordingCapture capture;
+    // as it was at Start, for the part's place in the audio: what is saved is changed on disk
     readonly RecordingMetadata metadata;
     readonly string? partDirectory;
     readonly Timer levelTimer;
@@ -75,25 +76,27 @@ sealed class RecordingSession : IAsyncDisposable
 
     /// meetingApp: a meeting app (MeetingApps name) whose microphone and output the recording
     /// follows while it runs (an automatic recording), when the app moves to another device.
-    public static RecordingSession Start(string recordingsDir, StartRecording request, Action<LevelUpdate> levels, string? meetingApp = null)
+    public static RecordingSession Start(string recordingsDir, StartRecording request, Action<LevelUpdate> levels, string? meetingApp = null,
+        Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? sources = null)
     {
         var now = DateTime.Now;
         RecordingFolder folder;
         RecordingMetadata metadata;
         string? partDir = null;
+        var offset = 0.0;
         string dir;
         if (request.ContinueDirectory is { } continued)
         {
             folder = new RecordingFolder(continued);
-            metadata = folder.ReadMetadata() ?? throw new InvalidOperationException("The recording to continue has no metadata.");
+            metadata = folder.LoadMetadata() ?? throw new InvalidOperationException("The recording to continue has no metadata.");
             if (metadata.IsOpen) throw new InvalidOperationException("The recording to continue is still being recorded.");
-            if (!folder.CanBeContinued()) throw new InvalidOperationException("Only a recording with WAV audio can be continued.");
+            if (!folder.CanBeContinued(retry: true)) throw new InvalidOperationException("Only a recording with WAV audio can be continued.");
             WavJoiner.DeleteLeftovers(folder.Directory);
             partDir = PartDirectory(folder, metadata.Parts.Count + 1);
             if (Directory.Exists(partDir)) Directory.Delete(partDir, recursive: true); // left by a crash before any audio
             Directory.CreateDirectory(partDir);
             dir = partDir;
-            metadata.BeginPart(now, Length(folder) / (double)AudioFile.SpeechRate);
+            offset = Length(folder) / (double)AudioFile.SpeechRate;
         }
         else
         {
@@ -105,11 +108,7 @@ sealed class RecordingSession : IAsyncDisposable
         }
 
         var perApp = request.CaptureSystem && request.AppProcessIds is { Count: > 0 } && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
-        ICaptureSource? system = !request.CaptureSystem ? null
-            : perApp && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? new ProcessLoopbackSource(request.AppProcessIds!, request.AppNames ?? "apps")
-            : new LoopbackSource(request.OutputDeviceId, Follow(meetingApp, capture: false));
-        var mics = new List<ICaptureSource> { new MicrophoneSource(request.MicDeviceId, Follow(meetingApp, capture: true)) };
-        if (request.Mic2DeviceId is not null) mics.Add(new MicrophoneSource(request.Mic2DeviceId));
+        var (system, mics) = sources?.Invoke() ?? Devices(request, perApp, meetingApp);
 
         var capture = new RecordingCapture(dir);
         try
@@ -123,7 +122,7 @@ sealed class RecordingSession : IAsyncDisposable
         }
         if (partDir is not null)
         {
-            folder.WriteMetadata(metadata);
+            metadata = RecordingStore.Update(folder, m => m.BeginPart(now, offset), metadata)!;
             HostLog.Write($"recording continued: {folder.Name}, part {metadata.Parts.Count}; mic {mics[0].Name}" + (system is null ? "" : $"; system {system.Name}"));
             return new RecordingSession(folder, capture, metadata, partDir, levels) { micSource = mics[0], systemSource = system };
         }
@@ -133,21 +132,35 @@ sealed class RecordingSession : IAsyncDisposable
         metadata.Node["loopback_device"] = system?.Name;
         metadata.Node["capture_mode"] = perApp ? "per_app" : "legacy";
         metadata.Node["app_pids"] = new JsonArray(perApp ? request.AppProcessIds!.Select(p => (JsonNode)JsonValue.Create(p)).ToArray() : []);
-        folder.WriteMetadata(metadata);
+        RecordingStore.Update(folder, _ => { }, metadata);
         HostLog.Write($"recording started: {folder.Name}; mic {mics[0].Name} ({mics[0].SampleRate} Hz)"
             + (mics.Count > 1 ? $", mic 2 {mics[1].Name}" : "") + (system is null ? "" : $"; system {system.Name} ({system.SampleRate} Hz)"));
         return new RecordingSession(folder, capture, metadata, null, levels) { micSource = mics[0], systemSource = system };
     }
 
+    static (ICaptureSource? System, List<ICaptureSource> Mics) Devices(StartRecording request, bool perApp, string? meetingApp)
+    {
+        ICaptureSource? system = !request.CaptureSystem ? null
+            : perApp && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? new ProcessLoopbackSource(request.AppProcessIds!, request.AppNames ?? "apps")
+            : new LoopbackSource(request.OutputDeviceId, Follow(meetingApp, capture: false));
+        var mics = new List<ICaptureSource> { new MicrophoneSource(request.MicDeviceId, Follow(meetingApp, capture: true)) };
+        if (request.Mic2DeviceId is not null) mics.Add(new MicrophoneSource(request.Mic2DeviceId));
+        return (system, mics);
+    }
+
     // the audio's length in frames: the combined track, or the longest one
     static long Length(RecordingFolder folder) =>
-        folder.AudioPath("combined") is { } c ? WavJoiner.Frames(c)
-        : Math.Max(WavJoiner.Frames(folder.AudioPath("mic")), WavJoiner.Frames(folder.AudioPath("system")));
+        folder.AudioPath("combined", retry: true) is { } c ? WavJoiner.Frames(c)
+        : Math.Max(WavJoiner.Frames(folder.AudioPath("mic", retry: true)), WavJoiner.Frames(folder.AudioPath("system", retry: true)));
 
     /// Joins a stopped part's tracks after the recording's and closes the part: the folder is
     /// then one recording again, longer. Also what recovers a part a crash interrupted.
-    public static void FinishPart(RecordingFolder folder, RecordingMetadata metadata, string partDir, IReadOnlyDictionary<string, string> partFiles, DateTime stoppedAt)
+    /// `also` is saved with the part's end; `fallback` stands for a metadata.json that is gone.
+    /// False when nothing was saved: without a fallback, the recording was deleted meanwhile.
+    public static bool FinishPart(RecordingFolder folder, string partDir, IReadOnlyDictionary<string, string> partFiles, DateTime stoppedAt,
+        Action<RecordingMetadata>? also = null, RecordingMetadata? fallback = null)
     {
+        var metadata = folder.LoadMetadata() ?? fallback ?? throw new FileNotFoundException("The recording has no metadata.");
         WavJoiner.DeleteLeftovers(folder.Directory);
         var before = (long)Math.Round(metadata.Parts[^1].Offset * AudioFile.SpeechRate);
         var added = partFiles.TryGetValue("combined", out var pc) ? WavJoiner.Frames(pc) : partFiles.Values.Select(WavJoiner.Frames).DefaultIfEmpty(0).Max();
@@ -155,7 +168,7 @@ sealed class RecordingSession : IAsyncDisposable
         var joins = new List<(IReadOnlyList<(string? Path, long Frames)>, string)>();
         foreach (var (track, file) in new[] { ("mic", RecordingCapture.MicFile), ("system", RecordingCapture.SystemFile), ("combined", RecordingCapture.CombinedFile) })
         {
-            var main = folder.AudioPath(track);
+            var main = folder.AudioPath(track, retry: true);
             var part = partFiles.GetValueOrDefault(track);
             if (main is null && part is null) continue;
             var dest = main ?? folder.PathOf(file);
@@ -165,9 +178,13 @@ sealed class RecordingSession : IAsyncDisposable
         // all tracks or none: if this fails the recording is as it was, and the part's audio is
         // still in its folder (the part stays open, and joins at the next start of the Host)
         WavJoiner.JoinAll(joins);
-        metadata.EndPart(stoppedAt, added / (double)AudioFile.SpeechRate, files);
-        folder.WriteMetadata(metadata);
+        var saved = RecordingStore.Update(folder, m =>
+        {
+            m.EndPart(stoppedAt, added / (double)AudioFile.SpeechRate, files);
+            also?.Invoke(m);
+        }, fallback);
         TryDelete(partDir);
+        return saved is not null;
     }
 
     public void SetMicMuted(bool muted) => capture.SetMicMuted(muted);
@@ -218,17 +235,12 @@ sealed class RecordingSession : IAsyncDisposable
             if ((minSeconds > 0 && duration < minSeconds) || files.Count == 0)
             {
                 TryDelete(partDirectory); // too short to keep: the recording stays as it was
-                metadata.DropPart();
-                Folder.WriteMetadata(metadata);
+                RecordingStore.Update(Folder, m => m.DropPart(), metadata);
                 return false;
             }
-            await Task.Run(() => FinishPart(Folder, metadata, partDirectory, files, DateTime.Now));
-            if (stretches.Count > 1)
-            {
-                metadata.SplitLastPart(stretches);
-                Folder.WriteMetadata(metadata);
-            }
-            HostLog.Write($"recording continued and stopped: {Folder.Name}, part {metadata.Parts.Count} {duration:0} s, {metadata.Duration:0} s in all");
+            RecordingMetadata? saved = null;
+            await Task.Run(() => FinishPart(Folder, partDirectory, files, DateTime.Now, m => (saved = m).SplitLastPart(stretches), metadata));
+            HostLog.Write($"recording continued and stopped: {Folder.Name}, part {saved!.Parts.Count} {duration:0} s, {saved.Duration:0} s in all");
             return true;
         }
         if (minSeconds > 0 && duration < minSeconds)
@@ -236,9 +248,11 @@ sealed class RecordingSession : IAsyncDisposable
             TryDelete(Folder.Directory);
             return false;
         }
-        metadata.Stop(DateTime.Now, duration, files);
-        metadata.SplitLastPart(stretches);
-        Folder.WriteMetadata(metadata);
+        RecordingStore.Update(Folder, m =>
+        {
+            m.Stop(DateTime.Now, duration, files);
+            m.SplitLastPart(stretches);
+        }, metadata);
         HostLog.Write($"recording stopped: {Folder.Name}, {duration:0} s; " + string.Join(", ", files.Select(f => $"{f.Key} {new FileInfo(f.Value).Length / 1024} KB")));
         return true;
     }

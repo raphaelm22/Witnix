@@ -90,7 +90,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         var rec = new RecordingFolder(dir);
         var settings = core.Settings;
         var device = forceCpu ? Device.Cpu : DeviceFor(settings);
-        var audio = rec.AudioPath("combined") ?? rec.AudioPath("mic") ?? rec.AudioPath("system")
+        var audio = rec.AudioPath("combined", retry: true) ?? rec.AudioPath("mic", retry: true) ?? rec.AudioPath("system", retry: true)
             ?? throw new FileNotFoundException("The recording has no audio.");
 
         // models: download what is missing; full diarization only with the PLDA or a token for it
@@ -122,8 +122,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 
         // a continued meeting: only the part after `from` is new, what came before is kept as
         // it is (with its corrections). Without a transcript yet, the whole recording is done.
-        var pending = rec.ReadMetadata()?.TranscribeFrom;
-        var earlier = pending is null ? null : rec.ReadTranscript();
+        var pending = rec.LoadMetadata()?.TranscribeFrom;
+        var earlier = pending is null ? null : rec.ReadTranscript(retry: true);
         var from = earlier is null ? 0 : pending!.Value;
         var firstNew = earlier?.Segments.Count(s => s.Start < from) ?? 0;
 
@@ -175,7 +175,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         else
         {
             var part = await Watched(c => api.SimpleDiarizeAsync(new SimpleDiarizeRequest(
-                rec.AudioPath("mic"), rec.AudioPath("system"), added.Select(s => new[] { s.Start, s.End }).ToList()), c), ct);
+                rec.AudioPath("mic", retry: true), rec.AudioPath("system", retry: true), added.Select(s => new[] { s.Start, s.End }).ToList()), c), ct);
             labels = [.. before, .. part];
         }
 
@@ -193,21 +193,17 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         }
 
         // 3) speakers onto the transcript as it is now: edits made meanwhile are kept
-        var current = rec.ReadTranscript() ?? transcript;
+        var current = rec.ReadTranscript(retry: true) ?? transcript;
         var segs = current.Segments;
         if (segs.Count == labels.Length)
             for (var i = firstNew; i < labels.Length; i++) segs[i].Speaker = labels[i];
         if (voices is not null && settings.Diarization.VoiceProfiles)
         {
-            var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.ReadSpeakerNames(), core.VoiceProfiles);
+            var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.ReadSpeakerNames(retry: true), core.VoiceProfiles);
             rec.WriteSpeakerNames(names);
         }
         rec.SaveTranscript(current);
-        if (rec.ReadMetadata() is { TranscribeFrom: not null } meta)
-        {
-            meta.TranscribeFrom = null;
-            rec.WriteMetadata(meta);
-        }
+        if (pending is not null) RecordingStore.Update(rec, m => m.TranscribeFrom = null);
         core.NotifyRecordingChanged(dir);
         return note;
     }
@@ -217,7 +213,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     internal static async Task<string?> PickSelfAsync(IWorkerApi api, RecordingFolder rec, IReadOnlyList<(double Start, double End)> segments,
         IReadOnlyList<string> labels, CancellationToken ct)
     {
-        if (rec.AudioPath("mic") is not { } mic || rec.AudioPath("system") is not { } system) return null;
+        if (rec.AudioPath("mic", retry: true) is not { } mic || rec.AudioPath("system", retry: true) is not { } system) return null;
         var side = await api.SimpleDiarizeAsync(new SimpleDiarizeRequest(mic, system, segments.Select(s => new[] { s.Start, s.End }).ToList()), ct);
         return SelfSpeaker.Pick(segments, labels, side.Select(l => l == "You").ToList());
     }

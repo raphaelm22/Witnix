@@ -33,8 +33,8 @@ public static class SelfSpeaker
     }
 
     /// (computed, label): computed is false when the file does not exist yet.
-    public static (bool Computed, string? Speaker) Read(RecordingFolder rec) =>
-        JsonFile.TryRead(rec.PathOf(File)) is JsonObject o
+    public static (bool Computed, string? Speaker) Read(RecordingFolder rec, bool retry = false) =>
+        JsonFile.TryRead(rec.PathOf(File), retry) is JsonObject o
             ? (true, o["speaker"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null)
             : (false, null);
 

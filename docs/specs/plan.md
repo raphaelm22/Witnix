@@ -1,0 +1,78 @@
+---
+title: Repaginada do layout do Witnix
+source: docs/specs/redesign/ (brief.md, fatias-e-aceite.md, tecnico.md, prototipo.dc.html)
+arch: ""
+status: active
+updated: 2026-12-12
+---
+
+Protótipo aprovado: https://claude.ai/artifact/TFSf2EhPLVossbPhTsPYZz (cópia em `redesign/prototipo.dc.html`).
+Critérios de aceite: `redesign/fatias-e-aceite.md` (F1..F11). Decisões técnicas: `redesign/tecnico.md` (D1..D7).
+
+## Decisões do usuário
+Pastas virtuais · lista à esquerda · gravação nova em "Sem pasta" · design system proposto · excluir vai para a Lixeira ·
+visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a lista (pasta, título, pessoas, tags), separada do Ctrl+K.
+
+**Assumido, a confirmar** (muda só o item indicado):
+- Atalho do filtro: `Ctrl+Shift+F`, porque `Ctrl+F` já é Localizar na conversa (item 16).
+- Sem "Desfazer" ao excluir na v1; a restauração é pela Lixeira (item 6).
+- Sem Lixeira disponível, perguntar antes de excluir definitivamente (item 6).
+- Participantes e tags marcados: vale qualquer um; entre grupos, todos (item 16).
+- Largura padrão da barra 320 px, mantendo a de quem já ajustou (item 7).
+
+## Pipeline
+| Stage | How | Agent · model | Gate |
+|---|---|---|---|
+| Code | `/squad:dev` na branch `feat/<n>-<slug>` | hefesto · sonnet | — |
+| Quality (in Review) | `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build` · cobertura com `Microsoft.Testing.Extensions.CodeCoverage` (medir a base no item 1) · Stryker em metadata, pastas e exclusão (spike no item 1) · CA1502 só como aviso | — | build sem aviso e suíte verde · ≥80% das linhas alteradas em Core/Host · nenhum mutante sobrevivente sem explicação · correção de bug começa por teste que falha · duplicação: dropped, sem ferramenta |
+| Review | review lenses on diff | argos · opus | until no *fix* after triage |
+| Integrate | PR para `main`, CI `ci.yml` (build, testes, pack) | — | push: ask · PR: ask · merge: ask |
+| Deploy | tag `vX.Y.Z-beta.N` no fim das ondas 2 e 4 (`release.yml`); versão estável no fim | — | manual (usuário); por item: dropped |
+| Validate | `pwsh build/pack.ps1 -Step publish`, abrir o exe em perfil isolado, conferir os ACs; capturas nos dois temas, pt-BR e en, 1240x800 e 960x600 | argos · opus | ❌ → volta para Code; arraste real e Lixeira têm checklist manual |
+
+**Build mode:** standard
+**Merge triggers deploy:** no (só a tag `v*` publica)
+**Shared:** canal beta, canal estável
+**Rollback:** publicar uma versão nova com a correção ou o revert; a anterior fica nos releases do GitHub. Gravações não mudam de lugar.
+**Access:** secrets do GitHub Actions; nada local.
+**Atenção:** a GPU é compartilhada; perguntar antes de testes pesados de transcrição ou diarização.
+
+## Items
+| # | Item | Wave | Depends on | Parallel with | Repo · owner | ADRs | Size | Stage | Loops | Flag | Spec |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Escrita segura do metadata: nome e tags postos durante a gravação não se perdem (F1) | 1 | — | 2,3,4,5 | witnix | novo (D2) | M | integrate | 4 | | 1-escrita-segura-metadata.md |
+| 2 | Separar a janela em `SidebarView` e `RecordingHeaderView`, sem mudança visual | 1 | — | 1,4,5 | witnix | | P | todo | 0 | | |
+| 3 | Design system grafite/violeta, com teste de contraste (F2) | 1 | — | 1,4,5 | witnix | | M | todo | 0 | | |
+| 4 | Biblioteca em memória: carga fora da UI, medição com 500 gravações | 1 | — | 1,2,3,5 | witnix | | M | todo | 0 | | |
+| 5 | Spike Lixeira (`IFileOperation`: OneDrive, rede, arquivo aberto, acima da cota) | 1 | — | 1-4 | witnix | | P | todo | 0 | | |
+| 6 | Excluir para a Lixeira (F5) | 1 | 1,5 | 3,4 | witnix | | M | todo | 0 | | |
+| 7 | Lista em duas linhas, grupos recolhíveis, menu da linha (F3) | 2 | 2,3,4 | 8,9,10 | witnix | | M | todo | 0 | | |
+| 8 | Cabeçalho compacto, player fixo, tempo de fala (F4) | 2 | 2,3 | 7,9,10 | witnix | | M | todo | 0 | | |
+| 9 | Atribuir pasta: modelo de dados, "Mover para...", Desfazer (F6 parte) | 2 | 1,4 | 7,8,10 | witnix | novo (D1) | M | todo | 0 | | |
+| 10 | Spike arraste em dois ListBox, publicado com NativeAOT | 2 | — | 7,8,9 | witnix | | P | todo | 0 | | |
+| 11 | Visão Pastas: alternância, dois painéis, divisor (F6) | 3 | 7,9,10 | 12,13 | witnix | | G | todo | 0 | | |
+| 12 | Pastas no MCP (F9) | 3 | 9 | 11,13 | witnix | | P | todo | 0 | | |
+| 13 | Busca global Ctrl+K: títulos, notas, tags, agrupada (F11) | 3 | 4,9 | 11,12 | witnix | | M | todo | 0 | | |
+| 14 | Lote e menus: Mover, Tag, Excluir (F8 parte) | 4 | 6,7,9 | — | witnix | | M | todo | 0 | | |
+| 15 | Gerir pastas: subpastas, renomear, mover, apagar (F7) | 4 | 11 | — | witnix | | M | todo | 0 | | |
+| 16 | Lupa: filtrar a lista por pasta, título, pessoas, tags (F10) | 4 | 4,7,11 | — | witnix | | M | todo | 0 | | |
+| 17 | Arrastar e soltar gravações e pastas (F8) | 5 | 10,11,15 | 18 | witnix | | M | todo | 0 | | |
+| 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | todo | 0 | | |
+
+Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
+
+**Cortes possíveis:** 18, depois o tempo de fala do 8, depois 17 ("Mover para..." já cobre mover).
+
+## Critical path
+1 → 9 → 11 → 15 → 17 (riscos a provar cedo: 5 e 10)
+
+## Log
+- 2026-12-12 plano criado (Hermes; Atena, Dédalo e Argos como subagentes). Gates de push/PR/merge no padrão `ask`.
+- 2026-12-12 Argos reproduziu em teste temporário (5/5) a perda de nome, tag e `folder` no Stop e na recuperação (item 1).
+- 2026-12-12 item 1, loop 1: a revisão achou que excluir durante a junção de uma parte pendente recria a gravação, e que a UI podia travar com metadata preso.
+- 2026-12-12 item 1, loop 2: premissa falsa no loop 1 ("a UI só lê por RecordingItem.Refresh"); outras leituras na thread da UI ainda repetiam por 0,9 s.
+- 2026-12-12 item 1, loop 3 (último): premissa dos loops anteriores, "basta corrigir o ponto apontado", era falsa; agora se auditam todas as telas que devolvem ao Host o que leram.
+- 2026-12-12 item 1 bloqueado no limite de 3 loops. 4a revisão: gates ok (390 testes, 85,5%); 1 fix confirmado em RecordingViewModel.SaveSpeakerNamesAsync (sem nova tentativa quando o arquivo está preso). Aguardando decisão do usuário.
+- 2026-12-12 item 1: usuário liberou um 4o loop, só para o nome de falante não salvo.
+- 2026-12-12 item 1, loop 4 revisado: 391 testes ok; 2 fix na nova tentativa (antiga sobrescreve nome mais novo; uma exceção deixa a repetição travada). Aguardando decisão do usuário.
+- 2026-12-12 item 1: usuário aprovou retirar a nova tentativa; código idêntico ao revisado (390 testes ok, 85,5%). Nome de falante com arquivo preso fica como limitação conhecida.
