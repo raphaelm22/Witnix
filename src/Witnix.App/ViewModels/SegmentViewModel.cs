@@ -20,6 +20,7 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
     [ObservableProperty] public partial string SpeakerName { get; set; } = "";
     [ObservableProperty] public partial string Initials { get; set; } = "";
     [ObservableProperty] public partial IBrush SpeakerColor { get; set; } = Brushes.Gray;
+    [ObservableProperty] public partial IBrush SpeakerAvatar { get; set; } = Brushes.Transparent;
     [ObservableProperty] public partial string Text { get; set; } = "";
     [ObservableProperty] public partial bool Edited { get; set; }
 
@@ -67,6 +68,7 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
         SpeakerName = speaker?.DisplayName ?? "";
         Initials = speaker?.Initials ?? "";
         SpeakerColor = speaker?.Color ?? Brushes.Gray;
+        SpeakerAvatar = speaker?.AvatarColor ?? Brushes.Transparent;
         IsMe = speaker?.IsMe == true;
         Edited = edited;
         // a box with unsaved typing keeps it
@@ -115,7 +117,7 @@ public sealed partial class SpeakerViewModel : ObservableObject
     bool loading;
     bool unsaved; // typed here and not sent to the Host yet
 
-    public SpeakerViewModel(RecordingViewModel owner, string label, string name, IBrush color)
+    public SpeakerViewModel(RecordingViewModel owner, string label, string name, IBrush color, IBrush avatarColor)
     {
         this.owner = owner;
         Label = label;
@@ -123,6 +125,7 @@ public sealed partial class SpeakerViewModel : ObservableObject
         Name = name;
         loading = false;
         Color = color;
+        AvatarColor = avatarColor;
     }
 
     public string Label { get; }
@@ -145,10 +148,7 @@ public sealed partial class SpeakerViewModel : ObservableObject
     /// The conversation shows only this person's turns.
     [ObservableProperty] public partial bool IsFilter { get; set; }
 
-    /// The chip's tint: the speaker's color, faint.
-    public IBrush SoftColor => Color is ISolidColorBrush b ? new SolidColorBrush(b.Color, 0.16) : Brushes.Transparent;
-
-    partial void OnColorChanged(IBrush value) => OnPropertyChanged(nameof(SoftColor));
+    [ObservableProperty] public partial IBrush AvatarColor { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TurnsText))]

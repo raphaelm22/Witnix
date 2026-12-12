@@ -41,8 +41,8 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | # | Item | Wave | Depends on | Parallel with | Repo · owner | ADRs | Size | Stage | Loops | Flag | Spec |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | Escrita segura do metadata: nome e tags postos durante a gravação não se perdem (F1) | 1 | — | 2,3,4,5 | witnix | novo (D2) | M | done | 4 | | 1-escrita-segura-metadata.md |
-| 2 | Separar a janela em `SidebarView` e `RecordingHeaderView`, sem mudança visual | 1 | — | 1,4,5 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
-| 3 | Design system grafite/violeta, com teste de contraste (F2) | 1 | — | 1,4,5 | witnix | | M | todo | 0 | | |
+| 2 | Separar a janela em `SidebarView` e `RecordingHeaderView`, sem mudança visual | 1 | — | 1,4,5 | witnix | | P | done | 0 | | 2-separar-janela.md |
+| 3 | Design system grafite/violeta, com teste de contraste (F2) | 1 | — | 1,4,5 | witnix | | M | integrate | 0 | | 3-design-system.md |
 | 4 | Biblioteca em memória: carga fora da UI, medição com 500 gravações | 1 | — | 1,2,3,5 | witnix | | M | todo | 0 | | |
 | 5 | Spike Lixeira (`IFileOperation`: OneDrive, rede, arquivo aberto, acima da cota) | 1 | — | 1-4 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
 | 6 | Excluir para a Lixeira (F5) | 1 | 1,5 | 3,4 | witnix | | M | todo | 0 | | |
@@ -81,3 +81,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-12 item 19 criado a pedido do usuário (risco antigo achado na revisão do item 1) e iniciado antes do visual novo.
 - 2026-12-12 item 19: PR #49 integrado na main (CI verde). Falta validar no app, junto com o item 1.
 - 2026-12-12 itens 1 e 19 concluídos: o usuário testou no app (build Release local, não NativeAOT).
+- 2026-12-12 item 2 integrado (PR #50). Item 3 aprovado pelo usuário; no tema claro a diferença é quase só nas vozes, a mudança visível vem nos itens 7, 8 e 11.

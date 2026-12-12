@@ -91,7 +91,7 @@ public sealed class TurnText : TextBlock
     }
 
     IBrush? Tint(SegmentViewModel s, int index) =>
-        s.IsFound ? Themes.Brush("CautionSoft")
+        s.IsFound ? Themes.Brush("Mark")
         : s.IsCurrent ? Themes.Brush("AccentSoft")
         : index == hovered ? Themes.Brush("SurfaceHover")
         : null;

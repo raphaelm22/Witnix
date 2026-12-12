@@ -1,6 +1,6 @@
 ---
 title: Separar a janela em SidebarView e RecordingHeaderView
-status: review
+status: done
 plan: docs/specs/plan.md#2
 baseline: 0bfb81f4627fd536492ddf2ffacefedb80705a68
 ---

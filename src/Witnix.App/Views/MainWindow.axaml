@@ -31,13 +31,9 @@
       <Setter Property="CornerRadius" Value="99" />
     </Style>
 
-    <!-- record: a red pill that glows a little; while recording it turns into a quiet "stop" with the time -->
+    <!-- record: a flat red pill; while recording it turns into a quiet "stop" with the time -->
     <Style Selector="Border.recwrap">
       <Setter Property="CornerRadius" Value="18" />
-      <Setter Property="BoxShadow" Value="{DynamicResource ShadowRecord}" />
-    </Style>
-    <Style Selector="Border.recwrap.recording">
-      <Setter Property="BoxShadow" Value="{DynamicResource ShadowSm}" />
     </Style>
     <Style Selector="Button.record">
       <Setter Property="Background" Value="{DynamicResource Record}" />
@@ -163,6 +159,10 @@
     <Style Selector="Button.nav.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Selection}" />
     </Style>
+    <!-- the faint figures are too faint on the selection -->
+    <Style Selector="Button.nav.active TextBlock.mono, ListBox.recordings ListBoxItem:selected Border.row TextBlock.mono">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
 
     <!-- tags: in the sidebar they filter; in the header, a chip with its remove button -->
     <Style Selector="Button.tag">
@@ -186,13 +186,13 @@
     </Style>
     <Style Selector="Button.tag.active">
       <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ClearAccent}" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
     <Style Selector="Button.tag.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
     <Style Selector="Border.tagchip">
       <Setter Property="Background" Value="{DynamicResource Surface}" />
@@ -257,7 +257,7 @@
       <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
     </Style>
     <Style Selector="Border.badge.live TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Record}" />
+      <Setter Property="Foreground" Value="{DynamicResource Danger}" />
     </Style>
     <Style Selector="Border.badge.live Ellipse">
       <Setter Property="Fill" Value="{DynamicResource Record}" />
@@ -272,13 +272,14 @@
       <Setter Property="FontSize" Value="13" />
     </Style>
 
-    <!-- people chips, tinted with the speaker's color -->
+    <!-- people chips: the speaker's color is in the avatar -->
     <Style Selector="Button.chip">
       <Setter Property="CornerRadius" Value="16" />
       <Setter Property="Height" Value="32" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Padding" Value="4,0,12,0" />
       <Setter Property="Margin" Value="0,0,8,8" />
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -287,13 +288,18 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />
     </Style>
+    <!-- the conversation shows only this person -->
+    <Style Selector="Button.chip.on /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
 
     <!-- the conversation: one row per turn, flat on the canvas; the row lights up under the pointer -->
     <Style Selector="Border.turn">
       <Setter Property="Background" Value="{DynamicResource ClearLow}" />
       <Setter Property="BorderBrush" Value="{DynamicResource ClearAccent}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
       <Setter Property="Padding" Value="12,12,12,16" />
       <Setter Property="Margin" Value="0,0,0,4" />
       <Setter Property="Transitions">
@@ -314,7 +320,6 @@
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
     <Style Selector="TextBox.title /template/ TextBlock#PART_Placeholder">
-      <Setter Property="Opacity" Value="1" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
     <Style Selector="Button.play">
@@ -346,9 +351,6 @@
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.round /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BoxShadow" Value="{DynamicResource ShadowAccent}" />
     </Style>
     <Style Selector="Button.round:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.round:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentHover}" />
@@ -790,8 +792,8 @@
                               <Border Classes="turn" Classes.current="{Binding IsCurrent}">
                                 <StackPanel Spacing="4">
                                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                    <Border Classes="avatar" Background="{Binding First.SpeakerColor}">
-                                      <TextBlock Text="{Binding First.Initials}" FontSize="11" />
+                                    <Border Classes="avatar" Background="{Binding First.SpeakerAvatar}">
+                                      <TextBlock Text="{Binding First.Initials}" FontSize="11" Foreground="{Binding First.SpeakerColor}" />
                                     </Border>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                       <TextBlock Text="{Binding First.SpeakerName}" FontWeight="SemiBold" FontSize="14" Foreground="{Binding First.SpeakerColor}" VerticalAlignment="Center" />
@@ -840,7 +842,7 @@
                                         <Border Classes="pill live" HorizontalAlignment="Left" IsVisible="{Binding IsRecording}">
                                           <StackPanel Orientation="Horizontal" Spacing="6">
                                             <Ellipse Classes="pulse" Width="6" Height="6" Fill="{DynamicResource Record}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{l:T live.recording}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Record}" />
+                                            <TextBlock Text="{l:T live.recording}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Danger}" />
                                           </StackPanel>
                                         </Border>
                                         <Border Classes="pill" HorizontalAlignment="Left" IsVisible="{Binding !IsRecording}">
@@ -920,7 +922,7 @@
                                   <Border Classes="pill live" HorizontalAlignment="Center" Padding="12,4">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                       <Ellipse Classes="pulse" Width="8" Height="8" Fill="{DynamicResource Record}" VerticalAlignment="Center" />
-                                      <TextBlock Text="{l:T live.recording}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Record}" />
+                                      <TextBlock Text="{l:T live.recording}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Danger}" />
                                     </StackPanel>
                                   </Border>
                                   <TextBlock Text="{Binding Elapsed}" FontSize="64" FontWeight="SemiBold" LetterSpacing="-1.5" FontFamily="{StaticResource Numbers}" FontFeatures="tnum" HorizontalAlignment="Center" />

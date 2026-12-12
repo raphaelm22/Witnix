@@ -5,7 +5,7 @@
   <!--
     Design system
     · spacing: a 4px grid, in steps of 4 · 8 · 12 · 16 · 20 · 24 · 32
-    · radius: 6 small (chips, pills) · 8 controls · 12 surfaces · round
+    · radius: 6 small (chips, pills) · 8 controls · 10 surfaces · round
     · icons: Theming/Icons.axaml, drawn with v:IconView (24 grid, 1.5 line); no icon font
     · type (Inter): 11 overline · 12 caption · 13 UI · 14 reading · 16 subtitle · 20 title · 28 display
     · depth: tone first (sidebar < canvas < surface), then one shadow per level
@@ -25,109 +25,161 @@
 
       <CornerRadius x:Key="RadiusSm">6</CornerRadius>
       <CornerRadius x:Key="RadiusMd">8</CornerRadius>
-      <CornerRadius x:Key="RadiusLg">12</CornerRadius>
+      <CornerRadius x:Key="RadiusLg">10</CornerRadius>
 
       <ResourceDictionary.ThemeDictionaries>
-        <!-- Dracula: draculatheme.com's hues on a calmer, cooler tonal ladder -->
+        <!-- Dracula: graphite neutrals and violet; the voices are toned down from neon -->
         <ResourceDictionary x:Key="{x:Static t:Themes.Dracula}">
           <!-- depth by tone, darkest at the back: chrome, the canvas, surfaces, what sits on surfaces -->
-          <SolidColorBrush x:Key="TitleBar" Color="#17181F" />
-          <SolidColorBrush x:Key="Sidebar" Color="#17181F" />
-          <SolidColorBrush x:Key="Canvas" Color="#1D1E27" />
-          <SolidColorBrush x:Key="SurfaceLow" Color="#242633" />
-          <SolidColorBrush x:Key="Surface" Color="#2C2E3D" />
-          <SolidColorBrush x:Key="SurfaceHover" Color="#33364A" />
-          <SolidColorBrush x:Key="Selection" Color="#3A3D54" />
-          <SolidColorBrush x:Key="Line" Color="#2E3040" />
+          <SolidColorBrush x:Key="TitleBar" Color="#131318" />
+          <SolidColorBrush x:Key="Sidebar" Color="#17171D" />
+          <SolidColorBrush x:Key="Canvas" Color="#1C1C23" />
+          <SolidColorBrush x:Key="SurfaceLow" Color="#222229" />
+          <SolidColorBrush x:Key="Surface" Color="#292933" />
+          <SolidColorBrush x:Key="SurfaceHover" Color="#30303C" />
+          <SolidColorBrush x:Key="Selection" Color="#343148" />
+          <SolidColorBrush x:Key="Line" Color="#2C2C37" />
           <!-- resting states for animated colors: the target's own hue at zero alpha, so a fade never passes through white -->
-          <SolidColorBrush x:Key="Clear" Color="#0033364A" />
-          <SolidColorBrush x:Key="ClearLow" Color="#00242633" />
-          <SolidColorBrush x:Key="ClearAccent" Color="#00BD93F9" />
+          <SolidColorBrush x:Key="Clear" Color="#0030303C" />
+          <SolidColorBrush x:Key="ClearLow" Color="#00222229" />
+          <SolidColorBrush x:Key="ClearAccent" Color="#00B7A0FF" />
           <SolidColorBrush x:Key="Hairline" Color="#17FFFFFF" />
-          <SolidColorBrush x:Key="HairlineStrong" Color="#26FFFFFF" />
-          <SolidColorBrush x:Key="Text" Color="#F4F4F0" />
-          <SolidColorBrush x:Key="TextMuted" Color="#BBBFD3" />
-          <SolidColorBrush x:Key="TextFaint" Color="#8D93B0" />
-          <SolidColorBrush x:Key="Accent" Color="#BD93F9" />
-          <SolidColorBrush x:Key="AccentHover" Color="#CBA8FB" />
-          <SolidColorBrush x:Key="OnAccent" Color="#1D1E27" />
-          <SolidColorBrush x:Key="AccentSoft" Color="#342F4D" />
-          <SolidColorBrush x:Key="Wave" Color="#8BE9FD" />
-          <SolidColorBrush x:Key="WaveRest" Color="#454A62" />
-          <SolidColorBrush x:Key="Record" Color="#FF5C5C" />
-          <SolidColorBrush x:Key="RecordHover" Color="#FF7474" />
-          <SolidColorBrush x:Key="OnRecord" Color="#1D1E27" />
-          <SolidColorBrush x:Key="Good" Color="#5AF78E" />
-          <SolidColorBrush x:Key="GoodSoft" Color="#20352B" />
-          <SolidColorBrush x:Key="Caution" Color="#F1FA8C" />
-          <SolidColorBrush x:Key="CautionSoft" Color="#36372A" />
-          <SolidColorBrush x:Key="Danger" Color="#FF6E6E" />
-          <SolidColorBrush x:Key="DangerSoft" Color="#3F2733" />
-          <SolidColorBrush x:Key="OnAvatar" Color="#1D1E27" />
-          <SolidColorBrush x:Key="Speaker0" Color="#8BE9FD" />
-          <SolidColorBrush x:Key="Speaker1" Color="#FF79C6" />
-          <SolidColorBrush x:Key="Speaker2" Color="#50FA7B" />
-          <SolidColorBrush x:Key="Speaker3" Color="#FFB86C" />
-          <SolidColorBrush x:Key="Speaker4" Color="#F1FA8C" />
-          <SolidColorBrush x:Key="Speaker5" Color="#BD93F9" />
-          <SolidColorBrush x:Key="Speaker6" Color="#FF6E6E" />
-          <SolidColorBrush x:Key="Speaker7" Color="#A4FFFF" />
-          <SolidColorBrush x:Key="SpeakerUnknown" Color="#7380AE" />
+          <SolidColorBrush x:Key="HairlineStrong" Color="#2BFFFFFF" />
+          <SolidColorBrush x:Key="Text" Color="#EEEEF2" />
+          <SolidColorBrush x:Key="TextMuted" Color="#BCBCC9" />
+          <SolidColorBrush x:Key="TextFaint" Color="#9A9AA9" />
+          <SolidColorBrush x:Key="Accent" Color="#B7A0FF" />
+          <SolidColorBrush x:Key="AccentHover" Color="#C8B7FF" />
+          <SolidColorBrush x:Key="OnAccent" Color="#17171D" />
+          <SolidColorBrush x:Key="AccentSoft" Color="#2E2946" />
+          <SolidColorBrush x:Key="Wave" Color="#B7A0FF" />
+          <SolidColorBrush x:Key="WaveRest" Color="#47475A" />
+          <SolidColorBrush x:Key="Record" Color="#FF6B61" />
+          <SolidColorBrush x:Key="RecordHover" Color="#FF837B" />
+          <SolidColorBrush x:Key="OnRecord" Color="#17171D" />
+          <SolidColorBrush x:Key="Good" Color="#6FD99A" />
+          <SolidColorBrush x:Key="GoodSoft" Color="#1F3129" />
+          <SolidColorBrush x:Key="Caution" Color="#E8C468" />
+          <SolidColorBrush x:Key="CautionSoft" Color="#35301F" />
+          <SolidColorBrush x:Key="Mark" Color="#6B5A1E" />
+          <SolidColorBrush x:Key="Danger" Color="#FF8A82" />
+          <SolidColorBrush x:Key="DangerSoft" Color="#3B252A" />
+          <SolidColorBrush x:Key="Speaker0" Color="#7CCFE3" />
+          <SolidColorBrush x:Key="Speaker1" Color="#EE93C3" />
+          <SolidColorBrush x:Key="Speaker2" Color="#7FD69B" />
+          <SolidColorBrush x:Key="Speaker3" Color="#EDAE76" />
+          <SolidColorBrush x:Key="Speaker4" Color="#D9D383" />
+          <SolidColorBrush x:Key="Speaker5" Color="#B7A0FF" />
+          <SolidColorBrush x:Key="Speaker6" Color="#F2A29B" />
+          <SolidColorBrush x:Key="Speaker7" Color="#93B4F2" />
+          <SolidColorBrush x:Key="SpeakerUnknown" Color="#B4B4C0" />
+          <!-- the avatar: the speaker's color, faint on SurfaceLow, behind initials in the full color -->
+          <SolidColorBrush x:Key="SpeakerSoft0" Color="#32414A" />
+          <SolidColorBrush x:Key="SpeakerSoft1" Color="#473645" />
+          <SolidColorBrush x:Key="SpeakerSoft2" Color="#33423E" />
+          <SolidColorBrush x:Key="SpeakerSoft3" Color="#473B37" />
+          <SolidColorBrush x:Key="SpeakerSoft4" Color="#434239" />
+          <SolidColorBrush x:Key="SpeakerSoft5" Color="#3D3950" />
+          <SolidColorBrush x:Key="SpeakerSoft6" Color="#47393E" />
+          <SolidColorBrush x:Key="SpeakerSoft7" Color="#363C4D" />
+          <SolidColorBrush x:Key="SpeakerSoftUnknown" Color="#3C3C44" />
+          <!-- FluentTheme's own colors, where they would miss the palette: marks on an accent fill, field backgrounds -->
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#17171D" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#17171D" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#17171D" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#17171D" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#17171D" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#17171D" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#17171D" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPointerOver" Color="#17171D" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPressed" Color="#17171D" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#222229" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#222229" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9A9AA9" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#9A9AA9" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#9A9AA9" />
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#222229" />
+          <!-- the keyboard focus ring (FluentTheme's is black or white) -->
+          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#B7A0FF" />
           <!-- on a dark canvas a shadow reads as a darker halo; an inner top light gives the edge -->
           <BoxShadows x:Key="ShadowSm">0 1 2 0 #40000000</BoxShadows>
           <BoxShadows x:Key="ShadowMd">0 2 4 0 #33000000, 0 8 24 -4 #59000000</BoxShadows>
           <BoxShadows x:Key="ShadowLg">0 4 8 0 #40000000, 0 16 40 -8 #80000000</BoxShadows>
-          <BoxShadows x:Key="ShadowRecord">0 2 10 0 #59FF5C5C</BoxShadows>
-          <BoxShadows x:Key="ShadowAccent">0 2 10 0 #4DBD93F9</BoxShadows>
         </ResourceDictionary>
-        <!-- Hero: the light counterpart, a clean cool neutral with Dracula's violet -->
+        <!-- Hero: the light counterpart, white and graphite with a deeper violet -->
         <ResourceDictionary x:Key="{x:Static t:Themes.Hero}">
-          <SolidColorBrush x:Key="TitleBar" Color="#F4F4F7" />
-          <SolidColorBrush x:Key="Sidebar" Color="#F4F4F7" />
-          <SolidColorBrush x:Key="Canvas" Color="#FBFBFC" />
+          <SolidColorBrush x:Key="TitleBar" Color="#F4F4F6" />
+          <SolidColorBrush x:Key="Sidebar" Color="#F4F4F6" />
+          <SolidColorBrush x:Key="Canvas" Color="#FFFFFF" />
           <SolidColorBrush x:Key="SurfaceLow" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="Surface" Color="#F0F0F4" />
-          <SolidColorBrush x:Key="SurfaceHover" Color="#E9E9EF" />
-          <SolidColorBrush x:Key="Selection" Color="#E7E3FB" />
-          <SolidColorBrush x:Key="Line" Color="#E6E6EC" />
-          <SolidColorBrush x:Key="Clear" Color="#00E9E9EF" />
+          <SolidColorBrush x:Key="Surface" Color="#F1F1F4" />
+          <SolidColorBrush x:Key="SurfaceHover" Color="#EAEAEF" />
+          <SolidColorBrush x:Key="Selection" Color="#E8E3FB" />
+          <SolidColorBrush x:Key="Line" Color="#E5E5EB" />
+          <SolidColorBrush x:Key="Clear" Color="#00EAEAEF" />
           <SolidColorBrush x:Key="ClearLow" Color="#00FFFFFF" />
-          <SolidColorBrush x:Key="ClearAccent" Color="#005B3FD1" />
-          <SolidColorBrush x:Key="Hairline" Color="#E3E3EA" />
-          <SolidColorBrush x:Key="HairlineStrong" Color="#D2D2DC" />
-          <SolidColorBrush x:Key="Text" Color="#16161D" />
-          <SolidColorBrush x:Key="TextMuted" Color="#4A4A58" />
-          <SolidColorBrush x:Key="TextFaint" Color="#686878" />
-          <SolidColorBrush x:Key="Accent" Color="#5B3FD1" />
-          <SolidColorBrush x:Key="AccentHover" Color="#4C32BA" />
+          <SolidColorBrush x:Key="ClearAccent" Color="#005537C8" />
+          <SolidColorBrush x:Key="Hairline" Color="#E5E5EB" />
+          <SolidColorBrush x:Key="HairlineStrong" Color="#CFCFD9" />
+          <SolidColorBrush x:Key="Text" Color="#17171C" />
+          <SolidColorBrush x:Key="TextMuted" Color="#474753" />
+          <SolidColorBrush x:Key="TextFaint" Color="#5F5F6C" />
+          <SolidColorBrush x:Key="Accent" Color="#5537C8" />
+          <SolidColorBrush x:Key="AccentHover" Color="#472BB0" />
           <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="AccentSoft" Color="#EEEAFD" />
-          <SolidColorBrush x:Key="Wave" Color="#5B3FD1" />
-          <SolidColorBrush x:Key="WaveRest" Color="#D5D5DF" />
-          <SolidColorBrush x:Key="Record" Color="#D4372A" />
-          <SolidColorBrush x:Key="RecordHover" Color="#B92D21" />
+          <SolidColorBrush x:Key="AccentSoft" Color="#EFEBFD" />
+          <SolidColorBrush x:Key="Wave" Color="#5537C8" />
+          <SolidColorBrush x:Key="WaveRest" Color="#D2D2DD" />
+          <SolidColorBrush x:Key="Record" Color="#C22F23" />
+          <SolidColorBrush x:Key="RecordHover" Color="#A8271D" />
           <SolidColorBrush x:Key="OnRecord" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="Good" Color="#17803D" />
-          <SolidColorBrush x:Key="GoodSoft" Color="#E5F4EA" />
-          <SolidColorBrush x:Key="Caution" Color="#8A5A00" />
-          <SolidColorBrush x:Key="CautionSoft" Color="#FFF4D6" />
-          <SolidColorBrush x:Key="Danger" Color="#C4321F" />
+          <SolidColorBrush x:Key="Good" Color="#146C34" />
+          <SolidColorBrush x:Key="GoodSoft" Color="#E5F3EA" />
+          <SolidColorBrush x:Key="Caution" Color="#7A5000" />
+          <SolidColorBrush x:Key="CautionSoft" Color="#FFF2CF" />
+          <SolidColorBrush x:Key="Mark" Color="#FFE58A" />
+          <SolidColorBrush x:Key="Danger" Color="#B52D1C" />
           <SolidColorBrush x:Key="DangerSoft" Color="#FDECE9" />
-          <SolidColorBrush x:Key="OnAvatar" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="Speaker0" Color="#0B6C96" />
-          <SolidColorBrush x:Key="Speaker1" Color="#B0185A" />
-          <SolidColorBrush x:Key="Speaker2" Color="#17803D" />
-          <SolidColorBrush x:Key="Speaker3" Color="#A84F12" />
-          <SolidColorBrush x:Key="Speaker4" Color="#7D6608" />
-          <SolidColorBrush x:Key="Speaker5" Color="#5B3FD1" />
-          <SolidColorBrush x:Key="Speaker6" Color="#C4321F" />
-          <SolidColorBrush x:Key="Speaker7" Color="#246E6E" />
-          <SolidColorBrush x:Key="SpeakerUnknown" Color="#686878" />
+          <SolidColorBrush x:Key="Speaker0" Color="#0A5F85" />
+          <SolidColorBrush x:Key="Speaker1" Color="#A01652" />
+          <SolidColorBrush x:Key="Speaker2" Color="#126B33" />
+          <SolidColorBrush x:Key="Speaker3" Color="#8F420D" />
+          <SolidColorBrush x:Key="Speaker4" Color="#6B5706" />
+          <SolidColorBrush x:Key="Speaker5" Color="#5537C8" />
+          <SolidColorBrush x:Key="Speaker6" Color="#A8291A" />
+          <SolidColorBrush x:Key="Speaker7" Color="#2B4BA8" />
+          <SolidColorBrush x:Key="SpeakerUnknown" Color="#565663" />
+          <!-- the avatar: the speaker's color, faint on SurfaceLow, behind initials in the full color -->
+          <SolidColorBrush x:Key="SpeakerSoft0" Color="#DFEAEF" />
+          <SolidColorBrush x:Key="SpeakerSoft1" Color="#F3E1E9" />
+          <SolidColorBrush x:Key="SpeakerSoft2" Color="#E0ECE4" />
+          <SolidColorBrush x:Key="SpeakerSoft3" Color="#F0E6E0" />
+          <SolidColorBrush x:Key="SpeakerSoft4" Color="#ECE9DF" />
+          <SolidColorBrush x:Key="SpeakerSoft5" Color="#E9E5F8" />
+          <SolidColorBrush x:Key="SpeakerSoft6" Color="#F4E3E1" />
+          <SolidColorBrush x:Key="SpeakerSoft7" Color="#E3E8F4" />
+          <SolidColorBrush x:Key="SpeakerSoftUnknown" Color="#E9E9EB" />
+          <!-- FluentTheme's own colors, where they would miss the palette: marks on an accent fill, field backgrounds -->
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPressed" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPressed" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#5F5F6C" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#5F5F6C" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#5F5F6C" />
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#FFFFFF" />
+          <!-- the keyboard focus ring (FluentTheme's is black or white) -->
+          <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#5537C8" />
           <BoxShadows x:Key="ShadowSm">0 1 2 0 #0F16161D</BoxShadows>
           <BoxShadows x:Key="ShadowMd">0 1 2 0 #0F16161D, 0 4 16 -2 #1416161D</BoxShadows>
           <BoxShadows x:Key="ShadowLg">0 2 6 0 #1416161D, 0 16 40 -8 #2916161D</BoxShadows>
-          <BoxShadows x:Key="ShadowRecord">0 2 8 0 #40D4372A</BoxShadows>
-          <BoxShadows x:Key="ShadowAccent">0 2 8 0 #405B3FD1</BoxShadows>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -136,8 +188,8 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#BD93F9" RegionColor="#242633" BaseHigh="#F4F4F0" ChromeMediumLow="#1D1E27" />
-        <ColorPaletteResources x:Key="Light" Accent="#5B3FD1" RegionColor="#FFFFFF" BaseHigh="#16161D" ChromeMediumLow="#FBFBFC" />
+        <ColorPaletteResources x:Key="Dark" Accent="#B7A0FF" RegionColor="#222229" BaseHigh="#EEEEF2" ChromeMediumLow="#1C1C23" />
+        <ColorPaletteResources x:Key="Light" Accent="#5537C8" RegionColor="#FFFFFF" BaseHigh="#17171C" ChromeMediumLow="#FFFFFF" />
       </FluentTheme.Palettes>
     </FluentTheme>
 
@@ -228,18 +280,18 @@
     <Style Selector="Border.pill">
       <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
       <Setter Property="Padding" Value="8,2" />
-      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
     </Style>
     <Style Selector="Border.pill > TextBlock">
       <Setter Property="FontSize" Value="11" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
     </Style>
     <Style Selector="Border.pill.live">
       <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
     </Style>
     <Style Selector="Border.pill.live > TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Record}" />
+      <Setter Property="Foreground" Value="{DynamicResource Danger}" />
     </Style>
     <Style Selector="Border.avatar">
       <Setter Property="Width" Value="32" />
@@ -249,7 +301,6 @@
     <Style Selector="Border.avatar > TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="Bold" />
-      <Setter Property="Foreground" Value="{DynamicResource OnAvatar}" />
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -319,9 +370,6 @@
       <Setter Property="MinHeight" Value="36" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="BoxShadow" Value="{DynamicResource ShadowAccent}" />
-    </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentHover}" />
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
@@ -372,7 +420,7 @@
     </Style>
     <Style Selector="Button.discard:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
-      <Setter Property="Foreground" Value="{DynamicResource Record}" />
+      <Setter Property="Foreground" Value="{DynamicResource Danger}" />
     </Style>
 
     <!-- ── inputs ───────────────────────────────────────────── -->
@@ -404,6 +452,11 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <!-- FluentTheme fades placeholders, already in the faint text color. The template's value yields
+         only to a selector with a condition, hence the pseudo-class -->
+    <Style Selector="TextBox:not(:disabled) /template/ TextBlock#PART_Placeholder">
+      <Setter Property="Opacity" Value="1" />
     </Style>
     <!-- text that edits in place: looks like text until focused -->
     <Style Selector="TextBox.inline">

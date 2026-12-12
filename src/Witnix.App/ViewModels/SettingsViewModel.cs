@@ -474,6 +474,7 @@ public sealed partial class VoiceProfileRow(VoiceProfileInfo info, int index, Fu
     public string Name => info.Name;
     public string Initials => SpeakerViewModel.InitialsOf(info.Name);
     public Avalonia.Media.IBrush Color => Theming.Themes.SpeakerBrush(index);
+    public Avalonia.Media.IBrush AvatarColor => Theming.Themes.SpeakerAvatarBrush(index);
     /// How many recordings the profile has, or that it could not be deleted.
     public string RecordingsText => failed ? Tr.Get("voices.delete_failed") : Tr.Plural("voices.recordings", info.Recordings);
 

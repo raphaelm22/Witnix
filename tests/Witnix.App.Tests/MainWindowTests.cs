@@ -493,6 +493,16 @@ public class MainWindowTests : IDisposable
     });
 
     [Fact]
+    public Task Placeholders_are_not_faded_below_their_contrast() => Ui(async () =>
+    {
+        var (window, _, _) = await OpenAsync();
+        var placeholders = window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Name == "PART_Placeholder").ToList();
+        Assert.NotEmpty(placeholders);
+        Assert.All(placeholders, t => Assert.Equal(1, t.Opacity));
+        window.Close();
+    });
+
+    [Fact]
     public Task The_menus_icons_exist_and_draw() => Ui(async () =>
     {
         var (window, _, _) = await OpenAsync();
