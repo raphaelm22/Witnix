@@ -35,6 +35,49 @@ public sealed partial class RecordingGroup(string title) : ListEntry
     static string Capitalize(string s, CultureInfo culture) => s.Length == 0 ? s : char.ToUpper(s[0], culture) + s[1..];
 }
 
+/// What the list knows of a recording, as last read from its folder. Immutable, so that it can
+/// be read on one thread and shown on another. A null Metadata: it was never read.
+public sealed record RecordingData(RecordingMetadata? Metadata, DateTime StartedAt, bool HasTranscript, IReadOnlyList<string> Participants)
+{
+    /// A file was held by another program: what was had before stays, and it is read again.
+    public bool Unread { get; init; }
+
+    public bool SameAs(RecordingData other) => HasTranscript == other.HasTranscript && Participants.SequenceEqual(other.Participants)
+        && Metadata?.Node.ToJsonString() == other.Metadata?.Node.ToJsonString();
+
+    /// Null when the folder is not a recording (no metadata). `retry` waits for a held file:
+    /// not on the UI thread.
+    public static RecordingData? Read(string directory, RecordingData? had, bool retry)
+    {
+        var rec = new RecordingFolder(directory);
+        var metadata = had?.Metadata;
+        var participants = had?.Participants ?? [];
+        var unread = false;
+        try
+        {
+            metadata = rec.LoadMetadata(retry);
+            if (metadata is null) return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            unread = true; // held, not deleted
+        }
+        try
+        {
+            participants = rec.LoadSpeakerNames(retry).Values.Select(n => n.Trim()).Where(n => n.Length > 0).Distinct().ToList();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            unread = true;
+        }
+        // never read: the folder's name says when it was made
+        var named = metadata is null && DateTime.TryParseExact(rec.Id, "yyyyMMdd_HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            ? date : (DateTime?)null;
+        return new RecordingData(metadata, metadata?.StartedAt ?? named ?? Directory.GetCreationTime(directory),
+            metadata is { IsOpen: false } && File.Exists(rec.PathOf(RecordingFolder.TranscriptFile)), participants) { Unread = unread };
+    }
+}
+
 /// One recording in the list, read from its metadata.json.
 public sealed partial class RecordingItem(string directory) : ListEntry
 {
@@ -62,6 +105,12 @@ public sealed partial class RecordingItem(string directory) : ListEntry
     [ObservableProperty] public partial IReadOnlyList<string> Tags { get; set; } = [];
     [ObservableProperty] public partial DateTime StartedAt { get; set; }
     [ObservableProperty] public partial double DurationSeconds { get; set; }
+
+    /// The names given to its speakers.
+    [ObservableProperty] public partial IReadOnlyList<string> Participants { get; set; } = [];
+
+    /// As last read; Show puts it on screen.
+    internal RecordingData? Data { get; set; }
 
     /// When its last part stopped: Start soon after offers to continue it.
     public DateTime? StoppedAt { get; private set; }
@@ -98,30 +147,33 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         return item.Refresh() ? item : null;
     }
 
+    /// Reads the folder again, on the UI thread: one try. False when it is no longer a recording.
     public bool Refresh()
     {
-        var rec = new RecordingFolder(Directory);
-        RecordingMetadata? meta;
-        try
-        {
-            meta = rec.LoadMetadata(retry: false); // on the UI thread: one try
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return StartedAt != default; // held by another program, not deleted: what is shown stays
-        }
-        if (meta is null) return false;
-        StartedAt = meta.StartedAt ?? System.IO.Directory.GetCreationTime(Directory);
+        if (RecordingData.Read(Directory, Data, retry: false) is not { } data) return false;
+        Data = data;
+        Show();
+        return true;
+    }
+
+    /// Puts what was last read on screen, without reading the disk.
+    internal void Show()
+    {
+        if (Data is not { } data) return;
+        var meta = data.Metadata;
+        StartedAt = data.StartedAt;
+        Participants = data.Participants;
+        var time = StartedAt.ToString("t", Tr.Culture);
+        var name = meta?.Name ?? MeetingName;
+        Title = name ?? Tr.Format("recording.list_title", time);
+        FullTitle = name ?? DefaultTitle(StartedAt);
+        IsWorking = false;
+        HasTranscript = data.HasTranscript;
+        if (meta is null) return; // never read: there is nothing else to say yet
         DurationSeconds = meta.Duration ?? 0;
         StoppedAt = meta.IsOpen ? null : meta.StoppedAt;
         Parts = meta.Parts.Count;
-        var time = StartedAt.ToString("t", Tr.Culture);
-        var name = meta.Name ?? MeetingName;
-        Title = name ?? Tr.Format("recording.list_title", time);
-        FullTitle = name ?? DefaultTitle(StartedAt);
         IsRecording = meta.IsOpen;
-        IsWorking = false;
-        HasTranscript = !meta.IsOpen && File.Exists(rec.PathOf(RecordingFolder.TranscriptFile));
         Length = meta.IsOpen ? "" : FormatDuration(DurationSeconds);
         if (!Tags.SequenceEqual(meta.Tags)) Tags = meta.Tags;
         // an unnamed recording has the time in its title already
@@ -134,7 +186,6 @@ public sealed partial class RecordingItem(string directory) : ListEntry
             : HasTranscript ? ""
             : Tr.Get("status.no_transcript");
         OnPropertyChanged(nameof(Badge));
-        return true;
     }
 
     public static string DefaultTitle(DateTime started) => Tr.Format("recording.default_title", started.ToString("g", Tr.Culture));
