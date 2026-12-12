@@ -45,8 +45,13 @@ public static class Themes
         Changed?.Invoke();
     }
 
-    /// The avatar color of the i-th speaker in the current theme.
-    public static IBrush SpeakerBrush(int index) => Brush("Speaker" + ((index % SpeakerColors) + SpeakerColors) % SpeakerColors);
+    /// The color of the i-th speaker in the current theme: the name and the avatar's initials.
+    public static IBrush SpeakerBrush(int index) => Brush("Speaker" + Slot(index));
+
+    /// The faint tint of that color, behind the initials.
+    public static IBrush SpeakerAvatarBrush(int index) => Brush("SpeakerSoft" + Slot(index));
+
+    static int Slot(int index) => ((index % SpeakerColors) + SpeakerColors) % SpeakerColors;
 
     /// One of the app's icons (Theming/Icons.axaml, generated from design/icons), by name.
     public static Geometry? Icon(string name) =>

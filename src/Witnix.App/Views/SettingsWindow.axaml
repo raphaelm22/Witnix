@@ -81,7 +81,7 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
       <Setter Property="BoxShadow" Value="{DynamicResource ShadowSm}" />
       <Setter Property="Padding" Value="20,16" />
     </Style>
@@ -396,8 +396,8 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:VoiceProfileRow">
                       <Border Classes="row"><Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
-                        <Border Classes="avatar small" Background="{Binding Color}">
-                          <TextBlock Text="{Binding Initials}" />
+                        <Border Classes="avatar small" Background="{Binding AvatarColor}">
+                          <TextBlock Text="{Binding Initials}" Foreground="{Binding Color}" />
                         </Border>
                         <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="2" Text="{Binding RecordingsText}" Classes="muted" VerticalAlignment="Center" />

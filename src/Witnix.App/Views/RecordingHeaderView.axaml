@@ -19,7 +19,7 @@
         </Border>
         <!-- unnamed, the default title shows as a title, not as a faded hint -->
         <TextBox Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" PlaceholderForeground="{DynamicResource Text}"
-                 Classes="inline onsurface title" FontSize="28" FontWeight="Bold" LetterSpacing="-0.4"
+                 Classes="inline onsurface title" FontSize="22" FontWeight="Bold" LetterSpacing="-0.3"
                  LostFocus="OnRenameLostFocus" ToolTip.Tip="{l:T recording.rename.tip}" />
         <WrapPanel>
           <StackPanel Classes="meta" Orientation="Horizontal" Spacing="8" Margin="0,0,20,0">
@@ -94,10 +94,10 @@
         </ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:SpeakerViewModel">
-            <Button Classes="chip" Background="{Binding SoftColor}" ToolTip.Tip="{l:T speaker.chip.tip}">
+            <Button Classes="chip" Classes.on="{Binding IsFilter}" ToolTip.Tip="{l:T speaker.chip.tip}">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Border Classes="avatar small" Background="{Binding Color}">
-                  <TextBlock Text="{Binding Initials}" />
+                <Border Classes="avatar small" Background="{Binding AvatarColor}">
+                  <TextBlock Text="{Binding Initials}" Foreground="{Binding Color}" />
                 </Border>
                 <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
                 <TextBlock Text="{l:T speaker.me_tag}" Classes="faint" VerticalAlignment="Center" IsVisible="{Binding IsMe}" />
@@ -108,8 +108,8 @@
                 <Flyout Placement="BottomEdgeAlignedLeft">
                   <StackPanel Width="300" Spacing="16" Margin="4">
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <Border Classes="avatar" Width="40" Height="40" CornerRadius="20" Background="{Binding Color}">
-                        <TextBlock Text="{Binding Initials}" FontSize="14" />
+                      <Border Classes="avatar" Width="40" Height="40" CornerRadius="20" Background="{Binding AvatarColor}">
+                        <TextBlock Text="{Binding Initials}" FontSize="14" Foreground="{Binding Color}" />
                       </Border>
                       <StackPanel VerticalAlignment="Center" Spacing="2">
                         <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" />
