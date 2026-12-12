@@ -21,7 +21,7 @@ public sealed partial class MainWindow : Window
     // made when connecting: Velopack needs the app's startup hook, which tests do not run
     Updates? updates;
 
-    MainViewModel? Vm => DataContext as MainViewModel;
+    internal MainViewModel? Vm => DataContext as MainViewModel;
 
     /// The real window: connects to the Host (starting it when needed).
     public MainWindow()
@@ -448,11 +448,6 @@ public sealed partial class MainWindow : Window
         if (guide && connection?.Api is { } host) await ShowSetupAsync(vm, host, await vm.GetSettingsAsync());
     }
 
-    async void OnRenameLostFocus(object? sender, RoutedEventArgs e)
-    {
-        if (Vm?.Selected is { } r) await r.RenameCommand.ExecuteAsync(null);
-    }
-
     /// The box correcting a sentence: Enter saves, Esc gives up.
     async void OnEditKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
@@ -474,18 +469,6 @@ public sealed partial class MainWindow : Window
         if (sender is Control { DataContext: TurnViewModel turn }) await turn.CommitEditAsync();
     }
 
-    async void OnContinueRecording(object? sender, RoutedEventArgs e)
-    {
-        if (Vm is { } vm) await vm.ContinueRecordingCommand.ExecuteAsync(null);
-    }
-
-    async void OnReprocess(object? sender, RoutedEventArgs e)
-    {
-        if (Vm is { } vm) await vm.ReprocessCommand.ExecuteAsync(null);
-    }
-
-    async void OnDelete(object? sender, RoutedEventArgs e) => await DeleteSelectedAsync();
-
     /// "Discard" while recording: asks, in a window of its own that keeps the recording by
     /// default (Enter and Escape both keep it), and only then stops and deletes it.
     async void OnDiscard(object? sender, RoutedEventArgs e)
@@ -498,7 +481,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// Deletes every selected recording (Ctrl/Shift+click selects several), after asking.
-    async Task DeleteSelectedAsync()
+    internal async Task DeleteSelectedAsync()
     {
         if (Vm is not { } vm) return;
         var list = this.FindDescendant<ListBox>("RecordingsList");
@@ -510,33 +493,10 @@ public sealed partial class MainWindow : Window
         if (await confirm.ShowDialog<bool>(this)) await vm.DeleteAsync(items);
     }
 
-    void OnRecordingsKey(object? sender, Avalonia.Input.KeyEventArgs e)
-    {
-        if (e.Key == Avalonia.Input.Key.Delete) _ = DeleteSelectedAsync();
-    }
-
     async void OnSearchKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Key == Avalonia.Input.Key.Enter && Vm is { } vm) await vm.SearchCommand.ExecuteAsync(null);
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.ClearSearchCommand.Execute(null);
-    }
-
-    /// A search result opens its recording at the segment.
-    void OnResultSelected(object? sender, SelectionChangedEventArgs e)
-    {
-        if (sender is not ListBox { SelectedItem: SearchResult result } || Vm is not { } vm) return;
-        if (vm.Open(result) is { } segment)
-            Dispatcher.UIThread.Post(() => vm.Selected?.Reveal(segment), DispatcherPriority.Background);
-    }
-
-    /// The "+ tag" box: Enter adds the tag (picking a suggestion fills the box first).
-    async void OnTagKey(object? sender, Avalonia.Input.KeyEventArgs e)
-    {
-        if (e.Key != Avalonia.Input.Key.Enter || Vm?.Selected is not { } rec) return;
-        if (sender is AutoCompleteBox box) rec.NewTag = box.Text ?? "";
-        e.Handled = true;
-        await rec.AddTagCommand.ExecuteAsync(null);
-        if (sender is AutoCompleteBox b) b.Text = "";
     }
 
     void OnFilterKey(object? sender, Avalonia.Input.KeyEventArgs e)
@@ -580,49 +540,24 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    // the menu of a row in the list: the row under the mouse is selected by the right click, so
-    // these act on the selected recording like the "..." menu of its page
-    void OnFind(object? sender, RoutedEventArgs e) => Vm?.Selected?.ToggleFindCommand.Execute(null);
-
-    async void OnUndo(object? sender, RoutedEventArgs e)
+    // the actions of a recording's menu, the same in the sidebar's rows and in the header
+    internal async Task ReprocessAsync()
     {
-        if (Vm?.Selected is { } rec) await rec.UndoCommand.ExecuteAsync(null);
+        if (Vm is { } vm) await vm.ReprocessCommand.ExecuteAsync(null);
     }
 
-    async void OnRedo(object? sender, RoutedEventArgs e)
-    {
-        if (Vm?.Selected is { } rec) await rec.RedoCommand.ExecuteAsync(null);
-    }
-
-    /// Undo and redo are there only when there is something to undo or redo; with several
-    /// recordings selected, only what works on all of them (delete).
-    void OnRecordMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
-    {
-        if (sender is not ContextMenu menu) return;
-        var rec = Vm?.Selected;
-        var several = this.FindDescendant<ListBox>("RecordingsList")?.SelectedItems?.Count > 1;
-        foreach (var item in menu.Items.OfType<MenuItem>())
-        {
-            var header = item.Header as string;
-            item.IsEnabled = header == Tr.Get("recording.delete") || (rec is not null && !several
-                && (header == Tr.Get("recording.undo") ? rec.UndoCommand.CanExecute(null)
-                    : header == Tr.Get("recording.redo") ? rec.RedoCommand.CanExecute(null)
-                    : header == Tr.Get("recording.reprocess") ? !rec.IsOpen : true));
-        }
-    }
-
-    async void OnCopyPath(object? sender, RoutedEventArgs e)
+    internal async Task CopyPathAsync()
     {
         if (Vm?.Selected is { } rec && Clipboard is { } clipboard) await clipboard.SetTextAsync(rec.Folder.Directory);
     }
 
-    void OnOpenFolder(object? sender, RoutedEventArgs e)
+    internal void OpenFolder()
     {
         if (Vm?.Selected is not { } rec || !Directory.Exists(rec.Folder.Directory)) return;
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(rec.Folder.Directory) { UseShellExecute = true })?.Dispose();
     }
 
-    async void OnExport(object? sender, RoutedEventArgs e)
+    internal async Task ExportAsync()
     {
         if (Vm?.Selected is not { } rec || StorageProvider is not { CanSave: true } storage) return;
         var file = await storage.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
