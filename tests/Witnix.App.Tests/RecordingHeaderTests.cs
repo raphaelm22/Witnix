@@ -172,11 +172,12 @@ public class RecordingHeaderTests : IDisposable
         window.Close();
     });
 
-    [Fact]
-    public Task A_small_window_with_a_long_title_and_many_tags_cuts_nothing() => Ui(async () =>
+    [Theory] // the window at its smallest, the list at its default 320
+    [InlineData("Engenharia,Diretoria")]
+    [InlineData("Produto,Engenharia,Diretoria,Parceiros,Roadmap,Trimestre,Suporte,Design,Vendas,Marketing")]
+    public Task A_small_window_with_a_long_title_and_tags_cuts_nothing(string tags) => Ui(async () =>
     {
-        var (window, _) = await OpenAsync(960, 600, people: 9, turns: 27,
-            tags: ["Produto", "Engenharia", "Diretoria", "Parceiros", "Roadmap", "Trimestre", "Suporte", "Design", "Vendas", "Marketing"],
+        var (window, _) = await OpenAsync(960, 600, people: 9, turns: 27, tags: tags.Split(','),
             title: "Planejamento trimestral de produto, engenharia, design e suporte com a diretoria e os parceiros");
         var header = All<RecordingHeaderView>(window).Single();
         var area = In(window, header);
@@ -186,6 +187,11 @@ public class RecordingHeaderTests : IDisposable
             var r = In(window, c);
             Assert.True(r.Left >= area.Left - 8 && r.Right <= area.Right + 1, $"{c.GetType().Name} {r} outside {area}");
         }
+        // the box to add a tag is never scrolled out of sight
+        var add = header.GetVisualDescendants().OfType<AutoCompleteBox>().Single(c => c.Classes.Contains("newtag"));
+        var box = In(window, add);
+        foreach (var view in add.GetVisualAncestors().OfType<ScrollViewer>().Select(v => In(window, v)).Append(area))
+            Assert.True(box.Top >= view.Top - 1 && box.Bottom <= view.Bottom + 1, $"tag box {box} cut by {view}");
         Assert.True(Scroller(window).Bounds.Height >= 150, $"conversation is {Scroller(window).Bounds.Height} tall");
         window.Close();
     });

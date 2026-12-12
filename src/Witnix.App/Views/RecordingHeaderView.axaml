@@ -58,9 +58,10 @@
              Classes="inline onsurface title" FontSize="22" FontWeight="Bold" LetterSpacing="-0.3" MaxLines="2"
              LostFocus="OnRenameLostFocus" ToolTip.Tip="{l:T recording.rename.tip}" />
 
-    <!-- when, then tags: chips, and a box that suggests the ones already used -->
-    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-      <StackPanel Orientation="Horizontal" Spacing="12" Height="28" VerticalAlignment="Top">
+    <!-- when, then tags: chips, and a box that suggests the ones already used. The tags go to
+         their own line when they do not fit beside the date -->
+    <WrapPanel>
+      <StackPanel Orientation="Horizontal" Spacing="12" Height="28" Margin="0,0,12,0" VerticalAlignment="Top">
         <StackPanel Classes="meta" Orientation="Horizontal" Spacing="6">
           <v:IconView Data="{StaticResource Icon.calendar}" Width="14" Height="14" />
           <TextBlock Text="{Binding DateText}" Classes="muted" VerticalAlignment="Center" />
@@ -70,9 +71,9 @@
           <TextBlock Text="{Binding TimeText}" Classes="muted" VerticalAlignment="Center" />
         </StackPanel>
       </StackPanel>
-      <!-- many tags scroll instead of pushing the conversation out -->
-      <ScrollViewer Grid.Column="1" MaxHeight="56">
-        <WrapPanel>
+      <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top">
+        <!-- many tags scroll instead of pushing the conversation out; the box stays in sight -->
+        <ScrollViewer MaxHeight="56">
           <ItemsControl ItemsSource="{Binding Tags}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -90,11 +91,11 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <AutoCompleteBox Classes="newtag" Text="{Binding NewTag, Mode=TwoWay}" ItemsSource="{Binding KnownTags}" FilterMode="Contains"
-                           MinimumPrefixLength="1" PlaceholderText="{l:T tag.add}" KeyDown="OnTagKey" ToolTip.Tip="{l:T tag.add.tip}" />
-        </WrapPanel>
-      </ScrollViewer>
-    </Grid>
+        </ScrollViewer>
+        <AutoCompleteBox Grid.Column="1" Classes="newtag" VerticalAlignment="Top" Text="{Binding NewTag, Mode=TwoWay}" ItemsSource="{Binding KnownTags}" FilterMode="Contains"
+                         MinimumPrefixLength="1" PlaceholderText="{l:T tag.add}" KeyDown="OnTagKey" ToolTip.Tip="{l:T tag.add.tip}" />
+      </Grid>
+    </WrapPanel>
 
     <!-- who spoke, and how much; folds away while the conversation is scrolled -->
     <StackPanel Spacing="4" Margin="0,2,0,0" IsVisible="{Binding ShowVoices}">
