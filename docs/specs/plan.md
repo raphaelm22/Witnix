@@ -50,9 +50,9 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 8 | Cabeçalho compacto, player fixo, tempo de fala (F4) | 2 | 2,3 | 7,9,10 | witnix | | M | done | 0 | | 8-cabecalho-compacto.md |
 | 9 | Atribuir pasta: modelo de dados, "Mover para...", Desfazer (F6 parte) | 2 | 1,4 | 7,8,10 | witnix | novo (D1) | M | done | 1 | | 9-atribuir-pasta.md |
 | 10 | Spike arraste em dois ListBox, publicado com NativeAOT | 2 | — | 7,8,9 | witnix | | P | done | 0 | | — |
-| 11 | Visão Pastas: alternância, dois painéis, divisor (F6) | 3 | 7,9,10 | 12,13 | witnix | | G | validate:local | 1 | | 11-visao-pastas.md |
-| 12 | Pastas no MCP (F9) | 3 | 9 | 11,13 | witnix | | P | todo | 0 | | |
-| 13 | Busca global Ctrl+K: títulos, notas, tags, agrupada (F11) | 3 | 4,9 | 11,12 | witnix | | M | todo | 0 | | |
+| 11 | Visão Pastas: alternância, dois painéis, divisor (F6) | 3 | 7,9,10 | 12,13 | witnix | | G | integrate | 1 | | 11-visao-pastas.md |
+| 12 | Pastas no MCP (F9) | 3 | 9 | 11,13 | witnix | | P | code | 0 | | 12-pastas-mcp.md |
+| 13 | Busca global Ctrl+K: títulos, notas, tags, agrupada (F11) | 3 | 4,9 | 11,12 | witnix | | M | code | 0 | | 13-busca-global.md |
 | 14 | Lote e menus: Mover, Tag, Excluir (F8 parte) | 4 | 6,7,9 | — | witnix | | M | todo | 0 | | |
 | 15 | Gerir pastas: subpastas, renomear, mover, apagar (F7) | 4 | 11 | — | witnix | | M | todo | 0 | | |
 | 16 | Lupa: filtrar a lista por pasta, título, pessoas, tags (F10) | 4 | 4,7,11 | — | witnix | | M | todo | 0 | | |
@@ -103,3 +103,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-13 PR #54 (itens 6 e 9) integrado na main.
 - 2026-12-13 item 11, loop 1: o Excluir do cabeçalho podia excluir outra gravação que não a aberta.
 - 2026-12-13 item 11: melhorias da Íris (nova pasta, puxador, dicas) revisadas sem defeito (964b10d, 9/10 linhas de Host cobertas). Busca cortada em 960 px fica para o item 18.
+- 2026-12-13 item 11: PR #55 aberto. Itens 12 e 13 iniciados em paralelo.
