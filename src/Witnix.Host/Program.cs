@@ -22,7 +22,7 @@ var paths = new AppPaths(home);
 HostLog.Init(paths.Logs);
 Witnix.Audio.CaptureLog.Write = m => HostLog.Write("capture: " + m);
 HostLog.Write($"host started, version {HostService.AppVersion}");
-var core = new HostCore(paths, new CredentialManagerSecretStore(), exit);
+var core = new HostCore(paths, new CredentialManagerSecretStore(), exit) { RecycleBin = new WindowsRecycleBin() };
 
 var workerPath = Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe");
 await using var worker = new WorkerSupervisor(workerPath, home is null ? [] : ["--home", home]);

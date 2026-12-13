@@ -43,6 +43,24 @@ public sealed class RecordingMetadata(JsonObject node)
         tags.Select(t => t.Trim().TrimStart('#').Trim()).Where(t => t.Length > 0)
             .DistinctBy(t => t, StringComparer.CurrentCultureIgnoreCase).ToList();
 
+    /// The virtual folder the recording is in (null: none). Only this app writes it.
+    public FolderPath? Folder
+    {
+        get => FolderPath.Parse(StoredFolder);
+        set => StoredFolder = value?.ToString();
+    }
+
+    /// The "folder" text as it is in the file, for putting it back.
+    public string? StoredFolder
+    {
+        get => Str("folder");
+        set
+        {
+            if (value is null) Node.Remove("folder");
+            else Node["folder"] = value;
+        }
+    }
+
     public DateTime? StartedAt => Date("started_at");
     public DateTime? StoppedAt => Date("stopped_at");
     public double? Duration => Node["duration"] is JsonValue v && v.TryGetValue<double>(out var d) ? d : null;

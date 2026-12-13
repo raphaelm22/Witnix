@@ -36,6 +36,7 @@ public class HostApiTests : IDisposable
     public void A_recording_with_a_read_only_file_is_deleted()
     {
         var core = Core();
+        core.SaveSettings(new AppSettings { Output = { Directory = Recordings } });
         var dir = Directory.CreateDirectory(Path.Combine(Recordings, "recording_20261210_100125")).FullName;
         var rec = new RecordingFolder(dir);
         rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 10, 10, 1, 25)));
@@ -45,7 +46,7 @@ public class HostApiTests : IDisposable
         Directory.CreateDirectory(Path.Combine(dir, "sub"));
         File.WriteAllText(Path.Combine(dir, "sub", "a.txt"), "x");
 
-        core.Delete([dir]);
+        core.DeletePermanently([dir]);
 
         Assert.False(Directory.Exists(dir));
     }

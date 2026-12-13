@@ -16,6 +16,21 @@
           <TextBlock Text="{Binding Item.Badge}" />
         </StackPanel>
       </Border>
+      <!-- where it is; a click moves it -->
+      <Button Grid.Column="1" x:Name="FolderButton" Classes="ghost" Height="28" Padding="6,0" HorizontalAlignment="Left" Click="OnMove"
+              IsVisible="{Binding Item.FolderText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <!-- a long path is cut in the button: the tip says it whole -->
+        <ToolTip.Tip>
+          <StackPanel Spacing="2">
+            <TextBlock Text="{Binding Item.FolderText}" />
+            <TextBlock Text="{l:T folder.move.tip}" Classes="muted" />
+          </StackPanel>
+        </ToolTip.Tip>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+          <v:IconView Data="{StaticResource Icon.folder}" Width="14" Height="14" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{Binding Item.FolderText}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </Grid>
+      </Button>
       <Button Grid.Column="2" Classes="ghost" Height="28" Padding="8,0" Click="OnContinueRecording" ToolTip.Tip="{l:T recording.continue.tip}" IsVisible="{Binding CanContinue}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <v:IconView Data="{StaticResource Icon.record}" FillData="{StaticResource Icon.record.Fill}" Width="14" Height="14" Foreground="{DynamicResource Record}" />

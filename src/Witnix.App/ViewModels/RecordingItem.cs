@@ -140,6 +140,9 @@ public sealed partial class RecordingItem(string directory) : ListEntry
     /// The row's second line: "10:30 · 42 min", as much of the date as its heading leaves out.
     [ObservableProperty] public partial string Meta { get; set; } = "";
 
+    /// The folder as the header says it; empty while the metadata was never read.
+    [ObservableProperty] public partial string FolderText { get; set; } = "";
+
     [ObservableProperty] public partial string TagsText { get; set; } = "";
 
     /// Everything the row may cut: its tooltip.
@@ -168,6 +171,9 @@ public sealed partial class RecordingItem(string directory) : ListEntry
 
     /// When its last part stopped: Start soon after offers to continue it.
     public DateTime? StoppedAt { get; private set; }
+
+    /// The virtual folder it is in, as last read; null when none (or never read).
+    public FolderPath? Folder => Data?.Metadata?.Folder;
 
     /// More than one: the meeting was paused and continued.
     public int Parts { get; private set; } = 1;
@@ -245,6 +251,7 @@ public sealed partial class RecordingItem(string directory) : ListEntry
             Describe();
             return;
         }
+        FolderText = meta.Folder?.Display ?? Tr.Get("folder.none");
         DurationSeconds = meta.Duration ?? 0;
         StoppedAt = meta.IsOpen ? null : meta.StoppedAt;
         Parts = meta.Parts.Count;

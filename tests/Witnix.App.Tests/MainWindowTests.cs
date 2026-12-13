@@ -91,8 +91,41 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         Task.FromResult<IReadOnlyList<StatusCheck>>([new("check.mic", CheckLevel.Ok, "check.value", ["Headset"]), new("check.gpu", CheckLevel.Warning, "check.gpu.none", [])]);
     public Task RenameRecordingAsync(string d, string n, CancellationToken ct = default) { Calls.Add("rename " + n); return Task.CompletedTask; }
     public Task SetTagsAsync(string d, IReadOnlyList<string> t, CancellationToken ct = default) { Calls.Add("tags " + string.Join(",", t)); return Task.CompletedTask; }
+    public Exception? MoveError;
+    public int MoveFails;
+
+    /// As the Host: the folder goes to metadata.json and the recording is said to have changed.
+    public Task<FolderChange> MoveToFolderAsync(IReadOnlyList<string> dirs, string? folder, CancellationToken ct = default)
+    {
+        Calls.Add($"move {folder ?? "-"} {string.Join(",", dirs.Select(Path.GetFileName))}");
+        if (MoveError is { } e) return Task.FromException<FolderChange>(e);
+        var moved = dirs.Skip(MoveFails).Select(d => new FolderMove(d, SetFolder(d, folder))).ToList();
+        return Task.FromResult(new FolderChange(folder, moved, [], MoveFails));
+    }
+
+    public Task<int> UndoMoveAsync(FolderChange change, CancellationToken ct = default)
+    {
+        Calls.Add($"undo {change.Folder ?? "-"}");
+        foreach (var m in change.Moved) SetFolder(m.RecordingDirectory, m.PreviousFolder);
+        return Task.FromResult(0);
+    }
+
+    string? SetFolder(string dir, string? folder)
+    {
+        var rec = new RecordingFolder(dir);
+        var meta = rec.ReadMetadata()!;
+        var had = (string?)meta.Node["folder"];
+        if (folder is null) meta.Node.Remove("folder");
+        else meta.Node["folder"] = folder;
+        rec.WriteMetadata(meta);
+        RaiseChanged(dir);
+        return had;
+    }
+
     public Exception? DeleteError;
-    public Task DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); return DeleteError is { } e ? Task.FromException(e) : Task.CompletedTask; }
+    public DeleteResult Deletion = new([], []);
+    public Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); return DeleteError is { } e ? Task.FromException<DeleteResult>(e) : Task.FromResult(Deletion); }
+    public Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-permanently " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(new DeleteResult([], [])); }
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);
     public Exception? SaveFails;
     public Task SaveSettingsAsync(AppSettings s, CancellationToken ct = default) { if (SaveFails is { } e) return Task.FromException(e); Settings = s; Calls.Add("settings"); return Task.CompletedTask; }
@@ -546,6 +579,40 @@ public class MainWindowTests : IDisposable
 
         Assert.Equal("release", output.Calls[^1]);
         Assert.Contains("in use", vm.Error);
+        window.Close();
+    });
+
+    [Fact]
+    public Task What_cannot_be_recycled_is_deleted_only_when_asked_for_and_failures_are_shown() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var item = vm.SelectedItem!;
+        host.Deletion = new([item.Directory], ["recording_x: in use"]);
+
+        var left = await vm.DeleteAsync([item]);
+
+        Assert.Equal([item], left);
+        Assert.Contains("recording_x: in use", vm.Error);
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("delete-permanently"));
+
+        await vm.DeletePermanentlyAsync(left);
+        Assert.Contains("delete-permanently " + Path.GetFileName(item.Directory), host.Calls);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_recording_restored_to_the_folder_comes_back_when_the_window_is_looked_at_again() => Ui(async () =>
+    {
+        var (window, vm, _) = await OpenAsync();
+        var dir = vm.SelectedItem!.Directory;
+        var count = vm.Recordings.Count;
+        Directory.Move(dir, Path.Combine(Path.GetDirectoryName(dir)!, "away"));
+        await vm.ReloadIfFoldersChangedAsync();
+        Assert.Equal(count - 1, vm.Recordings.Count);
+
+        Directory.Move(Path.Combine(Path.GetDirectoryName(dir)!, "away"), dir);
+        await vm.ReloadIfFoldersChangedAsync();
+        Assert.Equal(count, vm.Recordings.Count);
         window.Close();
     });
 

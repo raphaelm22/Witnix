@@ -30,6 +30,8 @@ public sealed partial class MainWindow : Window
         // opened normal, CenterScreen has placed it; from then on it stays where the user puts it
         Opened += (_, _) => placed = WindowState == WindowState.Normal;
         Opened += async (_, _) => await ConnectAsync();
+        // restored from the Recycle Bin meanwhile?
+        Activated += async (_, _) => await (Vm?.ReloadIfFoldersChangedAsync() ?? Task.CompletedTask);
         Closing += OnClosing;
         Closed += async (_, _) =>
         {
@@ -490,7 +492,27 @@ public sealed partial class MainWindow : Window
         if (items.Count == 0) return;
         var message = items.Count == 1 ? Tr.Format("delete.one", items[0].Title) : Tr.Format("delete.many", items.Count);
         var confirm = new ConfirmWindow(Tr.Get("delete.title"), message, Tr.Get("delete.confirm"));
-        if (await confirm.ShowDialog<bool>(this)) await vm.DeleteAsync(items);
+        if (!await confirm.ShowDialog<bool>(this)) return;
+        var left = await vm.DeleteAsync(items);
+        if (left.Count == 0) return;
+        var forGood = left.Count == 1 ? Tr.Format("delete.permanent.one", left[0].Title) : Tr.Format("delete.permanent.many", left.Count);
+        var again = new ConfirmWindow(Tr.Get("delete.permanent.title"), forGood, Tr.Get("delete.permanent.confirm"));
+        if (await again.ShowDialog<bool>(this)) await vm.DeletePermanentlyAsync(left);
+    }
+
+    /// The recordings selected in the list, or the open one.
+    internal IReadOnlyList<RecordingItem> SelectedRecordings()
+    {
+        var items = this.FindDescendant<ListBox>("RecordingsList")?.SelectedItems?.OfType<RecordingItem>().ToList() ?? [];
+        return items.Count == 0 && Vm?.SelectedItem is { } one ? [one] : items;
+    }
+
+    /// "Move to…": asks where, then moves. The list's selection is taken before asking.
+    internal async Task MoveAsync(IReadOnlyList<RecordingItem> items)
+    {
+        if (Vm is not { } vm || items.Count == 0) return;
+        var dialog = new MoveWindow(new MoveViewModel(vm.Folders(), items.Count));
+        if (await dialog.ShowDialog<FolderOption?>(this) is { } chosen) await vm.MoveAsync(items, chosen.Destination);
     }
 
     async void OnSearchKey(object? sender, Avalonia.Input.KeyEventArgs e)

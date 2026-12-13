@@ -1,6 +1,6 @@
 ---
 title: Atribuir pasta ("Mover para...")
-status: in-progress
+status: done
 plan: docs/specs/plan.md#9
 ---
 
@@ -32,3 +32,22 @@ Cada gravação pode morar numa pasta virtual. Base das Pastas; utilizável ante
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Cobertura das linhas alteradas em Core/Host ≥80%.
+
+## Implementation notes
+- Core: `FolderPath` (`Parse` normaliza o que vem de arquivo; `TryCreate` recusa o que o usuário digita fora das regras) e
+  `FolderList` (leitura de `folders.json`; preso ou ilegível devolve null, não vazio). `RecordingMetadata.Folder`.
+- Host: `MoveToFolderAsync` / `UndoMoveAsync`; `folders.json` só é escrito pelo `RecordingStore`, sob o mesmo lock.
+  Contrato IPC 13 -> 14.
+- A pasta entra em `folders.json` antes do metadata. Preso: não é escrito e o mover acontece assim mesmo. Corrompido: vira
+  `folders.json.bak` antes de se gravar um novo. Se nada foi movido, a pasta recém-criada sai da lista.
+- Desfazer só devolve o que ainda está no destino (um mover posterior fica) e repõe o texto antigo de `folder` como estava;
+  valor que não era texto não é reposto. Rodar duas vezes não muda nada. Falha parcial é avisada e o Desfazer não fica
+  disponível de novo (UI sem retry).
+- "/" separa níveis no nome digitado; `\` é recusado, com a explicação, sem apagar o que foi digitado.
+- "Mover para..." é uma janela própria, com a lista de pastas tirada no momento em que abre. Pelo cabeçalho move a gravação
+  aberta; pelo menu da linha, as selecionadas. O aviso some sozinho em 8 s.
+- Metadata nunca lido: o cabeçalho não mostra a linha da pasta (não lido não é ausente).
+- Teste existente alterado: `The_menu_of_a_row_acts_on_the_selected_recording` passa a esperar "Mover para..." e "Excluir"
+  habilitados com várias selecionadas (antes só "Excluir"). `FakeHost` ganhou os dois métodos novos.
+- Verification: build Release sem avisos; 540 testes, 0 falhas, 21 ignorados. Linhas alteradas em Core/Host: 98,5% (130/132),
+  medido antes do último ajuste de tooltip (só App). Sem testes de GPU. Publicação NativeAOT não verificada.

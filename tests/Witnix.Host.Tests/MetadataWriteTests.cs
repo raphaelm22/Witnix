@@ -205,7 +205,7 @@ public sealed class MetadataWriteTests : IDisposable
         {
             joining = core.TryJoinPendingPartAsync(rec.Directory);
             Assert.True(SpinWait.SpinUntil(() => Joined(combined), TimeSpan.FromSeconds(30)));
-            if (wholeFolder) core.Delete([rec.Directory]);
+            if (wholeFolder) core.DeletePermanently([rec.Directory]);
             else RecordingStore.Delete(rec.Directory);
         });
 

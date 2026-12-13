@@ -1,6 +1,6 @@
 ---
 title: Excluir para a Lixeira
-status: in-progress
+status: done
 plan: docs/specs/plan.md#6
 ---
 
@@ -32,3 +32,8 @@ Excluir uma gravação manda a pasta inteira para a Lixeira do Windows; dá para
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Cobertura das linhas alteradas em Core/Host ≥80%. Publish NativeAOT.
+
+## Implementation Notes
+Adiado (revisão):
+- Com um `metadata.json` corrompido, a lista pode ser relida a cada ativação da janela.
+- O sucesso no Shell real não tem teste automatizado (conferido à mão uma vez; restaurar pelo Explorer, não).
