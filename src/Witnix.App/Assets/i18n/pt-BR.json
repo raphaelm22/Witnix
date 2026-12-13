@@ -539,5 +539,7 @@
   "error.tree.list": "A lista de pastas está em uso: “{0}” continua nela.",
   "text.cut": "Recortar",
   "text.copy": "Copiar",
-  "text.paste": "Colar"
+  "text.paste": "Colar",
+  "error.tree.undo_list": "Desfazer incompleto em “{0}”: a lista de pastas está em uso. Use “Tentar de novo”.",
+  "folder.undo_partial": "“{0}” foi desfeita só em parte"
 }

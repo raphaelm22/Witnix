@@ -116,8 +116,8 @@ public partial interface IHostApi
     /// Removes a folder, never a recording: what is in it goes up to its parent.
     Task<FolderTreeChange> RemoveFolderAsync(string folder, CancellationToken ct = default);
 
-    /// Takes one of the two back. Returns how many recordings could not be written.
-    Task<int> UndoFolderChangeAsync(FolderTreeChange change, CancellationToken ct = default);
+    /// Takes one of the two back. Running it again completes a partial one.
+    Task<FolderUndo> UndoFolderChangeAsync(FolderTreeChange change, CancellationToken ct = default);
 
     /// Sends each recording's folder to the Windows Recycle Bin. One that cannot go there is left
     /// as it is and returned in NeedsConfirmation; one that fails does not stop the others.
@@ -265,7 +265,10 @@ public sealed record FolderTreeMove(string RecordingDirectory, string? PreviousF
 /// ListNotUpdated: folders.json could not be written at the end, so the old folder stays in it.
 public sealed record FolderTreeChange(FolderOutcome Outcome, IReadOnlyList<FolderTreeMove> Moved,
     IReadOnlyList<string> AddedFolders, IReadOnlyList<string> RemovedFolders, int Failed = 0,
-    IReadOnlyList<string>? Unreadable = null, bool ListNotUpdated = false);
+    IReadOnlyList<string>? Unreadable = null, bool ListNotUpdated = false, string? Source = null);
+
+/// What taking a change back could not do: the recordings not written, and folders.json.
+public sealed record FolderUndo(int Failed, bool ListNotUpdated = false);
 
 public sealed record VoiceProfileInfo(string Name, int Recordings);
 

@@ -151,7 +151,8 @@ sealed partial class HostCore
                     return true;
                 });
             }
-            return new FolderTreeChange(FolderOutcome.Done, moved, added, removed, failed, ListNotUpdated: listNotUpdated);
+            return new FolderTreeChange(FolderOutcome.Done, moved, added, removed, failed, ListNotUpdated: listNotUpdated,
+                Source: remove ? null : source.ToString());
         });
         foreach (var move in change.Moved) NotifyRecordingChanged(move.RecordingDirectory);
         return change;
@@ -159,10 +160,10 @@ sealed partial class HostCore
         static FolderTreeChange Refused(FolderOutcome why) => new(why, [], [], []);
     }
 
-    public int UndoFolderChange(FolderTreeChange change)
+    public FolderUndo UndoFolderChange(FolderTreeChange change)
     {
         var restored = new List<string>();
-        var failed = RecordingStore.Exclusive(() =>
+        var undone = RecordingStore.Exclusive(() =>
         {
             var failed = 0;
             foreach (var (dir, previous, given) in change.Moved)
@@ -176,7 +177,8 @@ sealed partial class HostCore
                 })) failed++;
                 else if (back) restored.Add(dir);
             }
-            TryFolderList("restore", () =>
+            var source = FolderPath.Parse(change.Source);
+            var listed = TryFolderList("restore", () =>
             {
                 RecordingStore.EditFolderList(Settings.Output.Directory, (list, entries) =>
                 {
@@ -186,14 +188,15 @@ sealed partial class HostCore
                     foreach (var path in change.RemovedFolders)
                         if (!entries.Any(e => e is JsonValue v && v.TryGetValue<string>(out var s) && s == path))
                             entries.Add((JsonNode)JsonValue.Create(path)!);
-                    SetPending(list, p => change.AddedFolders.Contains(p.To.ToString()), null);
+                    // taken back, it is no longer to be completed: the name is a clash again
+                    SetPending(list, p => p.From.Equals(source), null);
                 });
                 return true;
             });
-            return failed;
+            return new FolderUndo(failed, ListNotUpdated: !listed);
         });
         foreach (var dir in restored) NotifyRecordingChanged(dir);
-        return failed;
+        return undone;
     }
 
     // "pending" in folders.json: the renames and moves started and not finished, so that asking

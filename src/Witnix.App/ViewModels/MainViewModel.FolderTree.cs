@@ -108,17 +108,18 @@ public sealed partial class MainViewModel
         return Folders().FirstOrDefault(destination.Equals);
     }
 
-    public string MoveFolderQuestion(FolderPath folder, FolderPath? into)
+    /// What to ask before the move, and whether a yes to it is a yes to merging.
+    public (string Text, bool Merge) MoveFolderQuestion(FolderPath folder, FolderPath? into)
     {
         var text = Tr.Format("folder.move.confirm", folder.Display, Under(folder, into).Display, FolderContents(folder));
-        return Clash(folder, into) is { } same ? text + "\n\n" + Tr.Format("folder.merge", same.Display) : text;
+        return Clash(folder, into) is { } same ? (text + "\n\n" + Tr.Format("folder.merge", same.Display), true) : (text, false);
     }
 
-    /// The question was answered: a folder of the same name there is merged with.
-    public Task MoveFolderAsync(FolderPath folder, FolderPath? into)
+    /// The question was answered: `merge` is what it said, not what is there by now.
+    public Task MoveFolderAsync(FolderPath folder, FolderPath? into, bool merge)
     {
         var destination = Under(folder, into);
-        return RelocateAsync(folder, destination, merge: Clash(folder, into) is not null,
+        return RelocateOrSayAsync(folder, destination, merge,
             Tr.Format("folder.moved_folder", folder.Display, destination.Display));
     }
 
@@ -141,10 +142,13 @@ public sealed partial class MainViewModel
     // by someone else meanwhile is not merged with unasked
     Task<FolderOutcome?> RelocateAsync(FolderPath folder, FolderPath destination, bool merge, string done) => ReshapeAsync(folder, destination,
         () => host.RelocateFolderAsync(folder.ToString(), destination.ToString(), merge),
-        async () =>
-        {
-            if (await RelocateAsync(folder, destination, merge, done) == FolderOutcome.Exists) Error = Tr.Get("folder.exists");
-        }, done);
+        () => RelocateOrSayAsync(folder, destination, merge, done), done);
+
+    // where there is no row to say it in
+    async Task RelocateOrSayAsync(FolderPath folder, FolderPath destination, bool merge, string done)
+    {
+        if (await RelocateAsync(folder, destination, merge, done) == FolderOutcome.Exists) Error = Tr.Get("folder.exists");
+    }
 
     /// Asks the Host and says what came of it. Null: it could not be asked.
     async Task<FolderOutcome?> ReshapeAsync(FolderPath folder, FolderPath? to, Func<Task<FolderTreeChange>> ask, Func<Task> again, string done)
@@ -189,14 +193,35 @@ public sealed partial class MainViewModel
         if (!changed && !partial) return change.Outcome;
 
         Notify(!changed ? Tr.Format("folder.unchanged", folder.Display) : partial ? Tr.Format("folder.partial", folder.Display) : done,
-            undo: !changed ? null : async () =>
-            {
-                var failed = await host.UndoFolderChangeAsync(change);
-                foreach (var path in open) expanded.Add(path);
-                return failed;
-            },
+            undo: !changed ? null : () => UndoTreeAsync(folder, change, open),
             retry: partial ? again : null);
         return change.Outcome;
+    }
+
+    /// Takes a change back. With the list not written it says so and offers it again, which
+    /// completes it. Returns how many recordings could not be written.
+    async Task<int> UndoTreeAsync(FolderPath folder, FolderTreeChange change, IReadOnlyList<FolderPath> open)
+    {
+        var undone = await host.UndoFolderChangeAsync(change);
+        foreach (var path in open) expanded.Add(path);
+        if (FoldersView) RebuildEntries();
+        if (undone.ListNotUpdated)
+        {
+            Error = Tr.Format("error.tree.undo_list", folder.Display);
+            Notify(Tr.Format("folder.undo_partial", folder.Display), retry: async () =>
+            {
+                try
+                {
+                    var failed = await UndoTreeAsync(folder, change, open);
+                    if (failed > 0) Error = Tr.Plural("error.move_some", failed);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    Error = Tr.Format("error.tree", folder.Display, e.Message);
+                }
+            });
+        }
+        return undone.Failed;
     }
 
     string NameOf(string directory) =>

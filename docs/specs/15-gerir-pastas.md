@@ -33,3 +33,4 @@ A árvore de pastas é gerida pelo app (F7). O risco a evitar é agir sobre a pa
 - Escolhas de UI: nova subpasta usa o diálogo do "+" (com o caminho da mãe no título); mover pede confirmação depois de escolher o destino; renomear não pede (a linha é a própria pasta).
 - `Delete` numa pasta agora abre a confirmação de apagar a pasta (antes não fazia nada).
 - AC8: o tema Fluent lê `StringTextFlyout{Cut,Copy,Paste}Text`; os recursos do app vencem os do tema.
+- Revisão (loop 1): o Desfazer devolve `FolderUndo` e avisa quando `folders.json` não pôde ser escrito ("Tentar de novo" conclui); desfazer limpa o `pending` da origem; o mover usa o `merge` dito na confirmação.

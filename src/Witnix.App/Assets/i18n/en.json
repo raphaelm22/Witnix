@@ -539,5 +539,7 @@
   "error.tree.list": "The folder list is in use: “{0}” is still in it.",
   "text.cut": "Cut",
   "text.copy": "Copy",
-  "text.paste": "Paste"
+  "text.paste": "Paste",
+  "error.tree.undo_list": "Undo of “{0}” is incomplete: the folder list is in use. Use “Try again”.",
+  "folder.undo_partial": "“{0}” was only partly undone"
 }

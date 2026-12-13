@@ -109,8 +109,9 @@ public sealed partial class SidebarView : UserControl
         var folder = row.Path; // the row may be another by the time the questions are answered
         var picker = new MoveWindow(new MoveViewModel(folder, vm.MoveTargets(folder), vm.FolderContents(folder)));
         if (await picker.ShowDialog<FolderOption?>(window) is not { } chosen) return;
-        var confirm = new ConfirmWindow(Tr.Get("folder.move.confirm.title"), vm.MoveFolderQuestion(folder, chosen.Destination), Tr.Get("folder.move.confirm.yes"));
-        if (await confirm.ShowDialog<bool>(window)) await vm.MoveFolderAsync(folder, chosen.Destination);
+        var (question, merge) = vm.MoveFolderQuestion(folder, chosen.Destination);
+        var confirm = new ConfirmWindow(Tr.Get("folder.move.confirm.title"), question, Tr.Get("folder.move.confirm.yes"));
+        if (await confirm.ShowDialog<bool>(window)) await vm.MoveFolderAsync(folder, chosen.Destination, merge);
     }
 
     void OnDeleteFolder(object? sender, RoutedEventArgs e)

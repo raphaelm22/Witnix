@@ -177,8 +177,8 @@ public sealed class ManageFolderTests : IDisposable
         List("P/Some/Vazia");
         var change = core.RemoveFolder("P/Some");
 
-        Assert.Equal(0, core.UndoFolderChange(change));
-        Assert.Equal(0, core.UndoFolderChange(change));
+        Assert.Equal(new FolderUndo(0), core.UndoFolderChange(change));
+        Assert.Equal(new FolderUndo(0), core.UndoFolderChange(change));
 
         Assert.Equal("P/Some", Stored(a));
         Assert.Equal("P/Some/Filha", Stored(b));
@@ -198,6 +198,39 @@ public sealed class ManageFolderTests : IDisposable
         Assert.Equal("Outra", Stored(a));
         Assert.Equal("Um", Stored(b));
         Assert.Contains("Um", Listed());
+    }
+
+    [Fact]
+    public void Undo_says_when_the_list_could_not_be_put_back_and_again_completes_it()
+    {
+        var a = Make("a", "Um");
+        List("Um/Vazia");
+        var change = core.RelocateFolder("Um", "Dois", merge: false);
+        FolderUndo held;
+        using (new FileStream(ListFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            held = core.UndoFolderChange(change);
+
+        Assert.Equal(new FolderUndo(0, ListNotUpdated: true), held);
+        Assert.Equal("Um", Stored(a));
+
+        Assert.Equal(new FolderUndo(0), core.UndoFolderChange(change));
+        Assert.Equal(["Um/Vazia"], Listed());
+    }
+
+    [Fact]
+    public void Undoing_a_merge_that_stopped_halfway_leaves_the_name_a_clash_again()
+    {
+        string a = Make("a", "Um"), b = Make("b", "Um");
+        Make("c", "Dois");
+        List("Um", "Dois");
+        FolderTreeChange change;
+        using (Held(b, FileShare.Read))
+            change = core.RelocateFolder("Um", "Dois", merge: true);
+
+        core.UndoFolderChange(change);
+
+        Assert.Equal("Um", Stored(a));
+        Assert.Equal(FolderOutcome.Exists, core.RelocateFolder("Um", "Dois", merge: false).Outcome);
     }
 
     [Theory]
@@ -316,7 +349,7 @@ public sealed class ManageFolderTests : IDisposable
         var renamed = await api.RelocateFolderAsync("Um", "Dois", false, ct);
         Assert.Equal(FolderOutcome.Done, renamed.Outcome);
         Assert.Equal([new FolderTreeMove(a, "Um", "Dois")], renamed.Moved);
-        Assert.Equal(0, await api.UndoFolderChangeAsync(renamed, ct));
+        Assert.Equal(new FolderUndo(0), await api.UndoFolderChangeAsync(renamed, ct));
         Assert.Equal("Um", Stored(a));
 
         var removed = await api.RemoveFolderAsync("Um", ct);

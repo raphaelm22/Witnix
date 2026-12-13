@@ -145,12 +145,15 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.FromResult(Reshape(from, from.Parent));
     }
 
-    public Task<int> UndoFolderChangeAsync(FolderTreeChange change, CancellationToken ct = default)
+    public Queue<FolderUndo> UndoAnswers = new();
+
+    public Task<FolderUndo> UndoFolderChangeAsync(FolderTreeChange change, CancellationToken ct = default)
     {
         Calls.Add("undo-folder");
+        if (UndoAnswers.TryDequeue(out var answer)) return Task.FromResult(answer);
         foreach (var m in change.Moved) SetFolder(m.RecordingDirectory, m.PreviousFolder);
         ListFolders(Listed().Except(change.AddedFolders).Concat(change.RemovedFolders));
-        return Task.FromResult(0);
+        return Task.FromResult(new FolderUndo(0));
     }
 
     IEnumerable<string> Listed() => (FolderList.TryRead(Settings.Output.Directory) ?? []).Select(f => f.ToString());

@@ -237,13 +237,14 @@ public class ManageFoldersViewTests : IDisposable
 
         // its child makes it two levels: not into "Produto/Acme", not where it is
         Assert.Equal([null, "Produto"], vm.MoveTargets(acme).Select(f => f?.ToString()));
-        var question = vm.MoveFolderQuestion(acme, FolderPath.Parse("Produto"));
+        var (question, merge) = vm.MoveFolderQuestion(acme, FolderPath.Parse("Produto"));
+        Assert.True(merge);
         Assert.Contains("De: Clientes › Acme", question);
         Assert.Contains("Para: Produto › Acme", question);
         Assert.Contains("2 gravações e 1 subpasta", question);
         Assert.Contains("mescladas", question);
 
-        await vm.MoveFolderAsync(acme, FolderPath.Parse("Produto"));
+        await vm.MoveFolderAsync(acme, FolderPath.Parse("Produto"), merge);
         Run();
 
         Assert.Contains("relocate Clientes/Acme > Produto/Acme merge", host.Calls);
@@ -274,6 +275,51 @@ public class ManageFoldersViewTests : IDisposable
         confirm.Close(true);
         Run();
         Assert.Contains("relocate Clientes/Acme > Acme", host.Calls);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_folder_made_there_after_the_question_is_not_merged_with() => Ui(async () =>
+    {
+        Library();
+        var (window, vm, host) = await OpenAsync();
+        var acme = FolderPath.Parse("Clientes/Acme")!;
+        var (question, merge) = vm.MoveFolderQuestion(acme, FolderPath.Parse("Produto"));
+        Assert.False(merge);
+        Assert.DoesNotContain("mescladas", question);
+        File.WriteAllText(Path.Combine(root, FolderList.FileName), """{"folders":["Clientes","Produto/Acme"]}""");
+
+        await vm.MoveFolderAsync(acme, FolderPath.Parse("Produto"), merge);
+        Run();
+
+        Assert.Contains("relocate Clientes/Acme > Produto/Acme", host.Calls);
+        Assert.Equal("Já existe uma pasta com esse nome aqui", vm.Error);
+        Assert.Equal("Clientes/Acme", Stored(Path.Combine(root, "recording_20260903_090000")));
+        Assert.Null(vm.MoveNotice);
+        window.Close();
+    });
+
+    [Fact]
+    public Task An_undo_that_could_not_write_the_list_is_said_and_can_be_tried_again() => Ui(async () =>
+    {
+        Library();
+        var (window, vm, host) = await OpenAsync();
+        await vm.DeleteFolderAsync(FolderPath.Parse("Produto")!);
+        host.UndoAnswers.Enqueue(new FolderUndo(0, ListNotUpdated: true));
+
+        await vm.UndoMoveCommand.ExecuteAsync(null);
+        Run();
+
+        Assert.Contains("lista de pastas", vm.Error);
+        Assert.True(In<Button>(window, "RetryButton").IsVisible);
+        Assert.False(vm.CanUndoMove);
+
+        await vm.RetryCommand.ExecuteAsync(null);
+        Run();
+
+        Assert.Equal(2, host.Calls.Count(c => c == "undo-folder"));
+        Assert.Null(vm.Error);
+        Assert.Contains("Produto", Folders(vm));
         window.Close();
     });
 
