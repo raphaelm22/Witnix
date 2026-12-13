@@ -227,7 +227,10 @@ public class MainWindowPartsTests : IDisposable
         await vm.SearchCommand.ExecuteAsync(null);
         Dispatcher.UIThread.RunJobs();
         var results = Find<ListBox>(window, l => l.Name == "ResultsList");
-        results.SelectedItem = vm.SearchResults.First(r => r.RecordingTitle == "Daily");
+        Dispatcher.UIThread.RunJobs();
+        results.GetVisualDescendants().OfType<Button>()
+            .First(b => b.DataContext is SearchGroup { RecordingTitle: "Daily" })
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("Daily", vm.SelectedItem!.Title);
         window.Close();

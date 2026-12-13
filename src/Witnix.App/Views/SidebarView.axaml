@@ -177,23 +177,51 @@
         </Grid>
       </Grid>
 
-      <ListBox Grid.Row="2" x:Name="ResultsList" Classes="plain" ItemsSource="{Binding SearchResults}" IsVisible="{Binding ShowingResults}"
-               SelectionChanged="OnResultSelected" Padding="0,4,0,12">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="vm:SearchResult">
-            <Border Classes="card fadein" CornerRadius="8" Margin="12,4" Padding="12">
-              <StackPanel Spacing="4">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Text="{Binding RecordingTitle}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="1" Text="{Binding Time}" Classes="mono" />
-                </Grid>
-                <TextBlock Text="{Binding Hit.Text}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" FontSize="13" LineHeight="20"
-                           Foreground="{DynamicResource TextMuted}" />
-              </StackPanel>
-            </Border>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+      <!-- the search: what was found, by meeting; a click opens it there -->
+      <Grid Grid.Row="2" RowDefinitions="Auto,*" IsVisible="{Binding ShowingResults}">
+        <StackPanel Margin="12,4,12,0" Spacing="4">
+          <ToggleButton x:Name="ScopeChip" Classes="scope" HorizontalAlignment="Left" Margin="8,0"
+                        IsChecked="{Binding ScopeOnly}" IsVisible="{Binding HasScope}" Content="{Binding ScopeText}" />
+          <TextBlock Text="{Binding SearchNotice}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="12,0"
+                     IsVisible="{Binding SearchNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+        <ListBox Grid.Row="1" x:Name="ResultsList" Classes="plain found" ItemsSource="{Binding SearchResults}" Padding="0,4,0,12"
+                 KeyboardNavigation.TabNavigation="Continue" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SearchGroup">
+              <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Margin="12,0" Padding="0,6">
+                <StackPanel>
+                  <Button Classes="found" Click="OnGroupResult">
+                    <StackPanel Spacing="2">
+                      <v:HighlightText Parts="{Binding TitleParts}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource Text}" />
+                      <TextBlock Text="{Binding Meta}" FontSize="11.5" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextFaint}" />
+                    </StackPanel>
+                  </Button>
+                  <ItemsControl ItemsSource="{Binding Hits}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:SearchResult">
+                        <Button Classes="found" Click="OnResult">
+                          <Grid ColumnDefinitions="46,*" ColumnSpacing="8">
+                            <TextBlock Text="{Binding Where}" Classes="mono" FontSize="11" />
+                            <v:HighlightText Grid.Column="1" Parts="{Binding Parts}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                                             FontSize="12" LineHeight="18" Foreground="{DynamicResource TextMuted}" />
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Row="1" Margin="24,8,24,0" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding NothingFound}">
+          <TextBlock Text="{Binding NothingFoundTitle}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+          <TextBlock Text="{l:T search.none.hint}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+          <Button Content="{l:T search.clear}" Command="{Binding ClearSearchCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Grid>
 
       <!-- the user's tags: a click shows only their recordings; the divider gives them more room -->
       <GridSplitter Grid.Row="3" x:Name="TagsSplit" Classes="panes" ResizeDirection="Rows" Focusable="True" IsVisible="{Binding ShowingTagsSplit}"

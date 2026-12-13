@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        TopSearch.SizeChanged += (_, e) => FitSearch(e.NewSize.Width);
         // opened normal, CenterScreen has placed it; from then on it stays where the user puts it
         Opened += (_, _) => placed = WindowState == WindowState.Normal;
         Opened += async (_, _) => await ConnectAsync();
@@ -523,10 +524,26 @@ public sealed partial class MainWindow : Window
         if (await dialog.ShowDialog<FolderOption?>(this) is { } chosen) await vm.MoveAsync(items, chosen.Destination);
     }
 
+    // in a narrow box the smart search button is its icon alone, so that the placeholder is whole
+    const double NarrowSearch = 420;
+
+    void FitSearch(double width)
+    {
+        var narrow = width < NarrowSearch;
+        ByMeaningText.IsVisible = !narrow;
+        SearchBox.Padding = new Avalonia.Thickness(36, 8, narrow ? 38 : 136, 8);
+        TopSearch.Margin = new Avalonia.Thickness(0, 0, narrow ? 12 : 24, 0);
+    }
+
     async void OnSearchKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Key == Avalonia.Input.Key.Enter && Vm is { } vm) await vm.SearchCommand.ExecuteAsync(null);
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.ClearSearchCommand.Execute(null);
+        if (e.Key == Avalonia.Input.Key.Down && Vm is { ShowingResults: true })
+        {
+            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this).OfType<SidebarView>().FirstOrDefault()?.FocusResults();
+            e.Handled = true;
+        }
     }
 
     void OnTranscriptScrolled(object? sender, ScrollChangedEventArgs e)
@@ -570,7 +587,9 @@ public sealed partial class MainWindow : Window
         }
         if (e.Key == Avalonia.Input.Key.K)
         {
-            this.FindDescendant<TextBox>("SearchBox")?.Focus();
+            var box = this.FindDescendant<TextBox>("SearchBox");
+            box?.Focus();
+            box?.SelectAll(); // typing starts a new search; what was there is one arrow away
             e.Handled = true;
             return;
         }
