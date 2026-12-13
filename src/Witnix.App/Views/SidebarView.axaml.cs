@@ -45,6 +45,13 @@ public sealed partial class SidebarView : UserControl
             if (list.IsEffectivelyVisible && list.ItemsSource is IList<ListEntry> rows && rows.Contains(item)) list.ScrollIntoView(item);
     }, DispatcherPriority.Background);
 
+    void ScrollToFolder(FolderRow row) => Dispatcher.UIThread.Post(() => TreeList.ScrollIntoView(row), DispatcherPriority.Background);
+
+    async void OnNewFolder(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null && Vm is { } vm) await new NewFolderWindow(new NewFolderViewModel(vm.CreateFolderAsync)).ShowDialog(window);
+    }
+
     // an open pane never gets smaller than its heading and a row
     const double MinPane = 86;
     const double SplitStep = 0.05;
@@ -165,11 +172,13 @@ public sealed partial class SidebarView : UserControl
         {
             watched.PropertyChanged -= OnVmChanged;
             watched.RevealRequested -= ScrollToSelected;
+            watched.FolderRevealRequested -= ScrollToFolder;
         }
         watched = Vm;
         if (watched is null) return;
         watched.PropertyChanged += OnVmChanged;
         watched.RevealRequested += ScrollToSelected;
+        watched.FolderRevealRequested += ScrollToFolder;
         LayoutPanes();
         // once the lists have their rows: the library may be in already
         Dispatcher.UIThread.Post(Reflect);

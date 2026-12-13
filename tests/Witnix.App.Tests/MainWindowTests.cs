@@ -103,6 +103,19 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.FromResult(new FolderChange(folder, moved, [], MoveFails));
     }
 
+    public Exception? FolderError;
+
+    /// As the Host: the folder goes to folders.json.
+    public Task<string> CreateFolderAsync(string folder, CancellationToken ct = default)
+    {
+        Calls.Add("create " + folder);
+        if (FolderError is { } e) return Task.FromException<string>(e);
+        var path = Path.Combine(Settings.Output.Directory, FolderList.FileName);
+        var listed = (FolderList.TryRead(Settings.Output.Directory) ?? []).Select(f => f.ToString()).Append(folder).Distinct();
+        File.WriteAllText(path, $$"""{"folders":{{System.Text.Json.JsonSerializer.Serialize(listed)}}}""");
+        return Task.FromResult(folder);
+    }
+
     public Task<int> UndoMoveAsync(FolderChange change, CancellationToken ct = default)
     {
         Calls.Add($"undo {change.Folder ?? "-"}");

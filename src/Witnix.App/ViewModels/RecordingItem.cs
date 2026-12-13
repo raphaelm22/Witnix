@@ -39,6 +39,7 @@ public sealed partial class FolderRow(FolderPath path) : HeadingEntry
     public string Name => Path.Name;
     public string Tip => Path.Display;
     [ObservableProperty] public partial int Count { get; set; }
+    [ObservableProperty] public partial string CountTip { get; set; } = "";
 }
 
 /// A line of the tree that only says something: an empty folder.

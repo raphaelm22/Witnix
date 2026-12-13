@@ -50,6 +50,9 @@ public sealed partial class MainViewModel
     /// How many folders there are; how many recordings are in none.
     [ObservableProperty] public partial string FolderCount { get; set; } = "";
     [ObservableProperty] public partial string LooseCount { get; set; } = "";
+    [ObservableProperty] public partial string FolderCountTip { get; set; } = "";
+    [ObservableProperty] public partial string LooseCountTip { get; set; } = "";
+    public string TagCountTip => Tr.Plural("count.tags", TagFilters.Count);
     [ObservableProperty] public partial bool NoFolders { get; set; }
     [ObservableProperty] public partial string? LooseHint { get; set; }
 
@@ -64,6 +67,9 @@ public sealed partial class MainViewModel
 
     /// The open recording is to be scrolled to.
     public event Action? RevealRequested;
+
+    /// A folder just made is to be scrolled to.
+    public event Action<FolderRow>? FolderRevealRequested;
 
     /// The timeline's list is bound to this: while the folders show, its rows are gone and it
     /// must not take the selection with them.
@@ -160,6 +166,17 @@ public sealed partial class MainViewModel
         return SaveViewAsync();
     }
 
+    /// Makes an empty folder (or finds the one there is) and shows it, with the way to it open.
+    /// Throws when the Host cannot write the list.
+    public async Task CreateFolderAsync(FolderPath folder)
+    {
+        var made = FolderPath.Parse(await host.CreateFolderAsync(folder.Resolve(Folders()).ToString()))!;
+        Expand(made);
+        ShowRows();
+        if (folderRows.TryGetValue(made, out var row)) FolderRevealRequested?.Invoke(row);
+        await SaveViewAsync();
+    }
+
     [RelayCommand]
     void ToggleFolder(FolderRow row)
     {
@@ -246,6 +263,7 @@ public sealed partial class MainViewModel
             if (!folderRows.TryGetValue(path, out var row) || row.Path.ToString() != path.ToString()) folderRows[path] = row = new FolderRow(path);
             row.Depth = depth;
             row.Count = counts.GetValueOrDefault(path);
+            row.CountTip = Tr.Plural(children[path.ToString()].Any() ? "count.recordings_sub" : "count.recordings", row.Count);
             row.IsCollapsed = !expanded.Contains(path);
             rows.Add(row);
             if (row.IsCollapsed) return;
@@ -273,6 +291,8 @@ public sealed partial class MainViewModel
         loose = without;
         FolderCount = folders.Count.ToString(Tr.Culture);
         LooseCount = without.Count.ToString(Tr.Culture);
+        FolderCountTip = Tr.Plural("count.folders", folders.Count);
+        LooseCountTip = Tr.Plural("count.loose", without.Count);
         NoFolders = folders.Count == 0;
         LooseHint = without.Count > 0 || Recordings.Count == 0 ? null
             : Tr.Get(ActiveTag is null ? "folder.loose.empty" : "folder.loose.empty_tag");

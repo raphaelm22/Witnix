@@ -14,7 +14,7 @@ A barra lateral alterna entre "Linha do tempo" e "Pastas" sem entrar em configur
 ## Boundaries
 - `ListBox` com a árvore achatada em linhas; sem `TreeView`. Dois `ListBox` num `Grid` com `GridSplitter`.
 - A seleção tem um dono só (no ViewModel); os dois painéis a refletem.
-- Fora: renomear, mover, apagar e criar subpasta pela árvore (15), arrastar (17), lupa (16), barra de lote (14). A linha e o menu da gravação são os mesmos da Linha do tempo.
+- Fora: renomear, mover e apagar pasta (15), arrastar (17), lupa (16), barra de lote (14). A linha e o menu da gravação são os mesmos da Linha do tempo.
 - NativeAOT.
 
 ## Edge cases
@@ -29,6 +29,10 @@ A barra lateral alterna entre "Linha do tempo" e "Pastas" sem entrar em configur
 | Gravação nova ou movida | a árvore e as contagens se atualizam sem perder o que estava expandido nem a seleção |
 | Teclado | setas esquerda/direita recolhem/expandem pasta; Delete numa pasta não faz nada |
 | Área de tags (nos dois modos) | começa em 2 linhas; divisor como o dos painéis (arraste, setas, duplo clique/Enter volta às 2 linhas), altura lembrada; rolagem quando não couberem; lista e painéis nunca somem, inclusive em 960x600; sem tags, nem área nem divisor |
+| "+" no título "Pastas" | tooltip, teclado, não recolhe o painel; cria pasta vazia com o campo/validação do "Mover para..."; duplicada reaproveita e revela; expande o caminho e abre o painel; `folders.json` preso: avisa e mantém o digitado |
+| Sem nenhuma pasta | frase curta apontando o "+" e o "Mover para..." |
+| Divisores (painéis e tags) | puxador visível ao passar o mouse ou focar; cursor de redimensionar |
+| Contagens | tooltip diz o que contam (singular/plural) |
 | Título "Tags" | seta de recolher igual à dos painéis (clique e teclado), com contagem, nos dois modos; recolhida: só o título, sem divisor, espaço para a lista; lembrado; ao abrir volta à altura salva |
 
 ## Acceptance
@@ -47,6 +51,7 @@ A barra lateral alterna entre "Linha do tempo" e "Pastas" sem entrar em configur
 - Estado expandido das pastas vale só enquanto o app está aberto; fechadas por padrão.
 - Filtro por tag vale nos dois modos: contagens refletem o filtro, pastas sem resultado continuam listadas.
 - Contagem de "Pastas" = número de pastas (como no protótipo). Em Pastas saem "Todas as gravações" e o título da lista (só aparece com tag ativa).
-- Fora do protótipo nesta fatia: "Nova pasta"/"Recolher todas" no cabeçalho, botão do vazio (15) e textos que falam em arrastar (17).
+- Fora do protótipo nesta fatia: "Recolher todas" no cabeçalho, botão do vazio (15) e textos que falam em arrastar (17).
+- "Nova pasta": `IHostApi.CreateFolderAsync` (contrato 16) -> `HostCore.CreateFolder` -> `RecordingStore.AddFolder`; lista corrompida é posta de lado como no mover; janela `NewFolderWindow`.
 - Corrigido de passagem: o chevron de grupo recolhido não girava na Linha do tempo (o `RenderTransform` local vence o estilo); agora troca a geometria (`Icon.chevron-right`).
 - Tags: `UiSettings.TagsHeight` é a altura só das tags (72 = 2 linhas, mínimo 1 linha). Janela pequena mostra menos sem sobrescrever o escolhido; a lista guarda 120 px e os painéis seus mínimos (`SidebarView.FitTags`). Recolhida em `UiSettings.TagsCollapsed`; seta para cima no teto não salva. Testes em `TagsAreaTests.cs`.

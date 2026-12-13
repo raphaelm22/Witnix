@@ -63,7 +63,7 @@
             <v:IconView Classes="chevron" Width="13" Height="13" />
             <v:IconView Grid.Column="1" Data="{StaticResource Icon.folder}" Width="16" Height="16" />
             <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="3" Text="{Binding Count}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" x:Name="RowCount" Text="{Binding Count}" ToolTip.Tip="{Binding CountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
           </Grid>
         </Button>
       </Border>
@@ -134,13 +134,18 @@
       <Grid Grid.Row="2" x:Name="Panes" RowDefinitions="*,Auto,*" IsVisible="{Binding ShowingPanes}" Margin="0,8,0,0">
         <Grid RowDefinitions="Auto,*">
           <Border Classes="panehead">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
             <Button x:Name="FoldersPaneTitle" Classes="pane" Classes.collapsed="{Binding !FoldersPaneOpen}" Command="{Binding ToggleFoldersPaneCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <v:IconView Classes="chevron" Width="13" Height="13" />
                 <TextBlock Text="{l:T view.folders}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding FolderCount}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock x:Name="FolderCountText" Text="{Binding FolderCount}" ToolTip.Tip="{Binding FolderCountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <Button Grid.Column="1" x:Name="NewFolderButton" Classes="ghost icononly newfolder" Click="OnNewFolder" ToolTip.Tip="{l:T folder.new}">
+              <v:IconView Data="{StaticResource Icon.plus}" Width="14" Height="14" />
+            </Button>
+            </Grid>
           </Border>
           <ListBox Grid.Row="1" x:Name="TreeList" Classes="plain recordings tree" ItemsSource="{Binding TreeRows}" SelectionMode="Multiple"
                    IsVisible="{Binding FoldersPaneOpen}" KeyDown="OnRecordingsKey" Padding="0,0,0,8" />
@@ -161,7 +166,7 @@
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <v:IconView Classes="chevron" Width="13" Height="13" />
                 <TextBlock Text="{l:T folder.none}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding LooseCount}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock x:Name="LooseCountText" Text="{Binding LooseCount}" ToolTip.Tip="{Binding LooseCountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
           </Border>
@@ -200,7 +205,7 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
               <v:IconView Classes="chevron" Width="13" Height="13" />
               <TextBlock Text="{l:T tags.title}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding TagCount}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock x:Name="TagCountText" Text="{Binding TagCount}" ToolTip.Tip="{Binding TagCountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
           <ScrollViewer Grid.Row="1" x:Name="TagsScroll" Margin="12,0,0,0" IsVisible="{Binding TagsOpen}">

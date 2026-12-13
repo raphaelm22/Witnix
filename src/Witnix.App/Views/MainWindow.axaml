@@ -241,6 +241,12 @@
       <Setter Property="BorderThickness" Value="0,1,0,0" />
       <Setter Property="Padding" Value="12,4" />
     </Style>
+    <Style Selector="Button.newfolder">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
     <Style Selector="Border.panehead">
       <Setter Property="Padding" Value="12,0" />
       <Setter Property="Height" Value="30" />
@@ -266,14 +272,25 @@
       <Setter Property="Template">
         <ControlTemplate>
           <Border Background="{TemplateBinding Background}">
-            <Rectangle Name="line" Height="1" Fill="{DynamicResource Hairline}" VerticalAlignment="Center" />
+            <Panel>
+              <!-- neither takes the pointer: a double click must land twice on the same thing -->
+              <Rectangle Name="line" Height="1" Fill="{DynamicResource Hairline}" VerticalAlignment="Center" IsHitTestVisible="False" />
+              <!-- the handle, there while the divider can be moved -->
+              <Border Name="grip" IsHitTestVisible="False" Width="36" Height="5" CornerRadius="3" Background="{DynamicResource Accent}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Panel>
           </Border>
         </ControlTemplate>
       </Setter>
     </Style>
+    <Style Selector="GridSplitter.panes /template/ Border#grip">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <Style Selector="GridSplitter.panes:pointerover /template/ Rectangle#line, GridSplitter.panes:focus /template/ Rectangle#line">
-      <Setter Property="Height" Value="4" />
       <Setter Property="Fill" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="GridSplitter.panes:pointerover /template/ Border#grip, GridSplitter.panes:focus /template/ Border#grip">
+      <Setter Property="IsVisible" Value="True" />
     </Style>
 
     <!-- the sidebar's two views -->

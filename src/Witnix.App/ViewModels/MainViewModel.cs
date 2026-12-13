@@ -303,6 +303,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             OnPropertyChanged(nameof(HasTags));
             OnPropertyChanged(nameof(ShowingTagsSplit));
             OnPropertyChanged(nameof(TagCount));
+            OnPropertyChanged(nameof(TagCountTip));
         }
         if (ActiveTag is { } active && !TagFilters.Any(t => SameTag(t.Name, active))) ActiveTag = null;
         foreach (var t in TagFilters) t.IsActive = ActiveTag is { } a && SameTag(t.Name, a);
@@ -699,6 +700,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         UpdateQueueStatus();
         RebuildEntries();
         OnPropertyChanged(nameof(ListTitle));
+        OnPropertyChanged(nameof(TagCountTip));
         OnPropertyChanged(nameof(SourceSummary));
         FillSecondMicrophones();
         foreach (var a in Apps) a.Refresh();
