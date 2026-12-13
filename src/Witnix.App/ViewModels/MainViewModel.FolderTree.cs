@@ -199,7 +199,7 @@ public sealed partial class MainViewModel
     }
 
     /// Takes a change back. With the list not written it says so and offers it again, which
-    /// completes it. Returns how many recordings could not be written.
+    /// completes it. Returns how many recordings could not be written and are still to be told.
     async Task<int> UndoTreeAsync(FolderPath folder, FolderTreeChange change, IReadOnlyList<FolderPath> open)
     {
         var undone = await host.UndoFolderChangeAsync(change);
@@ -220,6 +220,9 @@ public sealed partial class MainViewModel
                     Error = Tr.Format("error.tree", folder.Display, e.Message);
                 }
             });
+            // both went wrong: one message, or the recordings' would hide why to try again
+            if (undone.Failed > 0) Error += " " + Tr.Plural("error.move_some", undone.Failed);
+            return 0;
         }
         return undone.Failed;
     }
