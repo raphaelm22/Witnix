@@ -483,12 +483,19 @@ public sealed partial class MainWindow : Window
     }
 
     /// Deletes every selected recording (Ctrl/Shift+click selects several), after asking.
-    internal async Task DeleteSelectedAsync()
+    internal Task DeleteSelectedAsync() => DeleteAsync(SelectedRecordings());
+
+    /// The header's "Delete": the open recording; with it, what else is selected only when it is
+    /// part of that selection (folded away, it is not).
+    internal Task DeleteOpenAsync()
+    {
+        var items = SelectedRecordings();
+        return DeleteAsync(Vm?.Selected?.Item is { } open && !items.Contains(open) ? [open] : items);
+    }
+
+    async Task DeleteAsync(IReadOnlyList<RecordingItem> items)
     {
         if (Vm is not { } vm) return;
-        var list = this.FindDescendant<ListBox>("RecordingsList");
-        var items = list?.SelectedItems?.OfType<RecordingItem>().ToList() ?? [];
-        if (items.Count == 0 && vm.SelectedItem is { } one) items = [one];
         if (items.Count == 0) return;
         var message = items.Count == 1 ? Tr.Format("delete.one", items[0].Title) : Tr.Format("delete.many", items.Count);
         var confirm = new ConfirmWindow(Tr.Get("delete.title"), message, Tr.Get("delete.confirm"));
@@ -500,10 +507,11 @@ public sealed partial class MainWindow : Window
         if (await again.ShowDialog<bool>(this)) await vm.DeletePermanentlyAsync(left);
     }
 
-    /// The recordings selected in the list, or the open one.
+    /// The recordings selected in the list (or in the two panes), or the open one.
     internal IReadOnlyList<RecordingItem> SelectedRecordings()
     {
-        var items = this.FindDescendant<ListBox>("RecordingsList")?.SelectedItems?.OfType<RecordingItem>().ToList() ?? [];
+        var items = Vm is { FoldersView: true } folders ? [.. folders.Marked]
+            : this.FindDescendant<ListBox>("RecordingsList")?.SelectedItems?.OfType<RecordingItem>().ToList() ?? [];
         return items.Count == 0 && Vm?.SelectedItem is { } one ? [one] : items;
     }
 
@@ -548,6 +556,18 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
         }
         if (e.Handled || e.KeyModifiers != Avalonia.Input.KeyModifiers.Control) return;
+        var view = e.Key switch
+        {
+            Avalonia.Input.Key.D1 or Avalonia.Input.Key.NumPad1 => false,
+            Avalonia.Input.Key.D2 or Avalonia.Input.Key.NumPad2 => true,
+            _ => (bool?)null,
+        };
+        if (view is { } folders && Vm is { } shown)
+        {
+            _ = shown.SetViewAsync(folders);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Avalonia.Input.Key.K)
         {
             this.FindDescendant<TextBox>("SearchBox")?.Focus();

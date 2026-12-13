@@ -5,11 +5,98 @@
              xmlns:v="using:Witnix.App.Views"
              x:Class="Witnix.App.Views.SidebarView"
              x:DataType="vm:MainViewModel">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:RecordingGroup">
+      <!-- the room around the button keeps its clicks: the list would select the heading -->
+      <Border Background="Transparent" Padding="18,10,18,2" PointerPressed="OnGroupPressed" PointerReleased="OnGroupReleased">
+      <Button Classes="group" Classes.collapsed="{Binding IsCollapsed}" Click="OnGroup">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+            <v:IconView Classes="chevron" Width="13" Height="13" />
+            <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="{Binding Count}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+      </Border>
+    </DataTemplate>
+    <DataTemplate DataType="vm:RecordingItem">
+      <Border Classes="row" CornerRadius="8" Margin="12,1" Padding="12,7" Height="52" ToolTip.Tip="{Binding Tip}">
+        <Border.ContextMenu>
+          <ContextMenu Opening="OnRecordMenuOpening">
+            <MenuItem Header="{l:T recording.rename}" InputGesture="F2" Click="OnRename"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.edit}" /></MenuItem.Icon></MenuItem>
+            <MenuItem Header="{l:T folder.move}" Click="OnMove"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.arrow-right}" /></MenuItem.Icon></MenuItem>
+            <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
+            <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
+            <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
+            <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
+            <Separator />
+            <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
+          </ContextMenu>
+        </Border.ContextMenu>
+
+        <Panel>
+          <Grid RowDefinitions="18,17" RowSpacing="3">
+            <TextBlock Classes="rowtitle" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <!-- docked: what a recording lacks takes no room; the tags get what is left -->
+            <DockPanel Grid.Row="1" ClipToBounds="True">
+              <TextBlock DockPanel.Dock="Left" Classes="rowmeta mono" Text="{Binding Meta}" Margin="0,0,6,0"
+                         IsVisible="{Binding Meta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <Border DockPanel.Dock="Left" Classes="pill state" Classes.live="{Binding IsRecording}" Classes.warn="{Binding NeedsText}" Classes.working="{Binding IsWorking}"
+                      IsVisible="{Binding HasStatus}" Margin="0,0,6,0">
+                <TextBlock Text="{Binding Status}" />
+              </Border>
+              <v:AvatarStack DockPanel.Dock="Left" Voices="{Binding Voices}" Margin="-1.5,0,4.5,0" IsVisible="{Binding !!Voices.Count}" />
+              <TextBlock Classes="rowmeta" Text="{Binding TagsText}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+          </Grid>
+          <!-- for the mouse; the keyboard opens the same menu with its menu key -->
+          <Button Classes="ghost more" Focusable="False" Click="OnMore" ToolTip.Tip="{l:T row.more}">
+            <v:IconView Data="{StaticResource Icon.more.Fill}" FillData="{StaticResource Icon.more.Fill}" Width="14" Height="14" />
+          </Button>
+        </Panel>
+      </Border>
+    </DataTemplate>
+
+    <DataTemplate DataType="vm:FolderRow">
+      <Border Background="Transparent" Padding="12,0" PointerPressed="OnGroupPressed" PointerReleased="OnGroupReleased">
+        <Button Classes="folder" Classes.collapsed="{Binding IsCollapsed}" Click="OnFolder" ToolTip.Tip="{Binding Tip}">
+          <Grid ColumnDefinitions="13,16,*,Auto" ColumnSpacing="6">
+            <v:IconView Classes="chevron" Width="13" Height="13" />
+            <v:IconView Grid.Column="1" Data="{StaticResource Icon.folder}" Width="16" Height="16" />
+            <TextBlock Grid.Column="2" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="3" x:Name="RowCount" Text="{Binding Count}" ToolTip.Tip="{Binding CountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+      </Border>
+    </DataTemplate>
+    <DataTemplate DataType="vm:NoteRow">
+      <Border Background="Transparent" PointerPressed="OnGroupPressed" PointerReleased="OnGroupReleased">
+        <TextBlock Text="{Binding Text}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="31,4,16,8" />
+      </Border>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
   <!-- the styles used here are the window's (MainWindow.axaml) -->
-  <!-- left: where to look, the recordings by day and the tags; search results take the list's place -->
+  <!-- left: where to look, the recordings by day or by folder and the tags; search results take the list's place -->
   <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
-    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+    <Grid x:Name="Layout" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
       <StackPanel Margin="12,12,12,0" Spacing="4">
+        <!-- by day or by folder -->
+        <Border Classes="viewtabs">
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+            <Button x:Name="TimelineTab" Classes="viewtab" Classes.active="{Binding !FoldersView}" Command="{Binding ShowTimelineCommand}" ToolTip.Tip="Ctrl+1">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
+                <TextBlock Text="{l:T view.timeline}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="1" x:Name="FoldersTab" Classes="viewtab" Classes.active="{Binding FoldersView}" Command="{Binding ShowFoldersCommand}" ToolTip.Tip="Ctrl+2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <v:IconView Data="{StaticResource Icon.folder}" Width="14" Height="14" />
+                <TextBlock Text="{l:T view.folders}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Grid>
+        </Border>
         <Button Classes="nav fadein" Command="{Binding ShowLiveCommand}" IsVisible="{Binding IsRecording}">
           <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="12">
             <Ellipse Classes="pulse" Width="8" Height="8" Fill="{DynamicResource Record}" VerticalAlignment="Center" HorizontalAlignment="Center" />
@@ -17,7 +104,7 @@
             <TextBlock Grid.Column="2" Text="{Binding Elapsed}" Classes="mono" Foreground="{DynamicResource Record}" VerticalAlignment="Center" />
           </Grid>
         </Button>
-        <Button Classes="nav" Classes.active="{Binding ShowingAll}" Command="{Binding ShowAllCommand}">
+        <Button Classes="nav" Classes.active="{Binding ShowingAll}" Command="{Binding ShowAllCommand}" IsVisible="{Binding !FoldersView}">
           <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="12">
             <v:IconView Data="{StaticResource Icon.recordings}" Width="16" Height="16" />
             <TextBlock Grid.Column="1" Text="{l:T nav.all}" VerticalAlignment="Center" />
@@ -26,8 +113,8 @@
         </Button>
       </StackPanel>
 
-      <Grid Grid.Row="1" Margin="24,20,12,0" ColumnDefinitions="*,Auto" MinHeight="28">
-        <TextBlock Text="{Binding ListTitle}" Classes="section" VerticalAlignment="Center" IsVisible="{Binding ShowingList}" />
+      <Grid x:Name="TitleRow" Grid.Row="1" Margin="24,20,12,0" ColumnDefinitions="*,Auto" MinHeight="28" IsVisible="{Binding ShowingTitleRow}">
+        <TextBlock Text="{Binding ListTitle}" Classes="section" VerticalAlignment="Center" IsVisible="{Binding ShowingListTitle}" />
         <TextBlock Text="{Binding SearchStatus}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding ShowingResults}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal">
           <Button Classes="ghost icononly" Command="{Binding ShowAllCommand}" IsVisible="{Binding !ShowingAll}" ToolTip.Tip="{l:T tags.clear}">
@@ -39,60 +126,56 @@
         </StackPanel>
       </Grid>
 
-      <ListBox Grid.Row="2" x:Name="RecordingsList" Classes="plain recordings" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedItem}"
-               SelectionMode="Multiple" IsVisible="{Binding ShowingList}" KeyDown="OnRecordingsKey" Padding="0,0,0,12">
-        <ListBox.DataTemplates>
-          <DataTemplate DataType="vm:RecordingGroup">
-            <!-- the room around the button keeps its clicks: the list would select the heading -->
-            <Border Background="Transparent" Padding="18,10,18,2" PointerPressed="OnGroupPressed" PointerReleased="OnGroupReleased">
-            <Button Classes="group" Classes.collapsed="{Binding IsCollapsed}" Click="OnGroup">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                  <v:IconView Data="{StaticResource Icon.chevron-down}" Width="13" Height="13" />
-                  <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="2" Text="{Binding Count}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
-                </Grid>
-              </Button>
-            </Border>
-          </DataTemplate>
-          <DataTemplate DataType="vm:RecordingItem">
-            <Border Classes="row" CornerRadius="8" Margin="12,1" Padding="12,7" Height="52" ToolTip.Tip="{Binding Tip}">
-              <Border.ContextMenu>
-                <ContextMenu Opening="OnRecordMenuOpening">
-                  <MenuItem Header="{l:T recording.rename}" InputGesture="F2" Click="OnRename"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.edit}" /></MenuItem.Icon></MenuItem>
-                  <MenuItem Header="{l:T folder.move}" Click="OnMove"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.arrow-right}" /></MenuItem.Icon></MenuItem>
-                  <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
-                  <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
-                  <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
-                  <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
-                  <Separator />
-                  <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
-                </ContextMenu>
-              </Border.ContextMenu>
-
-              <Panel>
-                <Grid RowDefinitions="18,17" RowSpacing="3">
-                  <TextBlock Classes="rowtitle" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  <!-- docked: what a recording lacks takes no room; the tags get what is left -->
-                  <DockPanel Grid.Row="1" ClipToBounds="True">
-                    <TextBlock DockPanel.Dock="Left" Classes="rowmeta mono" Text="{Binding Meta}" Margin="0,0,6,0"
-                               IsVisible="{Binding Meta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                    <Border DockPanel.Dock="Left" Classes="pill state" Classes.live="{Binding IsRecording}" Classes.warn="{Binding NeedsText}" Classes.working="{Binding IsWorking}"
-                            IsVisible="{Binding HasStatus}" Margin="0,0,6,0">
-                      <TextBlock Text="{Binding Status}" />
-                    </Border>
-                    <v:AvatarStack DockPanel.Dock="Left" Voices="{Binding Voices}" Margin="-1.5,0,4.5,0" IsVisible="{Binding !!Voices.Count}" />
-                    <TextBlock Classes="rowmeta" Text="{Binding TagsText}" TextTrimming="CharacterEllipsis" />
-                  </DockPanel>
-                </Grid>
-                <!-- for the mouse; the keyboard opens the same menu with its menu key -->
-                <Button Classes="ghost more" Focusable="False" Click="OnMore" ToolTip.Tip="{l:T row.more}">
-                  <v:IconView Data="{StaticResource Icon.more.Fill}" FillData="{StaticResource Icon.more.Fill}" Width="14" Height="14" />
-                </Button>
-              </Panel>
-            </Border>
-          </DataTemplate>
-        </ListBox.DataTemplates>
+      <ListBox Grid.Row="2" x:Name="RecordingsList" Classes="plain recordings" ItemsSource="{Binding Entries}" SelectedItem="{Binding TimelineItem}"
+               SelectionMode="Multiple" IsVisible="{Binding ShowingTimeline}" KeyDown="OnRecordingsKey" Padding="0,0,0,12">
       </ListBox>
+
+      <!-- by folder: the tree above, what is in no folder below, and a divider to share the room -->
+      <Grid Grid.Row="2" x:Name="Panes" RowDefinitions="*,Auto,*" IsVisible="{Binding ShowingPanes}" Margin="0,8,0,0">
+        <Grid RowDefinitions="Auto,*">
+          <Border Classes="panehead">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+            <Button x:Name="FoldersPaneTitle" Classes="pane" Classes.collapsed="{Binding !FoldersPaneOpen}" Command="{Binding ToggleFoldersPaneCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <v:IconView Classes="chevron" Width="13" Height="13" />
+                <TextBlock Text="{l:T view.folders}" VerticalAlignment="Center" />
+                <TextBlock x:Name="FolderCountText" Text="{Binding FolderCount}" ToolTip.Tip="{Binding FolderCountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Grid.Column="1" x:Name="NewFolderButton" Classes="ghost icononly newfolder" Click="OnNewFolder" ToolTip.Tip="{l:T folder.new}">
+              <v:IconView Data="{StaticResource Icon.plus}" Width="14" Height="14" />
+            </Button>
+            </Grid>
+          </Border>
+          <ListBox Grid.Row="1" x:Name="TreeList" Classes="plain recordings tree" ItemsSource="{Binding TreeRows}" SelectionMode="Multiple"
+                   IsVisible="{Binding FoldersPaneOpen}" KeyDown="OnRecordingsKey" Padding="0,0,0,8" />
+          <!-- over the list only when there is nothing in it to click -->
+          <ScrollViewer Grid.Row="1" IsVisible="{Binding NoFolders}">
+            <StackPanel Margin="24,8,16,8" Spacing="6" IsVisible="{Binding FoldersPaneOpen}">
+              <TextBlock Text="{l:T folder.hero.title}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+              <TextBlock Text="{l:T folder.hero.text}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+
+        <GridSplitter Grid.Row="1" x:Name="PaneSplit" Classes="panes" ResizeDirection="Rows" Focusable="True" ToolTip.Tip="{l:T folder.split.tip}" />
+
+        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+          <Border Classes="panehead">
+            <Button x:Name="LoosePaneTitle" Classes="pane" Classes.collapsed="{Binding !LoosePaneOpen}" Command="{Binding ToggleLoosePaneCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <v:IconView Classes="chevron" Width="13" Height="13" />
+                <TextBlock Text="{l:T folder.none}" VerticalAlignment="Center" />
+                <TextBlock x:Name="LooseCountText" Text="{Binding LooseCount}" ToolTip.Tip="{Binding LooseCountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </Border>
+          <ListBox Grid.Row="1" x:Name="LooseList" Classes="plain recordings" ItemsSource="{Binding LooseRows}" SelectionMode="Multiple"
+                   IsVisible="{Binding LoosePaneOpen}" KeyDown="OnRecordingsKey" Padding="0,0,0,8" />
+          <TextBlock Grid.Row="1" Text="{Binding LooseHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="24,8,16,0"
+                     VerticalAlignment="Top" IsVisible="{Binding LoosePaneOpen}" />
+        </Grid>
+      </Grid>
 
       <ListBox Grid.Row="2" x:Name="ResultsList" Classes="plain" ItemsSource="{Binding SearchResults}" IsVisible="{Binding ShowingResults}"
                SelectionChanged="OnResultSelected" Padding="0,4,0,12">
@@ -112,11 +195,20 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <!-- the user's tags: a click shows only their recordings -->
-      <Border Grid.Row="3" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="24,16,12,8" IsVisible="{Binding HasTags}">
-        <StackPanel Spacing="12">
-          <TextBlock Text="{l:T tags.title}" Classes="section" />
-          <ScrollViewer MaxHeight="120">
+      <!-- the user's tags: a click shows only their recordings; the divider gives them more room -->
+      <GridSplitter Grid.Row="3" x:Name="TagsSplit" Classes="panes" ResizeDirection="Rows" Focusable="True" IsVisible="{Binding ShowingTagsSplit}"
+                    ToolTip.Tip="{l:T tags.split.tip}" />
+      <!-- folded away, the divider is gone: the block draws the line itself -->
+      <Border Grid.Row="4" x:Name="TagsBlock" Classes="tags" Classes.folded="{Binding !TagsOpen}" IsVisible="{Binding HasTags}">
+        <Grid RowDefinitions="Auto,*">
+          <Button x:Name="TagsHeader" Classes="pane" Classes.collapsed="{Binding !TagsOpen}" Command="{Binding ToggleTagsCommand}" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <v:IconView Classes="chevron" Width="13" Height="13" />
+              <TextBlock Text="{l:T tags.title}" VerticalAlignment="Center" />
+              <TextBlock x:Name="TagCountText" Text="{Binding TagCount}" ToolTip.Tip="{Binding TagCountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <ScrollViewer Grid.Row="1" x:Name="TagsScroll" Margin="12,0,0,0" IsVisible="{Binding TagsOpen}">
             <ItemsControl ItemsSource="{Binding TagFilters}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -133,11 +225,11 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-        </StackPanel>
+        </Grid>
       </Border>
 
       <!-- what the Host is processing -->
-      <Border Grid.Row="4" Classes="card enter" Margin="12" Padding="12" IsVisible="{Binding HasJob}">
+      <Border Grid.Row="5" Classes="card enter" Margin="12" Padding="12" IsVisible="{Binding HasJob}">
         <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8">
           <TextBlock Text="{Binding JobText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
           <Button Grid.Column="1" Classes="ghost icononly" Command="{Binding CancelJobCommand}" ToolTip.Tip="{l:T job.cancel}">

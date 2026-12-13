@@ -104,6 +104,10 @@ public partial interface IHostApi
     /// in. Returns how many could not be written.
     Task<int> UndoMoveAsync(FolderChange change, CancellationToken ct = default);
 
+    /// Adds an empty folder to folders.json, or finds the one there is, and returns it as
+    /// spelled. Throws when the name breaks a rule or the list cannot be written.
+    Task<string> CreateFolderAsync(string folder, CancellationToken ct = default);
+
     /// Sends each recording's folder to the Windows Recycle Bin. One that cannot go there is left
     /// as it is and returned in NeedsConfirmation; one that fails does not stop the others.
     Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);

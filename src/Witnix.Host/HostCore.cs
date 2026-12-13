@@ -848,6 +848,19 @@ sealed class HostCore
         return new FolderChange(target?.ToString(), moved, added ? [target!.ToString()] : [], failed);
     }
 
+    /// An empty folder, in folders.json alone. One that is there already is returned as spelled.
+    public string CreateFolder(string folder)
+    {
+        var target = FolderPath.TryCreate(folder) ?? throw new ArgumentException("Not a folder name.", nameof(folder));
+        var root = Settings.Output.Directory;
+        Directory.CreateDirectory(root);
+        target = target.Resolve(FolderList.TryRead(root) ?? []);
+        RecordingStore.AddFolder(root, target);
+        // nothing to add is also "false": what counts is that it is listed now
+        if (FolderList.TryRead(root)?.Contains(target) != true) throw new IOException($"{FolderList.FileName} could not be written.");
+        return target.ToString();
+    }
+
     public int UndoMove(FolderChange change)
     {
         var target = FolderPath.Parse(change.Folder);
