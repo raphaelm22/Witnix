@@ -29,24 +29,40 @@ static class RecordingStore
     /// be understood is set aside first; one that cannot be read throws and stays as it is.
     public static bool AddFolder(string root, FolderPath folder)
     {
+        var added = false;
+        EditFolderList(root, (_, entries) =>
+        {
+            if (FolderList.Folders(entries).Contains(folder)) return;
+            entries.Add((JsonNode)JsonValue.Create(folder.ToString())!);
+            added = true;
+        });
+        return added;
+    }
+
+    /// Changes folders.json as it is on disk and saves it when something changed, with the same
+    /// care as AddFolder. Throws when it cannot be read, set aside or written.
+    public static void EditFolderList(string root, Action<JsonObject, JsonArray> edit)
+    {
         var path = Path.Combine(root, FolderList.FileName);
         lock (gate)
         {
             var node = JsonFile.Read(path);
+            var written = true;
             if (node is null || FolderList.Entries(node) is null)
             {
                 if (File.Exists(path))
                 {
                     JsonFile.BackupCorrupt(path);
-                    if (File.Exists(path)) return false;
+                    if (File.Exists(path)) throw new IOException($"{FolderList.FileName} could not be set aside.");
                 }
                 node = new JsonObject { ["version"] = 1 };
+                written = false;
             }
-            var entries = FolderList.Entries(node)!;
-            if (FolderList.Folders(entries).Contains(folder)) return false;
-            entries.Add((JsonNode)JsonValue.Create(folder.ToString())!);
-            JsonFile.Write(path, node);
-            return true;
+            var list = (JsonObject)node;
+            var entries = FolderList.Entries(list)!;
+            var before = written ? list.ToJsonString() : null;
+            edit(list, entries);
+            if (list.ToJsonString() != before && (written || entries.Count > 0)) JsonFile.Write(path, list);
         }
     }
 

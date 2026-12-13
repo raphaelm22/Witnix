@@ -12,7 +12,25 @@ namespace Witnix.App;
 
 public sealed class App : Application
 {
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        Tr.Instance.Changed += () =>
+        {
+            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) TranslateTextMenus();
+            else Avalonia.Threading.Dispatcher.UIThread.Post(TranslateTextMenus);
+        };
+        TranslateTextMenus();
+    }
+
+    // the text boxes' menu is FluentTheme's, in English only: its texts are resources, and the
+    // app's win over the theme's
+    void TranslateTextMenus()
+    {
+        Resources["StringTextFlyoutCutText"] = Tr.Get("text.cut");
+        Resources["StringTextFlyoutCopyText"] = Tr.Get("text.copy");
+        Resources["StringTextFlyoutPasteText"] = Tr.Get("text.paste");
+    }
 
     /// Start in the tray, the window hidden.
     public const string TrayArgument = "--tray";

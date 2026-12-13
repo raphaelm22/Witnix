@@ -108,6 +108,17 @@ public partial interface IHostApi
     /// spelled. Throws when the name breaks a rule or the list cannot be written.
     Task<string> CreateFolderAsync(string folder, CancellationToken ct = default);
 
+    /// Renames or moves a folder, with its subfolders: `destination` is its new full path. Only
+    /// the "folder" of metadata.json and folders.json change. A destination that is another
+    /// folder is refused (Exists) unless `merge`. Running it again completes a partial one.
+    Task<FolderTreeChange> RelocateFolderAsync(string folder, string destination, bool merge, CancellationToken ct = default);
+
+    /// Removes a folder, never a recording: what is in it goes up to its parent.
+    Task<FolderTreeChange> RemoveFolderAsync(string folder, CancellationToken ct = default);
+
+    /// Takes one of the two back. Running it again completes a partial one.
+    Task<FolderUndo> UndoFolderChangeAsync(FolderTreeChange change, CancellationToken ct = default);
+
     /// Sends each recording's folder to the Windows Recycle Bin. One that cannot go there is left
     /// as it is and returned in NeedsConfirmation; one that fails does not stop the others.
     Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
@@ -241,6 +252,23 @@ public sealed record FolderMove(string RecordingDirectory, string? PreviousFolde
 /// What a move did, so that UndoMoveAsync can take it back: the destination as it was spelled,
 /// the recordings changed, the folders added to folders.json and how many could not be written.
 public sealed record FolderChange(string? Folder, IReadOnlyList<FolderMove> Moved, IReadOnlyList<string> AddedFolders, int Failed = 0);
+
+/// Why a folder was left as it was, or Done. Unreadable: some metadata.json could not be read,
+/// so there is no telling whether that recording is in the folder.
+public enum FolderOutcome { Done, Exists, IntoItself, TooDeep, Unreadable }
+
+/// A recording whose folder was changed: the text it had and the one it was given (null: none).
+public sealed record FolderTreeMove(string RecordingDirectory, string? PreviousFolder, string? NewFolder);
+
+/// What renaming, moving or removing a folder did, so that it can be taken back. Failed: the
+/// recordings that could not be written, still in the old folder, which then stays listed.
+/// ListNotUpdated: folders.json could not be written at the end, so the old folder stays in it.
+public sealed record FolderTreeChange(FolderOutcome Outcome, IReadOnlyList<FolderTreeMove> Moved,
+    IReadOnlyList<string> AddedFolders, IReadOnlyList<string> RemovedFolders, int Failed = 0,
+    IReadOnlyList<string>? Unreadable = null, bool ListNotUpdated = false, string? Source = null);
+
+/// What taking a change back could not do: the recordings not written, and folders.json.
+public sealed record FolderUndo(int Failed, bool ListNotUpdated = false);
 
 public sealed record VoiceProfileInfo(string Name, int Recordings);
 

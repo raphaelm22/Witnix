@@ -44,6 +44,21 @@ public sealed class FolderPath : IEquatable<FolderPath>
         return name[..length].TrimEnd();
     }
 
+    /// The one above it; null for a top one.
+    public FolderPath? Parent => segments.Length == 1 ? null : new FolderPath(segments[..^1]);
+
+    /// The folder itself, or one inside it.
+    public bool IsIn(FolderPath folder) => segments.Length >= folder.segments.Length
+        && new FolderPath(segments[..folder.segments.Length]).Equals(folder);
+
+    /// This folder, in `from` or below it, as it is once `from` is at `to` (null: what was in
+    /// it goes to no folder). `TooDeep` when that would pass MaxDepth.
+    public (FolderPath? Path, bool TooDeep) Rebase(FolderPath from, FolderPath? to)
+    {
+        string[] names = [.. to?.segments ?? [], .. segments[from.segments.Length..]];
+        return names.Length > MaxDepth ? (null, true) : (names.Length == 0 ? null : new FolderPath(names), false);
+    }
+
     /// This folder spelled as the existing ones are, level by level.
     public FolderPath Resolve(IEnumerable<FolderPath> existing)
     {

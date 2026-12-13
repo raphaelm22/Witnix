@@ -1069,8 +1069,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// What the last move did, said at the bottom of the window with a way back.
     [ObservableProperty] public partial string? MoveNotice { get; set; }
 
-    FolderChange? lastMove;
-    public bool CanUndoMove => lastMove is not null;
+    // the way back and the way on of what the notice says
+    Func<Task<int>>? undo;
+    Func<Task>? retry;
+    public bool CanUndoMove => undo is not null;
+    public bool CanRetry => retry is not null;
     CancellationTokenSource? moveNoticeCts;
 
     /// How long the notice stays; tests shorten it.
@@ -1092,19 +1095,22 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (change.Failed > 0) Error = Tr.Plural("error.move_some", change.Failed);
         if (change.Moved.Count == 0) return false;
         if (FoldersView) RebuildEntries(); // the list of folders may have a new one
-        lastMove = change;
         var name = FolderPath.Parse(change.Folder)?.Name ?? Tr.Get("folder.none");
-        Notify(Tr.Format(change.Moved.Count == 1 ? "folder.moved.one" : "folder.moved.other", change.Moved.Count, name));
+        Notify(Tr.Format(change.Moved.Count == 1 ? "folder.moved.one" : "folder.moved.other", change.Moved.Count, name), undo: () => host.UndoMoveAsync(change));
         return true;
     }
 
-    /// What was just done, at the bottom of the window for a while.
-    void Notify(string text)
+    /// What was just done, at the bottom of the window for a while; with something left to try
+    /// again, until it is closed.
+    void Notify(string text, Func<Task<int>>? undo = null, Func<Task>? retry = null)
     {
+        (this.undo, this.retry) = (undo, retry);
         MoveNotice = text;
         OnPropertyChanged(nameof(CanUndoMove));
+        OnPropertyChanged(nameof(CanRetry));
         moveNoticeCts?.Cancel();
         var cts = moveNoticeCts = new CancellationTokenSource();
+        if (retry is not null) return;
         _ = Task.Delay(NoticeTime, cts.Token).ContinueWith(_ => post(() =>
         {
             if (moveNoticeCts == cts) DismissMoveNotice(); // not a newer notice, shown while this waited
@@ -1114,11 +1120,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [RelayCommand]
     async Task UndoMoveAsync()
     {
-        if (lastMove is not { } change) return;
+        if (undo is not { } back) return;
         DismissMoveNotice();
         try
         {
-            if (await host.UndoMoveAsync(change) is > 0 and var failed) Error = Tr.Plural("error.move_some", failed);
+            if (await back() is > 0 and var failed) Error = Tr.Plural("error.move_some", failed);
             if (FoldersView) RebuildEntries();
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -1128,10 +1134,19 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     }
 
     [RelayCommand]
+    async Task RetryAsync()
+    {
+        if (retry is not { } again) return;
+        DismissMoveNotice();
+        Error = null;
+        await again();
+    }
+
+    [RelayCommand]
     void DismissMoveNotice()
     {
         moveNoticeCts?.Cancel();
-        lastMove = null;
+        (undo, retry) = (null, null);
         MoveNotice = null;
     }
 

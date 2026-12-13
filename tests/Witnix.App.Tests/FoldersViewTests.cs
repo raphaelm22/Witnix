@@ -333,7 +333,7 @@ public class FoldersViewTests : IDisposable
     });
 
     [Fact]
-    public Task Arrows_open_and_close_a_folder_and_Delete_on_it_does_nothing() => Ui(async () =>
+    public Task Arrows_open_and_close_a_folder_and_Delete_on_it_only_asks() => Ui(async () =>
     {
         Library();
         var (window, vm, host) = await OpenAsync();
@@ -346,7 +346,10 @@ public class FoldersViewTests : IDisposable
         Assert.DoesNotContain(".Acme (2)", Tree(vm));
 
         Press(window, Key.Delete, PhysicalKey.Delete);
-        Assert.Empty(window.OwnedWindows);
+        Assert.Single(window.OwnedWindows).Close(); // about the folder: no recording goes
+        Run();
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("delete") || c.StartsWith("remove"));
+        row.GetVisualDescendants().OfType<Button>().First().Focus(NavigationMethod.Directional);
 
         Press(window, Key.Down, PhysicalKey.ArrowDown);
         Assert.Equal(Folder(vm, "Vazia"), (window.FocusManager!.GetFocusedElement() as Control)?.DataContext);
