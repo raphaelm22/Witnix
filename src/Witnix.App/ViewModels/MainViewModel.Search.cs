@@ -99,6 +99,7 @@ public sealed partial class MainViewModel
         SearchStatus = Tr.Get(semantic ? "search.searching_meaning" : "search.searching");
         EndBatch();
         ShowingResults = true;
+        _ = SetSidebarCollapsedAsync(false); // the results are listed there
         try
         {
             var speech = host.SearchAsync(q, semantic, ct);

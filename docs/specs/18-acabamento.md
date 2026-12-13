@@ -1,0 +1,24 @@
+---
+title: Acabamento da repaginada
+status: review
+plan: docs/specs/plan.md#18
+---
+
+## Intent
+Fechar o que sobrou: recolher a barra (F3.3), horas das notas clicáveis (F4.4), limites anotados no log do plano e as imagens e textos públicos.
+
+## Boundaries
+- Sem mexer no arraste (item 20 em paralelo). Nenhuma ação de hoje desaparece. NativeAOT.
+- Imagens só pelo `ScreenshotGenerator` (`WITNIX_DOCS_SCREENSHOTS`), com biblioteca fictícia.
+
+## Acceptance
+- AC1: `Ctrl+B` e o botão do topo recolhem a barra para um trilho (Linha do tempo, Pastas), como no protótipo; lembrado ao reiniciar.
+- AC2: busca global, `Ctrl+Shift+F`, `Ctrl+1/2` e o trilho reabrem a barra. Recolher encerra a seleção em lote.
+- AC3: cada hora `mm:ss` ou `h:mm:ss` das notas, dentro da duração e com áudio, vira um botão acima das notas que toca dali. Linhas de título `──` (hora do dia) não contam.
+- AC4: "Inserir hora" põe o tempo da gravação (na continuada, somado às partes anteriores) ou, parada e com áudio, o ponto do player; sem áudio, a hora atual.
+- AC5: com 400 pessoas, o painel do filtro cria só as linhas à vista.
+- AC6: fechado o painel do filtro, o foco que se perderia volta à lupa.
+- AC7: um clique simples nos divisores (painéis, tags) não grava o tamanho limitado pela janela.
+
+## Implementation notes
+- "Busca cortada em 960 px": já resolvido no item 13 (`GlobalSearchTests.The_box_shows_its_whole_placeholder`).

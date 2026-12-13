@@ -1,0 +1,322 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Witnix.App.Localization;
+using Witnix.App.ViewModels;
+using Witnix.App.Views;
+using Witnix.Contracts;
+using Witnix.Core.Recordings;
+
+namespace Witnix.App.Tests;
+
+/// The folding sidebar, the times in the notes, and the limits left by the redesign.
+public class FinishingTests : IDisposable
+{
+    readonly string root = Directory.CreateTempSubdirectory("tt-finishing-").FullName;
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    static Task Ui(Func<Task> body) => UiSession.Instance.Dispatch(async () =>
+    {
+        await body();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    RecordingFolder Make(int day, string title, string? notes = null, bool audio = false, string[]? people = null, params string[] tags)
+    {
+        var started = new DateTime(2026, 9, 1, 9, 0, 0).AddDays(day);
+        var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, RecordingFolder.NewName(started))).FullName);
+        var meta = RecordingMetadata.Start(rec, started);
+        meta.Stop(started.AddMinutes(30), 1800, new Dictionary<string, string>());
+        meta.Name = title;
+        meta.Tags = [.. tags];
+        rec.WriteMetadata(meta);
+        if (notes is not null) File.WriteAllText(rec.PathOf(RecordingFolder.NotesFile), notes);
+        if (audio) File.WriteAllBytes(rec.PathOf("combined_audio.wav"), []);
+        if (people is not null) rec.WriteSpeakerNames(people.Select((p, i) => (p, i)).ToDictionary(x => $"SPEAKER_{x.i:00}", x => x.p));
+        return rec;
+    }
+
+    async Task<(MainWindow Window, MainViewModel Vm, FakeHost Host, FakePlayer Player)> OpenAsync(FakeHost? host = null, int width = 1240, int height = 800)
+    {
+        Tr.Instance.Use("pt-BR");
+        host ??= new FakeHost(root);
+        var player = new FakePlayer();
+        var vm = new MainViewModel(host, a => Dispatcher.UIThread.Post(a), player);
+        await vm.LoadAsync();
+        var window = new MainWindow(vm) { Width = width, Height = height };
+        window.Show();
+        Run();
+        return (window, vm, host, player);
+    }
+
+    static void Run()
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    static T Named<T>(Visual root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+
+    static void Press(Window window, Key key, PhysicalKey physical, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        window.KeyPress(key, modifiers, physical, null);
+        window.KeyRelease(key, modifiers, physical, null);
+        Run();
+    }
+
+    static void Click(Window window, Control control)
+    {
+        var at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Run();
+    }
+
+    static void CtrlB(Window window) => Press(window, Key.B, PhysicalKey.B, RawInputModifiers.Control);
+    static double Column(Window window) => Named<Grid>(window, "Body").ColumnDefinitions[0].ActualWidth;
+    static bool Folded(Window window) => !Named<ListBox>(window, "RecordingsList").IsEffectivelyVisible && !Named<ListBox>(window, "TreeList").IsEffectivelyVisible;
+
+    [Fact]
+    public Task Ctrl_B_and_the_button_fold_the_sidebar_to_a_rail_and_it_is_remembered() => Ui(async () =>
+    {
+        Make(1, "Um");
+        var (window, _, host, _) = await OpenAsync();
+        var width = Column(window);
+
+        CtrlB(window);
+
+        Assert.True(Folded(window));
+        Assert.Equal(52, Column(window), 1.0);
+        Assert.True(host.Settings.Ui.SidebarCollapsed);
+        Assert.False(Named<GridSplitter>(window, "SidebarEdge").IsEffectivelyVisible);
+        Assert.True(Named<Button>(window, "RailTimeline").IsEffectivelyVisible);
+        window.Close();
+
+        var (again, _, _, _) = await OpenAsync(host);
+        Assert.True(Folded(again));
+        Assert.Equal(52, Column(again), 1.0);
+        again.Width = 960; // resizing does not open it
+        Run();
+        Assert.Equal(52, Column(again), 1.0);
+        again.Width = 1240;
+        Run();
+
+        Click(again, Named<Button>(again, "SidebarToggle"));
+
+        Assert.False(Folded(again));
+        Assert.Equal(width, Column(again), 1.0); // as wide as before
+        Assert.False(host.Settings.Ui.SidebarCollapsed);
+        Assert.True(Named<GridSplitter>(again, "SidebarEdge").IsEffectivelyVisible);
+        again.Close();
+    });
+
+    [Theory]
+    [InlineData("RailTimeline", false)]
+    [InlineData("RailFolders", true)]
+    public Task A_button_of_the_rail_opens_the_sidebar_in_its_view(string button, bool folders) => Ui(async () =>
+    {
+        Make(1, "Um");
+        var (window, vm, _, _) = await OpenAsync();
+        CtrlB(window);
+
+        Click(window, Named<Button>(window, button));
+
+        Assert.False(Folded(window));
+        Assert.Equal(folders, vm.FoldersView);
+        window.Close();
+    });
+
+    [Fact]
+    public Task What_shows_in_the_sidebar_opens_it() => Ui(async () =>
+    {
+        Make(1, "Um");
+        var (window, vm, _, _) = await OpenAsync();
+
+        CtrlB(window);
+        Press(window, Key.D2, PhysicalKey.Digit2, RawInputModifiers.Control);
+        Assert.False(Folded(window));
+
+        CtrlB(window);
+        Press(window, Key.F, PhysicalKey.F, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.False(Folded(window));
+        Assert.True(Named<Button>(window, "FilterButton").Flyout!.IsOpen);
+        Press(window, Key.Escape, PhysicalKey.Escape);
+
+        CtrlB(window);
+        vm.SearchText = "Um";
+        await vm.SearchCommand.ExecuteAsync(null);
+        Run();
+        Assert.True(vm.ShowingResults);
+        Assert.True(Named<ListBox>(window, "ResultsList").IsEffectivelyVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Folding_ends_the_batch_so_that_nothing_out_of_sight_is_deleted() => Ui(async () =>
+    {
+        Make(1, "Um");
+        Make(2, "Dois");
+        var (window, vm, _, _) = await OpenAsync();
+        vm.Select([.. vm.Recordings], true);
+        Run();
+        Assert.True(vm.BatchActive);
+
+        CtrlB(window);
+
+        Assert.False(vm.BatchActive);
+        Assert.Single(vm.Marked);
+        window.Close();
+    });
+
+    static List<Button> Stamps(Window window) =>
+        [.. Named<ItemsControl>(window, "NoteStamps").GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)];
+
+    [Fact]
+    public Task The_times_in_the_notes_play_from_there() => Ui(async () =>
+    {
+        Make(1, "Um", "[02:30] preço\nvoltar em 12:00\n99:00 não existe", audio: true);
+        var (window, vm, _, player) = await OpenAsync();
+
+        var stamps = Stamps(window);
+        Assert.Equal(["02:30", "12:00"], stamps.Select(b => b.Content));
+        Click(window, stamps[1]);
+
+        Assert.Equal(720, player.Position);
+        Assert.True(vm.Selected!.Player.IsPlaying);
+
+        vm.Selected.Notes += "\n05:00";
+        Run();
+        Assert.Equal(["02:30", "12:00", "05:00"], Stamps(window).Select(b => b.Content));
+        window.Close();
+    });
+
+    [Fact]
+    public Task Without_audio_the_times_are_only_text() => Ui(async () =>
+    {
+        Make(1, "Um", "[02:30] preço");
+        var (window, _, _, _) = await OpenAsync();
+
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("stamp"));
+        window.Close();
+    });
+
+    static void InsertTime(Window window)
+    {
+        Named<Button>(window, "NotesInsertTime").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Run();
+    }
+
+    [Fact]
+    public Task Inserting_the_time_of_a_stopped_recording_takes_the_players_place() => Ui(async () =>
+    {
+        Make(1, "Um", audio: true);
+        var (window, vm, _, _) = await OpenAsync();
+        vm.Selected!.Player.PlayFrom(125);
+
+        InsertTime(window);
+
+        Assert.Equal("[02:05] ", vm.Selected.Notes);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Inserting_the_time_of_a_continued_recording_counts_the_parts_before() => Ui(async () =>
+    {
+        var rec = Make(1, "Um", audio: true);
+        var meta = rec.ReadMetadata()!;
+        meta.BeginPart(DateTime.Now, 1800);
+        rec.WriteMetadata(meta);
+        var (window, vm, host, _) = await OpenAsync();
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = rec.Directory, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-65.5) });
+        Run();
+
+        InsertTime(window);
+
+        Assert.Equal("[31:05] ", vm.Selected!.Notes);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Hundreds_of_people_make_only_the_rows_in_sight() => Ui(async () =>
+    {
+        for (var i = 0; i < 40; i++)
+            Make(i, $"Reunião {i}", people: [.. Enumerable.Range(0, 10).Select(n => $"Pessoa {i * 10 + n:000}")]);
+        var (window, vm, _, _) = await OpenAsync();
+        var button = Named<Button>(window, "FilterButton");
+        button.Flyout!.ShowAt(button);
+        Run();
+        var panel = (Control)((Flyout)button.Flyout).Content!;
+        int Rows() => panel.GetVisualDescendants().OfType<CheckBox>().Count();
+
+        Assert.Equal(400, vm.PeopleShown.Count);
+        Assert.InRange(Rows(), 5, 60);
+
+        vm.PersonQuery = "39";
+        Run();
+        Assert.Contains(vm.PeopleShown, p => p.Name == "Pessoa 399");
+        var shown = panel.GetVisualDescendants().OfType<CheckBox>().Where(c => c.IsEffectivelyVisible)
+            .Select(c => ((PersonFilter)c.DataContext!).Name).ToList();
+        Assert.Equal(vm.PeopleShown.Take(shown.Count).Select(p => p.Name).Order(), shown.Order());
+
+        vm.PersonQuery = "";
+        Run();
+        Assert.Equal(Enumerable.Range(0, 400).Select(i => $"Pessoa {i:000}"), vm.PeopleShown.Select(p => p.Name));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Closing_the_filter_opened_by_the_keyboard_gives_the_focus_to_the_magnifier(bool byItsX) => Ui(async () =>
+    {
+        Make(1, "Um");
+        var (window, _, _, _) = await OpenAsync();
+        var button = Named<Button>(window, "FilterButton");
+        Press(window, Key.F, PhysicalKey.F, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.True(button.Flyout!.IsOpen);
+
+        if (byItsX)
+        {
+            var panel = (ListFilterPanel)((Flyout)button.Flyout).Content!;
+            panel.FindControl<Button>("PanelClose")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        else
+        {
+            var top = TopLevel.GetTopLevel((Control)((Flyout)button.Flyout).Content!)!;
+            top.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        }
+        Run();
+
+        Assert.False(button.Flyout.IsOpen);
+        Assert.Same(button, window.FocusManager!.GetFocusedElement());
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_click_on_a_divider_does_not_keep_what_a_small_window_shows() => Ui(async () =>
+    {
+        Make(1, "Um", tags: [.. Enumerable.Range(0, 40).Select(i => $"assunto{i:00}")]);
+        var host = new FakeHost(root);
+        host.Settings.Ui.TagsHeight = 600;
+        host.Settings.Ui.FoldersSplit = 0.05;
+        host.Settings.Ui.FoldersView = true;
+        var (window, vm, _, _) = await OpenAsync(host, 960, 600);
+
+        Click(window, Named<GridSplitter>(window, "TagsSplit"));
+        Click(window, Named<GridSplitter>(window, "PaneSplit"));
+
+        Assert.Equal(600, host.Settings.Ui.TagsHeight);
+        Assert.Equal(600, vm.TagsHeight);
+        Assert.Equal(0.05, host.Settings.Ui.FoldersSplit);
+        window.Close();
+    });
+}

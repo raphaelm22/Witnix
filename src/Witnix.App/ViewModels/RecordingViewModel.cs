@@ -114,6 +114,7 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     partial void OnNotesChanged(string value)
     {
+        ShowNoteStamps();
         OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(ShowNotesView));
         OnPropertyChanged(nameof(ShowNotesEditor));
@@ -154,6 +155,33 @@ public sealed partial class RecordingViewModel : ObservableObject
     [ObservableProperty] public partial string EmptyMessage { get; set; } = "";
     [ObservableProperty] public partial SegmentViewModel? Playing { get; set; }
     [ObservableProperty] public partial string Notes { get; set; } = "";
+
+    /// The times written in the notes, each to play from; none without audio.
+    public ObservableCollection<NoteStamp> NoteStamps { get; } = [];
+    public bool HasNoteStamps => NoteStamps.Count > 0;
+
+    partial void OnPlayerChanged(PlayerViewModel value)
+    {
+        value.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlayerViewModel.Duration) && value == Player) ShowNoteStamps();
+        };
+        ShowNoteStamps();
+    }
+
+    void ShowNoteStamps()
+    {
+        var found = Player.HasAudio ? NoteTimes.Find(Notes ?? "", Player.Duration) : [];
+        // typing elsewhere keeps the buttons, and the focus that may be on one
+        if (found.Select(t => t.Text).SequenceEqual(NoteStamps.Select(s => s.Text))) return;
+        NoteStamps.Clear();
+        foreach (var (text, seconds) in found)
+            NoteStamps.Add(new NoteStamp(text, Tr.Format("notes.stamp.tip", text), new RelayCommand(() => Player.PlayFrom(seconds))));
+        OnPropertyChanged(nameof(HasNoteStamps));
+    }
+
+    /// Where the part being recorded starts in the joined audio; 0 when it is the first.
+    public double PartStart => Parts is [_, _, ..] && Parts[^1].StoppedAt is null ? Parts[^1].Offset : 0;
     [ObservableProperty] public partial bool FindVisible { get; set; }
     [ObservableProperty] public partial string FindText { get; set; } = "";
     [ObservableProperty] public partial string ReplaceText { get; set; } = "";
@@ -855,3 +883,6 @@ public interface IAudioPlayer
     /// Stops and lets go of the audio file, so it can be deleted or replaced.
     void Release();
 }
+
+/// A time written in the notes.
+public sealed record NoteStamp(string Text, string Tip, System.Windows.Input.ICommand Play);

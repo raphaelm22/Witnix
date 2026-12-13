@@ -762,6 +762,17 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         ShowElapsed();
     }
 
+    TimeSpan recorded;
+
+    /// What "Insert time" writes in the open recording's notes: its place in the audio (being
+    /// recorded, or where the player is), else the time of day.
+    public string NoteTime()
+    {
+        if (Selected is { Live.IsRecording: true } live) return SegmentViewModel.Format(live.PartStart + recorded.TotalSeconds);
+        if (Selected is { Player.HasAudio: true } played) return SegmentViewModel.Format(played.Player.Position);
+        return IsRecording ? Elapsed : DateTime.Now.ToString("HH:mm");
+    }
+
     /// The time recorded: since the start, less the pauses (it stands still while paused).
     void ShowElapsed()
     {
@@ -769,6 +780,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         var now = DateTime.UtcNow;
         var e = now - t - TimeSpan.FromSeconds(lastState?.PausedSeconds ?? 0) - (lastState?.PausedAtUtc is { } p ? now - p : TimeSpan.Zero);
         if (e < TimeSpan.Zero) e = TimeSpan.Zero;
+        recorded = e;
         Elapsed = e.TotalHours >= 1 ? e.ToString(@"h\:mm\:ss") : e.ToString(@"mm\:ss");
         if (Live is { IsRecording: true } live) live.Elapsed = Elapsed;
     }

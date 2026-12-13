@@ -101,6 +101,8 @@ public sealed partial class MainWindow : Window
         if (Vm is { } vm) await vm.SaveSidebarWidthAsync(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
     }
 
+    const double RailWidth = 52, MinBrandWidth = 160;
+
     ColumnDefinition SidebarColumn => Body.ColumnDefinitions[0];
 
     // the notes' left edge: dragging it left widens them
@@ -144,7 +146,8 @@ public sealed partial class MainWindow : Window
     void AlignToSidebar()
     {
         var w = SidebarColumn.Width.IsAbsolute ? SidebarColumn.Width.Value : SidebarColumn.ActualWidth;
-        TopColumns.ColumnDefinitions[0].Width = new GridLength(w);
+        // the top bar's first column has the button and the name, whatever the sidebar takes
+        TopColumns.ColumnDefinitions[0].Width = new GridLength(Math.Max(w + 12, MinBrandWidth));
         Loading.ColumnDefinitions[0].Width = new GridLength(w);
         if (Vm is { } vm) vm.NotesWidthLimit = Witnix.Core.Settings.UiSettings.NotesLimit(ClientSize.Width, w);
     }
@@ -154,7 +157,16 @@ public sealed partial class MainWindow : Window
     void FitPanels()
     {
         if (Vm is not { } vm) return;
+        SidebarEdge.IsVisible = !vm.SidebarCollapsed;
+        if (vm.SidebarCollapsed)
+        {
+            SidebarColumn.MinWidth = SidebarColumn.MaxWidth = RailWidth;
+            SidebarColumn.Width = new GridLength(RailWidth);
+            AlignToSidebar();
+            return;
+        }
         SidebarColumn.MaxWidth = Witnix.Core.Settings.UiSettings.SidebarLimit(ClientSize.Width, vm.Wide);
+        SidebarColumn.MinWidth = Witnix.Core.Settings.UiSettings.MinSidebarWidth;
         SetSidebarWidth(vm.SidebarWidth); // aligns, and limits the notes for it
         AlignToSidebar();
     }
@@ -194,6 +206,15 @@ public sealed partial class MainWindow : Window
                 break;
             case nameof(MainViewModel.MeetingEnd) when vm.MeetingEnd is null:
                 meetingEndWindow?.Close();
+                break;
+            case nameof(MainViewModel.SidebarCollapsed):
+                FitPanels();
+                // the focus that was in what folded away goes to what brings it back
+                if (vm.SidebarCollapsed)
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (FocusManager?.GetFocusedElement() is not Control { IsEffectivelyVisible: true }) SidebarToggle.Focus();
+                    }, DispatcherPriority.Background);
                 break;
             case nameof(MainViewModel.IsRecording):
                 RecordingChanged?.Invoke(vm.IsRecording);
@@ -354,7 +375,7 @@ public sealed partial class MainWindow : Window
     void ShowLoaded()
     {
         Loading.IsVisible = false;
-        Body.IsVisible = TopSearch.IsVisible = TopTools.IsVisible = true;
+        Body.IsVisible = TopSearch.IsVisible = TopTools.IsVisible = SidebarToggle.IsVisible = true;
     }
 
     bool quitting;
@@ -622,7 +643,10 @@ public sealed partial class MainWindow : Window
         }
         if (!e.Handled && e.Key == Avalonia.Input.Key.F && e.KeyModifiers == (Avalonia.Input.KeyModifiers.Control | Avalonia.Input.KeyModifiers.Shift))
         {
-            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this).OfType<SidebarView>().FirstOrDefault()?.OpenFilter();
+            _ = Vm?.SetSidebarCollapsedAsync(false);
+            // once the magnifier is in sight
+            Dispatcher.UIThread.Post(() => Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this).OfType<SidebarView>().FirstOrDefault()?.OpenFilter(),
+                DispatcherPriority.Background);
             e.Handled = true;
             return;
         }
@@ -636,6 +660,12 @@ public sealed partial class MainWindow : Window
         if (view is { } folders && Vm is { } shown)
         {
             _ = shown.SetViewAsync(folders);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Avalonia.Input.Key.B)
+        {
+            _ = Vm?.ToggleSidebarCommand.ExecuteAsync(null);
             e.Handled = true;
             return;
         }
@@ -764,11 +794,11 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// Notes get "[mm:ss] " of the recording in progress, or the time of day otherwise.
+    /// Notes get "[mm:ss] " of where the meeting is, or the time of day without audio.
     void OnInsertTime(object? sender, RoutedEventArgs e)
     {
         if (EditNotes() is not { } box || Vm is not { } vm) return;
-        var stamp = vm.IsRecording ? $"[{vm.Elapsed}] " : $"[{DateTime.Now:HH:mm}] ";
+        var stamp = $"[{vm.NoteTime()}] ";
         var text = box.Text ?? "";
         var at = Math.Clamp(box.CaretIndex, 0, text.Length);
         box.Text = text.Insert(at, stamp);

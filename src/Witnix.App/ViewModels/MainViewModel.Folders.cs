@@ -77,9 +77,28 @@ public sealed partial class MainViewModel
     readonly Dictionary<FolderPath, FolderRow> folderRows = [];
     readonly Dictionary<FolderPath, NoteRow> emptyRows = [];
 
+    /// Folded to a rail (Ctrl+B).
+    [ObservableProperty] public partial bool SidebarCollapsed { get; set; }
+
+    /// Nothing out of sight stays selected, for Delete not to act on it.
+    public Task SetSidebarCollapsedAsync(bool collapsed)
+    {
+        if (collapsed && !SidebarCollapsed)
+        {
+            EndBatch();
+            CancelRename();
+        }
+        SidebarCollapsed = collapsed;
+        return SaveViewAsync();
+    }
+
+    [RelayCommand]
+    Task ToggleSidebarAsync() => SetSidebarCollapsedAsync(!SidebarCollapsed);
+
     void ReadView()
     {
         var ui = settings.Ui;
+        SidebarCollapsed = ui.SidebarCollapsed;
         FoldersPaneOpen = !ui.FoldersPaneCollapsed;
         LoosePaneOpen = !ui.LoosePaneCollapsed;
         FoldersSplit = UiSettings.Fit(ui.FoldersSplit, UiSettings.DefaultFoldersSplit, 0.05, 0.95);
@@ -94,13 +113,15 @@ public sealed partial class MainViewModel
     {
         var ui = settings.Ui;
         if (ui.FoldersView == FoldersView && ui.FoldersPaneCollapsed == !FoldersPaneOpen && ui.LoosePaneCollapsed == !LoosePaneOpen
-            && ui.FoldersSplit == FoldersSplit && ui.TagsHeight == TagsHeight && ui.TagsCollapsed == !TagsOpen) return Task.CompletedTask;
+            && ui.FoldersSplit == FoldersSplit && ui.TagsHeight == TagsHeight && ui.TagsCollapsed == !TagsOpen
+            && ui.SidebarCollapsed == SidebarCollapsed) return Task.CompletedTask;
         ui.FoldersView = FoldersView;
         ui.FoldersPaneCollapsed = !FoldersPaneOpen;
         ui.LoosePaneCollapsed = !LoosePaneOpen;
         ui.FoldersSplit = FoldersSplit;
         ui.TagsHeight = TagsHeight;
         ui.TagsCollapsed = !TagsOpen;
+        ui.SidebarCollapsed = SidebarCollapsed;
         return TrySaveSettingsAsync(settings);
     }
 
@@ -120,6 +141,7 @@ public sealed partial class MainViewModel
             SelectedItem = keep;
             Reveal();
         }
+        SidebarCollapsed = false; // the view asked for is to be seen
         return SaveViewAsync();
     }
 

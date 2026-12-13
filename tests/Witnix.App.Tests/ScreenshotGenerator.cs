@@ -89,6 +89,16 @@ public sealed class ScreenshotGenerator : IDisposable
             return;
         }
 
+        // by folder, the tree opened down to the meeting on screen
+        await vm.SetViewAsync(true);
+        await SettleAsync();
+        foreach (var folder in vm.TreeRows.OfType<FolderRow>().Where(f => f.IsCollapsed && f.Name != "Blue Harbor").ToList())
+            vm.ToggleFolderCommand.Execute(folder);
+        await SettleAsync();
+        await SaveAsync(window, "folders");
+        await vm.SetViewAsync(false);
+        await SettleAsync();
+
         Themes.Apply(ThemeChoice.Hero);
         await SettleAsync();
         await SaveAsync(window, "main-light");

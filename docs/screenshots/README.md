@@ -27,6 +27,7 @@ Today's meetings are placed a few hours before the time you run the generator, s
 | `main-dark.png` | Main window, Dracula theme: the recordings list grouped by day, a transcribed meeting with its speakers, player and waveform, transcript cards and notes |
 | `main-light.png` | The same in the Hero light theme |
 | `main-dark-pt-BR.png` | Main window in Portuguese (Brazil) with a Portuguese library |
+| `folders.png` | The sidebar by folder: the tree and the recordings in no folder |
 | `search.png` | Search across recordings: the hits for "pricing", each with its meeting and timestamp |
 | `recording-live.png` | A recording in progress: timer, waveform, mic and system levels, "Transcribe now" |
 | `recording-live-text.png` | A recording in progress with live transcription on, text arriving |

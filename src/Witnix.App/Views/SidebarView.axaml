@@ -102,7 +102,19 @@
   <!-- the styles used here are the window's (MainWindow.axaml) -->
   <!-- left: where to look, the recordings by day or by folder and the tags; search results take the list's place -->
   <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
-    <Grid x:Name="Layout" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+    <Panel>
+    <!-- folded: a rail with the two views, each opening the sidebar -->
+    <StackPanel x:Name="Rail" Spacing="8" Margin="0,12,0,0" HorizontalAlignment="Center" IsVisible="{Binding SidebarCollapsed}">
+      <Button x:Name="RailTimeline" Classes="ghost toolbar" Command="{Binding ShowTimelineCommand}" ToolTip.Tip="{l:T rail.timeline}"
+              AutomationProperties.Name="{l:T rail.timeline}">
+        <v:IconView Data="{StaticResource Icon.clock}" Width="18" Height="18" />
+      </Button>
+      <Button x:Name="RailFolders" Classes="ghost toolbar" Command="{Binding ShowFoldersCommand}" ToolTip.Tip="{l:T rail.folders}"
+              AutomationProperties.Name="{l:T rail.folders}">
+        <v:IconView Data="{StaticResource Icon.folder}" Width="18" Height="18" />
+      </Button>
+    </StackPanel>
+    <Grid x:Name="Layout" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" IsVisible="{Binding !SidebarCollapsed}">
       <StackPanel Margin="12,12,12,0" Spacing="4">
         <!-- by day or by folder, and the magnifier that filters what is listed -->
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
@@ -125,7 +137,7 @@
         <Button Grid.Column="1" x:Name="FilterButton" Classes="ghost filter" Classes.has="{Binding Filtering}" ToolTip.Tip="{l:T list_filter.open}"
                 AutomationProperties.Name="{l:T list_filter.open}">
           <Button.Flyout>
-            <Flyout Placement="RightEdgeAlignedTop" VerticalOffset="-12" Opening="OnFilterOpening" FlyoutPresenterClasses="filter">
+            <Flyout Placement="RightEdgeAlignedTop" VerticalOffset="-12" Opening="OnFilterOpening" Closed="OnFilterClosed" FlyoutPresenterClasses="filter">
               <v:ListFilterPanel Done="OnFilterDone" />
             </Flyout>
           </Button.Flyout>
@@ -364,5 +376,6 @@
       </Border>
       </StackPanel>
     </Grid>
+    </Panel>
   </Border>
 </UserControl>

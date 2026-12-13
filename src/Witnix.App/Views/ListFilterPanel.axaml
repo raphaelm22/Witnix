@@ -101,7 +101,11 @@
              PlaceholderText="{l:T list_filter.people.search}" AutomationProperties.Name="{l:T list_filter.people.search}" />
     <ScrollViewer Grid.Row="4" x:Name="PeopleScroll" MaxHeight="308" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="8,0">
+        <!-- only the rows in sight are made: there may be hundreds of people -->
         <ItemsControl ItemsSource="{Binding PeopleShown}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PersonFilter">
               <CheckBox Classes="person" IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Name}">
