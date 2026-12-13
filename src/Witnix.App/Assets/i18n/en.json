@@ -472,6 +472,7 @@
   "folder.hero.title": "Your meetings, where they belong",
   "folder.hero.text": "Make a folder with the + above and drag recordings into it.",
   "folder.loose.empty": "All filed away. New recordings show up here.",
+  "folder.tree.empty_filter": "No folder has a result.",
   "folder.loose.empty_filter": "Nothing without a folder matches these filters.",
   "sidebar.edge.tip": "Drag or use the arrows. Double click or Enter: default width.",
   "tags.split.tip": "Drag or use the arrows. Double click or Enter: two rows.",

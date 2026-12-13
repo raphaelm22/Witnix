@@ -56,9 +56,11 @@ public sealed partial class MainViewModel
             ApplyFilter();
             // chosen under the list, not typed: the one open goes along with what is shown, and
             // a batch it was part of ends with it
+            // With nothing shown it stays open
             if (SelectedItem is { } open && Visible(open)) return;
+            if (Recordings.FirstOrDefault(Visible) is not { } first) return;
             SelectedItem = null;
-            SelectedItem = Recordings.FirstOrDefault(Visible);
+            SelectedItem = first;
         }
     }
 

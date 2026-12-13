@@ -55,6 +55,7 @@ public sealed partial class MainViewModel
     public string TagCountTip => Tr.Plural("count.tags", TagFilters.Count);
     [ObservableProperty] public partial bool NoFolders { get; set; }
     [ObservableProperty] public partial string? LooseHint { get; set; }
+    [ObservableProperty] public partial string? TreeHint { get; set; }
 
     public ObservableCollection<ListEntry> TreeRows { get; } = [];
     public ObservableCollection<ListEntry> LooseRows { get; } = [];
@@ -291,11 +292,13 @@ public sealed partial class MainViewModel
 
         tree = rows;
         loose = without;
-        FolderCount = folders.Count.ToString(Tr.Culture);
+        var shown = found?.Count ?? folders.Count;
+        FolderCount = shown.ToString(Tr.Culture);
         LooseCount = without.Count.ToString(Tr.Culture);
-        FolderCountTip = Tr.Plural("count.folders", folders.Count);
+        FolderCountTip = Tr.Plural("count.folders", shown);
         LooseCountTip = Tr.Plural("count.loose", without.Count);
         NoFolders = folders.Count == 0;
+        TreeHint = shown == 0 && folders.Count > 0 ? Tr.Get("folder.tree.empty_filter") : null;
         LooseHint = without.Count > 0 || Recordings.Count == 0 ? null
             : Tr.Get(Filtering ? "folder.loose.empty_filter" : "folder.loose.empty");
     }

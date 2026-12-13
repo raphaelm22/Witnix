@@ -203,6 +203,15 @@
           </Border>
           <ListBox Grid.Row="1" x:Name="TreeList" Classes="plain recordings tree" ItemsSource="{Binding TreeRows}" SelectionMode="Multiple"
                    IsVisible="{Binding FoldersPaneOpen}" KeyDown="OnRecordingsKey" Padding="0,0,0,8" />
+          <TextBlock Grid.Row="1" x:Name="TreeHintText" Text="{Binding TreeHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="24,8,16,0"
+                     VerticalAlignment="Top">
+            <TextBlock.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="FoldersPaneOpen" />
+                <Binding Path="TreeHint" Converter="{x:Static ObjectConverters.IsNotNull}" />
+              </MultiBinding>
+            </TextBlock.IsVisible>
+          </TextBlock>
           <!-- over the list only when there is nothing in it to click -->
           <ScrollViewer Grid.Row="1" IsVisible="{Binding NoFolders}">
             <StackPanel Margin="24,8,16,8" Spacing="6" IsVisible="{Binding FoldersPaneOpen}">

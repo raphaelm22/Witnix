@@ -362,6 +362,53 @@ public class ListFilterTests : IDisposable
         window.Close();
     });
 
+    [Fact]
+    public Task A_tag_under_the_list_with_nothing_to_show_keeps_the_open_recording() => Ui(async () =>
+    {
+        Library();
+        var (window, vm, _) = await OpenAsync();
+        var item = vm.SelectedItem;
+        var open = vm.Selected;
+        vm.FilterText = "nada disso";
+        Run();
+
+        Tag(vm, "cliente").ToggleCommand.Execute(null);
+        Run();
+
+        Assert.True(vm.NoMatches);
+        Assert.Same(item, vm.SelectedItem);
+        Assert.Same(open, vm.Selected);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_filtered_tree_counts_the_folders_it_shows_and_says_when_it_has_none() => Ui(async () =>
+    {
+        Library();
+        var (window, vm, _) = await OpenAsync(folders: true);
+        Assert.Equal("3", vm.FolderCount);
+
+        vm.FilterText = "contrato"; // Clientes and Acme
+        Run();
+        Assert.Equal("2", vm.FolderCount);
+        Assert.Equal("2 pastas", vm.FolderCountTip);
+        Assert.Null(vm.TreeHint);
+
+        vm.FilterText = "solta"; // only one in no folder
+        Run();
+        Assert.Equal("0", vm.FolderCount);
+        Assert.Empty(vm.TreeRows);
+        Assert.Equal("Nenhuma pasta com resultado.", vm.TreeHint);
+        Assert.True(Named<TextBlock>(window, "TreeHintText").IsEffectivelyVisible);
+
+        vm.ClearListFilterCommand.Execute(null);
+        Run();
+        Assert.Equal("3", vm.FolderCount);
+        Assert.Null(vm.TreeHint);
+        Assert.False(InSight(window, "TreeHintText"));
+        window.Close();
+    });
+
     [Theory]
     [InlineData(220, "pt-BR")]
     [InlineData(280, "pt-BR")]

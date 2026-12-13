@@ -38,6 +38,20 @@ public class ListFilterTests
     }
 
     [Fact]
+    public void What_was_asked_does_not_change_with_the_lists_it_came_from()
+    {
+        List<string> people = ["Ana"], tags = [];
+        var filter = new ListFilter("", people, tags);
+
+        people.Clear();
+        tags.Add("cliente");
+
+        Assert.False(filter.IsEmpty);
+        Assert.True(Matches(filter, people: ["Ana"]));
+        Assert.False(Matches(filter, people: ["Bruno"]));
+    }
+
+    [Fact]
     public void An_empty_folder_is_found_by_its_name_only_when_the_text_is_all_that_is_asked()
     {
         var acme = FolderPath.Parse("Clientes/Acme")!;

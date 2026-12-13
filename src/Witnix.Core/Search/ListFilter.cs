@@ -8,6 +8,10 @@ public sealed record ListFilter(string Text, IReadOnlyCollection<string> People,
 {
     readonly string text = TranscriptSearch.Fold(Text.Trim());
 
+    // copies: what was asked stays as it was, whatever is done with the lists it came from
+    public IReadOnlyCollection<string> People { get; } = [.. People];
+    public IReadOnlyCollection<string> Tags { get; } = [.. Tags];
+
     public bool IsEmpty => text.Length == 0 && People.Count == 0 && Tags.Count == 0;
 
     public bool Matches(string title, FolderPath? folder, IReadOnlyList<string> people, IReadOnlyList<string> tags) =>

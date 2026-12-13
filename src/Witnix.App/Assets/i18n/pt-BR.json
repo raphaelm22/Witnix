@@ -472,6 +472,7 @@
   "folder.hero.title": "Suas reuniões, no lugar certo",
   "folder.hero.text": "Crie uma pasta no + acima e arraste as gravações para ela.",
   "folder.loose.empty": "Tudo organizado. Gravações novas aparecem aqui.",
+  "folder.tree.empty_filter": "Nenhuma pasta com resultado.",
   "folder.loose.empty_filter": "Nada sem pasta com esses filtros.",
   "sidebar.edge.tip": "Arraste ou use as setas. Duplo clique ou Enter: largura padrão.",
   "tags.split.tip": "Arraste ou use as setas. Duplo clique ou Enter: duas linhas.",
