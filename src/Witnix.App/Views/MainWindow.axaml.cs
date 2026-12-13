@@ -528,16 +528,16 @@ public sealed partial class MainWindow : Window
         return DeleteAsync(Vm?.Selected?.Item is { } open && !items.Contains(open) ? [open] : items);
     }
 
-    async Task DeleteAsync(IReadOnlyList<RecordingItem> items)
+    internal async Task DeleteAsync(IReadOnlyList<RecordingItem> items)
     {
         if (Vm is not { } vm) return;
         if (items.Count == 0) return;
-        var message = items.Count == 1 ? Tr.Format("delete.one", items[0].Title) : Tr.Format("delete.many", items.Count);
+        var message = items.Count == 1 ? Tr.Format("delete.one", items[0].Title) : Tr.Format("delete.many", items.Count) + "\n\n" + MainViewModel.Listed(items);
         var confirm = new ConfirmWindow(Tr.Get("delete.title"), message, Tr.Get("delete.confirm"));
         if (!await confirm.ShowDialog<bool>(this)) return;
         var left = await vm.DeleteAsync(items);
         if (left.Count == 0) return;
-        var forGood = left.Count == 1 ? Tr.Format("delete.permanent.one", left[0].Title) : Tr.Format("delete.permanent.many", left.Count);
+        var forGood = left.Count == 1 ? Tr.Format("delete.permanent.one", left[0].Title) : Tr.Format("delete.permanent.many", left.Count) + "\n\n" + MainViewModel.Listed(left);
         var again = new ConfirmWindow(Tr.Get("delete.permanent.title"), forGood, Tr.Get("delete.permanent.confirm"));
         if (await again.ShowDialog<bool>(this)) await vm.DeletePermanentlyAsync(left);
     }
@@ -545,17 +545,17 @@ public sealed partial class MainWindow : Window
     /// The recordings selected in the list (or in the two panes), or the open one.
     internal IReadOnlyList<RecordingItem> SelectedRecordings()
     {
-        var items = Vm is { FoldersView: true } folders ? [.. folders.Marked]
-            : this.FindDescendant<ListBox>("RecordingsList")?.SelectedItems?.OfType<RecordingItem>().ToList() ?? [];
+        var items = Vm?.Marked ?? [];
         return items.Count == 0 && Vm?.SelectedItem is { } one ? [one] : items;
     }
 
     /// "Move to…": asks where, then moves. The list's selection is taken before asking.
-    internal async Task MoveAsync(IReadOnlyList<RecordingItem> items)
+    /// False when nothing moved.
+    internal async Task<bool> MoveAsync(IReadOnlyList<RecordingItem> items)
     {
-        if (Vm is not { } vm || items.Count == 0) return;
-        var dialog = new MoveWindow(new MoveViewModel(vm.Folders(), items.Count));
-        if (await dialog.ShowDialog<FolderOption?>(this) is { } chosen) await vm.MoveAsync(items, chosen.Destination);
+        if (Vm is not { } vm || items.Count == 0) return false;
+        var dialog = new MoveWindow(new MoveViewModel(vm.Folders(), items.Count, MainViewModel.Listed(items)));
+        return await dialog.ShowDialog<FolderOption?>(this) is { } chosen && await vm.MoveAsync(items, chosen.Destination);
     }
 
     // in a narrow box the smart search button is its icon alone, so that the placeholder is whole
@@ -604,6 +604,12 @@ public sealed partial class MainWindow : Window
         if (!e.Handled && e.Key == Avalonia.Input.Key.F2 && e.KeyModifiers == Avalonia.Input.KeyModifiers.None)
         {
             Rename();
+            e.Handled = true;
+        }
+        // not from a box: there Escape is about what is typed
+        if (!e.Handled && e.Key == Avalonia.Input.Key.Escape && Vm is { BatchActive: true } batch && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            batch.EndBatch();
             e.Handled = true;
         }
         if (e.Handled || e.KeyModifiers != Avalonia.Input.KeyModifiers.Control) return;

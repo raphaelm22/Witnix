@@ -191,6 +191,9 @@ public sealed partial class RecordingItem(string directory) : ListEntry
 
     [ObservableProperty] public partial bool IsRecording { get; set; }
 
+    /// Its check box, while several are being selected.
+    [ObservableProperty] public partial bool IsChecked { get; set; }
+
     /// Queued or being transcribed now.
     [ObservableProperty] public partial bool IsWorking { get; set; }
 

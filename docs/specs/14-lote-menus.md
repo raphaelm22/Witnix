@@ -1,0 +1,30 @@
+---
+title: Lote e menus (Mover, Tag, Excluir)
+status: done
+plan: docs/specs/plan.md#14
+---
+
+## Contexto
+F8.3 e F8.4 (`redesign/fatias-e-aceite.md`), nas duas visões. O risco a evitar é agir sobre a gravação errada.
+
+## Critérios de aceite
+- AC1: cada linha tem uma caixa (no ponteiro; em todas enquanto há lote). Marcar a primeira escolhe só aquela linha e não troca a
+  gravação aberta.
+- AC2: o lote aparece com 2+ linhas selecionadas (Ctrl, Shift, Ctrl+A) ou com 1 marcada pela caixa. Clique simples, Esc, o X da
+  barra, a busca e trocar de visão o encerram.
+- AC3: teclado: Espaço marca; havendo lote, as setas só andam.
+- AC4: a barra diz quantas e quais (3 nomes e "e mais N"; a dica lista até 10 com data). Mover, Tag e Excluir listam as
+  gravações antes de agir.
+- AC5: só o que está à vista é afetado: recolher data, pasta ou painel e filtrar por tag tiram as escondidas da seleção.
+- AC6: 10 gravações movidas em 3 ações (Shift+clique, Mover, pasta), com uma chamada e um Desfazer.
+- AC7: Tag soma às tags de cada uma; a de metadata ilegível fica de fora e é avisada.
+- AC8: o menu vale para a linha em que foi aberto: fora da seleção, ela a substitui; sozinha, é aberta. Com várias, "Mover N
+  gravações…" e "Excluir N gravações".
+
+## Fora
+Desfazer de tag e de exclusão. Item "Tag" no menu da linha. Shift+clique na própria caixa (marca só ela).
+
+## Implementation Notes
+- A linha do tempo deixou de ligar `SelectedItem`: as três listas refletem `MainViewModel.Marked`, como já pedia o D3.
+- Excluir só solta o player quando a gravação aberta está entre as excluídas (o lote pode não incluí-la).
+- Tag usa `SetTagsAsync` uma vez por gravação, relendo o metadata antes; o contrato IPC não mudou.

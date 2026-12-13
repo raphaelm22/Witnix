@@ -23,16 +23,20 @@
         <Border.ContextMenu>
           <ContextMenu Opening="OnRecordMenuOpening">
             <MenuItem Header="{l:T recording.rename}" InputGesture="F2" Click="OnRename"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.edit}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T folder.move}" Click="OnMove"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.arrow-right}" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuMove" Header="{l:T folder.move}" Click="OnMove"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.arrow-right}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuReprocess" Header="{l:T recording.reprocess}" Click="OnReprocess" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
             <Separator />
-            <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuDelete" Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
           </ContextMenu>
         </Border.ContextMenu>
 
+        <DockPanel>
+          <!-- for the mouse; the keyboard checks with Space -->
+          <CheckBox DockPanel.Dock="Left" Classes="check" IsChecked="{Binding IsChecked, Mode=OneWay}" Focusable="False" Click="OnCheck"
+                    AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{l:T batch.check}" />
         <Panel>
           <Grid RowDefinitions="18,17" RowSpacing="3">
             <TextBlock Classes="rowtitle" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -53,6 +57,7 @@
             <v:IconView Data="{StaticResource Icon.more.Fill}" FillData="{StaticResource Icon.more.Fill}" Width="14" Height="14" />
           </Button>
         </Panel>
+        </DockPanel>
       </Border>
     </DataTemplate>
 
@@ -126,7 +131,7 @@
         </StackPanel>
       </Grid>
 
-      <ListBox Grid.Row="2" x:Name="RecordingsList" Classes="plain recordings" ItemsSource="{Binding Entries}" SelectedItem="{Binding TimelineItem}"
+      <ListBox Grid.Row="2" x:Name="RecordingsList" Classes="plain recordings" ItemsSource="{Binding Entries}" 
                SelectionMode="Multiple" IsVisible="{Binding ShowingTimeline}" KeyDown="OnRecordingsKey" Padding="0,0,0,12">
       </ListBox>
 
@@ -258,8 +263,27 @@
         </Grid>
       </Border>
 
+      <StackPanel Grid.Row="5">
+      <!-- what several selected recordings can do: how many, and which, are said first -->
+      <Border x:Name="BatchBar" Classes="card" Margin="12,8" Padding="10" IsVisible="{Binding BatchActive}">
+        <StackPanel Spacing="6" ToolTip.Tip="{Binding BatchTip}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="{Binding BatchTitle}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" x:Name="BatchCancel" Classes="ghost icononly" Click="OnBatchCancel" ToolTip.Tip="{l:T batch.cancel}">
+              <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+            </Button>
+          </Grid>
+          <TextBlock x:Name="BatchNamesText" Text="{Binding BatchNames}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+            <Button x:Name="BatchMove" Classes="primary batch" Content="{l:T batch.move}" Click="OnBatchMove" />
+            <Button Grid.Column="1" x:Name="BatchTag" Classes="subtle batch" Content="{l:T batch.tag}" Click="OnBatchTag" />
+            <Button Grid.Column="2" x:Name="BatchDelete" Classes="subtle batch" Content="{l:T batch.delete}" Foreground="{DynamicResource Danger}" Click="OnBatchDelete" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
       <!-- what the Host is processing -->
-      <Border Grid.Row="5" Classes="card enter" Margin="12" Padding="12" IsVisible="{Binding HasJob}">
+      <Border Classes="card enter" Margin="12" Padding="12" IsVisible="{Binding HasJob}">
         <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8">
           <TextBlock Text="{Binding JobText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
           <Button Grid.Column="1" Classes="ghost icononly" Command="{Binding CancelJobCommand}" ToolTip.Tip="{l:T job.cancel}">
@@ -270,6 +294,7 @@
                        Height="4" MinHeight="4" MinWidth="0" Margin="0,12,0,0" />
         </Grid>
       </Border>
+      </StackPanel>
     </Grid>
   </Border>
 </UserControl>
