@@ -262,6 +262,39 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
+    <!-- recordings being dragged: where they would land, and what goes there beside the pointer.
+         The empty border keeps the area hit by the pointer all over -->
+    <Style Selector="Border.droparea">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Border.droparea.droptarget">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    </Style>
+    <Style Selector="Button.folder.droptarget /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Border.draglabel">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="MaxWidth" Value="300" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="Border.draglabel.valid">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Border.draglabel.valid TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+
     <!-- a hairline that can be grabbed: thicker and lit under the pointer or with the keyboard -->
     <Style Selector="GridSplitter.panes">
       <Setter Property="Height" Value="9" />

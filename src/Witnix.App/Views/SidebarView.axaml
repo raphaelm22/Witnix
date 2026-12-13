@@ -58,7 +58,7 @@
 
     <DataTemplate DataType="vm:FolderRow">
       <Border Background="Transparent" Padding="12,0" PointerPressed="OnGroupPressed" PointerReleased="OnGroupReleased">
-        <Button Classes="folder" Classes.collapsed="{Binding IsCollapsed}" Click="OnFolder" ToolTip.Tip="{Binding Tip}">
+        <Button Classes="folder" Classes.collapsed="{Binding IsCollapsed}" Classes.droptarget="{Binding IsDropTarget}" Click="OnFolder" ToolTip.Tip="{Binding Tip}">
           <Grid ColumnDefinitions="13,16,*,Auto" ColumnSpacing="6">
             <v:IconView Classes="chevron" Width="13" Height="13" />
             <v:IconView Grid.Column="1" Data="{StaticResource Icon.folder}" Width="16" Height="16" />
@@ -160,7 +160,8 @@
 
         <GridSplitter Grid.Row="1" x:Name="PaneSplit" Classes="panes" ResizeDirection="Rows" Focusable="True" ToolTip.Tip="{l:T folder.split.tip}" />
 
-        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+        <Border Grid.Row="2" x:Name="LoosePane" Classes="droparea">
+        <Grid RowDefinitions="Auto,*">
           <Border Classes="panehead">
             <Button x:Name="LoosePaneTitle" Classes="pane" Classes.collapsed="{Binding !LoosePaneOpen}" Command="{Binding ToggleLoosePaneCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
@@ -175,6 +176,7 @@
           <TextBlock Grid.Row="1" Text="{Binding LooseHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="24,8,16,0"
                      VerticalAlignment="Top" IsVisible="{Binding LoosePaneOpen}" />
         </Grid>
+        </Border>
       </Grid>
 
       <!-- the search: what was found, by meeting; a click opens it there -->

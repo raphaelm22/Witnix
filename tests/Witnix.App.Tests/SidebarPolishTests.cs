@@ -186,14 +186,14 @@ public class SidebarPolishTests : IDisposable
     });
 
     [Theory]
-    [InlineData("pt-BR", "“Mover para…”")]
-    [InlineData("en", "“Move to…”")]
-    public Task With_no_folders_the_pane_points_at_the_plus_and_Move_to(string language, string move) => Ui(async () =>
+    [InlineData("pt-BR", "arraste")]
+    [InlineData("en", "drag")]
+    public Task With_no_folders_the_pane_points_at_the_plus_and_dragging(string language, string drag) => Ui(async () =>
     {
         var (window, _, _) = await OpenAsync(language);
         var text = Tr.Get("folder.hero.text");
         Assert.Contains("+", text);
-        Assert.Contains(move, text);
+        Assert.Contains(drag, text);
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == text && t.IsEffectivelyVisible);
         window.Close();
         Tr.Instance.Use("pt-BR");

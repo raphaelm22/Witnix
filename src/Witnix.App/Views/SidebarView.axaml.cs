@@ -26,6 +26,7 @@ public sealed partial class SidebarView : UserControl
             list.AddHandler(ContextRequestedEvent, OnKeyboardMenu);
         }
         WatchPanes();
+        WatchDrag();
         WatchTags();
         // back from the search results (or to this view): the selection is in sight again
         RecordingsList.PropertyChanged += (_, e) =>
@@ -250,7 +251,8 @@ public sealed partial class SidebarView : UserControl
     /// nothing), with others selected in the other pane.
     void OnPaneClicked(object? sender, PointerPressedEventArgs e)
     {
-        if (e.KeyModifiers != KeyModifiers.None || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        // on a selected row the drag code waits for the button to come up
+        if (narrowing || e.KeyModifiers != KeyModifiers.None || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if (e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is null
             && source is Control { DataContext: RecordingItem item })
             Vm?.Select([item]);
@@ -276,6 +278,13 @@ public sealed partial class SidebarView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         window = TopLevel.GetTopLevel(this) as MainWindow ?? window;
+        TakeDrops(TopLevel.GetTopLevel(this));
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        TakeDrops(null);
+        base.OnDetachedFromVisualTree(e);
     }
 
     MainViewModel? Vm => DataContext as MainViewModel;
