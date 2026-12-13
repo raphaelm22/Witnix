@@ -620,6 +620,12 @@ public sealed partial class MainWindow : Window
             batch.EndBatch();
             e.Handled = true;
         }
+        if (!e.Handled && e.Key == Avalonia.Input.Key.F && e.KeyModifiers == (Avalonia.Input.KeyModifiers.Control | Avalonia.Input.KeyModifiers.Shift))
+        {
+            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this).OfType<SidebarView>().FirstOrDefault()?.OpenFilter();
+            e.Handled = true;
+            return;
+        }
         if (e.Handled || e.KeyModifiers != Avalonia.Input.KeyModifiers.Control) return;
         var view = e.Key switch
         {

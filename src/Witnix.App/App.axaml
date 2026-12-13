@@ -105,6 +105,7 @@
           <BoxShadows x:Key="ShadowSm">0 1 2 0 #40000000</BoxShadows>
           <BoxShadows x:Key="ShadowMd">0 2 4 0 #33000000, 0 8 24 -4 #59000000</BoxShadows>
           <BoxShadows x:Key="ShadowLg">0 4 8 0 #40000000, 0 16 40 -8 #80000000</BoxShadows>
+          <BoxShadows x:Key="ShadowFloat">0 12 40 -8 #AA000000, 0 2 8 0 #66000000</BoxShadows>
         </ResourceDictionary>
         <!-- Hero: the light counterpart, white and graphite with a deeper violet -->
         <ResourceDictionary x:Key="{x:Static t:Themes.Hero}">
@@ -180,6 +181,7 @@
           <BoxShadows x:Key="ShadowSm">0 1 2 0 #0F16161D</BoxShadows>
           <BoxShadows x:Key="ShadowMd">0 1 2 0 #0F16161D, 0 4 16 -2 #1416161D</BoxShadows>
           <BoxShadows x:Key="ShadowLg">0 2 6 0 #1416161D, 0 16 40 -8 #2916161D</BoxShadows>
+          <BoxShadows x:Key="ShadowFloat">0 16 40 -10 #4016161D, 0 2 8 0 #1F16161D</BoxShadows>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -525,6 +527,21 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
       <Setter Property="Padding" Value="12" />
+    </Style>
+    <!-- the list's filter lays out its own edges -->
+    <Style Selector="FlyoutPresenter.filter">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="12" />
+      <!-- floats over the window: the margin is the room its shadow needs inside the popup -->
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Margin="20,12,28,36" BoxShadow="{DynamicResource ShadowFloat}" CornerRadius="{TemplateBinding CornerRadius}"
+                  Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
     </Style>
     <Style Selector="MenuFlyoutPresenter">
       <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />

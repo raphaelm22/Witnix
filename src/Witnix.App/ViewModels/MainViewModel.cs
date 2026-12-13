@@ -33,13 +33,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// Every tag in the library with how many recordings have it; one can filter the list.
     public ObservableCollection<TagFilter> TagFilters { get; } = [];
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowingAll), nameof(ListTitle), nameof(ShowingListTitle), nameof(ShowingTitleRow))]
-    public partial string? ActiveTag { get; set; }
-
-    public bool ShowingAll => ActiveTag is null;
+    public bool ShowingAll => !Filtering;
     public bool HasTags => TagFilters.Count > 0;
-    public string ListTitle => ActiveTag is { } t ? "#" + t : Tr.Get("nav.all");
+    public string ListTitle => Filtering ? Tr.Format("list_filter.summary", matches, Tr.Plural("count.recordings", Recordings.Count)) : Tr.Get("nav.all");
     public string AllCount => Recordings.Count.ToString(Tr.Culture);
 
     /// The window is wide enough for the notes beside the conversation.
@@ -135,7 +131,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             if (Live is { } live && string.Equals(live.Directory, u.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) live.Add(u);
         });
-        Themes.Changed += () => post(() => Selected?.RefreshColors());
+        Themes.Changed += () => post(() =>
+        {
+            Selected?.RefreshColors();
+            ShowPeople(); // their avatars
+        });
         Tr.Instance.Changed += () => post(OnLanguageChanged);
     }
 
@@ -263,6 +263,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     {
         UpdateQueueStatus();
         RebuildTags();
+        RebuildPeople();
         RebuildEntries();
         OnPropertyChanged(nameof(HasRecordings));
         OnPropertyChanged(nameof(AllCount));
@@ -292,26 +293,17 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (!counts.SequenceEqual(TagFilters.Select(t => (t.Name, t.Count))))
         {
             TagFilters.Clear();
-            foreach (var (name, count) in counts) TagFilters.Add(new TagFilter(name, count, FilterByTag));
+            foreach (var (name, count) in counts) TagFilters.Add(new TagFilter(name, count, FilterByTag, PickTag));
             OnPropertyChanged(nameof(HasTags));
             OnPropertyChanged(nameof(ShowingTagsSplit));
             OnPropertyChanged(nameof(TagCount));
             OnPropertyChanged(nameof(TagCountTip));
         }
-        if (ActiveTag is { } active && !TagFilters.Any(t => SameTag(t.Name, active))) ActiveTag = null;
-        foreach (var t in TagFilters) t.IsActive = ActiveTag is { } a && SameTag(t.Name, a);
+        if (chosenTags.RemoveWhere(n => !TagFilters.Any(t => SameTag(t.Name, n))) > 0) filter = new(FilterText, chosenPeople, chosenTags);
+        foreach (var t in TagFilters) t.IsActive = chosenTags.Contains(t.Name);
     }
 
     static bool SameTag(string a, string b) => string.Equals(a, b, StringComparison.CurrentCultureIgnoreCase);
-
-    bool Visible(RecordingItem r) => ActiveTag is not { } tag || r.Tags.Any(t => SameTag(t, tag));
-
-    partial void OnActiveTagChanged(string? value)
-    {
-        foreach (var t in TagFilters) t.IsActive = value is not null && SameTag(t.Name, value);
-        RebuildEntries();
-        if (SelectedItem is null || !Visible(SelectedItem)) SelectedItem = Recordings.FirstOrDefault(Visible);
-    }
 
     /// A tag in the sidebar: shows only its recordings, or all again when it was the one.
     void FilterByTag(TagFilter tag) => ActiveTag = ActiveTag is { } a && SameTag(a, tag.Name) ? null : tag.Name;
@@ -320,7 +312,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     void ShowAll()
     {
         ClearSearch();
-        ActiveTag = null;
+        ClearListFilter();
     }
 
     /// "Recording now" in the sidebar: the recording in progress.
@@ -329,7 +321,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     {
         if (Recordings.FirstOrDefault(r => r.IsRecording) is not { } item) return;
         ClearSearch();
-        if (!Visible(item)) ActiveTag = null;
+        if (!Visible(item)) ClearListFilter();
         SelectedItem = item;
         Reveal();
     }
@@ -361,7 +353,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         // the list may drop the selection while its rows change: it is put back after
         var keep = SelectedItem;
         ShowRows();
-        SelectedItem = keep is not null && (FoldersView ? Recordings.Contains(keep) && Visible(keep) : Entries.Contains(keep)) ? keep : null;
+        // one the filter hides stays open
+        SelectedItem = keep is not null && Recordings.Contains(keep) && (!Visible(keep) || FoldersView || Entries.Contains(keep)) ? keep : null;
     }
 
     void ShowRows()
@@ -376,6 +369,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         Sync(LooseRows, loose);
         if (!FoldersView) SyncEntries(SelectedItem);
         Mark();
+        ShowFilterState();
     }
 
     /// A collapsed heading hides its recordings, all but the selected one: that stays in sight.
@@ -488,12 +482,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
         var tags = item.Tags;
         var folder = item.Folder;
+        var (title, participants, filtered) = (item.Title, item.Participants, Filtering);
         var marked = Marked.Contains(item);
         if (!item.Refresh()) // deleted
         {
             var next = NextAfter(item);
             Recordings.Remove(item);
             RebuildTags();
+            RebuildPeople();
             RebuildEntries();
             if (SelectedItem == item) SelectedItem = next;
             // the open view goes with it (the list may have dropped the selection already)
@@ -513,7 +509,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         // a selected recording that moved is followed to where it went
         if (moved && marked) Expand(item.Folder);
         if (!tags.SequenceEqual(item.Tags)) RebuildTags();
-        if (!tags.SequenceEqual(item.Tags) || (moved && FoldersView))
+        var renamed = !participants.SequenceEqual(item.Participants);
+        if (renamed) RebuildPeople();
+        if (!tags.SequenceEqual(item.Tags) || (moved && FoldersView) || (filtered && (moved || renamed || title != item.Title)))
         {
             RebuildEntries();
             _ = SaveViewAsync(); // following it may have opened a pane
@@ -696,7 +694,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         foreach (var r in Recordings) r.Show();
         UpdateQueueStatus();
         RebuildEntries();
-        OnPropertyChanged(nameof(ListTitle));
+        ShowPeople();
         OnPropertyChanged(nameof(TagCountTip));
         OnPropertyChanged(nameof(SourceSummary));
         FillSecondMicrophones();
@@ -1229,8 +1227,9 @@ public sealed partial class AppChoice(AudioAppInfo info, bool selected, Action c
     internal void Refresh() => OnPropertyChanged(nameof(Label));
 }
 
-/// A tag in the sidebar, with how many recordings have it.
-public sealed partial class TagFilter(string name, int count, Action<TagFilter> toggle) : ObservableObject
+/// A tag of the library, with how many recordings have it: under the list a click filters by it
+/// alone, in the filter's panel it joins or leaves those chosen.
+public sealed partial class TagFilter(string name, int count, Action<TagFilter> toggle, Action<TagFilter> pick) : ObservableObject
 {
     public string Name { get; } = name;
     public int Count { get; } = count;
@@ -1240,4 +1239,7 @@ public sealed partial class TagFilter(string name, int count, Action<TagFilter> 
 
     [RelayCommand]
     void Toggle() => toggle(this);
+
+    [RelayCommand]
+    void Pick() => pick(this);
 }
