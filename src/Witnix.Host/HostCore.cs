@@ -536,7 +536,10 @@ sealed class HostCore
     /// text), and writes the cache back: the Host is the only writer of recording folders.
     public async Task<IReadOnlyList<SearchHit>> SearchAsync(string query, bool semantic, CancellationToken ct)
     {
-        if (!semantic || Worker is null) return await Task.Run(() => TranscriptSearch.Text(TranscribedRecordings(), query), ct);
+        // newest first and a few per recording: the app groups them by meeting
+        if (!semantic || Worker is null)
+            return await Task.Run(() => TranscriptSearch.Text(TranscribedRecordings().OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase),
+                query, max: 3000, perRecording: 3, ct), ct);
         using var lease = await Worker.AcquireAsync(ct);
         var api = lease.Api;
         var q = await api.EmbedAsync([query], ct);
@@ -544,7 +547,8 @@ sealed class HostCore
         foreach (var dir in TranscribedRecordings())
         {
             var rec = new RecordingFolder(dir);
-            var segs = rec.ReadTranscript(retry: true)?.Segments ?? [];
+            // not read is not empty: an empty one would throw the recording's cache away
+            if (rec.ReadTranscript(retry: true)?.Segments is not { } segs) continue;
             var cache = EmbeddingCache.Load(rec, q.ModelId);
             var hashes = segs.Select(s => EmbeddingCache.Hash(s.Text)).ToList();
             var missing = hashes.Select((h, i) => (h, i)).Where(x => !cache.ContainsKey(x.h)).ToList();

@@ -27,6 +27,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        TopSearch.SizeChanged += (_, e) => FitSearch(e.NewSize.Width);
         // opened normal, CenterScreen has placed it; from then on it stays where the user puts it
         Opened += (_, _) => placed = WindowState == WindowState.Normal;
         Opened += async (_, _) => await ConnectAsync();
@@ -55,15 +56,49 @@ public sealed partial class MainWindow : Window
         {
             if (e.Property == ColumnDefinition.WidthProperty) AlignToSidebar();
         };
+        // the release of a double click ends a "drag" too, and a plain click is none: neither may
+        // keep the width on screen, which in a small window is less than the one chosen
+        var reset = false;
+        var from = 0.0; // the event's vector is not zero in a click that moved nothing
+        SidebarEdge.DragStarted += (_, _) => (reset, from) = (false, SidebarColumn.Width.Value);
         SidebarEdge.DragCompleted += async (_, _) =>
         {
-            if (Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.ActualWidth);
+            if (!reset && Math.Abs(SidebarColumn.Width.Value - from) >= 1 && Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.ActualWidth);
         };
-        SidebarEdge.DoubleTapped += async (_, _) =>
+        SidebarEdge.DoubleTapped += (_, _) =>
         {
-            SetSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
-            if (Vm is { } vm) await vm.SaveSidebarWidthAsync(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+            reset = true;
+            ResetSidebarWidth();
         };
+        // the keyboard does what the pointer does, like the sidebar's other dividers
+        SidebarEdge.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.None) return;
+            if (e.Key == Key.Enter) ResetSidebarWidth();
+            else if (e.Key is Key.Left or Key.Right)
+            {
+                // at the limit nothing moves, and a wider width chosen before is not overwritten
+                var to = Math.Clamp(SidebarColumn.ActualWidth + (e.Key == Key.Right ? SidebarStep : -SidebarStep), SidebarColumn.MinWidth, SidebarColumn.MaxWidth);
+                if (Math.Abs(to - SidebarColumn.ActualWidth) >= 1) KeepSidebarWidth(to);
+            }
+            else return;
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+    }
+
+    const double SidebarStep = 16;
+
+    async void KeepSidebarWidth(double width)
+    {
+        SetSidebarWidth(width);
+        if (Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.Width.Value);
+    }
+
+    /// Back to the default, kept as such also when the window has no room for it now.
+    async void ResetSidebarWidth()
+    {
+        SetSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+        if (Vm is { } vm) await vm.SaveSidebarWidthAsync(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
     }
 
     ColumnDefinition SidebarColumn => Body.ColumnDefinitions[0];
@@ -523,10 +558,26 @@ public sealed partial class MainWindow : Window
         if (await dialog.ShowDialog<FolderOption?>(this) is { } chosen) await vm.MoveAsync(items, chosen.Destination);
     }
 
+    // in a narrow box the smart search button is its icon alone, so that the placeholder is whole
+    const double NarrowSearch = 420;
+
+    void FitSearch(double width)
+    {
+        var narrow = width < NarrowSearch;
+        ByMeaningText.IsVisible = !narrow;
+        SearchBox.Padding = new Avalonia.Thickness(36, 8, narrow ? 38 : 136, 8);
+        TopSearch.Margin = new Avalonia.Thickness(0, 0, narrow ? 12 : 24, 0);
+    }
+
     async void OnSearchKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Key == Avalonia.Input.Key.Enter && Vm is { } vm) await vm.SearchCommand.ExecuteAsync(null);
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.ClearSearchCommand.Execute(null);
+        if (e.Key == Avalonia.Input.Key.Down && Vm is { ShowingResults: true })
+        {
+            Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this).OfType<SidebarView>().FirstOrDefault()?.FocusResults();
+            e.Handled = true;
+        }
     }
 
     void OnTranscriptScrolled(object? sender, ScrollChangedEventArgs e)
@@ -570,7 +621,9 @@ public sealed partial class MainWindow : Window
         }
         if (e.Key == Avalonia.Input.Key.K)
         {
-            this.FindDescendant<TextBox>("SearchBox")?.Focus();
+            var box = this.FindDescendant<TextBox>("SearchBox");
+            box?.Focus();
+            box?.SelectAll(); // typing starts a new search; what was there is one arrow away
             e.Handled = true;
             return;
         }

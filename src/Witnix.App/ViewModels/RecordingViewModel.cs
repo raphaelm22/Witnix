@@ -818,6 +818,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// Shows a segment (a search hit) as found.
     public void Reveal(SegmentViewModel segment)
     {
+        NotesTab = NotesExpanded = false; // the conversation comes into sight
         EnsureShown(segment);
         Found = segment;
         ScrollRequested?.Invoke(segment);

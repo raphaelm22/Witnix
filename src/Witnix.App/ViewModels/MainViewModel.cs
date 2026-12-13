@@ -100,17 +100,6 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// The recording in progress, or the one just stopped until its transcript arrives.
     [ObservableProperty] public partial LiveSession? Live { get; set; }
 
-    [ObservableProperty] public partial string SearchText { get; set; } = "";
-    [ObservableProperty] public partial bool SemanticSearch { get; set; }
-    [ObservableProperty] public partial bool Searching { get; set; }
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowingList), nameof(ShowingTimeline), nameof(ShowingPanes), nameof(ShowingListTitle), nameof(ShowingTitleRow))]
-    public partial bool ShowingResults { get; set; }
-
-    public bool ShowingList => !ShowingResults;
-    [ObservableProperty] public partial string SearchStatus { get; set; } = "";
-    public ObservableCollection<SearchResult> SearchResults { get; } = [];
-
     [ObservableProperty] public partial string JobText { get; set; } = "";
     [ObservableProperty] public partial string JobDetail { get; set; } = "";
     [ObservableProperty] public partial double JobProgress { get; set; }
@@ -1003,58 +992,6 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         await TrySaveSettingsAsync(settings);
     }
 
-    [RelayCommand]
-    async Task SearchAsync()
-    {
-        var q = SearchText.Trim();
-        if (q.Length == 0)
-        {
-            ClearSearch();
-            return;
-        }
-        Searching = true;
-        SearchStatus = Tr.Get(SemanticSearch ? "search.searching_meaning" : "search.searching");
-        ShowingResults = true;
-        try
-        {
-            var hits = await host.SearchAsync(q, SemanticSearch);
-            await loading; // the titles come from the list
-            SearchResults.Clear();
-            foreach (var h in hits)
-            {
-                var title = Recordings.FirstOrDefault(r => string.Equals(r.Directory, h.RecordingDirectory, StringComparison.OrdinalIgnoreCase))?.FullTitle
-                            ?? Path.GetFileName(h.RecordingDirectory);
-                SearchResults.Add(new SearchResult(h, title));
-            }
-            SearchStatus = hits.Count == 0 ? Tr.Get("search.none") : Tr.Plural("search.results", hits.Count);
-        }
-        catch (Exception e)
-        {
-            SearchStatus = Tr.Format("search.failed", e.Message);
-        }
-        finally
-        {
-            Searching = false;
-        }
-    }
-
-    [RelayCommand]
-    void ClearSearch()
-    {
-        SearchText = "";
-        SearchResults.Clear();
-        SearchStatus = "";
-        ShowingResults = false;
-    }
-
-    /// Opens the recording of a search result and shows the segment.
-    public SegmentViewModel? Open(SearchResult result)
-    {
-        SelectedItem = Recordings.FirstOrDefault(r => string.Equals(r.Directory, result.Hit.RecordingDirectory, StringComparison.OrdinalIgnoreCase));
-        Reveal();
-        return Selected?.Segments.ElementAtOrDefault(result.Hit.SegmentIndex);
-    }
-
     /// What was restored from the Recycle Bin (or removed there) shows up: the app does not
     /// watch the disk, so it looks again when its window comes to the front.
     public async Task ReloadIfFoldersChangedAsync()
@@ -1266,10 +1203,4 @@ public sealed partial class TagFilter(string name, int count, Action<TagFilter> 
 
     [RelayCommand]
     void Toggle() => toggle(this);
-}
-
-/// A search hit as the list shows it.
-public sealed record SearchResult(Core.Search.SearchHit Hit, string RecordingTitle)
-{
-    public string Time => SegmentViewModel.Format(Hit.Start);
 }

@@ -8,6 +8,9 @@ namespace Witnix.Core.Search;
 
 public sealed record SearchHit(string RecordingDirectory, int SegmentIndex, double Start, string Text, double Score);
 
+/// A piece of a text shown with its matches marked.
+public sealed record TextPart(string Text, bool Hit);
+
 /// Search across recordings, as the Python app's search_index: text (ignoring case and accents)
 /// or semantic (cosine over sentence embeddings, the top 20 above 0.3).
 public static class TranscriptSearch
@@ -15,21 +18,88 @@ public static class TranscriptSearch
     public const int SemanticTop = 20;
     public const double SemanticMinScore = 0.3;
 
-    public static List<SearchHit> Text(IEnumerable<string> recordingDirs, string query, int max = 200)
+    /// `perRecording` keeps a common word in one meeting from taking every hit. A recording
+    /// that cannot be read (held, corrupt, gone) is passed over.
+    public static List<SearchHit> Text(IEnumerable<string> recordingDirs, string query, int max = 200,
+        int perRecording = int.MaxValue, CancellationToken ct = default)
     {
         var q = Fold(query.Trim());
         var hits = new List<SearchHit>();
         if (q.Length == 0) return hits;
         foreach (var dir in recordingDirs)
         {
-            var t = new RecordingFolder(dir).ReadTranscript();
-            if (t is null) continue;
-            var segs = t.Segments;
-            for (var i = 0; i < segs.Count && hits.Count < max; i++)
-                if (Fold(segs[i].Text).Contains(q, StringComparison.Ordinal))
-                    hits.Add(new SearchHit(dir, i, segs[i].Start, segs[i].Text, 1));
+            ct.ThrowIfCancellationRequested();
+            var found = new List<SearchHit>();
+            try
+            {
+                var segs = new RecordingFolder(dir).ReadTranscript()?.Segments ?? [];
+                for (var i = 0; i < segs.Count && found.Count < perRecording && hits.Count + found.Count < max; i++)
+                    if (Fold(segs[i].Text).Contains(q, StringComparison.Ordinal))
+                        found.Add(new SearchHit(dir, i, segs[i].Start, segs[i].Text, 1));
+            }
+            catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException or InvalidCastException)
+            {
+                continue; // JSON that is not a transcript
+            }
+            hits.AddRange(found);
         }
         return hits;
+    }
+
+    /// The text cut where the query is found in it, ignoring case and accents.
+    public static List<TextPart> Highlight(string text, string query)
+    {
+        var parts = new List<TextPart>();
+        var at = 0;
+        foreach (var (start, length) in Matches(text, query))
+        {
+            if (start > at) parts.Add(new TextPart(text[at..start], false));
+            parts.Add(new TextPart(text.Substring(start, length), true));
+            at = start + length;
+        }
+        if (at < text.Length) parts.Add(new TextPart(text[at..], false));
+        return parts;
+    }
+
+    /// One line of the text around the first match (or from its start), highlighted.
+    public static List<TextPart> Snippet(string text, string query, int before = 30, int length = 110)
+    {
+        var line = string.Join(' ', text.Split(['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        var first = Matches(line, query).FirstOrDefault();
+        var start = Math.Max(0, first.Start - before);
+        var end = Math.Min(line.Length, start + Math.Max(length, first.Length + before));
+        if (start > 0 && char.IsLowSurrogate(line[start])) start--;
+        if (end < line.Length && char.IsLowSurrogate(line[end])) end++;
+        return Highlight((start > 0 ? "…" : "") + line[start..end] + (end < line.Length ? "…" : ""), query);
+    }
+
+    /// Where the query is in the text as written: folding changes lengths, so each folded
+    /// character remembers the one it came from.
+    static List<(int Start, int Length)> Matches(string text, string query)
+    {
+        var found = new List<(int, int)>();
+        var q = Fold(query.Trim());
+        if (q.Length == 0) return found;
+        var folded = new StringBuilder();
+        var from = new List<(int Start, int End)>();
+        var at = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var next = at + rune.Utf16SequenceLength;
+            var f = Fold(rune.ToString());
+            // a mark typed on its own belongs to the letter before it
+            if (f.Length == 0 && from.Count > 0) from[^1] = (from[^1].Start, next);
+            foreach (var c in f)
+            {
+                folded.Append(c);
+                from.Add((at, next));
+            }
+            at = next;
+        }
+        var all = folded.ToString();
+        for (var i = all.IndexOf(q, StringComparison.Ordinal); i >= 0; i = all.IndexOf(q, i + q.Length, StringComparison.Ordinal))
+            found.Add((from[i].Start, from[i + q.Length - 1].End - from[i].Start));
+        return found;
     }
 
     /// Lowercase without accents, so "reuniao" finds "reunião".

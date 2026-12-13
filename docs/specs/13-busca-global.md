@@ -30,3 +30,13 @@ Ctrl+K acha uma reunião por título, fala, nota ou tag.
 
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
+
+## Implementation notes
+- Já existia: Ctrl+K foca a caixa; Enter busca só falas (sem acento/caixa) e a busca inteligente; lista plana; abrir fala com destaque.
+- Falas continuam no Host (contrato IPC e MCP inalterados); título, tags e notas são casados no App (`MainViewModel.Search.cs`).
+- A busca literal roda ao digitar (250 ms); a inteligente só no Enter (cada consulta usa o Worker).
+- `TranscriptSearch.Text`: até 3 falas por gravação, mais novas primeiro (antes, o teto de 200 podia esconder as recentes); JSON inválido não derruba a busca; aceita cancelamento.
+- Arquivo preso ou corrompido: os demais aparecem e um aviso conta as gravações não lidas. O App relê os `transcript.json` para isso (o Host não informa): custo extra por busca, não medido em acervo grande.
+- Busca inteligente: transcrição não lida não apaga mais o cache de embeddings (sem teste automatizado: exige o Worker com modelo).
+- "Só em" usa a pasta da gravação aberta quando a busca começou.
+- Placeholder passou a "Títulos, falas, notas e tags" (sem "(Ctrl+K)") e, com a caixa abaixo de 420 px, a busca inteligente vira só ícone. Barra lateral arrastada além do padrão em 960 px: não verificado.

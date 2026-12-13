@@ -262,6 +262,39 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
+    <!-- recordings being dragged: where they would land, and what goes there beside the pointer.
+         The empty border keeps the area hit by the pointer all over -->
+    <Style Selector="Border.droparea">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="Border.droparea.droptarget">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    </Style>
+    <Style Selector="Button.folder.droptarget /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Border.draglabel">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="MaxWidth" Value="300" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="Border.draglabel.valid">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Border.draglabel.valid TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+
     <!-- a hairline that can be grabbed: thicker and lit under the pointer or with the keyboard -->
     <Style Selector="GridSplitter.panes">
       <Setter Property="Height" Value="9" />
@@ -274,16 +307,23 @@
           <Border Background="{TemplateBinding Background}">
             <Panel>
               <!-- neither takes the pointer: a double click must land twice on the same thing -->
-              <Rectangle Name="line" Height="1" Fill="{DynamicResource Hairline}" VerticalAlignment="Center" IsHitTestVisible="False" />
+              <Rectangle Name="line" IsHitTestVisible="False" />
               <!-- the handle, there while the divider can be moved -->
-              <Border Name="grip" IsHitTestVisible="False" Width="36" Height="5" CornerRadius="3" Background="{DynamicResource Accent}"
+              <Border Name="grip" IsHitTestVisible="False" CornerRadius="3" Background="{DynamicResource Accent}"
                       HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Panel>
           </Border>
         </ControlTemplate>
       </Setter>
     </Style>
+    <Style Selector="GridSplitter.panes /template/ Rectangle#line">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Fill" Value="{DynamicResource Hairline}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <Style Selector="GridSplitter.panes /template/ Border#grip">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="5" />
       <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="GridSplitter.panes:pointerover /template/ Rectangle#line, GridSplitter.panes:focus /template/ Rectangle#line">
@@ -291,6 +331,30 @@
     </Style>
     <Style Selector="GridSplitter.panes:pointerover /template/ Border#grip, GridSplitter.panes:focus /template/ Border#grip">
       <Setter Property="IsVisible" Value="True" />
+    </Style>
+
+    <!-- the same handle, standing: the sidebar already draws the line at rest -->
+    <Style Selector="GridSplitter.panes.columns">
+      <Setter Property="Width" Value="9" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="Cursor" Value="SizeWestEast" />
+    </Style>
+    <Style Selector="GridSplitter.panes.columns /template/ Rectangle#line">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="Fill" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="GridSplitter.panes.columns:pointerover /template/ Rectangle#line">
+      <Setter Property="Fill" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="GridSplitter.panes.columns /template/ Border#grip">
+      <Setter Property="Width" Value="5" />
+      <Setter Property="Height" Value="36" />
+      <!-- centred on that line, at the left of the divider -->
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="-2,0,0,0" />
     </Style>
 
     <!-- the sidebar's two views -->
@@ -658,10 +722,10 @@
                    KeyDown="OnSearchKey" Padding="36,8,136,8" chrome:WindowDecorationProperties.ElementRole="User" />
           <v:IconView Data="{StaticResource Icon.search}" Width="16" Height="16" HorizontalAlignment="Left" Margin="12,0" IsHitTestVisible="False" Foreground="{DynamicResource TextFaint}" />
           <ToggleButton Classes="ghost" HorizontalAlignment="Right" Margin="0,0,4,0" Padding="8,4" Height="28" IsChecked="{Binding SemanticSearch}"
-                        ToolTip.Tip="{l:T search.by_meaning.tip}" chrome:WindowDecorationProperties.ElementRole="User">
+                        ToolTip.Tip="{l:T search.by_meaning.tip}" x:Name="ByMeaning" AutomationProperties.Name="{l:T search.by_meaning}" chrome:WindowDecorationProperties.ElementRole="User">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <v:IconView Data="{StaticResource Icon.semantic-search}" FillData="{StaticResource Icon.semantic-search.Fill}" Width="14" Height="14" />
-              <TextBlock Text="{l:T search.by_meaning}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <TextBlock x:Name="ByMeaningText" Text="{l:T search.by_meaning}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
         </Grid>
@@ -859,9 +923,10 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <!-- the sidebar's edge: drag to make it wider or narrower (double click: back to its width) -->
-      <GridSplitter x:Name="SidebarEdge" Grid.Column="1" HorizontalAlignment="Left" Width="6" Margin="-3,0,0,0"
-                    ResizeDirection="Columns" Background="Transparent" ZIndex="10" />
+      <!-- the sidebar's edge: drag to make it wider or narrower (double click: back to its width).
+           It starts on the sidebar's own line, so as not to cover the lists' scroll bars -->
+      <GridSplitter x:Name="SidebarEdge" Grid.Column="1" HorizontalAlignment="Left" Classes="panes columns" Margin="-1,0,0,0"
+                    ResizeDirection="Columns" Focusable="True" ZIndex="10" ToolTip.Tip="{l:T sidebar.edge.tip}" />
 
       <v:SidebarView />
 

@@ -69,8 +69,14 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task AnswerMeetingEndAsync(bool keep, CancellationToken ct = default) { Calls.Add($"meeting-end keep={keep}"); return Task.CompletedTask; }
     public Task EnqueueAsync(string d, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d)); return Task.CompletedTask; }
     public Task CancelJobAsync(CancellationToken ct = default) { Calls.Add("cancel"); return Task.CompletedTask; }
-    public Task<IReadOnlyList<Witnix.Core.Search.SearchHit>> SearchAsync(string q, bool semantic, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<Witnix.Core.Search.SearchHit>>(Witnix.Core.Search.TranscriptSearch.Text(Directory.GetDirectories(recordingsDir), q));
+    public readonly List<string> Searches = [];
+    public Func<string, Task>? SearchGate;
+    public async Task<IReadOnlyList<Witnix.Core.Search.SearchHit>> SearchAsync(string q, bool semantic, CancellationToken ct = default)
+    {
+        Searches.Add(q);
+        if (SearchGate is { } gate) await gate(q);
+        return Witnix.Core.Search.TranscriptSearch.Text(Directory.GetDirectories(recordingsDir), q);
+    }
     public Task SaveSpeakerNamesAsync(string d, IReadOnlyDictionary<string, string> n, CancellationToken ct = default)
     {
         Calls.Add("names " + string.Join(",", n.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}")));
@@ -436,7 +442,7 @@ public class MainWindowTests : IDisposable
         Assert.True(vm.ShowingResults);
         var hit = Assert.Single(vm.SearchResults);
         Assert.Equal("Daily do time", hit.RecordingTitle);
-        var segment = vm.Open(hit);
+        var segment = vm.Open(Assert.Single(hit.Hits));
         Assert.Equal("Daily do time", vm.SelectedItem!.Title);
         Assert.Equal(2, segment!.Index);
         vm.ClearSearchCommand.Execute(null);

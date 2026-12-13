@@ -40,6 +40,8 @@ public sealed partial class FolderRow(FolderPath path) : HeadingEntry
     public string Tip => Path.Display;
     [ObservableProperty] public partial int Count { get; set; }
     [ObservableProperty] public partial string CountTip { get; set; } = "";
+    /// A drag is over it and would drop there.
+    [ObservableProperty] public partial bool IsDropTarget { get; set; }
 }
 
 /// A line of the tree that only says something: an empty folder.

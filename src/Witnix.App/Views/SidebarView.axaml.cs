@@ -26,6 +26,7 @@ public sealed partial class SidebarView : UserControl
             list.AddHandler(ContextRequestedEvent, OnKeyboardMenu);
         }
         WatchPanes();
+        WatchDrag();
         WatchTags();
         // back from the search results (or to this view): the selection is in sight again
         RecordingsList.PropertyChanged += (_, e) =>
@@ -250,7 +251,8 @@ public sealed partial class SidebarView : UserControl
     /// nothing), with others selected in the other pane.
     void OnPaneClicked(object? sender, PointerPressedEventArgs e)
     {
-        if (e.KeyModifiers != KeyModifiers.None || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        // on a selected row the drag code waits for the button to come up
+        if (narrowing || e.KeyModifiers != KeyModifiers.None || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         if (e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is null
             && source is Control { DataContext: RecordingItem item })
             Vm?.Select([item]);
@@ -276,6 +278,13 @@ public sealed partial class SidebarView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         window = TopLevel.GetTopLevel(this) as MainWindow ?? window;
+        TakeDrops(TopLevel.GetTopLevel(this));
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        TakeDrops(null);
+        base.OnDetachedFromVisualTree(e);
     }
 
     MainViewModel? Vm => DataContext as MainViewModel;
@@ -363,13 +372,26 @@ public sealed partial class SidebarView : UserControl
         button.FindAncestorOfType<Border>()?.RaiseEvent(new ContextRequestedEventArgs());
     }
 
-    /// A search result opens its recording at the segment.
-    void OnResultSelected(object? sender, SelectionChangedEventArgs e)
+    /// A search result opens its recording where it was found.
+    void OnResult(object? sender, RoutedEventArgs e)
     {
-        if (sender is not ListBox { SelectedItem: SearchResult result } || Vm is not { } vm) return;
-        if (vm.Open(result) is { } segment)
-            Dispatcher.UIThread.Post(() => vm.Selected?.Reveal(segment), DispatcherPriority.Background);
+        if (sender is Button { DataContext: SearchResult result } && Vm is { } vm) Reveal(vm, vm.Open(result));
     }
+
+    /// Its meeting's title does the same, at the first thing found.
+    void OnGroupResult(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: SearchGroup group } && Vm is { } vm) Reveal(vm, vm.Open(group));
+    }
+
+    static void Reveal(MainViewModel vm, SegmentViewModel? segment)
+    {
+        if (segment is not null) Dispatcher.UIThread.Post(() => vm.Selected?.Reveal(segment), DispatcherPriority.Background);
+    }
+
+    /// The arrow down from the search box.
+    internal void FocusResults() =>
+        this.FindDescendant<ListBox>("ResultsList")?.GetVisualDescendants().OfType<Button>().FirstOrDefault()?.Focus(NavigationMethod.Directional);
 
     // the menu of a row in the list: the row under the mouse is selected by the right click, so
     // these act on the selected recording like the "..." menu of its page

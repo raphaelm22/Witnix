@@ -1,6 +1,6 @@
 ---
 title: Visão de Pastas
-status: in-progress
+status: done
 plan: docs/specs/plan.md#11
 ---
 

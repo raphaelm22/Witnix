@@ -19,7 +19,7 @@ public class SearchTests : IDisposable
         t.Add(1, 2, "outra coisa");
         rec.WriteTranscript(t);
 
-        var hits = TranscriptSearch.Text([dir], "reuniao");
+        var hits = TranscriptSearch.Text([dir], "reuniao", ct: TestContext.Current.CancellationToken);
         Assert.Single(hits);
         Assert.Equal(0, hits[0].SegmentIndex);
     }
