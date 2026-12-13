@@ -53,8 +53,8 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 11 | Visão Pastas: alternância, dois painéis, divisor (F6) | 3 | 7,9,10 | 12,13 | witnix | | G | done | 1 | | 11-visao-pastas.md |
 | 12 | Pastas no MCP (F9) | 3 | 9 | 11,13 | witnix | | P | done | 0 | | 12-pastas-mcp.md |
 | 13 | Busca global Ctrl+K: títulos, notas, tags, agrupada (F11) | 3 | 4,9 | 11,12 | witnix | | M | done | 0 | | 13-busca-global.md |
-| 14 | Lote e menus: Mover, Tag, Excluir (F8 parte) | 4 | 6,7,9 | — | witnix | | M | integrate | 1 | | 14-lote-menus.md |
-| 15 | Gerir pastas: subpastas, renomear, mover, apagar (F7) | 4 | 11 | — | witnix | | M | todo | 0 | | |
+| 14 | Lote e menus: Mover, Tag, Excluir (F8 parte) | 4 | 6,7,9 | — | witnix | | M | done | 1 | | 14-lote-menus.md |
+| 15 | Gerir pastas: subpastas, renomear, mover, apagar (F7) | 4 | 11 | — | witnix | | M | code | 0 | | |
 | 16 | Lupa: filtrar a lista por pasta, título, pessoas, tags (F10) | 4 | 4,7,11 | — | witnix | | M | todo | 0 | | |
 | 17 | Arrastar e soltar gravações (F8.1, F8.2) | 5 | 10,11 | 18 | witnix | | M | done | 1 | | 17-arrastar.md |
 | 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | todo | 0 | | |
@@ -110,3 +110,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-13 item 17 adiantado a pedido do usuário (só gravações; pastas ficam para depois do 15). Aprovado no app NativeAOT; "Mover para…" continua no menu.
 - 2026-12-13 PR #57 (itens 13 e 17) integrado na main. O arraste de pastas virou o item 20, depois do 15.
 - 2026-12-13 item 14 aprovado pelo usuário no app NativeAOT. No mesmo PR, a pedido dele: título "Todas as gravações" numa linha só e margem lateral nos menus e listas suspensas.
+- 2026-12-13 PR #58 (item 14) integrado na main.
