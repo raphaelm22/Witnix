@@ -30,6 +30,11 @@ public sealed partial class SidebarView : UserControl
         WatchPanes();
         WatchDrag();
         WatchTags();
+        // a narrow sidebar: the views' names are worth more than their icons
+        ViewTabs.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty) ViewTabs.Classes.Set("narrow", ViewTabs.Bounds.Width < NarrowTabs);
+        };
         // back from the search results (or to this view): the selection is in sight again
         RecordingsList.PropertyChanged += (_, e) =>
         {
@@ -39,6 +44,18 @@ public sealed partial class SidebarView : UserControl
         {
             if (e.Property == IsVisibleProperty && Panes.IsVisible) ScrollToSelected();
         };
+    }
+
+    const double NarrowTabs = 230;
+
+    /// Ctrl+Shift+F.
+    internal void OpenFilter() => FilterButton.Flyout?.ShowAt(FilterButton);
+
+    void OnFilterOpening(object? sender, EventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        vm.ClearSearchCommand.Execute(null); // the list is what is filtered
+        vm.PersonQuery = "";
     }
 
     void ScrollToSelected() => Dispatcher.UIThread.Post(() =>
@@ -275,6 +292,9 @@ public sealed partial class SidebarView : UserControl
         {
             case nameof(MainViewModel.Marked):
                 Reflect();
+                break;
+            case nameof(MainViewModel.ShowingResults) when Vm is { ShowingResults: true }:
+                FilterButton.Flyout?.Hide();
                 break;
             case nameof(MainViewModel.TagsHeight) or nameof(MainViewModel.ShowingTagsSplit):
                 FitTags();

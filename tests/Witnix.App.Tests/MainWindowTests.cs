@@ -1023,7 +1023,8 @@ public class MainWindowTests : IDisposable
         Assert.Equal("2", vm.AllCount);
 
         vm.TagFilters.Single(t => t.Name == "Produto").ToggleCommand.Execute(null);
-        Assert.Equal("#Produto", vm.ListTitle);
+        Assert.Equal("1 de 2 gravações", vm.ListTitle);
+        Assert.Equal(["#Produto"], vm.FilterChips.Select(c => c.Label));
         Assert.False(vm.ShowingAll);
         Assert.Equal(["Daily do time"], vm.Entries.OfType<RecordingItem>().Select(r => r.Title));
 

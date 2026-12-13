@@ -104,9 +104,10 @@
   <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
     <Grid x:Name="Layout" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
       <StackPanel Margin="12,12,12,0" Spacing="4">
-        <!-- by day or by folder -->
-        <Border Classes="viewtabs">
-          <Grid ColumnDefinitions="*,*" ColumnSpacing="2">
+        <!-- by day or by folder, and the magnifier that filters what is listed -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <Border x:Name="ViewTabs" Classes="viewtabs">
+          <Grid ColumnDefinitions="3*,2*" ColumnSpacing="2">
             <Button x:Name="TimelineTab" Classes="viewtab" Classes.active="{Binding !FoldersView}" Command="{Binding ShowTimelineCommand}" ToolTip.Tip="Ctrl+1">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
@@ -121,6 +122,21 @@
             </Button>
           </Grid>
         </Border>
+        <Button Grid.Column="1" x:Name="FilterButton" Classes="ghost filter" Classes.has="{Binding Filtering}" ToolTip.Tip="{l:T list_filter.open}"
+                AutomationProperties.Name="{l:T list_filter.open}">
+          <Button.Flyout>
+            <Flyout Placement="RightEdgeAlignedTop" HorizontalOffset="12" Opening="OnFilterOpening">
+              <v:ListFilterPanel />
+            </Flyout>
+          </Button.Flyout>
+          <Panel>
+            <v:IconView Data="{StaticResource Icon.search}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Border x:Name="FilterBadge" Classes="count" IsVisible="{Binding Filtering}">
+              <TextBlock Text="{Binding FilterCount}" />
+            </Border>
+          </Panel>
+        </Button>
+        </Grid>
         <Button Classes="nav fadein" Command="{Binding ShowLiveCommand}" IsVisible="{Binding IsRecording}">
           <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="12">
             <Ellipse Classes="pulse" Width="8" Height="8" Fill="{DynamicResource Record}" VerticalAlignment="Center" HorizontalAlignment="Center" />
@@ -130,21 +146,39 @@
         </Button>
       </StackPanel>
 
-      <Grid x:Name="TitleRow" Grid.Row="1" Margin="24,12,12,0" ColumnDefinitions="*,Auto" MinHeight="28" IsVisible="{Binding ShowingTitleRow}">
+      <StackPanel Grid.Row="1">
+      <Grid x:Name="TitleRow" Margin="24,12,12,0" ColumnDefinitions="*,Auto" MinHeight="28" IsVisible="{Binding ShowingTitleRow}">
         <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowingListTitle}">
           <TextBlock x:Name="ListTitleText" Text="{Binding ListTitle}" Classes="section" VerticalAlignment="Center" />
           <TextBlock x:Name="AllCountText" Text="{Binding AllCount}" Classes="mono" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding ShowingAll}" />
         </StackPanel>
         <TextBlock Text="{Binding SearchStatus}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding ShowingResults}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal">
-          <Button Classes="ghost icononly" Command="{Binding ShowAllCommand}" IsVisible="{Binding !ShowingAll}" ToolTip.Tip="{l:T tags.clear}">
-            <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
-          </Button>
+          <Button x:Name="ClearFilterButton" Classes="ghost link" Content="{l:T list_filter.clear}" Command="{Binding ClearListFilterCommand}" IsVisible="{Binding ShowingChips}" />
           <Button Classes="ghost icononly" Command="{Binding ClearSearchCommand}" IsVisible="{Binding ShowingResults}" ToolTip.Tip="{l:T search.clear}">
             <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
           </Button>
         </StackPanel>
       </Grid>
+      <!-- what the list is filtered by, each to be removed -->
+      <ScrollViewer x:Name="FilterChips" MaxHeight="60" Margin="20,0,12,0" IsVisible="{Binding ShowingChips}" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding FilterChips}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:FilterChip">
+              <Button Classes="chip" Command="{Binding RemoveCommand}" ToolTip.Tip="{l:T list_filter.chip.remove}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding Label}" MaxWidth="160" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <v:IconView Data="{StaticResource Icon.x}" Width="10" Height="10" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      </StackPanel>
 
       <ListBox Grid.Row="2" x:Name="RecordingsList" Classes="plain recordings" ItemsSource="{Binding Entries}" 
                SelectionMode="Multiple" IsVisible="{Binding ShowingTimeline}" KeyDown="OnRecordingsKey" Padding="0,0,0,12">
@@ -198,6 +232,11 @@
         </Grid>
         </Border>
       </Grid>
+
+      <StackPanel Grid.Row="2" x:Name="NoMatchesPanel" Margin="24,12,24,0" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding ShowingNoMatches}">
+        <TextBlock Text="{l:T list_filter.empty}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+        <Button x:Name="NoMatchesClear" Content="{l:T list_filter.empty.clear}" Command="{Binding ClearListFilterCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
 
       <!-- the search: what was found, by meeting; a click opens it there -->
       <Grid Grid.Row="2" RowDefinitions="Auto,*" IsVisible="{Binding ShowingResults}">

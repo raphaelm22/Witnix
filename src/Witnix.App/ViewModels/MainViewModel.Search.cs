@@ -20,7 +20,8 @@ public sealed partial class MainViewModel
     [ObservableProperty] public partial bool Searching { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowingList), nameof(ShowingTimeline), nameof(ShowingPanes), nameof(ShowingListTitle), nameof(ShowingTitleRow))]
+    [NotifyPropertyChangedFor(nameof(ShowingList), nameof(ShowingTimeline), nameof(ShowingPanes), nameof(ShowingListTitle), nameof(ShowingTitleRow),
+        nameof(ShowingChips), nameof(ShowingNoMatches))]
     public partial bool ShowingResults { get; set; }
 
     public bool ShowingList => !ShowingResults;
@@ -254,7 +255,7 @@ public sealed partial class MainViewModel
     RecordingViewModel? Show(string directory)
     {
         if (Find(directory) is not { } item) return null; // deleted since the search
-        if (!Visible(item)) ActiveTag = null;
+        if (!Visible(item)) ClearListFilter();
         SelectedItem = item;
         Reveal();
         return Selected;

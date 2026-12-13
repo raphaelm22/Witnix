@@ -16,10 +16,10 @@ public sealed partial class MainViewModel
     public partial bool FoldersView { get; set; }
 
     public bool ShowingTimeline => ShowingList && !FoldersView;
-    public bool ShowingPanes => ShowingList && FoldersView;
+    public bool ShowingPanes => ShowingList && FoldersView && !NoMatches;
 
-    /// The folders view says its panes' names; only the tag filtering them needs saying.
-    public bool ShowingListTitle => ShowingList && (!FoldersView || ActiveTag is not null);
+    /// The folders view says its panes' names; only the filter on them needs saying.
+    public bool ShowingListTitle => ShowingList && (!FoldersView || Filtering);
 
     /// The line above the list takes no room when it has nothing to say.
     public bool ShowingTitleRow => ShowingListTitle || ShowingResults;
@@ -161,6 +161,7 @@ public sealed partial class MainViewModel
     public async Task CreateFolderAsync(FolderPath folder)
     {
         var made = FolderPath.Parse(await host.CreateFolderAsync(folder.Resolve(Folders()).ToString()))!;
+        ClearListFilter(); // an empty folder would be hidden by it
         Expand(made);
         ShowRows();
         if (folderRows.TryGetValue(made, out var row)) FolderRevealRequested?.Invoke(row);
@@ -171,7 +172,8 @@ public sealed partial class MainViewModel
     void ToggleFolder(FolderRow row)
     {
         CancelRename();
-        if (!expanded.Remove(row.Path)) expanded.Add(row.Path);
+        var set = Filtering ? closedWhileFiltering : expanded;
+        if (!set.Remove(row.Path)) set.Add(row.Path);
         ShowRows();
     }
 
@@ -204,7 +206,7 @@ public sealed partial class MainViewModel
             ShowRows();
             _ = SaveViewAsync();
         }
-        SetMarked([item]);
+        SetMarked(Visible(item) ? [item] : []);
         RevealRequested?.Invoke();
     }
 
@@ -221,7 +223,11 @@ public sealed partial class MainViewModel
 
     void ExpandAbove(FolderPath folder)
     {
-        foreach (var path in Lineage(folder)) expanded.Add(path);
+        foreach (var path in Lineage(folder))
+        {
+            expanded.Add(path);
+            closedWhileFiltering.Remove(path);
+        }
     }
 
     /// The folder and those above it, the top one first.
@@ -249,7 +255,9 @@ public sealed partial class MainViewModel
             foreach (var path in Lineage(folder)) counts[path] = counts.GetValueOrDefault(path) + 1;
         }
 
-        var children = folders.ToLookup(f => f.Segments.Count == 1 ? "" : string.Join('/', f.Segments.SkipLast(1)), StringComparer.OrdinalIgnoreCase);
+        // filtered: only the folders with something to show, open until closed
+        var found = Filtering ? counts.Keys.Concat(folders.Where(filter.Finds).SelectMany(Lineage)).ToHashSet() : null;
+        var children = folders.Where(p => found?.Contains(p) != false).ToLookup(f => f.Segments.Count == 1 ? "" : string.Join('/', f.Segments.SkipLast(1)), StringComparer.OrdinalIgnoreCase);
         var rows = new List<ListEntry>();
         void Add(FolderPath path, int depth)
         {
@@ -258,7 +266,7 @@ public sealed partial class MainViewModel
             row.Depth = depth;
             row.Count = counts.GetValueOrDefault(path);
             row.CountTip = Tr.Plural(children[path.ToString()].Any() ? "count.recordings_sub" : "count.recordings", row.Count);
-            row.IsCollapsed = !expanded.Contains(path);
+            row.IsCollapsed = found is null ? !expanded.Contains(path) : closedWhileFiltering.Contains(path);
             rows.Add(row);
             if (row.IsCollapsed) return;
             var any = false;
@@ -289,7 +297,7 @@ public sealed partial class MainViewModel
         LooseCountTip = Tr.Plural("count.loose", without.Count);
         NoFolders = folders.Count == 0;
         LooseHint = without.Count > 0 || Recordings.Count == 0 ? null
-            : Tr.Get(ActiveTag is null ? "folder.loose.empty" : "folder.loose.empty_tag");
+            : Tr.Get(Filtering ? "folder.loose.empty_filter" : "folder.loose.empty");
     }
 
     /// Drops from the selection what is no longer in sight; the open recording, when it is, is in it.
