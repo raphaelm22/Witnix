@@ -1,6 +1,6 @@
 ---
 title: Atribuir pasta ("Mover para...")
-status: in-progress
+status: done
 plan: docs/specs/plan.md#9
 ---
 

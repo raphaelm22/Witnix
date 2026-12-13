@@ -1,6 +1,6 @@
 ---
 title: Excluir para a Lixeira
-status: in-progress
+status: done
 plan: docs/specs/plan.md#6
 ---
 
