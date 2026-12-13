@@ -162,6 +162,62 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.Contains("tags: Produto, 1-on-1", Text(await Call("get_recording", new() { ["recording_id"] = planning.Id })));
     }
 
+    static void Put(RecordingFolder rec, System.Text.Json.Nodes.JsonNode folder)
+    {
+        var meta = rec.ReadMetadata()!;
+        meta.Node["folder"] = folder;
+        rec.WriteMetadata(meta);
+    }
+
+    [Fact]
+    public async Task Recordings_show_their_folder_and_can_be_listed_by_one()
+    {
+        var acme = Recording(new DateTime(2026, 10, 20, 9, 0, 0), "Acme", (0, "SPEAKER_00", "bom dia"));
+        Put(acme, "Clientes/Ações");
+        Put(Recording(new DateTime(2026, 10, 21, 9, 0, 0), "Geral"), "Clientes");
+        var loose = Recording(new DateTime(2026, 10, 22, 9, 0, 0), "Solta");
+        Put(Recording(new DateTime(2026, 10, 23, 9, 0, 0), "Quebrada"), 7);
+        await ConnectAsync();
+
+        var all = Text(await Call("list_recordings", []));
+        Assert.Contains("| Acme | folder: Clientes/Ações |", all);
+        Assert.Contains("| Solta | not transcribed", all);
+        Assert.Contains("| Quebrada | not transcribed", all);
+        Assert.Equal(all, Text(await Call("list_recordings", new() { ["folder"] = " " })));
+
+        var parent = Text(await Call("list_recordings", new() { ["folder"] = "CLIENTES" }));
+        Assert.StartsWith("2 recordings:", parent);
+        Assert.Contains("Acme", parent);
+        Assert.Contains("Geral", parent);
+        var child = Text(await Call("list_recordings", new() { ["folder"] = "clientes/acoes/" }));
+        Assert.StartsWith("1 recordings:", child);
+        Assert.Contains("Acme", child);
+        foreach (var none in new[] { "Cli", "Ações", "Clientes/Ações/2026/Extra" })
+            Assert.Equal("No recordings found.", Text(await Call("list_recordings", new() { ["folder"] = none })));
+
+        var details = Text(await Call("get_recording", new() { ["recording_id"] = acme.Id })).ReplaceLineEndings("\n");
+        Assert.Contains("\nfolder: Clientes/Ações\n", details);
+        Assert.Contains($"\ndirectory: {acme.Directory}\n", details);
+        Assert.DoesNotContain("folder:", Text(await Call("get_recording", new() { ["recording_id"] = loose.Id })));
+    }
+
+    [Fact]
+    public async Task The_meeting_being_recorded_is_listed_by_its_folder_too()
+    {
+        var started = DateTime.Now.AddMinutes(-3);
+        var open = new RecordingFolder(Path.Combine(root, RecordingFolder.NewName(started)));
+        Directory.CreateDirectory(open.Directory);
+        open.WriteMetadata(RecordingMetadata.Start(open, started));
+        Put(open, "Clientes/Acme");
+        live.Now = new LiveMeeting(open.Directory, true, []);
+        await ConnectAsync();
+
+        var list = Text(await Call("list_recordings", new() { ["folder"] = "clientes" }));
+        Assert.StartsWith("Recording now:", list);
+        Assert.Contains("| folder: Clientes/Acme |", list);
+        Assert.Equal("No recordings found.", Text(await Call("list_recordings", new() { ["folder"] = "Interno" })));
+    }
+
     [Fact]
     public async Task Transcript_uses_the_names_given_in_the_app_and_marks_the_user()
     {

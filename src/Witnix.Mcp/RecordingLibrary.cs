@@ -51,7 +51,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
     /// The meeting being recorded. Transcribing: its text is being transcribed as it goes;
     /// Segments: the text so far (none, or what a run turned off earlier left, when it is off).
     /// Earlier: a continued meeting's transcript before this part, with names.
-    public sealed record LiveEntry(string Title, DateTime StartedAt, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments, Entry? Earlier = null, string Directory = "")
+    public sealed record LiveEntry(string Title, DateTime StartedAt, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments, Entry? Earlier = null, string Directory = "", FolderPath? Folder = null)
     {
         public bool HasText => Transcribing || Segments.Count > 0;
     }
@@ -74,21 +74,22 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         var started = meta?.StartedAt ?? Directory.GetCreationTime(folder.Directory);
         var title = meta?.Name ?? "Recording of " + started.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         var earlier = meta is { IsContinuing: true } && folder.ReadTranscript() is not null ? new Entry(folder, meta, started) : null;
-        return new LiveEntry(title, started, meeting.Transcribing, meeting.Segments, earlier, meeting.RecordingDirectory);
+        return new LiveEntry(title, started, meeting.Transcribing, meeting.Segments, earlier, meeting.RecordingDirectory, meta?.Folder);
     }
 
     /// The list, with the meeting being recorded first when there is one and no filter leaves it out.
-    public async Task<string> ListAsync(DateTime? since, DateTime? until, string? title, int limit, string? tag, CancellationToken ct)
+    public async Task<string> ListAsync(DateTime? since, DateTime? until, string? title, int limit, string? tag, string? folder, CancellationToken ct)
     {
-        var list = List(since, until, title, limit, tag);
+        var list = List(since, until, title, limit, tag, folder);
         if (tag is not null || await LiveAsync(ct) is not { } now) return list;
         if ((since is not null && now.StartedAt.Date < since.Value.Date) || (until is not null && now.StartedAt.Date > until.Value.Date)
-            || (!string.IsNullOrWhiteSpace(title) && !TranscriptSearch.Fold(now.Title).Contains(TranscriptSearch.Fold(title.Trim()), StringComparison.Ordinal)))
+            || (!string.IsNullOrWhiteSpace(title) && !TranscriptSearch.Fold(now.Title).Contains(TranscriptSearch.Fold(title.Trim()), StringComparison.Ordinal))
+            || !InFolder(now.Folder, folder))
             return list;
         var how = now.HasText
             ? $"being recorded now: get_transcript('{LiveId}') reads what was said so far"
             : $"being recorded now, without live transcription: get_transcript('{LiveId}') says how to turn it on";
-        var line = $"- {LiveId} | {Stamp(now.StartedAt)} | {Minutes((DateTime.Now - now.StartedAt).TotalSeconds)} so far | {now.Title} | {how}";
+        var line = $"- {LiveId} | {Stamp(now.StartedAt)} | {Minutes((DateTime.Now - now.StartedAt).TotalSeconds)} so far | {now.Title}{FolderColumn(now.Folder)} | {how}";
         return list == "No recordings found." ? "Recording now:\n" + line : line + "\n" + list;
     }
 
@@ -207,12 +208,13 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         return sb.ToString().TrimEnd();
     }
 
-    public string List(DateTime? since, DateTime? until, string? title, int limit, string? tag = null)
+    public string List(DateTime? since, DateTime? until, string? title, int limit, string? tag = null, string? folder = null)
     {
         var wanted = tag is null ? null : TranscriptSearch.Fold(tag.Trim().TrimStart('#'));
         var items = All().Where(e => (since is null || e.StartedAt.Date >= since.Value.Date) && (until is null || e.StartedAt.Date <= until.Value.Date)
                                      && (string.IsNullOrWhiteSpace(title) || TranscriptSearch.Fold(e.Title).Contains(TranscriptSearch.Fold(title.Trim()), StringComparison.Ordinal))
-                                     && (string.IsNullOrEmpty(wanted) || e.Meta.Tags.Any(t => TranscriptSearch.Fold(t) == wanted)))
+                                     && (string.IsNullOrEmpty(wanted) || e.Meta.Tags.Any(t => TranscriptSearch.Fold(t) == wanted))
+                                     && InFolder(e.Meta.Folder, folder))
             .ToList();
         if (items.Count == 0) return "No recordings found.";
         var sb = new StringBuilder();
@@ -221,12 +223,26 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         {
             sb.Append($"- {e.Id} | {Stamp(e.StartedAt)} | {Minutes(e.Meta.Duration ?? 0)} | {e.Title}");
             if (e.Meta.Tags.Count > 0) sb.Append(" | " + string.Join(" ", e.Meta.Tags.Select(t => "#" + t)));
+            sb.Append(FolderColumn(e.Meta.Folder));
             if (!e.HasTranscript) sb.Append(" | not transcribed");
             else if (Speakers(e) is { Count: > 0 } speakers) sb.Append(" | " + string.Join(", ", speakers.Select(s => s.Name)));
             sb.AppendLine();
         }
         return sb.ToString().TrimEnd();
     }
+
+    /// Whether a recording is in the folder asked for or in one under it (none asked: any).
+    /// Level by level, so "Cli" is not "Clientes". What was asked is not cut to the depth
+    /// allowed, as a stored value is: a folder deeper than any holds nothing.
+    static bool InFolder(FolderPath? folder, string? asked)
+    {
+        var names = (asked ?? "").Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (names.Length == 0) return true;
+        return folder is not null
+            && (TranscriptSearch.Fold(folder.ToString()) + "/").StartsWith(TranscriptSearch.Fold(string.Join('/', names)) + "/", StringComparison.Ordinal);
+    }
+
+    static string FolderColumn(FolderPath? folder) => folder is null ? "" : $" | folder: {folder}";
 
     public sealed record Speaker(string Label, string Name, double Seconds);
 
@@ -273,7 +289,8 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         sb.AppendLine($"started: {Stamp(e.StartedAt)}");
         sb.AppendLine($"duration: {Minutes(e.Meta.Duration ?? 0)}");
         if (e.Meta.Tags.Count > 0) sb.AppendLine($"tags: {string.Join(", ", e.Meta.Tags)}");
-        sb.AppendLine($"folder: {e.Folder.Directory}");
+        if (e.Meta.Folder is { } folder) sb.AppendLine($"folder: {folder}");
+        sb.AppendLine($"directory: {e.Folder.Directory}");
         if (e.Folder.ReadTranscript() is { } t)
         {
             if (t.Language.Length > 0) sb.AppendLine($"language: {t.Language}");

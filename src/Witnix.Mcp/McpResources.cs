@@ -33,7 +33,7 @@ static class McpResources
 
     public const string Instructions =
         "Witnix holds the user's recorded meetings (Teams, Zoom, Meet...), transcribed with who said what. " +
-        "Use search_recordings to answer questions about what was discussed or decided, list_recordings to find a meeting by date or title, " +
+        "Use search_recordings to answer questions about what was discussed or decided, list_recordings to find a meeting by date, title or folder, " +
         "and get_transcript to read one; get_transcript('live') reads the meeting being recorded right now, so far (when its live transcription is off, it says so: ask the user before calling start_live_transcription, which costs memory and CPU during the meeting). " +
         "When the user asks to save a summary, minutes or notes to a meeting, add_notes adds them after the notes there (it never changes those). " +
         "Times are the user's local time. When you quote or rely on a meeting, cite its title, date and the [HH:MM:SS]. " +

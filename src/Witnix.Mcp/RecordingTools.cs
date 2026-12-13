@@ -31,15 +31,16 @@ sealed class RecordingTools(RecordingLibrary library)
         library.AddNotesAsync(recording_id, title, server.ClientInfo?.Title ?? server.ClientInfo?.Name ?? "AI", text, ct);
 
     [McpServerTool(Name = "list_recordings", Title = "List meeting recordings", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Lists the user's recorded meetings, newest first: id, start (local time), length, title, the user's #tags and who spoke. A meeting being recorded right now comes first, with id 'live'. Use it to find a meeting by date, title or tag before reading it.")]
+    [Description("Lists the user's recorded meetings, newest first: id, start (local time), length, title, the user's #tags, the folder it is in (if any) and who spoke. A meeting being recorded right now comes first, with id 'live'. Use it to find a meeting by date, title, tag or folder before reading it.")]
     public Task<string> ListRecordings(
         [Description("Only recordings on or after this date, YYYY-MM-DD")] string? since = null,
         [Description("Only recordings on or before this date, YYYY-MM-DD")] string? until = null,
         [Description("Only recordings whose title contains this (ignoring case and accents)")] string? title = null,
         [Description("At most this many (default 30)")] int limit = 30,
         [Description("Only recordings with this tag (the user's own labels, e.g. 'Produto' or '1-on-1')")] string? tag = null,
+        [Description("Only recordings in this folder or its subfolders, e.g. 'Clientes/Acme' (ignoring case and accents)")] string? folder = null,
         CancellationToken ct = default) =>
-        library.ListAsync(Date(since), Date(until), title, Math.Clamp(limit, 1, 500), tag, ct);
+        library.ListAsync(Date(since), Date(until), title, Math.Clamp(limit, 1, 500), tag, folder, ct);
 
     [McpServerTool(Name = "get_transcript", Title = "Read a meeting transcript", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("The transcript of one recording, one line per utterance: [HH:MM:SS] speaker: text, plus the user's notes. Cite the timestamp when quoting. For long meetings, from_minute/to_minute read only a stretch. " +
@@ -63,7 +64,7 @@ sealed class RecordingTools(RecordingLibrary library)
         library.SearchAsync(query, !mode.Equals("exact", StringComparison.OrdinalIgnoreCase), Date(since), Math.Clamp(limit, 1, 200), ct);
 
     [McpServerTool(Name = "get_recording", Title = "Meeting details", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
-    [Description("Details of one recording: title, start, length, language, who spoke and for how long, the user's notes and its folder.")]
+    [Description("Details of one recording: title, start, length, language, who spoke and for how long, the user's notes, the folder it is in (if any) and its directory on disk.")]
     public string GetRecording([Description("Recording id, or 'latest'")] string recording_id) =>
         library.Details(library.Find(recording_id));
 
