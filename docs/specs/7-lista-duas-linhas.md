@@ -1,6 +1,6 @@
 ---
 title: Lista em duas linhas
-status: review
+status: done
 plan: docs/specs/plan.md#7
 baseline: 121dc5ff3b9ce76dd106bba0faceac22435035b2
 ---

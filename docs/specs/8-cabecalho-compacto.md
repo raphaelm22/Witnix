@@ -1,6 +1,6 @@
 ---
 title: Cabeçalho compacto, player fixo e tempo de fala
-status: in-progress
+status: done
 plan: docs/specs/plan.md#8
 baseline: 121dc5ff3b9ce76dd106bba0faceac22435035b2
 ---
