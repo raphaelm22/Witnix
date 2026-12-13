@@ -75,7 +75,12 @@ public sealed partial class MainWindow : Window
         {
             if (e.KeyModifiers != KeyModifiers.None) return;
             if (e.Key == Key.Enter) ResetSidebarWidth();
-            else if (e.Key is Key.Left or Key.Right) KeepSidebarWidth(SidebarColumn.ActualWidth + (e.Key == Key.Right ? SidebarStep : -SidebarStep));
+            else if (e.Key is Key.Left or Key.Right)
+            {
+                // at the limit nothing moves, and a wider width chosen before is not overwritten
+                var to = Math.Clamp(SidebarColumn.ActualWidth + (e.Key == Key.Right ? SidebarStep : -SidebarStep), SidebarColumn.MinWidth, SidebarColumn.MaxWidth);
+                if (Math.Abs(to - SidebarColumn.ActualWidth) >= 1) KeepSidebarWidth(to);
+            }
             else return;
             e.Handled = true;
         }, RoutingStrategies.Tunnel);
