@@ -136,6 +136,18 @@ public class FoldersViewTests : IDisposable
     });
 
     [Fact]
+    public Task Starting_on_the_folders_highlights_the_open_recording() => Ui(async () =>
+    {
+        Library();
+        var host = new FakeHost(root);
+        host.Settings.Ui.FoldersView = true;
+        var (window, vm, _) = await OpenAsync(host, folders: false);
+
+        Assert.Equal(vm.SelectedItem, Named<ListBox>(window, "LooseList").SelectedItem);
+        window.Close();
+    });
+
+    [Fact]
     public Task The_tree_shows_empty_folders_and_three_levels_with_counts() => Ui(async () =>
     {
         Library();

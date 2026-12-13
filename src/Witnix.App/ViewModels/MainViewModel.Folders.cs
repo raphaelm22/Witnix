@@ -28,6 +28,22 @@ public sealed partial class MainViewModel
     [ObservableProperty] public partial bool LoosePaneOpen { get; set; } = true;
     [ObservableProperty] public partial double FoldersSplit { get; set; } = UiSettings.DefaultFoldersSplit;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowingTagsSplit))]
+    public partial bool TagsOpen { get; set; } = true;
+
+    /// The divider is there only while there are tags in sight to make room for.
+    public bool ShowingTagsSplit => HasTags && TagsOpen;
+
+    public string TagCount => TagFilters.Count.ToString(Tr.Culture);
+
+    [RelayCommand]
+    Task ToggleTagsAsync()
+    {
+        TagsOpen = !TagsOpen;
+        return SaveViewAsync();
+    }
+
     /// The tags' height as chosen; a small window shows less of it.
     [ObservableProperty] public partial double TagsHeight { get; set; } = UiSettings.DefaultTagsHeight;
 
@@ -72,6 +88,7 @@ public sealed partial class MainViewModel
         LoosePaneOpen = !ui.LoosePaneCollapsed;
         FoldersSplit = UiSettings.Fit(ui.FoldersSplit, UiSettings.DefaultFoldersSplit, 0.05, 0.95);
         TagsHeight = UiSettings.Fit(ui.TagsHeight, UiSettings.DefaultTagsHeight, UiSettings.MinTagsHeight, UiSettings.MaxTagsHeight);
+        TagsOpen = !ui.TagsCollapsed;
         if (FoldersView == ui.FoldersView) return;
         FoldersView = ui.FoldersView;
         ShowRows();
@@ -81,12 +98,13 @@ public sealed partial class MainViewModel
     {
         var ui = settings.Ui;
         if (ui.FoldersView == FoldersView && ui.FoldersPaneCollapsed == !FoldersPaneOpen && ui.LoosePaneCollapsed == !LoosePaneOpen
-            && ui.FoldersSplit == FoldersSplit && ui.TagsHeight == TagsHeight) return Task.CompletedTask;
+            && ui.FoldersSplit == FoldersSplit && ui.TagsHeight == TagsHeight && ui.TagsCollapsed == !TagsOpen) return Task.CompletedTask;
         ui.FoldersView = FoldersView;
         ui.FoldersPaneCollapsed = !FoldersPaneOpen;
         ui.LoosePaneCollapsed = !LoosePaneOpen;
         ui.FoldersSplit = FoldersSplit;
         ui.TagsHeight = TagsHeight;
+        ui.TagsCollapsed = !TagsOpen;
         return TrySaveSettingsAsync(settings);
     }
 

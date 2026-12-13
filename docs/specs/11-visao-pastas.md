@@ -29,6 +29,7 @@ A barra lateral alterna entre "Linha do tempo" e "Pastas" sem entrar em configur
 | Gravação nova ou movida | a árvore e as contagens se atualizam sem perder o que estava expandido nem a seleção |
 | Teclado | setas esquerda/direita recolhem/expandem pasta; Delete numa pasta não faz nada |
 | Área de tags (nos dois modos) | começa em 2 linhas; divisor como o dos painéis (arraste, setas, duplo clique/Enter volta às 2 linhas), altura lembrada; rolagem quando não couberem; lista e painéis nunca somem, inclusive em 960x600; sem tags, nem área nem divisor |
+| Título "Tags" | seta de recolher igual à dos painéis (clique e teclado), com contagem, nos dois modos; recolhida: só o título, sem divisor, espaço para a lista; lembrado; ao abrir volta à altura salva |
 
 ## Acceptance
 - F6.1 e F6.2, nos dois temas, pt-BR e en, 1240x800 e 960x600. 500 gravações continuam fluidas (lista virtualizada).
@@ -48,4 +49,4 @@ A barra lateral alterna entre "Linha do tempo" e "Pastas" sem entrar em configur
 - Contagem de "Pastas" = número de pastas (como no protótipo). Em Pastas saem "Todas as gravações" e o título da lista (só aparece com tag ativa).
 - Fora do protótipo nesta fatia: "Nova pasta"/"Recolher todas" no cabeçalho, botão do vazio (15) e textos que falam em arrastar (17).
 - Corrigido de passagem: o chevron de grupo recolhido não girava na Linha do tempo (o `RenderTransform` local vence o estilo); agora troca a geometria (`Icon.chevron-right`).
-- Tags: `UiSettings.TagsHeight` é a altura só das tags (72 = 2 linhas, mínimo 1 linha). Janela pequena mostra menos sem sobrescrever o escolhido; a lista guarda 120 px e os painéis seus mínimos (`SidebarView.FitTags`). Testes em `TagsAreaTests.cs`.
+- Tags: `UiSettings.TagsHeight` é a altura só das tags (72 = 2 linhas, mínimo 1 linha). Janela pequena mostra menos sem sobrescrever o escolhido; a lista guarda 120 px e os painéis seus mínimos (`SidebarView.FitTags`). Recolhida em `UiSettings.TagsCollapsed`; seta para cima no teto não salva. Testes em `TagsAreaTests.cs`.

@@ -210,6 +210,9 @@ public sealed class UiSettings
 
     public const double DefaultTagsHeight = 72, MinTagsHeight = 36, MaxTagsHeight = 2000;
 
+    /// The tags are folded away under their heading.
+    public bool TagsCollapsed { get; set; }
+
     public bool FoldersPaneCollapsed { get; set; }
     public bool LoosePaneCollapsed { get; set; }
 

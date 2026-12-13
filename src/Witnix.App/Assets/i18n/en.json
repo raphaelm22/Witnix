@@ -289,7 +289,7 @@
   "mcp.unavailable": "The MCP server is not part of this install.",
   "nav.live": "Recording now",
   "nav.all": "All recordings",
-  "tags.title": "TAGS",
+  "tags.title": "Tags",
   "tags.filter_tip": "Show only the recordings with this tag",
   "tags.clear": "Show all recordings",
   "tag.add": "+ tag",

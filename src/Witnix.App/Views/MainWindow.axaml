@@ -233,6 +233,14 @@
     <Style Selector="Button.folder v|IconView">
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
     </Style>
+    <Style Selector="Border.tags">
+      <Setter Property="Padding" Value="12,0,12,8" />
+    </Style>
+    <Style Selector="Border.tags.folded">
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="12,4" />
+    </Style>
     <Style Selector="Border.panehead">
       <Setter Property="Padding" Value="12,0" />
       <Setter Property="Height" Value="30" />

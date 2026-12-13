@@ -191,12 +191,19 @@
       </ListBox>
 
       <!-- the user's tags: a click shows only their recordings; the divider gives them more room -->
-      <GridSplitter Grid.Row="3" x:Name="TagsSplit" Classes="panes" ResizeDirection="Rows" Focusable="True" IsVisible="{Binding HasTags}"
+      <GridSplitter Grid.Row="3" x:Name="TagsSplit" Classes="panes" ResizeDirection="Rows" Focusable="True" IsVisible="{Binding ShowingTagsSplit}"
                     ToolTip.Tip="{l:T tags.split.tip}" />
-      <Border Grid.Row="4" x:Name="TagsBlock" Padding="24,12,12,8" IsVisible="{Binding HasTags}">
+      <!-- folded away, the divider is gone: the block draws the line itself -->
+      <Border Grid.Row="4" x:Name="TagsBlock" Classes="tags" Classes.folded="{Binding !TagsOpen}" IsVisible="{Binding HasTags}">
         <Grid RowDefinitions="Auto,*">
-          <TextBlock x:Name="TagsHeader" Text="{l:T tags.title}" Classes="section" Margin="0,0,0,12" />
-          <ScrollViewer Grid.Row="1" x:Name="TagsScroll">
+          <Button x:Name="TagsHeader" Classes="pane" Classes.collapsed="{Binding !TagsOpen}" Command="{Binding ToggleTagsCommand}" Margin="0,0,0,8">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <v:IconView Classes="chevron" Width="13" Height="13" />
+              <TextBlock Text="{l:T tags.title}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding TagCount}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <ScrollViewer Grid.Row="1" x:Name="TagsScroll" Margin="12,0,0,0" IsVisible="{Binding TagsOpen}">
             <ItemsControl ItemsSource="{Binding TagFilters}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>

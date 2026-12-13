@@ -172,6 +172,64 @@ public class TagsAreaTests : IDisposable
     });
 
     [Fact]
+    public Task Up_at_the_ceiling_keeps_what_was_chosen() => Ui(async () =>
+    {
+        Library();
+        var host = new FakeHost(root);
+        host.Settings.Ui.TagsHeight = 600;
+        var (window, vm, _) = await OpenAsync(host, 960, 600);
+        var shown = Shown(window);
+        Assert.True(shown < 600);
+
+        Named<GridSplitter>(window, "TagsSplit").Focus(NavigationMethod.Tab);
+        Press(window, Key.Up, PhysicalKey.ArrowUp);
+
+        Assert.Equal(600, vm.TagsHeight);
+        Assert.Equal(600, host.Settings.Ui.TagsHeight);
+        Assert.Equal(shown, Shown(window), 1.0);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_heading_folds_the_tags_away_and_gives_the_room_back(bool folders) => Ui(async () =>
+    {
+        Library();
+        var host = new FakeHost(root);
+        host.Settings.Ui.TagsHeight = 180;
+        host.Settings.Ui.FoldersView = folders;
+        var (window, vm, _) = await OpenAsync(host);
+        var list = Named<Control>(window, folders ? "Panes" : "RecordingsList");
+        var before = list.Bounds.Height;
+        var head = Named<Button>(window, "TagsHeader");
+        Assert.Contains(head.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "40");
+
+        head.Focus(NavigationMethod.Tab);
+        Press(window, Key.Enter, PhysicalKey.Enter);
+
+        Assert.False(Named<ScrollViewer>(window, "TagsScroll").IsEffectivelyVisible);
+        Assert.False(Named<GridSplitter>(window, "TagsSplit").IsEffectivelyVisible);
+        Assert.True(head.IsEffectivelyVisible);
+        Assert.True(list.Bounds.Height > before + 150, $"{before} -> {list.Bounds.Height}");
+        Assert.True(host.Settings.Ui.TagsCollapsed);
+        Assert.Equal(180, host.Settings.Ui.TagsHeight);
+        window.Close();
+
+        var (again, _, _) = await OpenAsync(host);
+        Assert.False(Named<ScrollViewer>(again, "TagsScroll").IsEffectivelyVisible);
+        var at = Middle(again, Named<Button>(again, "TagsHeader"));
+        again.MouseDown(at, MouseButton.Left);
+        again.MouseUp(at, MouseButton.Left);
+        Run();
+
+        Assert.Equal(180, Shown(again), 1.0);
+        Assert.False(host.Settings.Ui.TagsCollapsed);
+        Assert.Equal(180, host.Settings.Ui.TagsHeight);
+        again.Close();
+    });
+
+    [Fact]
     public Task With_no_tags_there_is_neither_area_nor_divider() => Ui(async () =>
     {
         Library(tags: 0);

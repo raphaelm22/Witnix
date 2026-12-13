@@ -105,7 +105,11 @@ public sealed partial class SidebarView : UserControl
         TagsSplit.DragStarted += (_, _) => sizingTags = true;
         TagsSplit.DragCompleted += (_, _) => sizingTags = false;
         Wire(TagsSplit, () => SizeTags(ShownTags), () => SizeTags(Witnix.Core.Settings.UiSettings.DefaultTagsHeight),
-            step => SizeTags(ShownTags - step * TagRow));
+            step =>
+            {
+                // up with no room left changes nothing: a bigger height chosen before stays
+                if (step > 0 || ShownTags < TagsRoom() - 0.5) SizeTags(ShownTags - step * TagRow);
+            });
         // the window, the job card or the headings above took or gave room
         Layout.LayoutUpdated += (_, _) => FitTags();
     }
@@ -132,7 +136,7 @@ public sealed partial class SidebarView : UserControl
         if (vm.FoldersView) // the panes' margin, their mins (a closed one is its heading) and the divider
             min = 8 + (vm.FoldersPaneOpen ? MinPane : 30) + (vm.LoosePaneOpen ? MinPane : 30) + 9;
         if (list.MinHeight != min) list.MinHeight = min;
-        if (!vm.HasTags)
+        if (!vm.ShowingTagsSplit) // no tags, or folded away: only what the block takes
         {
             tags.MinHeight = 0;
             if (!tags.Height.IsAuto) tags.Height = GridLength.Auto;
@@ -167,7 +171,8 @@ public sealed partial class SidebarView : UserControl
         watched.PropertyChanged += OnVmChanged;
         watched.RevealRequested += ScrollToSelected;
         LayoutPanes();
-        Reflect();
+        // once the lists have their rows: the library may be in already
+        Dispatcher.UIThread.Post(Reflect);
     }
 
     void OnVmChanged(object? sender, PropertyChangedEventArgs e)
@@ -177,7 +182,7 @@ public sealed partial class SidebarView : UserControl
             case nameof(MainViewModel.Marked):
                 Reflect();
                 break;
-            case nameof(MainViewModel.TagsHeight) or nameof(MainViewModel.HasTags):
+            case nameof(MainViewModel.TagsHeight) or nameof(MainViewModel.ShowingTagsSplit):
                 FitTags();
                 break;
             case nameof(MainViewModel.FoldersView) or nameof(MainViewModel.FoldersPaneOpen)

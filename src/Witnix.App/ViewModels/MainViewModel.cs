@@ -301,6 +301,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             TagFilters.Clear();
             foreach (var (name, count) in counts) TagFilters.Add(new TagFilter(name, count, FilterByTag));
             OnPropertyChanged(nameof(HasTags));
+            OnPropertyChanged(nameof(ShowingTagsSplit));
+            OnPropertyChanged(nameof(TagCount));
         }
         if (ActiveTag is { } active && !TagFilters.Any(t => SameTag(t.Name, active))) ActiveTag = null;
         foreach (var t in TagFilters) t.IsActive = ActiveTag is { } a && SameTag(t.Name, a);
