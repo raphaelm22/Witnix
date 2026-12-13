@@ -43,15 +43,22 @@
                SelectionMode="Multiple" IsVisible="{Binding ShowingList}" KeyDown="OnRecordingsKey" Padding="0,0,0,12">
         <ListBox.DataTemplates>
           <DataTemplate DataType="vm:RecordingGroup">
-            <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFaint}" Margin="24,16,0,4" />
+            <!-- the room around the button keeps its clicks: the list would select the heading -->
+            <Border Background="Transparent" Padding="18,10,18,2" PointerPressed="OnGroupPressed" PointerReleased="OnGroupReleased">
+            <Button Classes="group" Classes.collapsed="{Binding IsCollapsed}" Click="OnGroup">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                  <v:IconView Data="{StaticResource Icon.chevron-down}" Width="13" Height="13" />
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Count}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+            </Border>
           </DataTemplate>
           <DataTemplate DataType="vm:RecordingItem">
-            <Border Classes="row" CornerRadius="8" Margin="12,1" Padding="12,0" Height="36" ToolTip.Tip="{Binding Subtitle}">
+            <Border Classes="row" CornerRadius="8" Margin="12,1" Padding="12,7" Height="52" ToolTip.Tip="{Binding Tip}">
               <Border.ContextMenu>
                 <ContextMenu Opening="OnRecordMenuOpening">
-                  <MenuItem Header="{l:T recording.find}" InputGesture="Ctrl+F" Click="OnFind"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
-                  <MenuItem Header="{l:T recording.undo}" InputGesture="Ctrl+Z" Click="OnUndo"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
-                  <MenuItem Header="{l:T recording.redo}" InputGesture="Ctrl+Y" Click="OnRedo"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
+                  <MenuItem Header="{l:T recording.rename}" InputGesture="F2" Click="OnRename"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.edit}" /></MenuItem.Icon></MenuItem>
                   <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
                   <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
                   <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
@@ -61,15 +68,26 @@
                 </ContextMenu>
               </Border.ContextMenu>
 
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                <Ellipse Classes="state" Classes.done="{Binding HasTranscript}" Classes.working="{Binding IsWorking}" Classes.live="{Binding IsRecording}"
-                         Width="8" Height="8" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Classes="rowtitle" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding Length}" Classes="mono" VerticalAlignment="Center" IsVisible="{Binding !HasStatus}" />
-                <Border Grid.Column="2" Classes="pill" Classes.live="{Binding IsRecording}" IsVisible="{Binding HasStatus}" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Status}" />
-                </Border>
-              </Grid>
+              <Panel>
+                <Grid RowDefinitions="18,17" RowSpacing="3">
+                  <TextBlock Classes="rowtitle" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <!-- docked: what a recording lacks takes no room; the tags get what is left -->
+                  <DockPanel Grid.Row="1" ClipToBounds="True">
+                    <TextBlock DockPanel.Dock="Left" Classes="rowmeta mono" Text="{Binding Meta}" Margin="0,0,6,0"
+                               IsVisible="{Binding Meta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Border DockPanel.Dock="Left" Classes="pill state" Classes.live="{Binding IsRecording}" Classes.warn="{Binding NeedsText}" Classes.working="{Binding IsWorking}"
+                            IsVisible="{Binding HasStatus}" Margin="0,0,6,0">
+                      <TextBlock Text="{Binding Status}" />
+                    </Border>
+                    <v:AvatarStack DockPanel.Dock="Left" Voices="{Binding Voices}" Margin="-1.5,0,4.5,0" IsVisible="{Binding !!Voices.Count}" />
+                    <TextBlock Classes="rowmeta" Text="{Binding TagsText}" TextTrimming="CharacterEllipsis" />
+                  </DockPanel>
+                </Grid>
+                <!-- for the mouse; the keyboard opens the same menu with its menu key -->
+                <Button Classes="ghost more" Focusable="False" Click="OnMore" ToolTip.Tip="{l:T row.more}">
+                  <v:IconView Data="{StaticResource Icon.more.Fill}" FillData="{StaticResource Icon.more.Fill}" Width="14" Height="14" />
+                </Button>
+              </Panel>
             </Border>
           </DataTemplate>
         </ListBox.DataTemplates>

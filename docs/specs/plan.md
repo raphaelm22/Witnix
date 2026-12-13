@@ -43,15 +43,15 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 1 | Escrita segura do metadata: nome e tags postos durante a gravação não se perdem (F1) | 1 | — | 2,3,4,5 | witnix | novo (D2) | M | done | 4 | | 1-escrita-segura-metadata.md |
 | 2 | Separar a janela em `SidebarView` e `RecordingHeaderView`, sem mudança visual | 1 | — | 1,4,5 | witnix | | P | done | 0 | | 2-separar-janela.md |
 | 3 | Design system grafite/violeta, com teste de contraste (F2) | 1 | — | 1,4,5 | witnix | | M | done | 0 | | 3-design-system.md |
-| 4 | Biblioteca em memória: carga fora da UI, medição com 500 gravações | 1 | — | 1,2,3,5 | witnix | | M | integrate | 2 | | 4-biblioteca-em-memoria.md |
-| 5 | Spike Lixeira (`IFileOperation`: OneDrive, rede, arquivo aberto, acima da cota) | 1 | — | 1-4 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
-| 6 | Excluir para a Lixeira (F5) | 1 | 1,5 | 3,4 | witnix | | M | todo | 0 | | |
-| 7 | Lista em duas linhas, grupos recolhíveis, menu da linha (F3) | 2 | 2,3,4 | 8,9,10 | witnix | | M | todo | 0 | | |
-| 8 | Cabeçalho compacto, player fixo, tempo de fala (F4) | 2 | 2,3 | 7,9,10 | witnix | | M | todo | 0 | | |
-| 9 | Atribuir pasta: modelo de dados, "Mover para...", Desfazer (F6 parte) | 2 | 1,4 | 7,8,10 | witnix | novo (D1) | M | todo | 0 | | |
-| 10 | Spike arraste em dois ListBox, publicado com NativeAOT | 2 | — | 7,8,9 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
+| 4 | Biblioteca em memória: carga fora da UI, medição com 500 gravações | 1 | — | 1,2,3,5 | witnix | | M | done | 2 | | 4-biblioteca-em-memoria.md |
+| 5 | Spike Lixeira (`IFileOperation`: OneDrive, rede, arquivo aberto, acima da cota) | 1 | — | 1-4 | witnix | | P | done | 0 | | — |
+| 6 | Excluir para a Lixeira (F5) | 1 | 1,5 | 3,4 | witnix | | M | code | 0 | | 6-excluir-lixeira.md |
+| 7 | Lista em duas linhas, grupos recolhíveis, menu da linha (F3) | 2 | 2,3,4 | 8,9,10 | witnix | | M | integrate | 2 | | 7-lista-duas-linhas.md |
+| 8 | Cabeçalho compacto, player fixo, tempo de fala (F4) | 2 | 2,3 | 7,9,10 | witnix | | M | integrate | 0 | | 8-cabecalho-compacto.md |
+| 9 | Atribuir pasta: modelo de dados, "Mover para...", Desfazer (F6 parte) | 2 | 1,4 | 7,8,10 | witnix | novo (D1) | M | code | 0 | | 9-atribuir-pasta.md |
+| 10 | Spike arraste em dois ListBox, publicado com NativeAOT | 2 | — | 7,8,9 | witnix | | P | done | 0 | | — |
 | 11 | Visão Pastas: alternância, dois painéis, divisor (F6) | 3 | 7,9,10 | 12,13 | witnix | | G | todo | 0 | | |
-| 12 | Pastas no MCP (F9) | 3 | 9 | 11,13 | witnix | | P | integrate | 0 | | 2-separar-janela.md |
+| 12 | Pastas no MCP (F9) | 3 | 9 | 11,13 | witnix | | P | todo | 0 | | |
 | 13 | Busca global Ctrl+K: títulos, notas, tags, agrupada (F11) | 3 | 4,9 | 11,12 | witnix | | M | todo | 0 | | |
 | 14 | Lote e menus: Mover, Tag, Excluir (F8 parte) | 4 | 6,7,9 | — | witnix | | M | todo | 0 | | |
 | 15 | Gerir pastas: subpastas, renomear, mover, apagar (F7) | 4 | 11 | — | witnix | | M | todo | 0 | | |
@@ -85,3 +85,13 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-12 item 4, loop 1: a nova tentativa em arquivo preso recarregava a gravação aberta e podia apagar o nome sendo digitado.
 - 2026-12-12 item 4, loop 2: premissa falsa no loop 1 ("deixar de ser não lido é uma mudança"); só recarregar a tela quando o conteúdo mudar.
 - 2026-12-12 item 3 integrado (PR #51). Item 4 passou na 3a revisão.
+- 2026-12-12 correção: as linhas dos itens 5, 10 e 12 tinham herdado por engano o estágio e a spec do item 2. Itens 5 e 8 iniciados em paralelo ao 7.
+- 2026-12-12 item 5 concluído: a Lixeira funciona em disco local; o item 6 precisa checar a cota antes (o sink não detecta). PR #52 (item 4) integrado.
+- 2026-12-12 item 8 passou na revisão (446 testes, 0 falhas), commit ec7dcfd em feat/8-cabecalho-compacto. Adiados: caixa de tag apertada em 960 px; vozes podem ficar recolhidas se a lista sumir; seta da voz sem nome de acessibilidade.
+- 2026-12-12 item 7, loop 1: clicar na margem do cabeçalho de grupo selecionava o cabeçalho e o Delete deixava de agir.
+- 2026-12-12 item 10: spike compila em NativeAOT e passa nos testes automáticos; falta o arraste real com o mouse.
+- 2026-12-12 item 7, loop 2: a cor do avatar na lista podia diferir da cor na página da gravação.
+- 2026-12-12 item 10 concluído: o usuário testou o arraste em NativeAOT, os quatro casos passaram.
+- 2026-12-12 itens 7 e 8 juntos (6cd10ac) e a caixa de tag corrigida; NativeAOT aberto para o usuário aprovar.
+- 2026-12-12 item 8: a pedido do usuário o filtro da conversa voltou para cima das falas; a primeira fala começa em 37,4% em 1240x800 (meta 35%, aceita a mudança de meta por esse pedido).
+- 2026-12-12 itens 7 e 8 aprovados pelo usuário no app NativeAOT. Itens 6 e 9 iniciados.

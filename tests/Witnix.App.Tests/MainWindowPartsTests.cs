@@ -158,18 +158,7 @@ public class MainWindowPartsTests : IDisposable
         Assert.All(menu.Items.OfType<MenuItem>(), i => Assert.True(i.IsEnabled));
         menu.Close();
 
-        Click(Item(menu.Items, "recording.find"));
-        Assert.True(vm.Selected!.FindVisible);
-
-        var rec = vm.Selected;
-        rec.FindText = "bom dia";
-        rec.ReplaceText = "Olá";
-        await rec.ReplaceAllCommand.ExecuteAsync(null);
-        Click(Item(menu.Items, "recording.undo"));
-        Assert.StartsWith("Bom dia! Subi", rec.Segments[1].Text);
-        Click(Item(menu.Items, "recording.redo"));
-        Assert.StartsWith("Olá! Subi", rec.Segments[1].Text);
-
+        var rec = vm.Selected!;
         Click(Item(menu.Items, "recording.copy_path"));
         Assert.Equal(rec.Folder.Directory, await window.Clipboard!.TryGetTextAsync());
 

@@ -499,6 +499,13 @@ public sealed partial class MainWindow : Window
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.ClearSearchCommand.Execute(null);
     }
 
+    void OnTranscriptScrolled(object? sender, ScrollChangedEventArgs e)
+    {
+        // not the scroll of a box inside a turn
+        if (sender is ListBox { Scroll: ScrollViewer scroll } && ReferenceEquals(e.Source, scroll) && Vm?.Selected is { } rec)
+            rec.Scrolled(scroll.Offset.Y, scroll.Extent.Height - scroll.Viewport.Height);
+    }
+
     void OnFilterKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ClearFilterCommand.Execute(null);
@@ -513,6 +520,11 @@ public sealed partial class MainWindow : Window
     protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (!e.Handled && e.Key == Avalonia.Input.Key.F2 && e.KeyModifiers == Avalonia.Input.KeyModifiers.None)
+        {
+            Rename();
+            e.Handled = true;
+        }
         if (e.Handled || e.KeyModifiers != Avalonia.Input.KeyModifiers.Control) return;
         if (e.Key == Avalonia.Input.Key.K)
         {
@@ -539,6 +551,14 @@ public sealed partial class MainWindow : Window
                 break;
         }
     }
+
+    /// The selected recording's name is edited where it is: in its header, saved on leaving it.
+    internal void Rename() => Dispatcher.UIThread.Post(() =>
+    {
+        if (this.FindDescendant<TextBox>("TitleBox") is not { } title) return;
+        title.Focus();
+        title.SelectAll();
+    }, DispatcherPriority.Background); // after a menu gives the focus back
 
     // the actions of a recording's menu, the same in the sidebar's rows and in the header
     internal async Task ReprocessAsync()

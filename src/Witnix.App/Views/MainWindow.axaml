@@ -98,7 +98,8 @@
 
     <!-- recordings list -->
     <Style Selector="ListBox.recordings ListBoxItem" x:DataType="vm:ListEntry">
-      <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
+      <!-- headings take no selection and no focus of their own: their button does -->
+      <Setter Property="Focusable" Value="{Binding IsSelectable}" />
     </Style>
     <Style Selector="ListBox.recordings ListBoxItem Border.row">
       <Setter Property="Background" Value="{DynamicResource Clear}" />
@@ -117,24 +118,94 @@
     <Style Selector="ListBox.recordings ListBoxItem:selected Border.row TextBlock.rowtitle">
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <!-- the dot before a recording: no text yet, transcribed, being processed, recording -->
-    <Style Selector="Ellipse.state">
-      <Setter Property="Fill" Value="{DynamicResource TextFaint}" />
-      <Setter Property="Opacity" Value="0.6" />
+    <!-- the row's second line: quiet, a step louder on the selection (the faint is too faint there) -->
+    <Style Selector="ListBox.recordings TextBlock.rowtitle">
+      <Setter Property="FontWeight" Value="Medium" />
     </Style>
-    <Style Selector="Ellipse.state.done">
-      <Setter Property="Fill" Value="{DynamicResource Good}" />
-      <Setter Property="Opacity" Value="1" />
+    <Style Selector="ListBox.recordings TextBlock.rowmeta">
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <Style Selector="Ellipse.state.working">
-      <Setter Property="Fill" Value="{DynamicResource Accent}" />
-      <Setter Property="Opacity" Value="1" />
+    <Style Selector="ListBox.recordings ListBoxItem:selected TextBlock.rowmeta">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
     </Style>
-    <Style Selector="Ellipse.state.live">
-      <Setter Property="Fill" Value="{DynamicResource Record}" />
-      <Setter Property="Opacity" Value="1" />
+    <!-- the ring around an avatar is the row behind it -->
+    <Style Selector="ListBox.recordings v|AvatarStack">
+      <Setter Property="Ring" Value="{DynamicResource Sidebar}" />
     </Style>
-
+    <Style Selector="ListBox.recordings ListBoxItem:pointerover v|AvatarStack">
+      <Setter Property="Ring" Value="{DynamicResource SurfaceHover}" />
+    </Style>
+    <Style Selector="ListBox.recordings ListBoxItem:selected v|AvatarStack">
+      <Setter Property="Ring" Value="{DynamicResource Selection}" />
+    </Style>
+    <Style Selector="ListBox.recordings Border.pill.state">
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="Height" Value="17" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="ListBox.recordings Border.pill.state > TextBlock">
+      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.recordings Border.pill.warn">
+      <Setter Property="Background" Value="{DynamicResource CautionSoft}" />
+    </Style>
+    <Style Selector="ListBox.recordings Border.pill.warn > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Caution}" />
+    </Style>
+    <!-- queued or being transcribed: the app is on it -->
+    <Style Selector="ListBox.recordings Border.pill.working">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    </Style>
+    <Style Selector="ListBox.recordings Border.pill.working > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="ListBox.recordings ListBoxItem:pointerover TextBlock.rowtitle">
+      <Setter Property="Margin" Value="0,0,22,0" />
+    </Style>
+    <!-- the row's menu, over its corner while the pointer is on it -->
+    <Style Selector="ListBox.recordings Button.more">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,-3,-6,0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+    </Style>
+    <Style Selector="ListBox.recordings ListBoxItem:pointerover Button.more">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.recordings ListBoxItem:selected Button.more">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
+    </Style>
+    <!-- date headings: a quiet line that folds its day away -->
+    <Style Selector="ListBox.recordings Button.group">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.recordings Button.group:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="ListBox.recordings Button.group.collapsed v|IconView">
+      <Setter Property="RenderTransform" Value="rotate(-90deg)" />
+    </Style>
     <!-- sidebar navigation -->
     <Style Selector="Button.nav">
       <Setter Property="Background" Value="{DynamicResource Clear}" />
@@ -200,8 +271,8 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="8,0,0,0" />
-      <Setter Property="Margin" Value="0,0,8,8" />
-      <Setter Property="Height" Value="28" />
+      <Setter Property="Margin" Value="0,2,6,2" />
+      <Setter Property="Height" Value="24" />
     </Style>
     <Style Selector="Border.tagchip TextBlock">
       <Setter Property="FontSize" Value="12" />
@@ -209,20 +280,20 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.tagchip Button.ghost">
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="Height" Value="22" />
       <Setter Property="CornerRadius" Value="0,6,6,0" />
     </Style>
     <Style Selector="AutoCompleteBox.newtag">
-      <Setter Property="Width" Value="120" />
-      <Setter Property="Height" Value="28" />
-      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Width" Value="96" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="MinHeight" Value="24" />
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Margin" Value="0,0,8,8" />
+      <Setter Property="Margin" Value="0,2,0,2" />
     </Style>
     <Style Selector="AutoCompleteBox.newtag TextBox">
-      <Setter Property="MinHeight" Value="28" />
-      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="8,3" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
       <Setter Property="BorderThickness" Value="1" />
@@ -232,9 +303,10 @@
     <!-- the header's state badge -->
     <Style Selector="Border.badge">
       <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="8,4" />
+      <Setter Property="Padding" Value="8,3" />
       <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
       <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.badge TextBlock">
       <Setter Property="FontSize" Value="11" />
@@ -272,26 +344,33 @@
       <Setter Property="FontSize" Value="13" />
     </Style>
 
-    <!-- people chips: the speaker's color is in the avatar -->
-    <Style Selector="Button.chip">
-      <Setter Property="CornerRadius" Value="16" />
-      <Setter Property="Height" Value="32" />
+    <!-- who spoke: a click shows only theirs; the arrow beside it names them -->
+    <Style Selector="Button.voice, Button.voice-more">
+      <Setter Property="Height" Value="26" />
       <Setter Property="MinHeight" Value="0" />
-      <Setter Property="Padding" Value="4,0,12,0" />
-      <Setter Property="Margin" Value="0,0,8,8" />
       <Setter Property="Background" Value="{DynamicResource Clear}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
-      <Setter Property="BorderThickness" Value="1" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
-    <Style Selector="Button.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.voice">
+      <Setter Property="CornerRadius" Value="13,4,4,13" />
+      <Setter Property="Padding" Value="2,0,6,0" />
+    </Style>
+    <Style Selector="Button.voice-more">
+      <Setter Property="CornerRadius" Value="4,13,13,4" />
+      <Setter Property="Width" Value="18" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,6,0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+    <Style Selector="Button.voice:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.voice-more:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />
     </Style>
     <!-- the conversation shows only this person -->
-    <Style Selector="Button.chip.on /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.voice.on /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <!-- the conversation: one row per turn, flat on the canvas; the row lights up under the pointer -->
@@ -300,7 +379,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource ClearAccent}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
-      <Setter Property="Padding" Value="12,12,12,16" />
+      <Setter Property="Padding" Value="12,8,12,12" />
       <Setter Property="Margin" Value="0,0,0,4" />
       <Setter Property="Transitions">
         <Transitions>
@@ -434,7 +513,7 @@
     <!-- top bar: also the window's title bar (drag to move) -->
     <Border Grid.Row="0" Background="{DynamicResource TitleBar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1"
             chrome:WindowDecorationProperties.ElementRole="TitleBar">
-      <Grid x:Name="TopColumns" ColumnDefinitions="280,*,Auto,Auto" Margin="24,0,0,0">
+      <Grid x:Name="TopColumns" ColumnDefinitions="320,*,Auto,Auto" Margin="24,0,0,0">
         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsHitTestVisible="False">
           <Image Source="{StaticResource WitnixLogo}" Width="22" Height="22" />
           <TextBlock Text="Witnix" FontWeight="Bold" FontSize="15" LetterSpacing="-0.2" VerticalAlignment="Center" />
@@ -559,55 +638,55 @@
     </Border>
 
     <!-- shown until the Host answers and the recordings are read; the same geometry as the real thing -->
-    <Grid Grid.Row="1" x:Name="Loading" ColumnDefinitions="280,*">
+    <Grid Grid.Row="1" x:Name="Loading" ColumnDefinitions="320,*">
       <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
         <StackPanel Margin="12" Spacing="8">
           <Border Classes="bone" Height="36" HorizontalAlignment="Stretch" CornerRadius="8" />
           <Border Classes="bone" Width="88" Height="10" Margin="12,20,0,8" />
-          <StackPanel Margin="12,0" Spacing="20">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <Border Classes="bone round" Width="8" Height="8" VerticalAlignment="Center" />
+          <StackPanel Margin="12,0" Spacing="22">
+            <StackPanel Spacing="8">
+              <Border Classes="bone" Width="184" Height="12" />
+              <Border Classes="bone" Width="128" Height="9" />
+            </StackPanel>
+            <StackPanel Spacing="8">
               <Border Classes="bone" Width="152" Height="12" />
+              <Border Classes="bone" Width="96" Height="9" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <Border Classes="bone round" Width="8" Height="8" VerticalAlignment="Center" />
-              <Border Classes="bone" Width="120" Height="12" />
+            <StackPanel Spacing="8">
+              <Border Classes="bone" Width="208" Height="12" />
+              <Border Classes="bone" Width="144" Height="9" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <Border Classes="bone round" Width="8" Height="8" VerticalAlignment="Center" />
-              <Border Classes="bone" Width="168" Height="12" />
+            <StackPanel Spacing="8">
+              <Border Classes="bone" Width="128" Height="12" />
+              <Border Classes="bone" Width="112" Height="9" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <Border Classes="bone round" Width="8" Height="8" VerticalAlignment="Center" />
-              <Border Classes="bone" Width="96" Height="12" />
+            <StackPanel Spacing="8">
+              <Border Classes="bone" Width="172" Height="12" />
+              <Border Classes="bone" Width="88" Height="9" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <Border Classes="bone round" Width="8" Height="8" VerticalAlignment="Center" />
-              <Border Classes="bone" Width="140" Height="12" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <Border Classes="bone round" Width="8" Height="8" VerticalAlignment="Center" />
-              <Border Classes="bone" Width="124" Height="12" />
+            <StackPanel Spacing="8">
+              <Border Classes="bone" Width="156" Height="12" />
+              <Border Classes="bone" Width="136" Height="9" />
             </StackPanel>
           </StackPanel>
         </StackPanel>
       </Border>
       <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Hidden">
-        <StackPanel Margin="32,24,32,24">
-          <StackPanel Spacing="12">
+        <StackPanel Margin="32,12,32,24">
+          <StackPanel Spacing="10">
             <Border Classes="bone" Width="88" Height="22" />
-            <Border Classes="bone" Width="320" Height="32" />
+            <Border Classes="bone" Width="320" Height="26" />
             <Border Classes="bone" Width="400" Height="12" />
-            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
-              <Border Classes="bone" Width="96" Height="32" CornerRadius="16" />
-              <Border Classes="bone" Width="96" Height="32" CornerRadius="16" />
-              <Border Classes="bone" Width="96" Height="32" CornerRadius="16" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Border Classes="bone" Width="96" Height="24" CornerRadius="12" />
+              <Border Classes="bone" Width="96" Height="24" CornerRadius="12" />
+              <Border Classes="bone" Width="96" Height="24" CornerRadius="12" />
             </StackPanel>
           </StackPanel>
-          <Border Classes="panel" Padding="12,8" Margin="0,24,0,0">
+          <Border Classes="panel" Padding="8,6" Margin="0,8,0,0">
             <StackPanel Orientation="Horizontal" Spacing="16">
-              <Border Classes="bone round" Width="40" Height="40" />
-              <Border Classes="bone" Width="420" Height="28" VerticalAlignment="Center" />
+              <Border Classes="bone round" Width="32" Height="32" />
+              <Border Classes="bone" Width="420" Height="24" VerticalAlignment="Center" />
             </StackPanel>
           </Border>
           <StackPanel Margin="12,24,0,0" Spacing="32">
@@ -642,7 +721,7 @@
 
     <Grid Grid.Row="1" x:Name="Body" IsVisible="False">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="280" MinWidth="220" MaxWidth="520" /> <!-- the window narrows MaxWidth (FitPanels) -->
+        <ColumnDefinition Width="320" MinWidth="220" MaxWidth="520" /> <!-- the window narrows MaxWidth (FitPanels) -->
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
@@ -678,12 +757,12 @@
         <ContentControl Grid.Row="2" Content="{Binding Selected}">
           <ContentControl.ContentTemplate>
             <DataTemplate x:DataType="vm:RecordingViewModel">
-              <Grid Classes="enter" RowDefinitions="Auto,Auto,*" Margin="32,24,32,0">
+              <Grid Classes="enter" RowDefinitions="Auto,Auto,*" Margin="32,12,32,0">
 
                 <v:RecordingHeaderView />
 
                 <!-- player: the whole recording, from any point, faster or slower -->
-                <Border Grid.Row="1" Classes="panel" Margin="0,16,0,0" Padding="12,8,8,8" DataContext="{Binding Player}" x:DataType="vm:PlayerViewModel"
+                <Border Grid.Row="1" Classes="panel" Margin="0,8,0,0" Padding="8,6" DataContext="{Binding Player}" x:DataType="vm:PlayerViewModel"
                         IsVisible="{Binding HasAudio}">
                   <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="4">
                     <Button Classes="ghost skip" Command="{Binding BackCommand}" ToolTip.Tip="{l:T player.back}" VerticalAlignment="Center">
@@ -709,7 +788,7 @@
                       <TextBlock Text="/" Classes="mono" FontSize="13" />
                       <TextBlock Text="{Binding DurationText}" Classes="mono" FontSize="13" />
                     </StackPanel>
-                    <v:WaveformBar Grid.Column="4" Height="32" VerticalAlignment="Center" Peaks="{Binding Peaks}" Progress="{Binding Progress}" Marks="{Binding PartMarks}"
+                    <v:WaveformBar Grid.Column="4" Height="28" VerticalAlignment="Center" Peaks="{Binding Peaks}" Progress="{Binding Progress}" Marks="{Binding PartMarks}"
                                    Played="{DynamicResource Wave}" Rest="{DynamicResource WaveRest}" Head="{DynamicResource Accent}" SeekCommand="{Binding SeekCommand}" />
                     <Border Grid.Column="5" Background="{DynamicResource Surface}" CornerRadius="8" Padding="2" Margin="12,0,0,0" VerticalAlignment="Center"
                             ToolTip.Tip="{l:T player.speed}">
@@ -728,7 +807,7 @@
                 </Border>
 
                 <!-- the conversation, and the notes beside it (or as a tab when narrow) -->
-                <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="0,16,0,0">
+                <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="0,8,0,0">
                   <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,8" IsVisible="{Binding ShowTabs}">
                     <Button Classes="seg" Classes.active="{Binding !NotesTab}" Content="{l:T tab.conversation}" Command="{Binding ShowConversationTabCommand}" />
                     <Button Classes="seg" Classes.active="{Binding NotesTab}" Content="{l:T tab.notes}" Command="{Binding ShowNotesTabCommand}" />
@@ -737,22 +816,22 @@
                   <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
                     <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding ShowConversation}">
                       <!-- filter this conversation: words, or one person -->
-                      <Border Classes="panel" CornerRadius="8" Padding="12,0,8,0" MinHeight="40" Margin="0,0,0,8" IsVisible="{Binding ShowTranscript}">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
-                          <v:IconView Data="{StaticResource Icon.filter}" Width="16" Height="16" Foreground="{DynamicResource TextFaint}" />
-                          <TextBox Grid.Column="1" Classes="flat" Text="{Binding Filter}" PlaceholderText="{l:T filter.placeholder}" FontSize="13"
-                                   VerticalContentAlignment="Center" KeyDown="OnFilterKey" />
-                          <Button Grid.Column="2" Classes="tag active" Margin="0" Height="24" Command="{Binding FilterSpeaker.OnlyCommand}" IsVisible="{Binding HasSpeakerFilter}">
+                      <Border Classes="panel" CornerRadius="8" Padding="8,0,4,0" Height="28" Margin="0,0,12,4" IsVisible="{Binding ShowTranscript}">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="4">
+                          <v:IconView Data="{StaticResource Icon.filter}" Width="14" Height="14" Foreground="{DynamicResource TextFaint}" />
+                          <TextBox Grid.Column="1" x:Name="FilterBox" Classes="flat" Text="{Binding Filter}" PlaceholderText="{l:T filter.placeholder}" FontSize="12"
+                                   MinHeight="0" Padding="4,4" VerticalContentAlignment="Center" KeyDown="OnFilterKey" />
+                          <Button Grid.Column="2" Classes="tag active" Margin="0" Height="22" Command="{Binding FilterSpeaker.OnlyCommand}" IsVisible="{Binding HasSpeakerFilter}">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                               <TextBlock Text="{Binding SpeakerFilterText}" VerticalAlignment="Center" />
                               <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
                             </StackPanel>
                           </Button>
-                          <Button Grid.Column="3" Classes="ghost icononly" Command="{Binding ClearFilterCommand}" IsVisible="{Binding HasFilter}"
+                          <Button Grid.Column="3" Classes="ghost icononly" Width="22" Height="22" Command="{Binding ClearFilterCommand}" IsVisible="{Binding HasFilter}"
                                   ToolTip.Tip="{l:T filter.clear}">
                             <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
                           </Button>
-                          <TextBlock Grid.Column="4" Text="{Binding CountsText}" Classes="mono" VerticalAlignment="Center" Margin="0,0,4,0" />
+                          <TextBlock Grid.Column="4" Text="{Binding CountsText}" Classes="mono" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
                         </Grid>
                       </Border>
 
@@ -774,7 +853,7 @@
                       <Panel Grid.Row="2">
                         <!-- one row per turn -->
                         <ListBox x:Name="Transcript" Classes="plain chat" ItemsSource="{Binding Turns}"
-                                 IsVisible="{Binding ShowTranscript}" Padding="0,0,12,32">
+                                 IsVisible="{Binding ShowTranscript}" Padding="0,0,12,32" ScrollViewer.ScrollChanged="OnTranscriptScrolled">
                           <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:TurnViewModel">
                               <StackPanel>

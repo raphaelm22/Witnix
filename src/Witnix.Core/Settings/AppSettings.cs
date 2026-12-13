@@ -200,7 +200,10 @@ public sealed class UiSettings
     /// The left column's width, as last dragged (shown narrower when the window is small).
     public double SidebarWidth { get; set; } = DefaultSidebarWidth;
 
-    public const double DefaultSidebarWidth = 280, MinSidebarWidth = 220, MaxSidebarWidth = 520;
+    public const double DefaultSidebarWidth = 320, MinSidebarWidth = 220, MaxSidebarWidth = 520;
+
+    /// Written to the settings of whoever never dragged the edge: read as today's default.
+    public const double OldDefaultSidebarWidth = 280;
 
     /// The notes column's width beside the conversation, as last dragged (shown narrower when
     /// the window is small).
