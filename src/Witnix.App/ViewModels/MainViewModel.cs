@@ -39,7 +39,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     public bool ShowingAll => ActiveTag is null;
     public bool HasTags => TagFilters.Count > 0;
-    public string ListTitle => ActiveTag is { } t ? "#" + t : Tr.Get("list.title");
+    public string ListTitle => ActiveTag is { } t ? "#" + t : Tr.Get("nav.all");
     public string AllCount => Recordings.Count.ToString(Tr.Culture);
 
     /// The window is wide enough for the notes beside the conversation.

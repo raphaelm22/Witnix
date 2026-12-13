@@ -109,17 +109,13 @@
             <TextBlock Grid.Column="2" Text="{Binding Elapsed}" Classes="mono" Foreground="{DynamicResource Record}" VerticalAlignment="Center" />
           </Grid>
         </Button>
-        <Button Classes="nav" Classes.active="{Binding ShowingAll}" Command="{Binding ShowAllCommand}" IsVisible="{Binding !FoldersView}">
-          <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="12">
-            <v:IconView Data="{StaticResource Icon.recordings}" Width="16" Height="16" />
-            <TextBlock Grid.Column="1" Text="{l:T nav.all}" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="2" Text="{Binding AllCount}" Classes="mono" VerticalAlignment="Center" />
-          </Grid>
-        </Button>
       </StackPanel>
 
-      <Grid x:Name="TitleRow" Grid.Row="1" Margin="24,20,12,0" ColumnDefinitions="*,Auto" MinHeight="28" IsVisible="{Binding ShowingTitleRow}">
-        <TextBlock Text="{Binding ListTitle}" Classes="section" VerticalAlignment="Center" IsVisible="{Binding ShowingListTitle}" />
+      <Grid x:Name="TitleRow" Grid.Row="1" Margin="24,12,12,0" ColumnDefinitions="*,Auto" MinHeight="28" IsVisible="{Binding ShowingTitleRow}">
+        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowingListTitle}">
+          <TextBlock x:Name="ListTitleText" Text="{Binding ListTitle}" Classes="section" VerticalAlignment="Center" />
+          <TextBlock x:Name="AllCountText" Text="{Binding AllCount}" Classes="mono" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding ShowingAll}" />
+        </StackPanel>
         <TextBlock Text="{Binding SearchStatus}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding ShowingResults}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal">
           <Button Classes="ghost icononly" Command="{Binding ShowAllCommand}" IsVisible="{Binding !ShowingAll}" ToolTip.Tip="{l:T tags.clear}">

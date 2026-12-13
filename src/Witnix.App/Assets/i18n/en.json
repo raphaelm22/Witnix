@@ -39,7 +39,6 @@
   "search.unread.one": "1 recording could not be read and was left out, in part or whole.",
   "search.unread.other": "{0} recordings could not be read and were left out, in part or whole.",
   "search.clear": "Clear the search",
-  "list.title": "RECORDINGS",
   "group.today": "Today",
   "group.yesterday": "Yesterday",
   "group.last_week": "Last week",
