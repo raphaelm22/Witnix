@@ -12,12 +12,13 @@ using Witnix.Core.Recordings;
 
 namespace Witnix.App.Views;
 
-/// Recordings dragged from the panes to a folder of the tree, or to "No folder". The timeline
-/// has no such place, so nothing is dragged from it.
+/// Recordings dragged from the panes to a folder of the tree, or to "No folder"; folders dragged
+/// into another one or to the top. The timeline has no such places, so nothing is dragged from it.
 public sealed partial class SidebarView
 {
     // only within this app: nothing outside it can take or give these
     static readonly DataFormat<RecordingItem[]> DraggedRecordings = DataFormat.CreateInProcessFormat<RecordingItem[]>("witnix-recordings");
+    static readonly DataFormat<FolderPath> DraggedFolder = DataFormat.CreateInProcessFormat<FolderPath>("witnix-folder");
 
     /// How long the pointer rests on a closed folder before it opens.
     internal TimeSpan HoverTime = TimeSpan.FromMilliseconds(700);
@@ -31,7 +32,7 @@ public sealed partial class SidebarView
 
     PointerPressedEventArgs? press;
     Point pressedAt;
-    RecordingItem? pressed;
+    ListEntry? pressed; // a recording or a folder
     // the press was on a selected row: the others are let go only if it was no drag
     bool narrowing;
     bool dragging;
@@ -63,14 +64,18 @@ public sealed partial class SidebarView
         (press, pressed, narrowing) = (null, null, false);
         var list = (ListBox)sender!;
         // by the visual tree: a press in the row's menu, a popup, is not a press on the row
-        if (e.Source is not Visual source || source.FindAncestorOfType<Button>(includeSelf: true) is not null
-            || source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: RecordingItem item } row
+        if (e.Source is not Visual source
+            || source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: ListEntry entry } row
+            // a folder's row is a button; on a recording's, a button is not the row
+            || source.FindAncestorOfType<Button>(includeSelf: true) is var button
+                && !(entry is FolderRow { IsEditing: false } ? button?.Classes.Contains("folder") == true : entry is RecordingItem && button is null)
             || e.Pointer.Type == PointerType.Touch // a finger that moves is scrolling
             || e.KeyModifiers != KeyModifiers.None
             || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Vm is not { } vm)
             return;
-        (press, pressed, pressedAt) = (e, item, e.GetPosition(this));
-        if (!vm.Marked.Contains(item)) return; // the list selects it, as always
+        (press, pressed, pressedAt) = (e, entry, e.GetPosition(this));
+        // the folder's button takes the press as always: it is a click until the pointer goes away
+        if (entry is not RecordingItem item || !vm.Marked.Contains(item)) return; // the list selects it, as always
         // the list would let go of the others before a drag could take them
         narrowing = true;
         e.Handled = true;
@@ -80,13 +85,13 @@ public sealed partial class SidebarView
 
     void OnDragRelease(object? sender, PointerReleasedEventArgs e)
     {
-        if (narrowing && pressed is { } item) Vm?.Select([item]);
+        if (narrowing && pressed is RecordingItem item) Vm?.Select([item]);
         (press, pressed, narrowing) = (null, null, false);
     }
 
     async void OnDragMove(object? sender, PointerEventArgs e)
     {
-        if (press is not { } trigger || pressed is not { } item || dragging || Vm is not { } vm) return;
+        if (press is not { } trigger || pressed is not { } entry || dragging || Vm is not { } vm) return;
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             (press, pressed, narrowing) = (null, null, false);
@@ -95,9 +100,17 @@ public sealed partial class SidebarView
         var moved = e.GetPosition(this) - pressedAt;
         if (Math.Abs(moved.X) < DragStart && Math.Abs(moved.Y) < DragStart) return;
         (press, pressed, narrowing) = (null, null, false);
-        if (!vm.Marked.Contains(item)) vm.Select([item]);
         var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(DraggedRecordings, vm.Marked.ToArray()));
+        if (entry is RecordingItem item)
+        {
+            if (!vm.Marked.Contains(item)) vm.Select([item]);
+            data.Add(DataTransferItem.Create(DraggedRecordings, vm.Marked.ToArray()));
+        }
+        else
+        {
+            data.Add(DataTransferItem.Create(DraggedFolder, ((FolderRow)entry).Path));
+            e.Pointer.Capture(null); // the button lets the press go: no click comes of a drag
+        }
         dragging = true;
         try
         {
@@ -146,17 +159,66 @@ public sealed partial class SidebarView
         if (path.Contains(LoosePane)) return true;
         if (!path.Contains(TreeList) || under is not ListEntry entry || Vm is not { } vm)
             return false;
-        // a row inside a folder stands for it
-        folder = entry switch
-        {
-            FolderRow f => f.Path,
-            RecordingItem r => r.Folder,
-            NoteRow n => vm.TreeRows.Take(vm.TreeRows.IndexOf(n)).OfType<FolderRow>().LastOrDefault()?.Path,
-            _ => null,
-        };
-        if (folder is not { } found) return false;
-        row = vm.TreeRows.OfType<FolderRow>().FirstOrDefault(f => Equals(f.Path, found));
+        folder = FolderOf(vm, entry);
+        if (folder is null) return false;
+        row = RowOf(vm, folder);
         return true;
+    }
+
+    /// A row inside a folder stands for it.
+    static FolderPath? FolderOf(MainViewModel vm, ListEntry entry) => entry switch
+    {
+        FolderRow f => f.Path,
+        RecordingItem r => r.Folder,
+        NoteRow n => vm.TreeRows.Take(vm.TreeRows.IndexOf(n)).OfType<FolderRow>().LastOrDefault()?.Path,
+        _ => null,
+    };
+
+    static FolderRow? RowOf(MainViewModel vm, FolderPath folder) =>
+        vm.TreeRows.OfType<FolderRow>().FirstOrDefault(f => Equals(f.Path, folder));
+
+    /// Where a folder under the pointer would go (null: the top), if it is over a place for
+    /// folders: a row of the tree, the tree's heading or the room below its last row.
+    bool FolderPlace(DragEventArgs e, out FolderPath? into, out FolderRow? row)
+    {
+        (into, row) = (null, null);
+        if (e.Source is not Visual visual || !Panes.IsEffectivelyVisible || Vm is not { } vm) return false;
+        var path = visual.GetSelfAndVisualAncestors().ToList();
+        if (path.Contains(FoldersHead)) return true;
+        if (!path.Contains(TreeList) || path.OfType<ScrollBar>().Any()) return false;
+        if (path.OfType<ListBoxItem>().FirstOrDefault()?.DataContext is not ListEntry under)
+        {
+            // only below the last row: a gap between two is not the top
+            if (vm.TreeRows.Count == 0) return true;
+            return TreeList.ContainerFromIndex(vm.TreeRows.Count - 1) is { } last && e.GetPosition(last).Y >= last.Bounds.Height;
+        }
+        into = FolderOf(vm, under);
+        if (into is null) return false;
+        row = RowOf(vm, into);
+        return true;
+    }
+
+    void OnFolderOver(DragEventArgs e, FolderPath folder)
+    {
+        if (Vm is not { } vm) return;
+        var found = FolderPlace(e, out var into, out var row);
+        var refusal = found ? vm.FolderDropRefusal(folder, into) : Tr.Get("drag.folder.nowhere");
+        var valid = refusal is null;
+        if (valid) e.DragEffects = DragDropEffects.Move;
+        Light(valid ? row : null, false, valid && into is null);
+        // the parent is no destination but its other subfolders are: it opens too
+        var under = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext as FolderRow;
+        Hover(under?.Path.IsIn(folder) == false ? under : null);
+        AutoScroll(e);
+        Say(e, Tr.Format("drag.folder", folder.Display), refusal ?? MainViewModel.FolderDragWhere(into), valid);
+    }
+
+    void OnFolderDrop(DragEventArgs e, FolderPath folder)
+    {
+        if (Vm is not { } vm || !FolderPlace(e, out var into, out _) || vm.FolderDropRefusal(folder, into) is not null) return;
+        e.DragEffects = DragDropEffects.Move;
+        // after the system's drag is over: the question is a window
+        Dispatcher.UIThread.Post(() => _ = AskAndMoveFolderAsync(folder, into));
     }
 
     void OnDragOver(object? sender, DragEventArgs e)
@@ -164,6 +226,11 @@ public sealed partial class SidebarView
         overs++;
         e.Handled = true;
         e.DragEffects = DragDropEffects.None;
+        if (e.DataTransfer.TryGetValue(DraggedFolder) is { } moved)
+        {
+            OnFolderOver(e, moved);
+            return;
+        }
         if (e.DataTransfer.TryGetValue(DraggedRecordings) is not { } items) return;
         var found = Place(e.Source, items, out var folder, out var row);
         var moving = found ? MainViewModel.Movable(items, folder) : [];
@@ -192,6 +259,11 @@ public sealed partial class SidebarView
         e.Handled = true;
         e.DragEffects = DragDropEffects.None;
         EndDrag();
+        if (e.DataTransfer.TryGetValue(DraggedFolder) is { } moved)
+        {
+            OnFolderDrop(e, moved);
+            return;
+        }
         if (e.DataTransfer.TryGetValue(DraggedRecordings) is not { } items || !Place(e.Source, items, out var folder, out _) || Vm is not { } vm) return;
         var moving = MainViewModel.Movable(items, folder);
         if (moving.Count == 0) return;
@@ -199,8 +271,9 @@ public sealed partial class SidebarView
         await vm.MoveAsync(moving, folder);
     }
 
-    void Light(FolderRow? row, bool loose)
+    void Light(FolderRow? row, bool loose, bool top = false)
     {
+        FoldersHead.Classes.Set("droptarget", top);
         if (litFolder != row)
         {
             if (litFolder is not null) litFolder.IsDropTarget = false;

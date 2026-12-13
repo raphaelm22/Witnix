@@ -327,6 +327,8 @@
     <Style Selector="Border.panehead">
       <Setter Property="Padding" Value="12,0" />
       <Setter Property="Height" Value="30" />
+      <!-- painted, so that all of it takes a dragged folder -->
+      <Setter Property="Background" Value="Transparent" />
     </Style>
     <Style Selector="Button.pane">
       <Setter Property="Height" Value="26" />
@@ -349,6 +351,12 @@
     </Style>
     <Style Selector="Border.droparea.droptarget">
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    </Style>
+    <Style Selector="Border.panehead.droptarget">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
       <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
     </Style>
     <Style Selector="Button.folder.droptarget /template/ ContentPresenter#PART_ContentPresenter">
