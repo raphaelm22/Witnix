@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using Witnix.App.Localization;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
+using Witnix.Contracts;
 using Witnix.Core.Recordings;
 
 namespace Witnix.App.Tests;
@@ -316,7 +317,12 @@ public class BatchTests : IDisposable
         Assert.Contains("Outra", Said(dialog));
         Named<TextBox>(dialog, "TagName").Text = " #urgente ";
         Named<Button>(dialog, "TagAdd").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Run();
+        // the metadata is read off the UI thread
+        for (var i = 0; i < 200 && vm.BatchActive; i++)
+        {
+            await Task.Delay(10);
+            Run();
+        }
 
         Assert.Equal(["Acme: cliente,urgente", "Outra: interno,urgente"],
             host.Tagged.Select(t => $"{vm.Recordings.Single(r => r.Directory == t.Directory).Title}: {string.Join(",", t.Tags)}").Order());
@@ -339,18 +345,132 @@ public class BatchTests : IDisposable
         window.Close();
     });
 
-    [Fact]
-    public Task What_a_tag_filter_hides_leaves_the_selection() => Ui(async () =>
+    [Theory]
+    [InlineData("Acme", true)] // the open recording stays in sight: the batch goes on without the hidden ones
+    [InlineData("Solta", false)] // the filter takes the open one too: the batch ends
+    public Task What_a_tag_filter_hides_leaves_the_selection(string open, bool goesOn) => Ui(async () =>
     {
         Library();
         var (window, vm, _) = await OpenAsync();
+        ClickRow(window, vm, open);
         Check(window, vm, "Acme");
         Check(window, vm, "Outra");
+        Assert.Equal("Acme, Outra", Named<TextBlock>(window, "BatchNamesText").Text);
         vm.ActiveTag = "cliente";
         Run();
         Assert.Equal(["Acme"], Marked(vm));
-        Assert.Contains(Tr.Plural("batch.selected", 1), Said(Bar(window)));
-        Assert.DoesNotContain("Outra", Said(Bar(window)));
+        Assert.Equal(goesOn, Bar(window).IsVisible);
+        Assert.Equal(goesOn, BoxOf(window, vm, "Acme").IsChecked);
+        if (goesOn)
+        {
+            Assert.Equal(Tr.Plural("batch.selected", 1), vm.BatchTitle);
+            Assert.Equal("Acme", Named<TextBlock>(window, "BatchNamesText").Text);
+        }
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_job_and_its_cancel_stay_in_sight_under_the_batch_bar(bool folders) => Ui(async () =>
+    {
+        Library();
+        for (var d = 5; d <= 12; d++) Make(d, "Reunião de planejamento trimestral com o cliente " + d);
+        var (window, vm, host) = await OpenAsync();
+        if (folders) await vm.SetViewAsync(true);
+        window.Width = 960;
+        window.Height = 600;
+        Run();
+        ClickRow(window, vm, "Reunião de planejamento trimestral com o cliente 12");
+        ClickRow(window, vm, "Reunião de planejamento trimestral com o cliente 10", RawInputModifiers.Shift);
+        var job = Item(vm, "Solta").Directory;
+        host.Raise(host.State with { CurrentJob = new JobState(job, JobStages.Transcribing, 3, 7, "GPU"), QueuedJobs = [job] });
+        Run();
+        Assert.True(Bar(window).IsVisible);
+
+        void InWindow(Control c)
+        {
+            Assert.True(c.IsEffectivelyVisible);
+            var bottom = c.TranslatePoint(new Point(0, c.Bounds.Height), window)!.Value.Y;
+            Assert.True(bottom <= 600, $"{c.Name ?? c.GetType().Name} ends at {bottom}");
+        }
+        InWindow(window.GetVisualDescendants().OfType<Button>().Single(b => b.Command == vm.CancelJobCommand));
+        InWindow(Named<Button>(window, "BatchDelete"));
+        // one line, however many there are
+        Assert.True(Named<TextBlock>(window, "BatchNamesText").Bounds.Height < 24);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_tag_counts_and_writes_only_where_it_was_missing() => Ui(async () =>
+    {
+        var twice = Make(3, "Dupla", null, "a", "A");
+        var has = Make(2, "Tem", null, "Urgente");
+        var (window, vm, host) = await OpenAsync();
+        await vm.AddTagAsync([Item(vm, "Dupla"), Item(vm, "Tem")], "urgente");
+        Assert.Equal([twice], host.Tagged.Select(t => t.Directory));
+        Assert.Equal(["a", "urgente"], host.Tagged[0].Tags);
+        Assert.Equal(Tr.Format("batch.tagged.one", 1, "urgente"), vm.MoveNotice);
+
+        await vm.AddTagAsync([Item(vm, "Tem")], "urgente");
+        Assert.Single(host.Tagged);
+        Assert.Equal(Tr.Format("batch.tagged.none", "urgente"), vm.MoveNotice);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Tags_are_read_off_the_ui_thread_and_only_from_the_metadata() => Ui(async () =>
+    {
+        Library();
+        var (window, vm, host) = await OpenAsync();
+        var item = Item(vm, "Acme");
+        var speakers = Path.Combine(item.Directory, RecordingFolder.SpeakerNamesFile);
+        File.WriteAllText(speakers, "{}");
+        using (new FileStream(speakers, FileMode.Open, FileAccess.Read, FileShare.None))
+            await vm.AddTagAsync([item], "urgente");
+        Assert.Single(host.Tagged);
+        Assert.Null(vm.Error);
+
+        Task adding;
+        using (new FileStream(Path.Combine(item.Directory, RecordingFolder.MetadataFile), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            adding = vm.AddTagAsync([item], "outra");
+            Assert.True(clock.ElapsedMilliseconds < 400, $"the UI thread waited {clock.ElapsedMilliseconds} ms");
+            await adding;
+        }
+        Assert.Single(host.Tagged);
+        Assert.Equal(Tr.Plural("error.tag_some", 1), vm.Error);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_recording_in_progress_is_said_to_stay_out_of_a_delete(bool folders) => Ui(async () =>
+    {
+        Library();
+        var (window, vm, host) = await OpenAsync(folders);
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingStartedUtc = DateTime.UtcNow, RecordingDirectory = Item(vm, "Antiga").Directory });
+        Run();
+        Check(window, vm, "Outra");
+        Check(window, vm, "Antiga");
+        Press(window, "BatchDelete");
+        var confirm = Assert.IsType<ConfirmWindow>(Assert.Single(window.OwnedWindows));
+        var said = Said(confirm);
+        Assert.Contains(Tr.Format("delete.one", "Outra"), said);
+        Assert.Contains(Tr.Format("delete.live_stays", "Antiga"), said);
+        confirm.Close(true);
+        Run();
+        Assert.Equal([Item(vm, "Outra").Directory], host.Deleted);
+
+        // alone there is nothing to ask: it is only said
+        Key(window, Avalonia.Input.Key.Escape, PhysicalKey.Escape);
+        Check(window, vm, "Antiga");
+        Press(window, "BatchDelete");
+        Assert.Empty(window.OwnedWindows);
+        Assert.Equal(Tr.Format("delete.live_stays", "Antiga"), vm.Error);
+        Assert.Single(host.Deleted);
         window.Close();
     });
 

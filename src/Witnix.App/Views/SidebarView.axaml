@@ -269,7 +269,12 @@
               <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
             </Button>
           </Grid>
-          <TextBlock x:Name="BatchNamesText" Text="{Binding BatchNames}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+          <!-- one line: the bar must not push the job's card out of a small window -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBlock x:Name="BatchNamesText" Text="{Binding BatchNames}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="1" Text="{Binding BatchMore}" Classes="muted" FontSize="12"
+                       IsVisible="{Binding BatchMore, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </Grid>
           <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
             <Button x:Name="BatchMove" Classes="primary batch" Content="{l:T batch.move}" Click="OnBatchMove" />
             <Button Grid.Column="1" x:Name="BatchTag" Classes="subtle batch" Content="{l:T batch.tag}" Click="OnBatchTag" />

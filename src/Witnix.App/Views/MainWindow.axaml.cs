@@ -531,8 +531,16 @@ public sealed partial class MainWindow : Window
     internal async Task DeleteAsync(IReadOnlyList<RecordingItem> items)
     {
         if (Vm is not { } vm) return;
-        if (items.Count == 0) return;
+        // the Host skips the one being recorded: it is not to be listed as going
+        var stays = items.FirstOrDefault(vm.IsBeingRecorded) is { } live ? Tr.Format("delete.live_stays", live.Title) : null;
+        if (stays is not null) items = items.Where(i => !vm.IsBeingRecorded(i)).ToList();
+        if (items.Count == 0)
+        {
+            if (stays is not null) vm.Error = stays;
+            return;
+        }
         var message = items.Count == 1 ? Tr.Format("delete.one", items[0].Title) : Tr.Format("delete.many", items.Count) + "\n\n" + MainViewModel.Listed(items);
+        if (stays is not null) message += "\n\n" + stays;
         var confirm = new ConfirmWindow(Tr.Get("delete.title"), message, Tr.Get("delete.confirm"));
         if (!await confirm.ShowDialog<bool>(this)) return;
         var left = await vm.DeleteAsync(items);

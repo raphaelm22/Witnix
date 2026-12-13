@@ -497,5 +497,7 @@
   "batch.tagged.one": "Tag #{1} added to 1 recording",
   "batch.tagged.other": "Tag #{1} added to {0} recordings",
   "error.tag_some.one": "1 recording did not get the tag (file in use or unreadable).",
-  "error.tag_some.other": "{0} recordings did not get the tag (file in use or unreadable)."
+  "error.tag_some.other": "{0} recordings did not get the tag (file in use or unreadable).",
+  "batch.tagged.none": "The selected ones already had the tag #{0}",
+  "delete.live_stays": "\"{0}\" is being recorded and stays out."
 }

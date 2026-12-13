@@ -497,5 +497,7 @@
   "batch.tagged.one": "Tag #{1} adicionada a 1 gravação",
   "batch.tagged.other": "Tag #{1} adicionada a {0} gravações",
   "error.tag_some.one": "1 gravação não recebeu a tag (arquivo em uso ou ilegível).",
-  "error.tag_some.other": "{0} gravações não receberam a tag (arquivo em uso ou ilegível)."
+  "error.tag_some.other": "{0} gravações não receberam a tag (arquivo em uso ou ilegível).",
+  "batch.tagged.none": "As selecionadas já tinham a tag #{0}",
+  "delete.live_stays": "\"{0}\" está sendo gravada e fica de fora."
 }

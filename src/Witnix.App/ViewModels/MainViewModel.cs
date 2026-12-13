@@ -116,6 +116,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     DateTime? recordingStartedUtc;
     HostState? lastState;
+
+    /// The one being recorded now: the Host leaves it out of a delete.
+    public bool IsBeingRecorded(RecordingItem item) =>
+        string.Equals(item.Directory, lastState?.RecordingDirectory, StringComparison.OrdinalIgnoreCase);
     List<string> knownNames = [];
 
     public MainViewModel(IHostApi host, Action<Action> post, IAudioPlayer? player)
