@@ -461,6 +461,7 @@
   "folder.hero.text": "Crie uma pasta no + acima, ou use “Mover para…” numa gravação.",
   "folder.loose.empty": "Tudo organizado. Gravações novas aparecem aqui.",
   "folder.loose.empty_tag": "Nada sem pasta com essa tag.",
+  "sidebar.edge.tip": "Arraste ou use as setas. Duplo clique ou Enter: largura padrão.",
   "tags.split.tip": "Arraste ou use as setas. Duplo clique ou Enter: duas linhas.",
   "folder.split.tip": "Arraste ou use as setas. Duplo clique ou Enter: meio a meio.",
   "folder.new": "Nova pasta",

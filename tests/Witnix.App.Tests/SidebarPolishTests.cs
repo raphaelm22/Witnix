@@ -200,9 +200,10 @@ public class SidebarPolishTests : IDisposable
     });
 
     [Theory]
-    [InlineData("PaneSplit")]
-    [InlineData("TagsSplit")]
-    public Task A_divider_shows_a_grip_under_the_pointer_and_with_the_keyboard(string name) => Ui(async () =>
+    [InlineData("PaneSplit", "SizeNorthSouth")]
+    [InlineData("SidebarEdge", "SizeWestEast")]
+    [InlineData("TagsSplit", "SizeNorthSouth")]
+    public Task A_divider_shows_a_grip_under_the_pointer_and_with_the_keyboard(string name, string cursor) => Ui(async () =>
     {
         Make(1, null, "um");
         var (window, _, _) = await OpenAsync();
@@ -210,7 +211,7 @@ public class SidebarPolishTests : IDisposable
         var grip = Named<Border>(split, "grip");
         Assert.False(grip.IsVisible);
         Assert.NotNull(split.Cursor);
-        Assert.Contains("SizeNorthSouth", split.Cursor.ToString());
+        Assert.Contains(cursor, split.Cursor.ToString());
 
         window.MouseMove(Middle(window, split));
         Run();

@@ -60,11 +60,24 @@ public sealed partial class MainWindow : Window
         {
             if (Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.ActualWidth);
         };
-        SidebarEdge.DoubleTapped += async (_, _) =>
+        SidebarEdge.DoubleTapped += (_, _) => KeepSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+        // the keyboard does what the pointer does, like the sidebar's other dividers
+        SidebarEdge.AddHandler(KeyDownEvent, (_, e) =>
         {
-            SetSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
-            if (Vm is { } vm) await vm.SaveSidebarWidthAsync(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
-        };
+            if (e.KeyModifiers != KeyModifiers.None) return;
+            if (e.Key == Key.Enter) KeepSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+            else if (e.Key is Key.Left or Key.Right) KeepSidebarWidth(SidebarColumn.ActualWidth + (e.Key == Key.Right ? SidebarStep : -SidebarStep));
+            else return;
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+    }
+
+    const double SidebarStep = 16;
+
+    async void KeepSidebarWidth(double width)
+    {
+        SetSidebarWidth(width);
+        if (Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.Width.Value);
     }
 
     ColumnDefinition SidebarColumn => Body.ColumnDefinitions[0];

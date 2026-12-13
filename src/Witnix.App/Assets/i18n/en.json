@@ -461,6 +461,7 @@
   "folder.hero.text": "Make a folder with the + above, or use “Move to…” on a recording.",
   "folder.loose.empty": "All filed away. New recordings show up here.",
   "folder.loose.empty_tag": "Nothing without a folder has this tag.",
+  "sidebar.edge.tip": "Drag or use the arrows. Double click or Enter: default width.",
   "tags.split.tip": "Drag or use the arrows. Double click or Enter: two rows.",
   "folder.split.tip": "Drag or use the arrows. Double click or Enter: half and half.",
   "folder.new": "New folder",
