@@ -1,6 +1,6 @@
 ---
 title: Busca global (Ctrl+K)
-status: in-progress
+status: done
 plan: docs/specs/plan.md#13
 ---
 
