@@ -815,10 +815,9 @@ sealed class HostCore
         var result = DeleteEach(dirs, dir =>
         {
             if (Directory.Exists(dir) && !RecycleBin.CanRecycle(dir)) { ask.Add(dir); return; }
-            var queued = StopJob(dir);
-            var gone = false;
-            try { gone = !Directory.Exists(dir) || Retrying(() => RecordingStore.Exclusive(() => RecycleBin.Recycle(dir))); }
-            finally { if (!gone && queued) Queue.Enqueue(dir); }
+            var gone = !Directory.Exists(dir);
+            if (gone) Queue.Complete(dir);
+            else WithJobStopped(dir, () => gone = Retrying(() => RecordingStore.Exclusive(() => RecycleBin.Recycle(dir))));
             if (gone) HostLog.Write($"recording deleted: {Path.GetFileName(dir)}");
             else ask.Add(dir);
         });
@@ -829,9 +828,12 @@ sealed class HostCore
     public DeleteResult DeletePermanently(IReadOnlyList<string> dirs) => DeleteEach(dirs, dir =>
     {
         // nothing goes while something holds a file: the recording stays whole
-        if (Directory.Exists(dir)) Retrying(() => EnsureNotHeld(dir));
-        StopJob(dir);
-        DeleteFolder(dir);
+        WithJobStopped(dir, () =>
+        {
+            if (Directory.Exists(dir)) Retrying(() => EnsureNotHeld(dir));
+            DeleteFolder(dir);
+            return true;
+        });
         HostLog.Write($"recording deleted for good: {Path.GetFileName(dir)}");
     });
 
@@ -842,6 +844,12 @@ sealed class HostCore
         foreach (var dir in dirs)
         {
             if (string.Equals(dir, State.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) continue; // still recording
+            if (!IsRecordingFolder(dir))
+            {
+                HostLog.Write($"refused to delete {dir}: not a recording folder");
+                errors.Add($"{dir}: not a recording folder");
+                continue;
+            }
             try { delete(dir); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -854,14 +862,26 @@ sealed class HostCore
         return new([], errors);
     }
 
-    /// Cancels and dequeues the recording's job; true when it was only waiting its turn.
-    bool StopJob(string dir)
+    /// Deleting takes only a recording's folder, directly inside the recordings one.
+    bool IsRecordingFolder(string dir) =>
+        Path.IsPathFullyQualified(dir)
+        && Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)) is var full
+        && Path.GetFileName(full).StartsWith(RecordingFolder.Prefix, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Path.GetDirectoryName(full), Path.TrimEndingDirectorySeparator(Path.GetFullPath(Settings.Output.Directory)), StringComparison.OrdinalIgnoreCase);
+
+    /// Runs `delete` with the recording's job cancelled and off the queue. Unless it says the
+    /// folder is gone, a job that was running or waiting goes back to the queue.
+    void WithJobStopped(string dir, Func<bool> delete)
     {
-        var running = string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase);
-        var queued = !running && Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
-        if (running) Runner?.CancelCurrent();
+        var queued = Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
+        if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
         Queue.Complete(dir);
-        return queued;
+        var gone = false;
+        try { gone = delete(); }
+        finally
+        {
+            if (!gone && queued) Queue.Enqueue(dir);
+        }
     }
 
     /// What still has a file open (the player, a scanner) often lets go a moment later.

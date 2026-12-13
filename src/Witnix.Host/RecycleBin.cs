@@ -29,7 +29,10 @@ sealed partial class WindowsRecycleBin(Func<string, BinLimit?>? limitOf = null) 
     // the shell does not tell beforehand about an item over the bin's quota: it just deletes it
     public bool CanRecycle(string directory) =>
         (limitOf ?? LimitOf)(directory) is { NukeOnDelete: false } limit
-        && new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) <= limit.MaxBytes;
+        // on disk it takes more than the files' lengths, and past the quota it is gone: keep a margin
+        && new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length + PerFile) <= limit.MaxBytes / 100 * 95;
+
+    const long PerFile = 1 << 20;
 
     public bool Recycle(string directory) => Shell(directory, flags => (flags & RecycleIfPossible) != 0);
 

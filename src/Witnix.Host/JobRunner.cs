@@ -17,6 +17,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     static readonly TimeSpan Watchdog = TimeSpan.FromMinutes(3);
 
     CancellationTokenSource? currentJob;
+    string? currentDir;
 
     public async Task RunAsync(CancellationToken stop)
     {
@@ -29,6 +30,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 
             using var job = CancellationTokenSource.CreateLinkedTokenSource(stop);
             currentJob = job;
+            currentDir = dir;
             core.SetJob(new JobState(dir, JobStages.Preparing, 0, 0, null));
             try
             {
@@ -49,7 +51,9 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             finally
             {
                 currentJob = null;
-                if (!stop.IsCancellationRequested) core.Queue.Complete(dir);
+                currentDir = null;
+                // a cancelled job was taken off by who cancelled it, and may be queued again since
+                if (!job.IsCancellationRequested) core.Queue.Complete(dir);
                 core.SetJob(null);
             }
         }
@@ -59,6 +63,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     /// Cancel = kill: OpenVINO cannot stop in the middle of a batch.
     public void CancelCurrent()
     {
+        if (currentDir is { } dir) core.Queue.Complete(dir);
         currentJob?.Cancel();
         worker.Kill();
     }

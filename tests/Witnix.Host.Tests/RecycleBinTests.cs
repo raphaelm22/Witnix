@@ -18,6 +18,7 @@ public sealed class RecycleBinTests : IDisposable
     {
         bin = new FakeBin(Path.Combine(home, "bin"));
         core = new HostCore(new AppPaths(home), new MemorySecrets(), exit) { RecycleBin = bin };
+        core.SaveSettings(new AppSettings { Output = { Directory = Path.Combine(home, "recordings") } });
         core.RecordingChanged += (_, d) => changed.Add(d);
     }
 
@@ -145,6 +146,97 @@ public sealed class RecycleBinTests : IDisposable
         Assert.False(Directory.Exists(b));
     }
 
+    [Theory]
+    [InlineData("root")]
+    [InlineData("outside")]
+    [InlineData("nested")]
+    [InlineData("other name")]
+    [InlineData("relative")]
+    [InlineData("escaping")]
+    public void Only_a_recording_folder_of_the_library_is_ever_deleted(string what)
+    {
+        var rec = Recording("a");
+        var root = Path.GetDirectoryName(rec)!;
+        var target = what switch
+        {
+            "root" => root,
+            "outside" => Directory.CreateDirectory(Path.Combine(home, "recording_outside")).FullName,
+            "nested" => Directory.CreateDirectory(Path.Combine(rec, "recording_nested")).FullName,
+            "other name" => Directory.CreateDirectory(Path.Combine(root, "photos")).FullName,
+            "relative" => Path.Combine("recordings", "recording_a"),
+            _ => Path.Combine(rec, ".."),
+        };
+
+        foreach (var result in new[] { core.Delete([target]), core.DeletePermanently([target]) })
+        {
+            Assert.Single(result.Errors);
+            Assert.Empty(result.NeedsConfirmation);
+        }
+
+        if (Path.IsPathRooted(target)) Assert.True(Directory.Exists(target));
+        Assert.True(Intact(rec));
+        Assert.False(Directory.Exists(Path.Combine(home, "bin")));
+    }
+
+    /// Runs `test` while the recording's job is running: its "Worker" never answers.
+    async Task WhileTranscribing(string dir, Action test)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var worker = new WorkerSupervisor(Path.Combine(Environment.SystemDirectory, "cmd.exe"));
+        core.Runner = new JobRunner(core, worker);
+        using var stop = new CancellationTokenSource();
+        core.Queue.Enqueue(dir);
+        var running = core.Runner.RunAsync(stop.Token);
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => core.State.CurrentJob is not null && worker.ProcessId is not null, TimeSpan.FromSeconds(10)));
+            test();
+            await Task.Delay(1500, ct); // long enough for the cancelled job to wind down
+        }
+        finally
+        {
+            stop.Cancel();
+            try { await running; }
+            catch (OperationCanceledException) { } // the job was cut off by the stop
+        }
+    }
+
+    [Theory]
+    [InlineData("refused")] // the user is asked, and may say no
+    [InlineData("failing")]
+    [InlineData("held, for good")]
+    public async Task A_running_job_goes_back_to_the_queue_when_the_recording_stays(string how)
+    {
+        var dir = Recording("a");
+        await WhileTranscribing(dir, () =>
+        {
+            if (how == "held, for good")
+            {
+                using var held = new FileStream(Path.Combine(dir, "mic.wav"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                Assert.Single(core.DeletePermanently([dir]).Errors);
+                return;
+            }
+            (how == "refused" ? bin.Refused : bin.Failing).Add(dir);
+            core.Delete([dir]);
+        });
+        Assert.True(Intact(dir));
+        Assert.Equal([dir], core.Queue.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(false)] // the Cancel button
+    [InlineData(true)]
+    public async Task A_cancelled_or_deleted_job_leaves_the_queue(bool delete)
+    {
+        var dir = Recording("a");
+        await WhileTranscribing(dir, () =>
+        {
+            if (delete) core.Delete([dir]);
+            else core.Runner!.CancelCurrent();
+        });
+        Assert.Empty(core.Queue.Snapshot());
+    }
+
     [Fact]
     public void A_folder_already_gone_is_just_deleted()
     {
@@ -155,18 +247,26 @@ public sealed class RecycleBinTests : IDisposable
         Assert.Equal([dir], changed);
     }
 
+    // need: the files plus 1 MB each (clusters, the bin's own records), within 95% of the quota
     [Theory]
-    [InlineData(100, false, true)]
-    [InlineData(5, false, true)] // exactly the quota
-    [InlineData(4, false, false)] // over it
-    [InlineData(100, true, false)] // "do not move files to the Recycle Bin"
+    [InlineData("ample", false, true)]
+    [InlineData("need+6%", false, true)]
+    [InlineData("need", false, false)] // inside the 5% margin
+    [InlineData("files", false, false)] // the lengths alone would fit
+    [InlineData("ample", true, false)] // "do not move files to the Recycle Bin"
     [InlineData(null, false, false)] // no bin known for the volume
-    public void A_folder_fits_only_within_the_volumes_bin(int? max, bool nuke, bool fits)
+    public void A_folder_fits_only_well_within_the_volumes_bin(string? quota, bool nuke, bool fits)
     {
-        var dir = Recording("a");
-        var size = Directory.EnumerateFiles(dir).Sum(f => new FileInfo(f).Length);
-        BinLimit? limit = max is { } m ? new BinLimit(m == 100 ? long.MaxValue : size + m - 5, nuke) : null;
-        Assert.Equal(fits, new WindowsRecycleBin(_ => limit).CanRecycle(dir));
+        var files = Directory.EnumerateFiles(Recording("a")).Select(f => new FileInfo(f).Length).ToList();
+        var need = files.Sum() + files.Count * (1L << 20);
+        BinLimit? limit = quota is null ? null : new BinLimit(quota switch
+        {
+            "ample" => long.MaxValue,
+            "need+6%" => need * 106 / 100,
+            "need" => need,
+            _ => files.Sum(),
+        }, nuke);
+        Assert.Equal(fits, new WindowsRecycleBin(_ => limit).CanRecycle(Path.Combine(home, "recordings", "recording_a")));
     }
 
     [Fact]
