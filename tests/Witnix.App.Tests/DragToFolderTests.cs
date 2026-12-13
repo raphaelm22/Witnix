@@ -239,7 +239,7 @@ public class DragToFolderTests : IDisposable
 
         Drag(window, RecordingAt(window, vm, "Solta"), pane);
 
-        Assert.Equal(["2 gravações", "Mover para Sem pasta"], Said(window));
+        Assert.Equal(["Acme", "Mover para Sem pasta"], Said(window)); // Solta had no folder already
         Assert.True(LooseLit(window));
         Drop(window, pane);
 
@@ -309,6 +309,58 @@ public class DragToFolderTests : IDisposable
 
         Assert.Empty(Moves(host));
         Assert.Null(Label(window));
+        window.Close();
+    });
+
+    // a hand that shakes while clicking must not send the rest of the selection anywhere
+    [Theory]
+    [InlineData("Acme")] // in a folder: the others would join it
+    [InlineData("Solta")] // in no folder: the others would be taken out of theirs
+    public Task A_row_being_dragged_is_not_a_place_to_drop(string held) => Ui(async () =>
+    {
+        Library();
+        var (window, vm, host) = await OpenAsync();
+        vm.ToggleFolderCommand.Execute(Folder(vm, "Clientes"));
+        Run();
+        vm.ToggleFolderCommand.Execute(Folder(vm, "Acme"));
+        Run();
+        Click(window, RecordingAt(window, vm, "Solta"));
+        Click(window, RecordingAt(window, vm, "Acme"), RawInputModifiers.Control);
+        var from = RecordingAt(window, vm, held);
+        var to = from + new Point(0, 6);
+
+        Press(window, from);
+        window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+        Run();
+        System(window, RawDragEventType.DragEnter, to);
+        System(window, RawDragEventType.DragOver, to);
+        Assert.Equal(["2 gravações", "Solte numa pasta"], Said(window));
+        Assert.False(LooseLit(window));
+        Assert.False(Lit(window, vm, "Acme"));
+        Drop(window, to);
+
+        Assert.Empty(Moves(host));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(2, "2 gravações")]
+    [InlineData(1, "Solta")]
+    public Task The_label_counts_only_what_will_move(int moving, string what) => Ui(async () =>
+    {
+        Library();
+        Make(5, "Dentro", "Vazia");
+        var (window, vm, host) = await OpenAsync(); // the newest is open: its folder is too
+        Click(window, RecordingAt(window, vm, "Dentro"));
+        Click(window, RecordingAt(window, vm, "Solta"), RawInputModifiers.Control);
+        if (moving == 2) Click(window, RecordingAt(window, vm, "Outra"), RawInputModifiers.Control);
+        var target = FolderAt(window, vm, "Vazia");
+
+        Drag(window, RecordingAt(window, vm, "Solta"), target);
+
+        Assert.Equal([what, "Mover para Vazia"], Said(window));
+        Drop(window, target);
+        Assert.Equal(moving, Assert.Single(Moves(host)).Split(',').Length);
         window.Close();
     });
 

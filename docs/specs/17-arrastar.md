@@ -12,8 +12,11 @@ Base: spike SP1 (`redesign/tecnico.md`): `DragDrop` do Avalonia, formato só do 
 - AC1: na visão Pastas, arrastar uma gravação, ou a seleção (os dois painéis), para uma pasta ou para "Sem pasta" move com uma
   chamada e um Desfazer (`MainViewModel.MoveAsync`).
 - AC2: destinos: linha de pasta, qualquer linha dentro dela (vale a pasta), e o painel "Sem pasta" inteiro (com o título).
-  O destino é realçado; fora deles, ou onde nada mudaria, não há realce e soltar não faz nada.
-- AC3: junto do ponteiro aparecem o que vai (título ou "N gravações") e o caminho completo do destino ("Mover para Clientes › Acme").
+  As linhas que estão sendo
+  arrastadas não são destino (um tremor ao clicar não pode mover o resto da seleção). O destino é realçado; fora deles, ou onde
+  nada mudaria, não há realce e soltar não faz nada.
+- AC3: junto do ponteiro aparecem o que vai (título ou "N gravações"; num destino válido, só as que vão se
+  mover) e o caminho completo do destino ("Mover para Clientes › Acme").
 - AC4: pasta fechada abre ao parar sobre ela; as duas listas rolam perto da borda; Esc cancela.
 - AC5: clique, Ctrl, Shift, menu de contexto, botão "…", teclado e recolher pasta continuam como antes. Apertar sobre uma
   linha já selecionada não reduz a seleção; reduz ao soltar sem arrastar. Gravação em pasta recolhida não está selecionada
@@ -34,3 +37,4 @@ nem "Sem pasta" onde soltar. Toque: o gesto de arrastar continua sendo rolagem.
 - Recolher pasta já desmarcava as linhas escondidas (`Mark`); nada a mudar.
 - A camada de overlay não tem tamanho antes do primeiro layout: a posição do rótulo usa `ClientSize` da janela.
 
+- O `Vector` do `DragCompleted` de um `GridSplitter` não é zero num clique sem movimento: a borda da barra lateral compara a largura.

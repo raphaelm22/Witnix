@@ -134,13 +134,17 @@ public sealed partial class SidebarView
     }
 
     /// The folder under the pointer (null: "No folder"), if it is over a place for recordings.
-    bool Place(object? source, out FolderPath? folder, out FolderRow? row)
+    /// The rows being dragged are no such place: a hand that shakes while clicking one of them
+    /// would otherwise send the others to its folder.
+    bool Place(object? source, RecordingItem[] dragged, out FolderPath? folder, out FolderRow? row)
     {
         (folder, row) = (null, null);
         if (source is not Visual visual || !Panes.IsEffectivelyVisible) return false;
         var path = visual.GetSelfAndVisualAncestors().ToList();
+        var under = path.OfType<ListBoxItem>().FirstOrDefault()?.DataContext;
+        if (under is RecordingItem held && dragged.Contains(held)) return false;
         if (path.Contains(LoosePane)) return true;
-        if (!path.Contains(TreeList) || path.OfType<ListBoxItem>().FirstOrDefault()?.DataContext is not ListEntry entry || Vm is not { } vm)
+        if (!path.Contains(TreeList) || under is not ListEntry entry || Vm is not { } vm)
             return false;
         // a row inside a folder stands for it
         folder = entry switch
@@ -161,14 +165,16 @@ public sealed partial class SidebarView
         e.Handled = true;
         e.DragEffects = DragDropEffects.None;
         if (e.DataTransfer.TryGetValue(DraggedRecordings) is not { } items) return;
-        var found = Place(e.Source, out var folder, out var row);
-        var valid = found && MainViewModel.Movable(items, folder).Count > 0;
+        var found = Place(e.Source, items, out var folder, out var row);
+        var moving = found ? MainViewModel.Movable(items, folder) : [];
+        var valid = moving.Count > 0;
         if (valid) e.DragEffects = DragDropEffects.Move;
         Light(valid ? row : null, valid && folder is null);
         // a folder opens even when it already has them: its subfolders are inside
         Hover(e.Source is Visual v && v.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is FolderRow under ? under : null);
         AutoScroll(e);
-        Say(e, MainViewModel.DragWhat(items), found ? MainViewModel.DragWhere(items, folder) : Tr.Get("drag.nowhere"), valid);
+        // where it can be dropped, only what will move is counted
+        Say(e, MainViewModel.DragWhat(valid ? moving : items), found ? MainViewModel.DragWhere(items, folder) : Tr.Get("drag.nowhere"), valid);
     }
 
     void OnDragLeave(object? sender, DragEventArgs e)
@@ -186,7 +192,7 @@ public sealed partial class SidebarView
         e.Handled = true;
         e.DragEffects = DragDropEffects.None;
         EndDrag();
-        if (e.DataTransfer.TryGetValue(DraggedRecordings) is not { } items || !Place(e.Source, out var folder, out _) || Vm is not { } vm) return;
+        if (e.DataTransfer.TryGetValue(DraggedRecordings) is not { } items || !Place(e.Source, items, out var folder, out _) || Vm is not { } vm) return;
         var moving = MainViewModel.Movable(items, folder);
         if (moving.Count == 0) return;
         e.DragEffects = DragDropEffects.Move;

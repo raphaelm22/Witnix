@@ -56,16 +56,25 @@ public sealed partial class MainWindow : Window
         {
             if (e.Property == ColumnDefinition.WidthProperty) AlignToSidebar();
         };
+        // the release of a double click ends a "drag" too, and a plain click is none: neither may
+        // keep the width on screen, which in a small window is less than the one chosen
+        var reset = false;
+        var from = 0.0; // the event's vector is not zero in a click that moved nothing
+        SidebarEdge.DragStarted += (_, _) => (reset, from) = (false, SidebarColumn.Width.Value);
         SidebarEdge.DragCompleted += async (_, _) =>
         {
-            if (Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.ActualWidth);
+            if (!reset && Math.Abs(SidebarColumn.Width.Value - from) >= 1 && Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.ActualWidth);
         };
-        SidebarEdge.DoubleTapped += (_, _) => KeepSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+        SidebarEdge.DoubleTapped += (_, _) =>
+        {
+            reset = true;
+            ResetSidebarWidth();
+        };
         // the keyboard does what the pointer does, like the sidebar's other dividers
         SidebarEdge.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (e.KeyModifiers != KeyModifiers.None) return;
-            if (e.Key == Key.Enter) KeepSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+            if (e.Key == Key.Enter) ResetSidebarWidth();
             else if (e.Key is Key.Left or Key.Right) KeepSidebarWidth(SidebarColumn.ActualWidth + (e.Key == Key.Right ? SidebarStep : -SidebarStep));
             else return;
             e.Handled = true;
@@ -78,6 +87,13 @@ public sealed partial class MainWindow : Window
     {
         SetSidebarWidth(width);
         if (Vm is { } vm) await vm.SaveSidebarWidthAsync(SidebarColumn.Width.Value);
+    }
+
+    /// Back to the default, kept as such also when the window has no room for it now.
+    async void ResetSidebarWidth()
+    {
+        SetSidebarWidth(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
+        if (Vm is { } vm) await vm.SaveSidebarWidthAsync(Witnix.Core.Settings.UiSettings.DefaultSidebarWidth);
     }
 
     ColumnDefinition SidebarColumn => Body.ColumnDefinitions[0];

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -8,6 +9,7 @@ using Witnix.App.Localization;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
 
 namespace Witnix.App.Tests;
 
@@ -197,6 +199,91 @@ public class SidebarPolishTests : IDisposable
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == text && t.IsEffectivelyVisible);
         window.Close();
         Tr.Instance.Use("pt-BR");
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Putting_the_sidebar_back_keeps_the_default_also_where_it_does_not_fit(bool doubleClick) => Ui(async () =>
+    {
+        Make(1, null, "um");
+        var (window, vm, host) = await OpenAsync();
+        await vm.SaveSidebarWidthAsync(250);
+        window.MinWidth = 0;
+        window.Width = 760; // room for less than the default
+        Run();
+        var split = Named<GridSplitter>(window, "SidebarEdge");
+
+        if (doubleClick)
+        {
+            var at = Middle(window, split);
+            for (var i = 0; i < 2; i++)
+            {
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                Run();
+            }
+        }
+        else
+        {
+            split.Focus(NavigationMethod.Tab);
+            Press(window, Key.Enter, PhysicalKey.Enter);
+        }
+
+        Assert.True(window.FindControl<Grid>("Body")!.ColumnDefinitions[0].Width.Value < UiSettings.DefaultSidebarWidth);
+        Assert.Equal(UiSettings.DefaultSidebarWidth, host.Settings.Ui.SidebarWidth);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_click_on_the_sidebar_edge_keeps_the_width_chosen_in_a_bigger_window() => Ui(async () =>
+    {
+        Make(1, null, "um");
+        var (window, vm, host) = await OpenAsync();
+        await vm.SaveSidebarWidthAsync(520);
+        window.Width = 960;
+        Run();
+        var at = Middle(window, Named<GridSplitter>(window, "SidebarEdge"));
+
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Run();
+
+        Assert.Equal(520, host.Settings.Ui.SidebarWidth);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_drag_of_the_sidebar_edge_is_kept() => Ui(async () =>
+    {
+        Make(1, null, "um");
+        var (window, _, host) = await OpenAsync();
+        var at = Middle(window, Named<GridSplitter>(window, "SidebarEdge"));
+        var to = at + new Point(60, 0);
+
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+        Run();
+        window.MouseUp(to, MouseButton.Left);
+        Run();
+
+        Assert.Equal(UiSettings.DefaultSidebarWidth + 60, host.Settings.Ui.SidebarWidth);
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_sidebar_edge_leaves_the_scroll_bar_alone() => Ui(async () =>
+    {
+        for (var i = 1; i <= 25; i++) Make(i, null, "um");
+        var (window, _, _) = await OpenAsync();
+        var bar = Named<ListBox>(window, "LooseList").GetVisualDescendants().OfType<ScrollBar>()
+            .Single(b => b.Orientation == Avalonia.Layout.Orientation.Vertical);
+        var right = bar.TranslatePoint(new Point(bar.Bounds.Width, 0), window)!.Value.X;
+
+        var left = Named<GridSplitter>(window, "SidebarEdge").TranslatePoint(default, window)!.Value.X;
+
+        Assert.True(left >= right, $"edge from {left}, scroll bar to {right}");
+        window.Close();
     });
 
     [Theory]

@@ -343,7 +343,7 @@
       <Setter Property="Width" Value="1" />
       <Setter Property="Height" Value="NaN" />
       <Setter Property="Fill" Value="Transparent" />
-      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="VerticalAlignment" Value="Stretch" />
     </Style>
     <Style Selector="GridSplitter.panes.columns:pointerover /template/ Rectangle#line">
@@ -352,6 +352,9 @@
     <Style Selector="GridSplitter.panes.columns /template/ Border#grip">
       <Setter Property="Width" Value="5" />
       <Setter Property="Height" Value="36" />
+      <!-- centred on that line, at the left of the divider -->
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="-2,0,0,0" />
     </Style>
 
     <!-- the sidebar's two views -->
@@ -920,8 +923,9 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <!-- the sidebar's edge: drag to make it wider or narrower (double click: back to its width) -->
-      <GridSplitter x:Name="SidebarEdge" Grid.Column="1" HorizontalAlignment="Left" Classes="panes columns" Margin="-5,0,0,0"
+      <!-- the sidebar's edge: drag to make it wider or narrower (double click: back to its width).
+           It starts on the sidebar's own line, so as not to cover the lists' scroll bars -->
+      <GridSplitter x:Name="SidebarEdge" Grid.Column="1" HorizontalAlignment="Left" Classes="panes columns" Margin="-1,0,0,0"
                     ResizeDirection="Columns" Focusable="True" ZIndex="10" ToolTip.Tip="{l:T sidebar.edge.tip}" />
 
       <v:SidebarView />
