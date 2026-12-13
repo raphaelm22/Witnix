@@ -544,6 +544,17 @@
       <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="Padding" Value="12,8" />
+      <!-- the presenters' own padding does not reach the sides: the highlight would touch the edges -->
+      <Setter Property="Margin" Value="4,0" />
+    </Style>
+    <!-- the drop-down lists keep the same distance as the menus -->
+    <Style Selector="ComboBoxItem">
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+      <Setter Property="Margin" Value="4,0" />
+    </Style>
+    <Style Selector="AutoCompleteBox /template/ ListBox#PART_SelectingItemsControl ListBoxItem">
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+      <Setter Property="Margin" Value="4,0" />
     </Style>
     <Style Selector="ToolTip">
       <Setter Property="Background" Value="{DynamicResource Text}" />
