@@ -68,6 +68,13 @@ static class RecordingStore
         }
     }
 
+    /// Runs `action` with no update in progress (one in the middle would write into a folder
+    /// that just left).
+    public static T Exclusive<T>(Func<T> action)
+    {
+        lock (gate) return action();
+    }
+
     /// Deletes metadata.json, not in the middle of an update (which would bring it back).
     public static void Delete(string directory)
     {

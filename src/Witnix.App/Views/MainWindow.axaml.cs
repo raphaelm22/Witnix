@@ -30,6 +30,8 @@ public sealed partial class MainWindow : Window
         // opened normal, CenterScreen has placed it; from then on it stays where the user puts it
         Opened += (_, _) => placed = WindowState == WindowState.Normal;
         Opened += async (_, _) => await ConnectAsync();
+        // restored from the Recycle Bin meanwhile?
+        Activated += async (_, _) => await (Vm?.ReloadIfFoldersChangedAsync() ?? Task.CompletedTask);
         Closing += OnClosing;
         Closed += async (_, _) =>
         {
@@ -490,7 +492,12 @@ public sealed partial class MainWindow : Window
         if (items.Count == 0) return;
         var message = items.Count == 1 ? Tr.Format("delete.one", items[0].Title) : Tr.Format("delete.many", items.Count);
         var confirm = new ConfirmWindow(Tr.Get("delete.title"), message, Tr.Get("delete.confirm"));
-        if (await confirm.ShowDialog<bool>(this)) await vm.DeleteAsync(items);
+        if (!await confirm.ShowDialog<bool>(this)) return;
+        var left = await vm.DeleteAsync(items);
+        if (left.Count == 0) return;
+        var forGood = left.Count == 1 ? Tr.Format("delete.permanent.one", left[0].Title) : Tr.Format("delete.permanent.many", left.Count);
+        var again = new ConfirmWindow(Tr.Get("delete.permanent.title"), forGood, Tr.Get("delete.permanent.confirm"));
+        if (await again.ShowDialog<bool>(this)) await vm.DeletePermanentlyAsync(left);
     }
 
     /// The recordings selected in the list, or the open one.
