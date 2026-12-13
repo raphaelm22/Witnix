@@ -502,6 +502,22 @@
     </Style>
 
     <!-- live lines as they arrive -->
+    <!-- the buttons on a notice, which is drawn inverted -->
+    <Style Selector="Button.notice">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource Canvas}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="9,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.notice:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.notice:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource Canvas}" />
+      <Setter Property="Opacity" Value="0.75" />
+    </Style>
+
     <Style Selector="Border.line">
       <Setter Property="Padding" Value="0,6" />
     </Style>
@@ -1165,6 +1181,17 @@
         </StackPanel>
       </Grid>
     </Grid>
+    <!-- what a move did, with a way back; goes away by itself -->
+    <Border Grid.Row="0" Grid.RowSpan="2" Classes="fadein" CornerRadius="8" Background="{DynamicResource Text}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            Margin="0,0,0,20" Padding="16,6,6,6" IsVisible="{Binding MoveNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="{Binding MoveNotice}" Foreground="{DynamicResource Canvas}" FontSize="13" VerticalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+        <Button x:Name="UndoMoveButton" Classes="notice" Content="{l:T folder.undo}" FontWeight="Bold" Command="{Binding UndoMoveCommand}" />
+        <Button Classes="notice" Command="{Binding DismissMoveNoticeCommand}" ToolTip.Tip="{l:T folder.notice.close}">
+          <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+        </Button>
+      </StackPanel>
+    </Border>
     <!-- what the screenshot did, in the window's bottom-right corner; goes away by itself -->
     <Border Grid.Row="0" Grid.RowSpan="2" Classes="panel fadein" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,16" Padding="12,10"
             IsVisible="{Binding ScreenshotStatus, Converter={x:Static ObjectConverters.IsNotNull}}" IsHitTestVisible="False">

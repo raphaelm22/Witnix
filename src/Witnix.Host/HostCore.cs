@@ -805,6 +805,94 @@ sealed class HostCore
         NotifyRecordingChanged(dir);
     }
 
+    public FolderChange MoveToFolder(IReadOnlyList<string> dirs, string? folder)
+    {
+        var root = Settings.Output.Directory;
+        FolderPath? target = null;
+        var added = false;
+        if (folder is not null)
+        {
+            target = FolderPath.TryCreate(folder) ?? throw new ArgumentException("Not a folder name.", nameof(folder));
+            target = target.Resolve(FolderList.TryRead(root) ?? []);
+            // listed before any recording says it is there; the move happens even when it cannot be
+            added = TryFolderList("add", () => RecordingStore.AddFolder(root, target));
+        }
+
+        var moved = new List<FolderMove>();
+        var failed = 0;
+        foreach (var dir in dirs)
+        {
+            string? previous = null;
+            var changed = false;
+            if (!TryMove(dir, m =>
+            {
+                previous = m.StoredFolder;
+                changed = !Equals(m.Folder, target);
+                if (changed) m.Folder = target;
+            })) failed++;
+            else if (changed)
+            {
+                moved.Add(new FolderMove(dir, previous));
+                NotifyRecordingChanged(dir);
+            }
+        }
+
+        if (added && failed == dirs.Count)
+        {
+            TryFolderList("remove", () => { RecordingStore.RemoveFolders(root, [target!]); return true; });
+            added = false;
+        }
+        return new FolderChange(target?.ToString(), moved, added ? [target!.ToString()] : [], failed);
+    }
+
+    public int UndoMove(FolderChange change)
+    {
+        var target = FolderPath.Parse(change.Folder);
+        var failed = 0;
+        foreach (var (dir, previous) in change.Moved)
+        {
+            var restored = false;
+            // only what is still where the move put it: a later move is not taken back
+            if (!TryMove(dir, m =>
+            {
+                restored = Equals(m.Folder, target);
+                if (restored) m.StoredFolder = previous;
+            })) failed++;
+            else if (restored) NotifyRecordingChanged(dir);
+        }
+        var added = change.AddedFolders.Select(FolderPath.Parse).OfType<FolderPath>().ToList();
+        if (failed == 0 && added.Count > 0)
+            TryFolderList("remove", () => { RecordingStore.RemoveFolders(Settings.Output.Directory, added); return true; });
+        return failed;
+    }
+
+    /// False when the recording is gone or its metadata cannot be read or written.
+    static bool TryMove(string dir, Action<RecordingMetadata> change)
+    {
+        try
+        {
+            return RecordingStore.Update(new RecordingFolder(dir), change) is not null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"could not move {Path.GetFileName(dir)}: {e.Message}");
+            return false;
+        }
+    }
+
+    static bool TryFolderList(string what, Func<bool> write)
+    {
+        try
+        {
+            return write();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"could not {what} a folder in {FolderList.FileName}: {e.Message}");
+            return false;
+        }
+    }
+
     public void Delete(IReadOnlyList<string> dirs)
     {
         foreach (var dir in dirs)

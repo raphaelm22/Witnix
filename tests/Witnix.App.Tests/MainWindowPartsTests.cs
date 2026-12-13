@@ -167,7 +167,7 @@ public class MainWindowPartsTests : IDisposable
 
         List(window).SelectedItems!.Add(vm.Recordings[1]); // several: only what works on all of them
         Open();
-        Assert.Equal([Tr.Get("recording.delete")], menu.Items.OfType<MenuItem>().Where(i => i.IsEnabled).Select(i => (string)i.Header!));
+        Assert.Equal([Tr.Get("folder.move"), Tr.Get("recording.delete")], menu.Items.OfType<MenuItem>().Where(i => i.IsEnabled).Select(i => (string)i.Header!));
         menu.Close();
 
         Click(Item(menu.Items, "recording.delete"));

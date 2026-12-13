@@ -103,7 +103,7 @@ public sealed partial class SidebarView : UserControl
     // these act on the selected recording like the "..." menu of its page
     void OnRename(object? sender, RoutedEventArgs e) => window?.Rename();
 
-    /// With several recordings selected, only what works on all of them (delete).
+    /// With several recordings selected, only what works on all of them (move, delete).
     void OnRecordMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         if (sender is not ContextMenu menu) return;
@@ -112,9 +112,14 @@ public sealed partial class SidebarView : UserControl
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
             var header = item.Header as string;
-            item.IsEnabled = header == Tr.Get("recording.delete")
+            item.IsEnabled = header == Tr.Get("recording.delete") || header == Tr.Get("folder.move")
                 || (rec is not null && !several && (header != Tr.Get("recording.reprocess") || !rec.IsOpen));
         }
+    }
+
+    async void OnMove(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.MoveAsync(window.SelectedRecordings());
     }
 
     async void OnExport(object? sender, RoutedEventArgs e)

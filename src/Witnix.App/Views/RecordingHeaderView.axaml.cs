@@ -39,6 +39,11 @@ public sealed partial class RecordingHeaderView : UserControl
         if (sender is AutoCompleteBox b) b.Text = "";
     }
 
+    async void OnMove(object? sender, RoutedEventArgs e)
+    {
+        if (window?.Vm?.Selected?.Item is { } item) await window.MoveAsync([item]);
+    }
+
     async void OnExport(object? sender, RoutedEventArgs e)
     {
         if (window is not null) await window.ExportAsync();

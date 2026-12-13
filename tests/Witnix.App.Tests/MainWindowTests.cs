@@ -91,6 +91,37 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         Task.FromResult<IReadOnlyList<StatusCheck>>([new("check.mic", CheckLevel.Ok, "check.value", ["Headset"]), new("check.gpu", CheckLevel.Warning, "check.gpu.none", [])]);
     public Task RenameRecordingAsync(string d, string n, CancellationToken ct = default) { Calls.Add("rename " + n); return Task.CompletedTask; }
     public Task SetTagsAsync(string d, IReadOnlyList<string> t, CancellationToken ct = default) { Calls.Add("tags " + string.Join(",", t)); return Task.CompletedTask; }
+    public Exception? MoveError;
+    public int MoveFails;
+
+    /// As the Host: the folder goes to metadata.json and the recording is said to have changed.
+    public Task<FolderChange> MoveToFolderAsync(IReadOnlyList<string> dirs, string? folder, CancellationToken ct = default)
+    {
+        Calls.Add($"move {folder ?? "-"} {string.Join(",", dirs.Select(Path.GetFileName))}");
+        if (MoveError is { } e) return Task.FromException<FolderChange>(e);
+        var moved = dirs.Skip(MoveFails).Select(d => new FolderMove(d, SetFolder(d, folder))).ToList();
+        return Task.FromResult(new FolderChange(folder, moved, [], MoveFails));
+    }
+
+    public Task<int> UndoMoveAsync(FolderChange change, CancellationToken ct = default)
+    {
+        Calls.Add($"undo {change.Folder ?? "-"}");
+        foreach (var m in change.Moved) SetFolder(m.RecordingDirectory, m.PreviousFolder);
+        return Task.FromResult(0);
+    }
+
+    string? SetFolder(string dir, string? folder)
+    {
+        var rec = new RecordingFolder(dir);
+        var meta = rec.ReadMetadata()!;
+        var had = (string?)meta.Node["folder"];
+        if (folder is null) meta.Node.Remove("folder");
+        else meta.Node["folder"] = folder;
+        rec.WriteMetadata(meta);
+        RaiseChanged(dir);
+        return had;
+    }
+
     public Exception? DeleteError;
     public Task DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); return DeleteError is { } e ? Task.FromException(e) : Task.CompletedTask; }
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);

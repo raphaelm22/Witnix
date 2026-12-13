@@ -1017,6 +1017,76 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         catch (Exception e) when (e is not OperationCanceledException) { Error = Tr.Format("error.delete", e.Message); }
     }
 
+    /// folders.json as last read, and the recordings folder it was read from.
+    (string Root, IReadOnlyList<FolderPath> Folders) listed = ("", []);
+
+    /// Every folder: the listed ones and those recordings are in. A held list is not an empty
+    /// one: what was read before stays.
+    public IReadOnlyList<FolderPath> Folders()
+    {
+        var root = settings.Output.Directory;
+        if (FolderList.TryRead(root) is { } read) listed = (root, read);
+        else if (listed.Root != root) listed = (root, []);
+        return FolderPath.Union(listed.Folders, Recordings.Select(r => r.Folder).OfType<FolderPath>());
+    }
+
+    /// What the last move did, said at the bottom of the window with a way back.
+    [ObservableProperty] public partial string? MoveNotice { get; set; }
+
+    FolderChange? lastMove;
+    CancellationTokenSource? moveNoticeCts;
+
+    /// How long the notice stays; tests shorten it.
+    internal TimeSpan NoticeTime = TimeSpan.FromSeconds(8);
+
+    public async Task MoveAsync(IReadOnlyList<RecordingItem> items, FolderPath? folder)
+    {
+        FolderChange change;
+        try
+        {
+            change = await host.MoveToFolderAsync(items.Select(i => i.Directory).ToList(), folder?.ToString());
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Error = Tr.Format("error.move", e.Message);
+            return;
+        }
+        if (change.Failed > 0) Error = Tr.Plural("error.move_some", change.Failed);
+        if (change.Moved.Count == 0) return;
+        lastMove = change;
+        var name = FolderPath.Parse(change.Folder)?.Name ?? Tr.Get("folder.none");
+        MoveNotice = Tr.Format(change.Moved.Count == 1 ? "folder.moved.one" : "folder.moved.other", change.Moved.Count, name);
+        moveNoticeCts?.Cancel();
+        var cts = moveNoticeCts = new CancellationTokenSource();
+        _ = Task.Delay(NoticeTime, cts.Token).ContinueWith(_ => post(() =>
+        {
+            if (moveNoticeCts == cts) DismissMoveNotice(); // not a newer notice, shown while this waited
+        }), TaskContinuationOptions.OnlyOnRanToCompletion);
+    }
+
+    [RelayCommand]
+    async Task UndoMoveAsync()
+    {
+        if (lastMove is not { } change) return;
+        DismissMoveNotice();
+        try
+        {
+            if (await host.UndoMoveAsync(change) is > 0 and var failed) Error = Tr.Plural("error.move_some", failed);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Error = Tr.Format("error.move", e.Message);
+        }
+    }
+
+    [RelayCommand]
+    void DismissMoveNotice()
+    {
+        moveNoticeCts?.Cancel();
+        lastMove = null;
+        MoveNotice = null;
+    }
+
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => host.ListVoiceProfilesAsync();
     public Task DeleteVoiceProfileAsync(string name) => host.DeleteVoiceProfileAsync(name);
     public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync() => host.GetSystemStatusAsync();

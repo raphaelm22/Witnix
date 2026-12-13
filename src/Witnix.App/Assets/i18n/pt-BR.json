@@ -426,5 +426,21 @@
   "setup.done.title": "Tudo pronto",
   "setup.done.text": "Clique em Gravar quando a reunião começar. A transcrição fica pronta logo depois que você parar.",
   "settings.guide.hint": "Escolher o microfone, testar o áudio e baixar os modelos, passo a passo.",
-  "settings.guide.open": "Abrir o tutorial"
+  "settings.guide.open": "Abrir o tutorial",
+  "folder.none": "Sem pasta",
+  "folder.move": "Mover para…",
+  "folder.move.tip": "Mover para outra pasta",
+  "folder.move.window": "Mover para",
+  "folder.move.title.one": "Mover 1 gravação para",
+  "folder.move.title.other": "Mover {0} gravações para",
+  "folder.search": "Buscar pasta ou digitar um nome novo",
+  "folder.create": "Criar pasta “{0}” e mover",
+  "folder.invalid": "Até 3 níveis separados por /, com até 60 caracteres por nome e sem \\.",
+  "folder.moved.one": "1 gravação movida para {1}",
+  "folder.moved.other": "{0} gravações movidas para {1}",
+  "folder.undo": "Desfazer",
+  "folder.notice.close": "Fechar aviso",
+  "error.move": "Não foi possível mover: {0}",
+  "error.move_some.one": "1 gravação não pôde ser movida: o arquivo está em uso ou ela foi excluída.",
+  "error.move_some.other": "{0} gravações não puderam ser movidas: os arquivos estão em uso ou elas foram excluídas."
 }

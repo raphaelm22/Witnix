@@ -12,6 +12,7 @@ namespace Witnix.Contracts;
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
 [JsonSerializable(typeof(HostHello))]
 [JsonSerializable(typeof(HostState))]
+[JsonSerializable(typeof(FolderChange))]
 [JsonSerializable(typeof(AudioDevices))]
 [JsonSerializable(typeof(IReadOnlyList<AudioAppInfo>))]
 [JsonSerializable(typeof(StartRecording))]

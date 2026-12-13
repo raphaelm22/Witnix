@@ -493,6 +493,21 @@ public sealed partial class MainWindow : Window
         if (await confirm.ShowDialog<bool>(this)) await vm.DeleteAsync(items);
     }
 
+    /// The recordings selected in the list, or the open one.
+    internal IReadOnlyList<RecordingItem> SelectedRecordings()
+    {
+        var items = this.FindDescendant<ListBox>("RecordingsList")?.SelectedItems?.OfType<RecordingItem>().ToList() ?? [];
+        return items.Count == 0 && Vm?.SelectedItem is { } one ? [one] : items;
+    }
+
+    /// "Move to…": asks where, then moves. The list's selection is taken before asking.
+    internal async Task MoveAsync(IReadOnlyList<RecordingItem> items)
+    {
+        if (Vm is not { } vm || items.Count == 0) return;
+        var dialog = new MoveWindow(new MoveViewModel(vm.Folders(), items.Count));
+        if (await dialog.ShowDialog<FolderOption?>(this) is { } chosen) await vm.MoveAsync(items, chosen.Destination);
+    }
+
     async void OnSearchKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Key == Avalonia.Input.Key.Enter && Vm is { } vm) await vm.SearchCommand.ExecuteAsync(null);

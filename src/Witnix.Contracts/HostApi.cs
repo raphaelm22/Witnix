@@ -95,6 +95,15 @@ public partial interface IHostApi
     /// Replaces the recording's tags (see RecordingMetadata.Tags).
     Task SetTagsAsync(string recordingDirectory, IReadOnlyList<string> tags, CancellationToken ct = default);
 
+    /// Puts the recordings in a virtual folder ("Clientes/Acme", at most 3 levels; null: none).
+    /// Only metadata.json and folders.json change: nothing moves on disk. A recording that
+    /// cannot be written is counted in Failed and the others are moved.
+    Task<FolderChange> MoveToFolderAsync(IReadOnlyList<string> recordingDirectories, string? folder, CancellationToken ct = default);
+
+    /// Takes a move back: each recording still where the move put it returns to the folder it was
+    /// in. Returns how many could not be written.
+    Task<int> UndoMoveAsync(FolderChange change, CancellationToken ct = default);
+
     Task DeleteRecordingsAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
 
     Task<AppSettings> GetSettingsAsync(CancellationToken ct = default);
@@ -213,6 +222,13 @@ public static class HostErrors
     /// Windows refused to open an audio stream in every format tried (security software, likely).
     public const int AudioRefused = 1001;
 }
+
+/// A recording a move changed, and the folder text it had (null: none).
+public sealed record FolderMove(string RecordingDirectory, string? PreviousFolder);
+
+/// What a move did, so that UndoMoveAsync can take it back: the destination as it was spelled,
+/// the recordings changed, the folders added to folders.json and how many could not be written.
+public sealed record FolderChange(string? Folder, IReadOnlyList<FolderMove> Moved, IReadOnlyList<string> AddedFolders, int Failed = 0);
 
 public sealed record VoiceProfileInfo(string Name, int Recordings);
 

@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Witnix.App.ViewModels"
+        xmlns:l="using:Witnix.App.Localization"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Views.MoveWindow"
+        x:DataType="vm:MoveViewModel"
+        Title="{l:T folder.move.window}" Width="420" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="16" Spacing="10">
+    <TextBlock x:Name="MoveTitle" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
+    <TextBox x:Name="FolderQuery" Text="{Binding Query}" PlaceholderText="{l:T folder.search}" />
+    <ListBox x:Name="FolderOptions" Classes="plain" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" MaxHeight="300">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:FolderOption">
+          <!-- the whole row takes the click -->
+          <Border Background="Transparent" Padding="0,2" Tapped="OnOptionTapped">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="{Binding Indent}">
+              <Panel Width="16" Height="16">
+                <v:IconView Data="{StaticResource Icon.recordings}" Width="16" Height="16" IsVisible="{Binding IsNone}" />
+                <v:IconView Data="{StaticResource Icon.folder}" Width="16" Height="16" IsVisible="{Binding IsFolder}" />
+                <v:IconView Data="{StaticResource Icon.folder}" Width="16" Height="16" Foreground="{DynamicResource Accent}" IsVisible="{Binding IsCreate}" />
+              </Panel>
+              <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="13" />
+              <TextBlock Grid.Column="2" Text="{Binding Context}" Classes="faint" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Text="{Binding Hint}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+  </StackPanel>
+</Window>

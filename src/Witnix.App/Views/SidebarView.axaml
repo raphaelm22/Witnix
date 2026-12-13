@@ -59,6 +59,7 @@
               <Border.ContextMenu>
                 <ContextMenu Opening="OnRecordMenuOpening">
                   <MenuItem Header="{l:T recording.rename}" InputGesture="F2" Click="OnRename"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.edit}" /></MenuItem.Icon></MenuItem>
+                  <MenuItem Header="{l:T folder.move}" Click="OnMove"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.arrow-right}" /></MenuItem.Icon></MenuItem>
                   <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
                   <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
                   <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
