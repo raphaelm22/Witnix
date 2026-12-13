@@ -28,6 +28,9 @@ public sealed partial class MainViewModel
     [ObservableProperty] public partial bool LoosePaneOpen { get; set; } = true;
     [ObservableProperty] public partial double FoldersSplit { get; set; } = UiSettings.DefaultFoldersSplit;
 
+    /// The tags' height as chosen; a small window shows less of it.
+    [ObservableProperty] public partial double TagsHeight { get; set; } = UiSettings.DefaultTagsHeight;
+
     /// How many folders there are; how many recordings are in none.
     [ObservableProperty] public partial string FolderCount { get; set; } = "";
     [ObservableProperty] public partial string LooseCount { get; set; } = "";
@@ -68,6 +71,7 @@ public sealed partial class MainViewModel
         FoldersPaneOpen = !ui.FoldersPaneCollapsed;
         LoosePaneOpen = !ui.LoosePaneCollapsed;
         FoldersSplit = UiSettings.Fit(ui.FoldersSplit, UiSettings.DefaultFoldersSplit, 0.05, 0.95);
+        TagsHeight = UiSettings.Fit(ui.TagsHeight, UiSettings.DefaultTagsHeight, UiSettings.MinTagsHeight, UiSettings.MaxTagsHeight);
         if (FoldersView == ui.FoldersView) return;
         FoldersView = ui.FoldersView;
         ShowRows();
@@ -77,11 +81,12 @@ public sealed partial class MainViewModel
     {
         var ui = settings.Ui;
         if (ui.FoldersView == FoldersView && ui.FoldersPaneCollapsed == !FoldersPaneOpen && ui.LoosePaneCollapsed == !LoosePaneOpen
-            && ui.FoldersSplit == FoldersSplit) return Task.CompletedTask;
+            && ui.FoldersSplit == FoldersSplit && ui.TagsHeight == TagsHeight) return Task.CompletedTask;
         ui.FoldersView = FoldersView;
         ui.FoldersPaneCollapsed = !FoldersPaneOpen;
         ui.LoosePaneCollapsed = !LoosePaneOpen;
         ui.FoldersSplit = FoldersSplit;
+        ui.TagsHeight = TagsHeight;
         return TrySaveSettingsAsync(settings);
     }
 
@@ -128,6 +133,12 @@ public sealed partial class MainViewModel
     public Task SaveFoldersSplitAsync(double split)
     {
         FoldersSplit = Math.Round(Math.Clamp(split, 0.05, 0.95), 3);
+        return SaveViewAsync();
+    }
+
+    public Task SaveTagsHeightAsync(double height)
+    {
+        TagsHeight = Math.Round(Math.Clamp(height, UiSettings.MinTagsHeight, UiSettings.MaxTagsHeight));
         return SaveViewAsync();
     }
 

@@ -454,5 +454,6 @@
   "folder.hero.text": "Make folders with “Move to…” on a recording. The audio files stay where they are.",
   "folder.loose.empty": "All filed away. New recordings show up here.",
   "folder.loose.empty_tag": "Nothing without a folder has this tag.",
+  "tags.split.tip": "Drag or use the arrows. Double click or Enter: two rows.",
   "folder.split.tip": "Drag or use the arrows. Double click or Enter: half and half."
 }

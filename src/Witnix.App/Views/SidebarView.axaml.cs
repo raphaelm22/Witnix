@@ -26,6 +26,7 @@ public sealed partial class SidebarView : UserControl
             list.AddHandler(ContextRequestedEvent, OnKeyboardMenu);
         }
         WatchPanes();
+        WatchTags();
         // back from the search results (or to this view): the selection is in sight again
         RecordingsList.PropertyChanged += (_, e) =>
         {
@@ -63,19 +64,94 @@ public sealed partial class SidebarView : UserControl
             list.SelectionChanged += OnPaneSelection;
         }
 
-        PaneSplit.AddHandler(KeyDownEvent, OnSplitKey, RoutingStrategies.Tunnel);
+        Wire(PaneSplit, () => Split(Share()), () => Split(Witnix.Core.Settings.UiSettings.DefaultFoldersSplit), StepPanes);
+    }
+
+    /// What both dividers do: a drag is kept, a double click or Enter puts back the default, and
+    /// the up (-1) and down (1) arrows move it.
+    static void Wire(GridSplitter split, Action dragged, Action reset, Action<int> step)
+    {
         // the release of a double click ends a "drag" too: it must not be taken for one
         var halved = false;
-        PaneSplit.DragStarted += (_, _) => halved = false;
-        PaneSplit.DragCompleted += (_, e) =>
+        split.DragStarted += (_, _) => halved = false;
+        split.DragCompleted += (_, e) =>
         {
-            if (!halved && Math.Abs(e.Vector.Y) >= 1) Split(Share());
+            // nor a plain click
+            if (!halved && Math.Abs(e.Vector.Y) >= 1) dragged();
         };
-        PaneSplit.DoubleTapped += (_, _) =>
+        split.DoubleTapped += (_, _) =>
         {
             halved = true;
-            Split(Witnix.Core.Settings.UiSettings.DefaultFoldersSplit);
+            reset();
         };
+        split.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.None) return;
+            if (e.Key == Key.Enter) reset();
+            else if (e.Key is Key.Up or Key.Down) step(e.Key == Key.Down ? 1 : -1);
+            else return;
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+    }
+
+    // a row of tags, and what the list keeps in the timeline
+    const double TagRow = Witnix.Core.Settings.UiSettings.MinTagsHeight, MinList = 120;
+
+    // while the divider is held the height on screen is the user's
+    bool sizingTags;
+
+    void WatchTags()
+    {
+        TagsSplit.DragStarted += (_, _) => sizingTags = true;
+        TagsSplit.DragCompleted += (_, _) => sizingTags = false;
+        Wire(TagsSplit, () => SizeTags(ShownTags), () => SizeTags(Witnix.Core.Settings.UiSettings.DefaultTagsHeight),
+            step => SizeTags(ShownTags - step * TagRow));
+        // the window, the job card or the headings above took or gave room
+        Layout.LayoutUpdated += (_, _) => FitTags();
+    }
+
+    /// What the tags' block takes besides the tags.
+    double TagsChrome => TagsBlock.Padding.Top + TagsBlock.Padding.Bottom + TagsHeader.DesiredSize.Height;
+
+    double ShownTags => Layout.RowDefinitions[4].Height.Value - TagsChrome;
+
+    /// As much as the tags can take and leave the list (or the panes) in sight.
+    double TagsRoom()
+    {
+        var rows = Layout.RowDefinitions;
+        var room = Layout.Bounds.Height - rows[0].ActualHeight - rows[1].ActualHeight - rows[3].ActualHeight - rows[5].ActualHeight
+            - rows[2].MinHeight - TagsChrome;
+        return Math.Max(TagRow, room);
+    }
+
+    void FitTags()
+    {
+        if (sizingTags || Vm is not { } vm || Layout.Bounds.Height <= 0) return;
+        var (list, tags) = (Layout.RowDefinitions[2], Layout.RowDefinitions[4]);
+        var min = MinList;
+        if (vm.FoldersView) // the panes' margin, their mins (a closed one is its heading) and the divider
+            min = 8 + (vm.FoldersPaneOpen ? MinPane : 30) + (vm.LoosePaneOpen ? MinPane : 30) + 9;
+        if (list.MinHeight != min) list.MinHeight = min;
+        if (!vm.HasTags)
+        {
+            tags.MinHeight = 0;
+            if (!tags.Height.IsAuto) tags.Height = GridLength.Auto;
+            return;
+        }
+        var chrome = TagsChrome;
+        if (tags.MinHeight != chrome + TagRow) tags.MinHeight = chrome + TagRow;
+        var height = chrome + Math.Clamp(vm.TagsHeight, TagRow, TagsRoom());
+        if (!tags.Height.IsAbsolute || Math.Abs(tags.Height.Value - height) > 0.5) tags.Height = new GridLength(height);
+    }
+
+    void SizeTags(double height)
+    {
+        if (Vm is not { } vm) return;
+        var reset = height == Witnix.Core.Settings.UiSettings.DefaultTagsHeight;
+        _ = vm.SaveTagsHeightAsync(reset ? height : Math.Clamp(height, TagRow, TagsRoom()));
+        sizingTags = false;
+        FitTags();
+        Layout.InvalidateMeasure();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -101,6 +177,9 @@ public sealed partial class SidebarView : UserControl
             case nameof(MainViewModel.Marked):
                 Reflect();
                 break;
+            case nameof(MainViewModel.TagsHeight) or nameof(MainViewModel.HasTags):
+                FitTags();
+                break;
             case nameof(MainViewModel.FoldersView) or nameof(MainViewModel.FoldersPaneOpen)
                 or nameof(MainViewModel.LoosePaneOpen) or nameof(MainViewModel.FoldersSplit):
                 LayoutPanes();
@@ -115,8 +194,6 @@ public sealed partial class SidebarView : UserControl
         Size(tree, vm.FoldersPaneOpen, vm.FoldersSplit);
         Size(loose, vm.LoosePaneOpen, 1 - vm.FoldersSplit);
         PaneSplit.IsVisible = vm.FoldersPaneOpen && vm.LoosePaneOpen;
-        // the panes need the room more than the tags do
-        TagsScroll.MaxHeight = vm.FoldersView ? 72 : 120;
 
         static void Size(RowDefinition row, bool open, double share)
         {
@@ -139,20 +216,13 @@ public sealed partial class SidebarView : UserControl
         LayoutPanes(); // a drag changed the rows even when the share kept is the same
     }
 
-    /// Up and down move the divider; Enter puts it back in the middle.
-    void OnSplitKey(object? sender, KeyEventArgs e)
+    void StepPanes(int step)
     {
-        if (Vm is not { } vm || e.KeyModifiers != KeyModifiers.None) return;
-        if (e.Key == Key.Enter) Split(Witnix.Core.Settings.UiSettings.DefaultFoldersSplit);
-        else if (e.Key is Key.Up or Key.Down)
-        {
-            var room = Panes.RowDefinitions[0].ActualHeight + Panes.RowDefinitions[2].ActualHeight;
-            var min = room > 0 ? Math.Min(0.5, MinPane / room) : 0;
-            // no further than the mins let it go, so that the way back answers at once
-            Split(Math.Clamp(vm.FoldersSplit + (e.Key == Key.Down ? SplitStep : -SplitStep), min, 1 - min));
-        }
-        else return;
-        e.Handled = true;
+        if (Vm is not { } vm) return;
+        var room = Panes.RowDefinitions[0].ActualHeight + Panes.RowDefinitions[2].ActualHeight;
+        var min = room > 0 ? Math.Min(0.5, MinPane / room) : 0;
+        // no further than the mins let it go, so that the way back answers at once
+        Split(Math.Clamp(vm.FoldersSplit + step * SplitStep, min, 1 - min));
     }
 
     void OnPaneSelection(object? sender, SelectionChangedEventArgs e)

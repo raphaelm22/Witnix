@@ -454,5 +454,6 @@
   "folder.hero.text": "Crie pastas com “Mover para…” numa gravação. Os arquivos de áudio não saem de onde estão.",
   "folder.loose.empty": "Tudo organizado. Gravações novas aparecem aqui.",
   "folder.loose.empty_tag": "Nada sem pasta com essa tag.",
+  "tags.split.tip": "Arraste ou use as setas. Duplo clique ou Enter: duas linhas.",
   "folder.split.tip": "Arraste ou use as setas. Duplo clique ou Enter: meio a meio."
 }

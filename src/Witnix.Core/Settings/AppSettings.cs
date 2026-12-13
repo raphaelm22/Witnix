@@ -205,6 +205,11 @@ public sealed class UiSettings
 
     public const double DefaultFoldersSplit = 0.5;
 
+    /// The height of the tags in the sidebar, as last adjusted: two rows at first.
+    public double TagsHeight { get; set; } = DefaultTagsHeight;
+
+    public const double DefaultTagsHeight = 72, MinTagsHeight = 36, MaxTagsHeight = 2000;
+
     public bool FoldersPaneCollapsed { get; set; }
     public bool LoosePaneCollapsed { get; set; }
 

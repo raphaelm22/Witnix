@@ -78,7 +78,7 @@
   <!-- the styles used here are the window's (MainWindow.axaml) -->
   <!-- left: where to look, the recordings by day or by folder and the tags; search results take the list's place -->
   <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
-    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+    <Grid x:Name="Layout" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto">
       <StackPanel Margin="12,12,12,0" Spacing="4">
         <!-- by day or by folder -->
         <Border Classes="viewtabs">
@@ -190,11 +190,13 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
-      <!-- the user's tags: a click shows only their recordings -->
-      <Border Grid.Row="3" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0" Padding="24,16,12,8" IsVisible="{Binding HasTags}">
-        <StackPanel Spacing="12">
-          <TextBlock Text="{l:T tags.title}" Classes="section" />
-          <ScrollViewer x:Name="TagsScroll" MaxHeight="120">
+      <!-- the user's tags: a click shows only their recordings; the divider gives them more room -->
+      <GridSplitter Grid.Row="3" x:Name="TagsSplit" Classes="panes" ResizeDirection="Rows" Focusable="True" IsVisible="{Binding HasTags}"
+                    ToolTip.Tip="{l:T tags.split.tip}" />
+      <Border Grid.Row="4" x:Name="TagsBlock" Padding="24,12,12,8" IsVisible="{Binding HasTags}">
+        <Grid RowDefinitions="Auto,*">
+          <TextBlock x:Name="TagsHeader" Text="{l:T tags.title}" Classes="section" Margin="0,0,0,12" />
+          <ScrollViewer Grid.Row="1" x:Name="TagsScroll">
             <ItemsControl ItemsSource="{Binding TagFilters}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -211,11 +213,11 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-        </StackPanel>
+        </Grid>
       </Border>
 
       <!-- what the Host is processing -->
-      <Border Grid.Row="4" Classes="card enter" Margin="12" Padding="12" IsVisible="{Binding HasJob}">
+      <Border Grid.Row="5" Classes="card enter" Margin="12" Padding="12" IsVisible="{Binding HasJob}">
         <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8">
           <TextBlock Text="{Binding JobText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
           <Button Grid.Column="1" Classes="ghost icononly" Command="{Binding CancelJobCommand}" ToolTip.Tip="{l:T job.cancel}">
