@@ -103,8 +103,11 @@ sealed class HostService : IHostApi, IDisposable
     public Task SetTagsAsync(string recordingDirectory, IReadOnlyList<string> tags, CancellationToken ct = default) =>
         Task.Run(() => core.SetTags(recordingDirectory, tags), ct);
 
-    public Task DeleteRecordingsAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
+    public Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
         Task.Run(() => core.Delete(recordingDirectories), ct);
+
+    public Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
+        Task.Run(() => core.DeletePermanently(recordingDirectories), ct);
 
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(core.Settings);
     public Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default) => Run(() => core.SaveSettings(settings));

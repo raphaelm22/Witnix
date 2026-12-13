@@ -1008,13 +1008,53 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         return Selected?.Segments.ElementAtOrDefault(result.Hit.SegmentIndex);
     }
 
-    public async Task DeleteAsync(IReadOnlyList<RecordingItem> items)
+    /// What was restored from the Recycle Bin (or removed there) shows up: the app does not
+    /// watch the disk, so it looks again when its window comes to the front.
+    public async Task ReloadIfFoldersChangedAsync()
+    {
+        await loading;
+        if (settings.Output.Directory is not { Length: > 0 } root) return;
+        var listed = Recordings.Select(r => r.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var changed = await Task.Run(() =>
+            {
+                var found = !Directory.Exists(root) ? [] : Directory.GetDirectories(Path.GetFullPath(root), RecordingFolder.Prefix + "*")
+                    .Where(d => File.Exists(Path.Combine(d, RecordingFolder.MetadataFile))).ToList();
+                return found.Any(d => !listed.Contains(d)) || listed.Any(d => !Directory.Exists(d));
+            });
+            if (changed) await ReloadRecordingsAsync();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a drive that went away
+    }
+
+    /// Sends them to the Recycle Bin. Returns those that cannot go there, untouched: deleting
+    /// them for good takes a confirmation of its own.
+    public async Task<IReadOnlyList<RecordingItem>> DeleteAsync(IReadOnlyList<RecordingItem> items)
+    {
+        var result = await RunDeleteAsync(items, host.DeleteRecordingsAsync);
+        return items.Where(i => result?.NeedsConfirmation.Contains(i.Directory, StringComparer.OrdinalIgnoreCase) == true).ToList();
+    }
+
+    public Task DeletePermanentlyAsync(IReadOnlyList<RecordingItem> items) => RunDeleteAsync(items, host.DeletePermanentlyAsync);
+
+    async Task<DeleteResult?> RunDeleteAsync(IReadOnlyList<RecordingItem> items,
+        Func<IReadOnlyList<string>, CancellationToken, Task<DeleteResult>> delete)
     {
         // the player keeps the audio file open; Windows will not delete a folder with a file in use
         Selected?.Detach();
         player?.Release();
-        try { await host.DeleteRecordingsAsync(items.Select(i => i.Directory).ToList()); }
-        catch (Exception e) when (e is not OperationCanceledException) { Error = Tr.Format("error.delete", e.Message); }
+        try
+        {
+            var result = await delete(items.Select(i => i.Directory).ToList(), default);
+            if (result.Errors.Count > 0) Error = Tr.Format("error.delete", string.Join("; ", result.Errors));
+            return result;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Error = Tr.Format("error.delete", e.Message);
+            return null;
+        }
     }
 
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => host.ListVoiceProfilesAsync();

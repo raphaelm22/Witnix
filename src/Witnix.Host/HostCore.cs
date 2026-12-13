@@ -26,6 +26,9 @@ sealed class HostCore
     public AppSettings Settings { get; private set; }
     public JobRunner? Runner { get; set; }
 
+    /// The Windows Recycle Bin, set by Program; tests never reach it.
+    internal IRecycleBin RecycleBin { get; set; } = new NoRecycleBin();
+
     /// Set by Program; null in tests, which then record without live transcription.
     public WorkerSupervisor? Worker { get; set; }
 
@@ -805,24 +808,80 @@ sealed class HostCore
         NotifyRecordingChanged(dir);
     }
 
-    public void Delete(IReadOnlyList<string> dirs)
+    /// To the Recycle Bin, the whole folder as it is, so that restoring it brings the recording back.
+    public DeleteResult Delete(IReadOnlyList<string> dirs)
     {
+        var ask = new List<string>();
+        var result = DeleteEach(dirs, dir =>
+        {
+            if (Directory.Exists(dir) && !RecycleBin.CanRecycle(dir)) { ask.Add(dir); return; }
+            var queued = StopJob(dir);
+            var gone = false;
+            try { gone = !Directory.Exists(dir) || Retrying(() => RecordingStore.Exclusive(() => RecycleBin.Recycle(dir))); }
+            finally { if (!gone && queued) Queue.Enqueue(dir); }
+            if (gone) HostLog.Write($"recording deleted: {Path.GetFileName(dir)}");
+            else ask.Add(dir);
+        });
+        return result with { NeedsConfirmation = ask };
+    }
+
+    /// For good: only for what the user confirmed as such.
+    public DeleteResult DeletePermanently(IReadOnlyList<string> dirs) => DeleteEach(dirs, dir =>
+    {
+        // nothing goes while something holds a file: the recording stays whole
+        if (Directory.Exists(dir)) Retrying(() => EnsureNotHeld(dir));
+        StopJob(dir);
+        DeleteFolder(dir);
+        HostLog.Write($"recording deleted for good: {Path.GetFileName(dir)}");
+    });
+
+    /// One that fails is reported and the others go on.
+    DeleteResult DeleteEach(IReadOnlyList<string> dirs, Action<string> delete)
+    {
+        var errors = new List<string>();
         foreach (var dir in dirs)
         {
             if (string.Equals(dir, State.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) continue; // still recording
-            if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
-            Queue.Complete(dir);
-            try { DeleteFolder(dir); }
+            try { delete(dir); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 HostLog.Write($"could not delete {Path.GetFileName(dir)}: {e.Message}");
-                NotifyRecordingChanged(dir); // its metadata went first: it is no longer a recording
-                throw;
+                errors.Add($"{Path.GetFileName(dir)}: {e.Message}");
             }
-            HostLog.Write($"recording deleted: {Path.GetFileName(dir)}");
-            NotifyRecordingChanged(dir);
+            NotifyRecordingChanged(dir); // gone or not, the list shows what is on disk
         }
         Update(s => s);
+        return new([], errors);
+    }
+
+    /// Cancels and dequeues the recording's job; true when it was only waiting its turn.
+    bool StopJob(string dir)
+    {
+        var running = string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase);
+        var queued = !running && Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
+        if (running) Runner?.CancelCurrent();
+        Queue.Complete(dir);
+        return queued;
+    }
+
+    /// What still has a file open (the player, a scanner) often lets go a moment later.
+    static T Retrying<T>(Func<T> action)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return action(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 9)
+            {
+                Thread.Sleep(200);
+            }
+        }
+    }
+
+    static bool EnsureNotHeld(string dir)
+    {
+        foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None).Dispose();
+        return true;
     }
 
     /// Deletes a recording's folder. Its files go first, one by one (a read-only mark is cleared),

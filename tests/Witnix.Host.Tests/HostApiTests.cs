@@ -45,7 +45,7 @@ public class HostApiTests : IDisposable
         Directory.CreateDirectory(Path.Combine(dir, "sub"));
         File.WriteAllText(Path.Combine(dir, "sub", "a.txt"), "x");
 
-        core.Delete([dir]);
+        core.DeletePermanently([dir]);
 
         Assert.False(Directory.Exists(dir));
     }
