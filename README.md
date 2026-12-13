@@ -102,7 +102,7 @@ The app runs as three processes (UI, capture, inference), so a GPU driver hang c
 Witnix includes an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server, so AI tools can answer questions about your meetings, quote them and write minutes.
 
 - **One-click setup** from the settings for Claude Code and Claude Desktop, VS Code (GitHub Copilot), Cursor, Windsurf, Codex and Gemini CLI. Any other MCP client takes the copied configuration.
-- **Reads, and adds notes when asked.** The AI can list, search and read your recordings, including by your tags. Its one change is adding to a meeting's notes when you ask (`add_notes`): after your own notes, under a heading with its name and the time, never changing what is there. Transcripts and audio are never changed.
+- **Reads, and adds notes when asked.** The AI can list, search and read your recordings, including by your tags and folders (subfolders included). Its one change is adding to a meeting's notes when you ask (`add_notes`): after your own notes, under a heading with its name and the time, never changing what is there. Transcripts and audio are never changed.
 - **Live meetings.** While a meeting is being recorded, the AI can read it so far (`get_transcript('live')`) once live transcription is on; when it is off, the AI is told to ask you first and can turn it on for you (`start_live_transcription`).
 
 Example questions: "What did we decide in yesterday's planning meeting?", "List the action items from my last call with the design team", "Write minutes for this meeting".
