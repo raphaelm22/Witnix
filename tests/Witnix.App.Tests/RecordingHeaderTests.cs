@@ -136,11 +136,46 @@ public class RecordingHeaderTests : IDisposable
     });
 
     [Fact]
-    public Task The_conversation_starts_in_the_first_third_of_the_window() => Ui(async () =>
+    public Task The_conversation_starts_high_in_the_window() => Ui(async () =>
     {
         var (window, _) = await OpenAsync();
         var first = All<Border>(window).First(b => b.Classes.Contains("turn"));
-        Assert.InRange(In(window, first).Top, 0, 800 * 0.35);
+        Assert.InRange(In(window, first).Top, 0, 800 * 0.375); // the words filter sits above the turns, not in the header
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(1240, 800)]
+    [InlineData(960, 600)]
+    public Task The_words_filter_sits_right_above_the_turns_and_is_as_wide(int width, int height) => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync(width, height);
+        var rec = vm.Selected!;
+        var box = All<TextBox>(window).Single(t => t.Name == "FilterBox");
+        Assert.Empty(box.GetVisualAncestors().OfType<RecordingHeaderView>());
+
+        async Task CheckPlaceAsync()
+        {
+            await SettleAsync();
+            var bar = In(window, box.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("panel")));
+            var turn = In(window, All<Border>(window).First(b => b.Classes.Contains("turn")));
+            Assert.InRange(bar.Height, 28, 32);
+            Assert.InRange(turn.Top - bar.Bottom, 0, 8);
+            Assert.InRange(bar.Left - turn.Left, -1, 1);
+            Assert.InRange(bar.Right - turn.Right, -1, 1); // never over the notes
+        }
+
+        await CheckPlaceAsync();
+
+        // one person: the chip is in the same bar, and takes no row of its own
+        rec.Speakers[0].OnlyCommand.Execute(null);
+        await CheckPlaceAsync();
+        var chip = All<Button>(window).Single(b => b.Classes.Contains("tag") && b.IsEffectivelyVisible && b.Command == rec.FilterSpeaker!.OnlyCommand);
+        Assert.Contains(box.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("panel")), chip.GetVisualAncestors());
+
+        rec.Filter = "frase";
+        box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = box });
+        Assert.False(rec.HasFilter);
         window.Close();
     });
 

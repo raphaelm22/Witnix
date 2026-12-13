@@ -16,19 +16,6 @@
           <TextBlock Text="{Binding Item.Badge}" />
         </StackPanel>
       </Border>
-      <!-- filter this conversation by words -->
-      <Border Grid.Column="1" Classes="panel" CornerRadius="8" Padding="8,0,4,0" Height="28" MaxWidth="280" HorizontalAlignment="Stretch" IsVisible="{Binding ShowTranscript}">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="4">
-          <v:IconView Data="{StaticResource Icon.filter}" Width="14" Height="14" Foreground="{DynamicResource TextFaint}" />
-          <TextBox Grid.Column="1" x:Name="FilterBox" Classes="flat" Text="{Binding Filter}" PlaceholderText="{l:T filter.placeholder}" FontSize="12"
-                   MinHeight="0" Padding="4,4" VerticalContentAlignment="Center" KeyDown="OnFilterKey" />
-          <Button Grid.Column="2" Classes="ghost icononly" Width="22" Height="22" Command="{Binding ClearFilterCommand}" IsVisible="{Binding HasFilter}"
-                  ToolTip.Tip="{l:T filter.clear}">
-            <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
-          </Button>
-          <TextBlock Grid.Column="3" Text="{Binding CountsText}" Classes="mono" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
-        </Grid>
-      </Border>
       <Button Grid.Column="2" Classes="ghost" Height="28" Padding="8,0" Click="OnContinueRecording" ToolTip.Tip="{l:T recording.continue.tip}" IsVisible="{Binding CanContinue}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <v:IconView Data="{StaticResource Icon.record}" FillData="{StaticResource Icon.record.Fill}" Width="14" Height="14" Foreground="{DynamicResource Record}" />

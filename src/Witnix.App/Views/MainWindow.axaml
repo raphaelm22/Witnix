@@ -815,14 +815,25 @@
 
                   <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
                     <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding ShowConversation}">
-                      <!-- only one person's turns: says whose, a click shows everyone again -->
-                      <Button Classes="tag active" Margin="0,0,0,8" Height="24" HorizontalAlignment="Left" Command="{Binding FilterSpeaker.OnlyCommand}"
-                              IsVisible="{Binding HasSpeakerFilter}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <TextBlock Text="{Binding SpeakerFilterText}" VerticalAlignment="Center" />
-                          <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
-                        </StackPanel>
-                      </Button>
+                      <!-- filter this conversation: words, or one person -->
+                      <Border Classes="panel" CornerRadius="8" Padding="8,0,4,0" Height="28" Margin="0,0,12,4" IsVisible="{Binding ShowTranscript}">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="4">
+                          <v:IconView Data="{StaticResource Icon.filter}" Width="14" Height="14" Foreground="{DynamicResource TextFaint}" />
+                          <TextBox Grid.Column="1" x:Name="FilterBox" Classes="flat" Text="{Binding Filter}" PlaceholderText="{l:T filter.placeholder}" FontSize="12"
+                                   MinHeight="0" Padding="4,4" VerticalContentAlignment="Center" KeyDown="OnFilterKey" />
+                          <Button Grid.Column="2" Classes="tag active" Margin="0" Height="22" Command="{Binding FilterSpeaker.OnlyCommand}" IsVisible="{Binding HasSpeakerFilter}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding SpeakerFilterText}" VerticalAlignment="Center" />
+                              <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+                            </StackPanel>
+                          </Button>
+                          <Button Grid.Column="3" Classes="ghost icononly" Width="22" Height="22" Command="{Binding ClearFilterCommand}" IsVisible="{Binding HasFilter}"
+                                  ToolTip.Tip="{l:T filter.clear}">
+                            <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+                          </Button>
+                          <TextBlock Grid.Column="4" Text="{Binding CountsText}" Classes="mono" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        </Grid>
+                      </Border>
 
                       <!-- find and replace -->
                       <Border Grid.Row="1" Classes="card enter" Padding="8" Margin="0,0,0,8" IsVisible="{Binding FindVisible}">

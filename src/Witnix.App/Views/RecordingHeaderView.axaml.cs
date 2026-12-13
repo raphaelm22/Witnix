@@ -5,7 +5,7 @@ using Avalonia.Interactivity;
 
 namespace Witnix.App.Views;
 
-/// The selected recording's state, name, when, tags and who spoke, with the words filter and its menu.
+/// The selected recording's state, name, when, tags and who spoke, with its menu.
 public sealed partial class RecordingHeaderView : UserControl
 {
     // kept from when the view is shown: a box can lose focus after it was taken out of the window
@@ -22,11 +22,6 @@ public sealed partial class RecordingHeaderView : UserControl
     async void OnRenameLostFocus(object? sender, RoutedEventArgs e)
     {
         if (window?.Vm?.Selected is { } r) await r.RenameCommand.ExecuteAsync(null);
-    }
-
-    void OnFilterKey(object? sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape) window?.Vm?.Selected?.ClearFilterCommand.Execute(null);
     }
 
     async void OnContinueRecording(object? sender, RoutedEventArgs e)

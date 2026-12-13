@@ -506,6 +506,11 @@ public sealed partial class MainWindow : Window
             rec.Scrolled(scroll.Offset.Y, scroll.Extent.Height - scroll.Viewport.Height);
     }
 
+    void OnFilterKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ClearFilterCommand.Execute(null);
+    }
+
     void OnFindKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Key == Avalonia.Input.Key.Enter) Vm?.Selected?.FindNextCommand.Execute(null);
