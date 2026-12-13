@@ -34,7 +34,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public ObservableCollection<TagFilter> TagFilters { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowingAll), nameof(ListTitle))]
+    [NotifyPropertyChangedFor(nameof(ShowingAll), nameof(ListTitle), nameof(ShowingListTitle), nameof(ShowingTitleRow))]
     public partial string? ActiveTag { get; set; }
 
     public bool ShowingAll => ActiveTag is null;
@@ -104,7 +104,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [ObservableProperty] public partial bool SemanticSearch { get; set; }
     [ObservableProperty] public partial bool Searching { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowingList))]
+    [NotifyPropertyChangedFor(nameof(ShowingList), nameof(ShowingTimeline), nameof(ShowingPanes), nameof(ShowingListTitle), nameof(ShowingTitleRow))]
     public partial bool ShowingResults { get; set; }
 
     public bool ShowingList => !ShowingResults;
@@ -152,6 +152,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public async Task LoadAsync()
     {
         settings = await host.GetSettingsAsync();
+        ReadView();
         var devices = await host.ListDevicesAsync();
         Microphones.Clear();
         foreach (var m in devices.Microphones.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name))) Microphones.Add(m);
@@ -228,6 +229,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
                 return;
             }
             var keep = SelectedItem?.Directory;
+            var first = Recordings.Count == 0;
             Recordings.Clear();
             foreach (var (directory, data) in read)
             {
@@ -244,8 +246,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             var changed = changedWhileLoading;
             changedWhileLoading = null;
             foreach (var dir in changed) OnRecordingChanged(dir);
-            if (Find(selectWhenLoaded) is { } live) SelectedItem = live;
+            if (Find(selectWhenLoaded) is { } live)
+            {
+                SelectedItem = live;
+                Reveal();
+            }
             selectWhenLoaded = null;
+            // not on a reload: that would open again what the user closed
+            if (first && FoldersView) ShowOpenFolder();
             if (lastState is { } state) ShowJob(state);
             UpdateCanContinue();
         }
@@ -327,6 +335,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         ClearSearch();
         if (!Visible(item)) ActiveTag = null;
         SelectedItem = item;
+        Reveal();
     }
 
     partial void OnWideChanged(bool value)
@@ -349,13 +358,28 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         RebuildEntries();
     }
 
-    /// Headings between recordings of different days: Today, Yesterday, the weekday, Last week, the month.
+    /// The rows of the view in use: headings between recordings of different days (Today,
+    /// Yesterday, the weekday, Last week, the month), or the folders and their recordings.
     void RebuildEntries()
     {
         // the list may drop the selection while its rows change: it is put back after
         var keep = SelectedItem;
-        SyncEntries(keep);
-        SelectedItem = keep is not null && Entries.Contains(keep) ? keep : null;
+        ShowRows();
+        SelectedItem = keep is not null && (FoldersView ? Recordings.Contains(keep) && Visible(keep) : Entries.Contains(keep)) ? keep : null;
+    }
+
+    void ShowRows()
+    {
+        List<ListEntry> tree = [], loose = [];
+        if (FoldersView)
+        {
+            Sync(Entries, []);
+            BuildFolderRows(out tree, out loose);
+        }
+        Sync(TreeRows, tree);
+        Sync(LooseRows, loose);
+        if (!FoldersView) SyncEntries(SelectedItem);
+        Mark();
     }
 
     /// A collapsed heading hides its recordings, all but the selected one: that stays in sight.
@@ -378,19 +402,24 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             r.SetWhen(when);
             if (!group.IsCollapsed || r == selected) wanted.Add(r);
         }
-        // only what differs: the rows that stay keep their containers and the list its place
+        Sync(Entries, wanted);
+    }
+
+    // only what differs: the rows that stay keep their containers and the list its place
+    void Sync(ObservableCollection<ListEntry> rows, List<ListEntry> wanted)
+    {
         rebuilding = true;
         try
         {
             var stay = wanted.ToHashSet();
-            for (var i = Entries.Count - 1; i >= 0; i--)
-                if (!stay.Contains(Entries[i])) Entries.RemoveAt(i);
+            for (var i = rows.Count - 1; i >= 0; i--)
+                if (!stay.Contains(rows[i])) rows.RemoveAt(i);
             for (var i = 0; i < wanted.Count; i++)
             {
-                if (i < Entries.Count && Entries[i] == wanted[i]) continue;
-                var at = Entries.IndexOf(wanted[i]);
-                if (at < 0) Entries.Insert(i, wanted[i]);
-                else Entries.Move(at, i);
+                if (i < rows.Count && rows[i] == wanted[i]) continue;
+                var at = rows.IndexOf(wanted[i]);
+                if (at < 0) rows.Insert(i, wanted[i]);
+                else rows.Move(at, i);
             }
         }
         finally
@@ -402,14 +431,17 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     // a row hidden by its collapsed heading joins the list before the list is told to select it
     partial void OnSelectedItemChanging(RecordingItem? value)
     {
-        if (!rebuilding && value is not null && collapsed.Count > 0 && !Entries.Contains(value)) SyncEntries(value);
+        if (!rebuilding && !FoldersView && value is not null && collapsed.Count > 0 && !Entries.Contains(value)) SyncEntries(value);
     }
 
     partial void OnSelectedItemChanged(RecordingItem? value)
     {
+        OnPropertyChanged(nameof(TimelineItem));
         if (rebuilding) return;
+        // chosen from outside the panes: it takes the place of what was selected in them
+        if (FoldersView && (value is null || !Marked.Contains(value))) SetMarked(value is not null && Shown().Contains(value) ? [value] : []);
         // the row left behind is hidden again, once the list is done with this selection
-        if (value is not null && collapsed.Count > 0) post(RebuildEntries);
+        if (value is not null && collapsed.Count > 0 && !FoldersView) post(RebuildEntries);
         // the same recording (the list was reloaded): the open view keeps what is being typed
         if (value is not null && Selected is { } open && string.Equals(open.Folder.Directory, value.Directory, StringComparison.OrdinalIgnoreCase)) return;
         Selected?.Detach();
@@ -456,6 +488,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             return;
         }
         var tags = item.Tags;
+        var folder = item.Folder;
+        var marked = Marked.Contains(item);
         if (!item.Refresh()) // deleted
         {
             var next = NextAfter(item);
@@ -475,10 +509,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             return;
         }
         UpdateQueueStatus();
-        if (!tags.SequenceEqual(item.Tags))
+        var moved = !Equals(folder, item.Folder);
+        // a selected recording that moved is followed to where it went
+        if (moved && marked) Expand(item.Folder);
+        if (!tags.SequenceEqual(item.Tags)) RebuildTags();
+        if (!tags.SequenceEqual(item.Tags) || (moved && FoldersView))
         {
-            RebuildTags();
             RebuildEntries();
+            _ = SaveViewAsync(); // following it may have opened a pane
         }
         if (Selected?.Folder.Directory == item.Directory) Selected.Reload();
         // the live view stays until the transcript replaces it
@@ -561,7 +599,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             Live = new LiveSession(dir, SetLiveTranscriptionAsync);
             if (Find(dir) is null) OnRecordingChanged(dir);
-            if (Find(dir) is { } recording) SelectedItem = recording;
+            if (Find(dir) is { } recording)
+            {
+                SelectedItem = recording;
+                Reveal();
+            }
             else if (changedWhileLoading is not null) selectWhenLoaded = dir;
         }
         if (s.RecordingDirectory is { } current && Live is { } open && string.Equals(open.Directory, current, StringComparison.OrdinalIgnoreCase))
@@ -1005,6 +1047,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public SegmentViewModel? Open(SearchResult result)
     {
         SelectedItem = Recordings.FirstOrDefault(r => string.Equals(r.Directory, result.Hit.RecordingDirectory, StringComparison.OrdinalIgnoreCase));
+        Reveal();
         return Selected?.Segments.ElementAtOrDefault(result.Hit.SegmentIndex);
     }
 
@@ -1093,6 +1136,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
         if (change.Failed > 0) Error = Tr.Plural("error.move_some", change.Failed);
         if (change.Moved.Count == 0) return;
+        if (FoldersView) RebuildEntries(); // the list of folders may have a new one
         lastMove = change;
         var name = FolderPath.Parse(change.Folder)?.Name ?? Tr.Get("folder.none");
         MoveNotice = Tr.Format(change.Moved.Count == 1 ? "folder.moved.one" : "folder.moved.other", change.Moved.Count, name);
@@ -1112,6 +1156,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         try
         {
             if (await host.UndoMoveAsync(change) is > 0 and var failed) Error = Tr.Plural("error.move_some", failed);
+            if (FoldersView) RebuildEntries();
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

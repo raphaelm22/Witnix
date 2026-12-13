@@ -35,3 +35,15 @@ A barra lateral alterna entre "Linha do tempo" e "Pastas" sem entrar em configur
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Publish NativeAOT.
+
+## Implementation notes
+- Onde: `ViewModels/MainViewModel.Folders.cs` (modo, árvore achatada, seleção, revelar), `Views/SidebarView` (abas, dois painéis, divisor, reflexo da seleção), `UiSettings` (`FoldersView`, `FoldersSplit`, `FoldersPaneCollapsed`, `LoosePaneCollapsed`). Testes em `FoldersViewTests.cs`.
+- Só o modo em uso tem linhas; a Linha do tempo liga em `TimelineItem` para não perder a gravação aberta quando as linhas dela saem.
+- "Seleção" é `Marked` (só o que está à vista). A gravação aberta continua no painel direito mesmo recolhida, mas `Delete` nos painéis não age nela; o "Excluir" do menu "..." do cabeçalho age nela, e só leva as marcadas quando ela está entre elas.
+- Partida: abre as pastas acima da gravação aberta, sem reabrir painel fechado. Alternar, busca, "Gravando agora" e gravação nova abrem também o painel.
+- Gravação marcada que é movida: o destino é aberto (e o painel dele).
+- Estado expandido das pastas vale só enquanto o app está aberto; fechadas por padrão.
+- Filtro por tag vale nos dois modos: contagens refletem o filtro, pastas sem resultado continuam listadas.
+- Contagem de "Pastas" = número de pastas (como no protótipo). Em Pastas saem "Todas as gravações" e o título da lista (só aparece com tag ativa); o bloco de tags cai para 2 linhas, para os painéis caberem em 960x600.
+- Fora do protótipo nesta fatia: "Nova pasta"/"Recolher todas" no cabeçalho, botão do vazio (15) e textos que falam em arrastar (17).
+- Corrigido de passagem: o chevron de grupo recolhido não girava na Linha do tempo (o `RenderTransform` local vence o estilo); agora troca a geometria (`Icon.chevron-right`).

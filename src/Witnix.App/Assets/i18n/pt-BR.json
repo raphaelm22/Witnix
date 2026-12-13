@@ -446,5 +446,13 @@
   "folder.notice.close": "Fechar aviso",
   "error.move": "Não foi possível mover: {0}",
   "error.move_some.one": "1 gravação não pôde ser movida: o arquivo está em uso ou ela foi excluída.",
-  "error.move_some.other": "{0} gravações não puderam ser movidas: os arquivos estão em uso ou elas foram excluídas."
+  "error.move_some.other": "{0} gravações não puderam ser movidas: os arquivos estão em uso ou elas foram excluídas.",
+  "view.timeline": "Linha do tempo",
+  "view.folders": "Pastas",
+  "folder.empty": "Pasta vazia. Use “Mover para…” numa gravação.",
+  "folder.hero.title": "Suas reuniões, no lugar certo",
+  "folder.hero.text": "Crie pastas com “Mover para…” numa gravação. Os arquivos de áudio não saem de onde estão.",
+  "folder.loose.empty": "Tudo organizado. Gravações novas aparecem aqui.",
+  "folder.loose.empty_tag": "Nada sem pasta com essa tag.",
+  "folder.split.tip": "Arraste ou use as setas. Duplo clique ou Enter: meio a meio."
 }

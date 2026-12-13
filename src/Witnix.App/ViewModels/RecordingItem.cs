@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Witnix.App.Localization;
 using Witnix.Core.Recordings;
@@ -10,6 +11,41 @@ public abstract class ListEntry : ObservableObject
 {
     /// Headings cannot be selected.
     public abstract bool IsSelectable { get; }
+
+    /// How deep in the folder tree the row is.
+    public int Depth
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value)) OnPropertyChanged(nameof(Indent));
+        }
+    }
+
+    public Thickness Indent => new(Depth * 14, 0, 0, 0);
+}
+
+/// A row that folds what is under it away: it takes the focus, not the selection.
+public abstract partial class HeadingEntry : ListEntry
+{
+    [ObservableProperty] public partial bool IsCollapsed { get; set; }
+    public override bool IsSelectable => false;
+}
+
+/// A folder of the tree. The count includes its subfolders.
+public sealed partial class FolderRow(FolderPath path) : HeadingEntry
+{
+    public FolderPath Path { get; } = path;
+    public string Name => Path.Name;
+    public string Tip => Path.Display;
+    [ObservableProperty] public partial int Count { get; set; }
+}
+
+/// A line of the tree that only says something: an empty folder.
+public sealed partial class NoteRow : ListEntry
+{
+    [ObservableProperty] public partial string Text { get; set; } = "";
+    public override bool IsSelectable => false;
 }
 
 /// How much of the date a row says, its heading saying the rest.
@@ -21,20 +57,19 @@ public enum RowWhen
     Weekday,
     /// A month: the day.
     Date,
+    /// No heading says the day (the folders view): the time today, the day otherwise.
+    Folder,
 }
 
 /// "Today", "Yesterday", "Monday", "Last week", "September 2026".
 /// `key` names the group whatever the language: it is how a collapsed one is remembered.
-public sealed partial class RecordingGroup(string key) : ListEntry
+public sealed partial class RecordingGroup(string key) : HeadingEntry
 {
     public string Key { get; } = key;
     [ObservableProperty] public partial string Title { get; set; } = "";
 
     /// The recordings under it, shown or not.
     [ObservableProperty] public partial int Count { get; set; }
-    [ObservableProperty] public partial bool IsCollapsed { get; set; }
-
-    public override bool IsSelectable => false;
 
     /// The heading a recording falls under, relative to today. Weeks start on the culture's
     /// first day of the week.
@@ -280,6 +315,7 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         var day = when switch
         {
             RowWhen.Time => time,
+            RowWhen.Folder when StartedAt.Date == DateTime.Today => time,
             RowWhen.Weekday => $"{Tr.Culture.DateTimeFormat.GetAbbreviatedDayName(StartedAt.DayOfWeek).TrimEnd('.')} {time}".TrimEnd(),
             _ => StartedAt.ToString(Tr.Get("row.date_format"), Tr.Culture),
         };

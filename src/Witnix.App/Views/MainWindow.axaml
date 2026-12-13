@@ -203,9 +203,102 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
     </Style>
-    <Style Selector="ListBox.recordings Button.group.collapsed v|IconView">
-      <Setter Property="RenderTransform" Value="rotate(-90deg)" />
+    <!-- what folds: down while open, right while closed (the geometry: a rotation set here does not take) -->
+    <Style Selector="v|IconView.chevron">
+      <Setter Property="Data" Value="{StaticResource Icon.chevron-down}" />
     </Style>
+    <Style Selector="Button.collapsed v|IconView.chevron">
+      <Setter Property="Data" Value="{StaticResource Icon.chevron-right}" />
+    </Style>
+    <!-- the folders view: its rows, the panes' headings and the divider between them -->
+    <Style Selector="ListBox.tree ListBoxItem" x:DataType="vm:ListEntry">
+      <Setter Property="Padding" Value="{Binding Indent}" />
+    </Style>
+    <Style Selector="Button.folder, Button.pane">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.folder">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="4,0,12,0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.folder v|IconView">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="Border.panehead">
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="Height" Value="30" />
+    </Style>
+    <Style Selector="Button.pane">
+      <Setter Property="Height" Value="26" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.folder:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.pane:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <!-- a hairline that can be grabbed: thicker and lit under the pointer or with the keyboard -->
+    <Style Selector="GridSplitter.panes">
+      <Setter Property="Height" Value="9" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="FocusAdorner" Value="{x:Null}" />
+      <Setter Property="Cursor" Value="SizeNorthSouth" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}">
+            <Rectangle Name="line" Height="1" Fill="{DynamicResource Hairline}" VerticalAlignment="Center" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="GridSplitter.panes:pointerover /template/ Rectangle#line, GridSplitter.panes:focus /template/ Rectangle#line">
+      <Setter Property="Height" Value="4" />
+      <Setter Property="Fill" Value="{DynamicResource Accent}" />
+    </Style>
+
+    <!-- the sidebar's two views -->
+    <Style Selector="Border.viewtabs">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="3" />
+    </Style>
+    <Style Selector="Button.viewtab">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.viewtab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.viewtab.active">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.viewtab.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
+    </Style>
+
     <!-- sidebar navigation -->
     <Style Selector="Button.nav">
       <Setter Property="Background" Value="{DynamicResource Clear}" />

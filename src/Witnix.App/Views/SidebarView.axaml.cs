@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -18,15 +19,173 @@ public sealed partial class SidebarView : UserControl
     public SidebarView()
     {
         InitializeComponent();
-        // before the list moves the selection itself: it passes over the headings
-        RecordingsList.AddHandler(KeyDownEvent, OnListNavigation, RoutingStrategies.Tunnel);
-        RecordingsList.AddHandler(ContextRequestedEvent, OnKeyboardMenu);
+        // before a list moves the selection itself: it passes over the headings
+        foreach (var list in (ListBox[])[RecordingsList, TreeList, LooseList])
+        {
+            list.AddHandler(KeyDownEvent, OnListNavigation, RoutingStrategies.Tunnel);
+            list.AddHandler(ContextRequestedEvent, OnKeyboardMenu);
+        }
+        WatchPanes();
+        // back from the search results (or to this view): the selection is in sight again
         RecordingsList.PropertyChanged += (_, e) =>
         {
-            // back from the search results: the selection is in sight again
-            if (e.Property == IsVisibleProperty && RecordingsList.IsVisible && Vm?.SelectedItem is { } item)
-                Dispatcher.UIThread.Post(() => RecordingsList.ScrollIntoView(item), DispatcherPriority.Background);
+            if (e.Property == IsVisibleProperty && RecordingsList.IsVisible) ScrollToSelected();
         };
+        Panes.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && Panes.IsVisible) ScrollToSelected();
+        };
+    }
+
+    void ScrollToSelected() => Dispatcher.UIThread.Post(() =>
+    {
+        if (Vm?.SelectedItem is not { } item) return;
+        foreach (var list in (ListBox[])[RecordingsList, TreeList, LooseList])
+            if (list.IsEffectivelyVisible && list.ItemsSource is IList<ListEntry> rows && rows.Contains(item)) list.ScrollIntoView(item);
+    }, DispatcherPriority.Background);
+
+    // an open pane never gets smaller than its heading and a row
+    const double MinPane = 86;
+    const double SplitStep = 0.05;
+
+    // Ctrl is held: what is selected in the other pane stays
+    bool extending;
+    bool reflecting;
+    MainViewModel? watched;
+
+    void WatchPanes()
+    {
+        foreach (var list in (ListBox[])[TreeList, LooseList])
+        {
+            list.AddHandler(PointerPressedEvent, (_, e) => extending = e.KeyModifiers.HasFlag(KeyModifiers.Control), RoutingStrategies.Tunnel);
+            list.AddHandler(KeyDownEvent, (_, e) => extending = e.KeyModifiers.HasFlag(KeyModifiers.Control), RoutingStrategies.Tunnel);
+            list.AddHandler(PointerPressedEvent, OnPaneClicked, RoutingStrategies.Bubble, handledEventsToo: true);
+            list.SelectionChanged += OnPaneSelection;
+        }
+
+        PaneSplit.AddHandler(KeyDownEvent, OnSplitKey, RoutingStrategies.Tunnel);
+        // the release of a double click ends a "drag" too: it must not be taken for one
+        var halved = false;
+        PaneSplit.DragStarted += (_, _) => halved = false;
+        PaneSplit.DragCompleted += (_, e) =>
+        {
+            if (!halved && Math.Abs(e.Vector.Y) >= 1) Split(Share());
+        };
+        PaneSplit.DoubleTapped += (_, _) =>
+        {
+            halved = true;
+            Split(Witnix.Core.Settings.UiSettings.DefaultFoldersSplit);
+        };
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (watched is not null)
+        {
+            watched.PropertyChanged -= OnVmChanged;
+            watched.RevealRequested -= ScrollToSelected;
+        }
+        watched = Vm;
+        if (watched is null) return;
+        watched.PropertyChanged += OnVmChanged;
+        watched.RevealRequested += ScrollToSelected;
+        LayoutPanes();
+        Reflect();
+    }
+
+    void OnVmChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(MainViewModel.Marked):
+                Reflect();
+                break;
+            case nameof(MainViewModel.FoldersView) or nameof(MainViewModel.FoldersPaneOpen)
+                or nameof(MainViewModel.LoosePaneOpen) or nameof(MainViewModel.FoldersSplit):
+                LayoutPanes();
+                break;
+        }
+    }
+
+    void LayoutPanes()
+    {
+        if (Vm is not { } vm) return;
+        var (tree, loose) = (Panes.RowDefinitions[0], Panes.RowDefinitions[2]);
+        Size(tree, vm.FoldersPaneOpen, vm.FoldersSplit);
+        Size(loose, vm.LoosePaneOpen, 1 - vm.FoldersSplit);
+        PaneSplit.IsVisible = vm.FoldersPaneOpen && vm.LoosePaneOpen;
+        // the panes need the room more than the tags do
+        TagsScroll.MaxHeight = vm.FoldersView ? 72 : 120;
+
+        static void Size(RowDefinition row, bool open, double share)
+        {
+            row.MinHeight = open ? MinPane : 0;
+            row.Height = open ? new GridLength(share, GridUnitType.Star) : GridLength.Auto;
+        }
+    }
+
+    /// The folders' part of the two panes, as on screen.
+    double Share()
+    {
+        var (tree, loose) = (Panes.RowDefinitions[0].ActualHeight, Panes.RowDefinitions[2].ActualHeight);
+        return tree + loose > 0 ? tree / (tree + loose) : Witnix.Core.Settings.UiSettings.DefaultFoldersSplit;
+    }
+
+    void Split(double share)
+    {
+        if (Vm is not { } vm) return;
+        _ = vm.SaveFoldersSplitAsync(share);
+        LayoutPanes(); // a drag changed the rows even when the share kept is the same
+    }
+
+    /// Up and down move the divider; Enter puts it back in the middle.
+    void OnSplitKey(object? sender, KeyEventArgs e)
+    {
+        if (Vm is not { } vm || e.KeyModifiers != KeyModifiers.None) return;
+        if (e.Key == Key.Enter) Split(Witnix.Core.Settings.UiSettings.DefaultFoldersSplit);
+        else if (e.Key is Key.Up or Key.Down)
+        {
+            var room = Panes.RowDefinitions[0].ActualHeight + Panes.RowDefinitions[2].ActualHeight;
+            var min = room > 0 ? Math.Min(0.5, MinPane / room) : 0;
+            // no further than the mins let it go, so that the way back answers at once
+            Split(Math.Clamp(vm.FoldersSplit + (e.Key == Key.Down ? SplitStep : -SplitStep), min, 1 - min));
+        }
+        else return;
+        e.Handled = true;
+    }
+
+    void OnPaneSelection(object? sender, SelectionChangedEventArgs e)
+    {
+        if (reflecting || Vm is not { FoldersView: true, Rebuilding: false } vm || sender is not ListBox list || !ReferenceEquals(e.Source, list)) return;
+        var other = list == TreeList ? vm.LooseRows : vm.TreeRows;
+        vm.Select([.. list.SelectedItems!.OfType<RecordingItem>(), .. extending ? vm.Marked.Where(other.Contains) : []]);
+    }
+
+    /// A plain click selects only that row, also one its list had selected already (and so says
+    /// nothing), with others selected in the other pane.
+    void OnPaneClicked(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.None || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        if (e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is null
+            && source is Control { DataContext: RecordingItem item })
+            Vm?.Select([item]);
+    }
+
+    /// The lists show the selection the view model keeps.
+    void Reflect()
+    {
+        if (Vm is not { } vm) return;
+        reflecting = true;
+        foreach (var list in (ListBox[])[TreeList, LooseList])
+        {
+            if (list.ItemsSource is not IList<ListEntry> rows || list.SelectedItems is not { } selected) continue;
+            var wanted = vm.Marked.Where(rows.Contains).ToList();
+            if (selected.Count == wanted.Count && wanted.All(selected.Contains)) continue;
+            selected.Clear();
+            foreach (var item in wanted) selected.Add(item);
+        }
+        reflecting = false;
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -39,30 +198,57 @@ public sealed partial class SidebarView : UserControl
 
     void OnRecordingsKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Delete && (e.Source as Control)?.DataContext is not RecordingGroup) _ = window?.DeleteSelectedAsync();
+        if (e.Key != Key.Delete || (e.Source as Control)?.DataContext is HeadingEntry) return;
+        // in the panes only what is in sight: the open recording may be folded away
+        if (Vm is { FoldersView: true, Marked.Count: 0 }) return;
+        _ = window?.DeleteSelectedAsync();
     }
 
-    /// The arrows stop at the date headings too; on one, left collapses it and right expands it.
+    /// The arrows stop at the headings and folders too; on one, left collapses it and right expands it.
     void OnListNavigation(object? sender, KeyEventArgs e)
     {
-        if (Vm is not { } vm || e.KeyModifiers != KeyModifiers.None || (e.Source as Control)?.DataContext is not ListEntry entry) return;
-        var group = entry as RecordingGroup;
-        if (group is not null && e.Key is Key.Left or Key.Right)
+        if (sender is not ListBox { ItemsSource: IList<ListEntry> rows } list
+            || Vm is not { } vm || e.KeyModifiers != KeyModifiers.None || (e.Source as Control)?.DataContext is not ListEntry entry) return;
+        var heading = entry as HeadingEntry;
+        if (heading is not null && e.Key is Key.Left or Key.Right)
         {
-            if (group.IsCollapsed == (e.Key == Key.Right)) vm.ToggleGroupCommand.Execute(group);
+            if (heading.IsCollapsed == (e.Key == Key.Right)) Toggle(heading);
             e.Handled = true;
             return;
         }
         if (e.Key is not (Key.Up or Key.Down)) return;
-        var next = vm.Entries.ElementAtOrDefault(vm.Entries.IndexOf(entry) + (e.Key == Key.Down ? 1 : -1));
-        if (next is null || (group is null && next is RecordingItem)) return; // from row to row the list does it
+        var step = e.Key == Key.Down ? 1 : -1;
+        var at = rows.IndexOf(entry) + step;
+        while (at >= 0 && at < rows.Count && rows[at] is NoteRow) at += step;
+        var next = rows.ElementAtOrDefault(at);
+        // from row to row the list does it
+        if (next is null || (heading is null && next is RecordingItem && at == rows.IndexOf(entry) + step)) return;
         e.Handled = true;
-        if (next is RecordingItem item) vm.SelectedItem = item;
-        RecordingsList.ScrollIntoView(next);
-        RecordingsList.UpdateLayout();
-        if (RecordingsList.ContainerFromItem(next) is not { } container) return;
-        var target = next is RecordingGroup ? container.FindDescendantOfType<Button>() : (Control)container;
+        if (next is RecordingItem item)
+        {
+            if (vm.FoldersView)
+            {
+                extending = false;
+                vm.Select([item]);
+            }
+            else vm.SelectedItem = item;
+        }
+        list.ScrollIntoView(next);
+        list.UpdateLayout();
+        if (list.ContainerFromItem(next) is not { } container) return;
+        var target = next is HeadingEntry ? container.FindDescendantOfType<Button>() : (Control)container;
         target?.Focus(NavigationMethod.Directional);
+    }
+
+    void Toggle(HeadingEntry heading)
+    {
+        if (heading is RecordingGroup group) Vm?.ToggleGroupCommand.Execute(group);
+        else if (heading is FolderRow folder) Vm?.ToggleFolderCommand.Execute(folder);
+    }
+
+    void OnFolder(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: FolderRow folder }) Vm?.ToggleFolderCommand.Execute(folder);
     }
 
     void OnGroup(object? sender, RoutedEventArgs e)
@@ -87,7 +273,9 @@ public sealed partial class SidebarView : UserControl
     {
         if (sender is not Button { DataContext: RecordingItem item } button || Vm is not { } vm) return;
         // as the right click: a row outside the selection is selected, one of several keeps them
-        if (RecordingsList.SelectedItems?.Contains(item) != true) vm.SelectedItem = item;
+        var selected = vm.FoldersView ? vm.Marked.Contains(item) : RecordingsList.SelectedItems?.Contains(item) == true;
+        if (!selected && vm.FoldersView) vm.Select([item]);
+        else if (!selected) vm.SelectedItem = item;
         button.FindAncestorOfType<Border>()?.RaiseEvent(new ContextRequestedEventArgs());
     }
 
@@ -108,7 +296,7 @@ public sealed partial class SidebarView : UserControl
     {
         if (sender is not ContextMenu menu) return;
         var rec = Vm?.Selected;
-        var several = RecordingsList.SelectedItems?.OfType<RecordingItem>().Count() > 1;
+        var several = window?.SelectedRecordings().Count > 1;
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
             var header = item.Header as string;

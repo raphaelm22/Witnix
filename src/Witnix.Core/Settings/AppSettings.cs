@@ -197,6 +197,17 @@ public sealed class UiSettings
 
     public static int FitNoticeSeconds(int seconds) => Math.Clamp(seconds, MinNoticeSeconds, MaxNoticeSeconds);
 
+    /// The sidebar lists by folder instead of by day. Off for whoever updates the app.
+    public bool FoldersView { get; set; }
+
+    /// The share of the two panes' height the folders take, as last adjusted.
+    public double FoldersSplit { get; set; } = DefaultFoldersSplit;
+
+    public const double DefaultFoldersSplit = 0.5;
+
+    public bool FoldersPaneCollapsed { get; set; }
+    public bool LoosePaneCollapsed { get; set; }
+
     /// The left column's width, as last dragged (shown narrower when the window is small).
     public double SidebarWidth { get; set; } = DefaultSidebarWidth;
 

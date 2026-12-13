@@ -63,6 +63,6 @@ public sealed partial class RecordingHeaderView : UserControl
 
     async void OnDelete(object? sender, RoutedEventArgs e)
     {
-        if (window is not null) await window.DeleteSelectedAsync();
+        if (window is not null) await window.DeleteOpenAsync();
     }
 }
