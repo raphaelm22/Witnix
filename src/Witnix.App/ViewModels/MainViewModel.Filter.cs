@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.Input;
 using Witnix.App.Localization;
+using Witnix.App.Theming;
 using Witnix.Core.Recordings;
 using Witnix.Core.Search;
 
@@ -44,6 +46,12 @@ public sealed partial class MainViewModel
     public bool ShowingNoMatches => ShowingList && NoMatches;
 
     int matches;
+
+    /// The panel's foot: how many are listed.
+    public string MatchLabel => Filtering ? ListTitle : Tr.Plural("count.recordings", Recordings.Count);
+
+    /// "2 chosen", beside the people's heading; null with none.
+    public string? PeopleChosen => chosenPeople.Count == 0 ? null : Tr.Plural("list_filter.chosen", chosenPeople.Count);
 
     /// The only tag filtering, as the tags under the list set it.
     public string? ActiveTag
@@ -103,14 +111,15 @@ public sealed partial class MainViewModel
     /// Everyone named in the library and in how many recordings; the first spelling seen wins.
     void RebuildPeople()
     {
-        var counts = Recordings.SelectMany(r => r.Participants.Distinct(StringComparer.CurrentCultureIgnoreCase))
-            .GroupBy(n => n, StringComparer.CurrentCultureIgnoreCase)
-            .Select(g => (Name: g.First(), Count: g.Count()))
+        // newest first: a person has the color of the latest recording they are in
+        var counts = Recordings.SelectMany(r => r.Voices.DistinctBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase))
+            .GroupBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Select(g => (Name: g.First().Name, Count: g.Count(), g.First().Color))
             .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         // one no longer there cannot be asked for: it would hide everything with nothing to uncheck
         if (chosenPeople.RemoveWhere(n => !counts.Any(p => SameTag(p.Name, n))) > 0) filter = new(FilterText, chosenPeople, chosenTags);
-        if (people is not null && counts.SequenceEqual(people.Select(p => (p.Name, p.Count)))) return;
-        people = counts.Select(p => new PersonFilter(p.Name, p.Count, chosenPeople.Contains(p.Name), PickPerson)).ToList();
+        if (people is not null && counts.SequenceEqual(people.Select(p => (p.Name, p.Count, p.Color)))) return;
+        people = counts.Select(p => new PersonFilter(p.Name, p.Count, p.Color, chosenPeople.Contains(p.Name), PickPerson)).ToList();
         ShowPeople();
     }
 
@@ -151,16 +160,23 @@ public sealed partial class MainViewModel
         matches = Filtering ? Recordings.Count(Visible) : Recordings.Count;
         NoMatches = Filtering && Recordings.Count > 0 && matches == 0 && (!FoldersView || TreeRows.Count == 0);
         foreach (var name in (string[])[nameof(Filtering), nameof(FilterCount), nameof(ShowingAll), nameof(ListTitle), nameof(NoMatches),
-                     nameof(ShowingNoMatches), nameof(ShowingChips), nameof(ShowingPanes), nameof(ShowingListTitle), nameof(ShowingTitleRow)])
+                     nameof(ShowingNoMatches), nameof(ShowingChips), nameof(ShowingPanes), nameof(ShowingListTitle), nameof(ShowingTitleRow),
+                     nameof(MatchLabel), nameof(PeopleChosen)])
             OnPropertyChanged(name);
     }
 }
 
 /// A person in the filter's panel, with how many recordings have them.
-public sealed partial class PersonFilter(string name, int count, bool isChecked, Action<PersonFilter> changed) : ObservableObject
+public sealed partial class PersonFilter(string name, int count, int color, bool isChecked, Action<PersonFilter> changed) : ObservableObject
 {
     public string Name { get; } = name;
     public int Count { get; } = count;
+
+    /// Their number in the voices' colors, as in the rows and on the recording's page.
+    public int Color { get; } = color;
+    public string Initials => SpeakerViewModel.InitialsOf(Name);
+    public IBrush AvatarColor => Color < 0 ? Themes.Brush("SpeakerSoftUnknown") : Themes.SpeakerAvatarBrush(Color);
+    public IBrush InkColor => Color < 0 ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(Color);
 
     [ObservableProperty] public partial bool IsChecked { get; set; } = isChecked;
 

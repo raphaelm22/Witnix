@@ -131,7 +131,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             if (Live is { } live && string.Equals(live.Directory, u.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) live.Add(u);
         });
-        Themes.Changed += () => post(() => Selected?.RefreshColors());
+        Themes.Changed += () => post(() =>
+        {
+            Selected?.RefreshColors();
+            ShowPeople(); // their avatars
+        });
         Tr.Instance.Changed += () => post(OnLanguageChanged);
     }
 

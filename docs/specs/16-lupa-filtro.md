@@ -8,7 +8,7 @@ plan: docs/specs/plan.md#16
 Uma lupa ao lado de "Linha do tempo | Pastas" filtra só o que está na barra lateral: título, nome de pasta, participantes e tags (F10). O Ctrl+K não muda.
 
 ## Boundaries
-- Painel sem título, sem texto explicativo, sem seção de pastas e sem rodapé (pedido do usuário).
+- Painel como o do protótipo (título, atalho, X, rodapé com contagem, Limpar e Concluir), sem texto explicativo e sem seção de pastas. Pedido do usuário depois de testar; substitui o pedido anterior de tirar título e rodapé.
 - O filtro não é salvo. Nada é lido do disco ao filtrar: os participantes já vêm da carga em segundo plano.
 - O bloco TAGS do rodapé fica nesta entrega (ver Implementation notes).
 
@@ -26,3 +26,4 @@ Uma lupa ao lado de "Linha do tempo | Pastas" filtra só o que está na barra la
 - O título `#tag` deu lugar a "N de M gravações" com o chip `#tag`.
 - Com a barra estreita, as abas perdem o ícone para o nome caber ao lado da lupa.
 - Criar uma pasta limpa o filtro, que a esconderia.
+- A cor do avatar de cada pessoa é a da gravação mais recente em que ela está. Sem sombra própria no painel.

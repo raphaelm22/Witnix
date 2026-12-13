@@ -526,6 +526,11 @@
       <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
       <Setter Property="Padding" Value="12" />
     </Style>
+    <!-- the list's filter lays out its own edges -->
+    <Style Selector="FlyoutPresenter.filter">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
     <Style Selector="MenuFlyoutPresenter">
       <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
       <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />

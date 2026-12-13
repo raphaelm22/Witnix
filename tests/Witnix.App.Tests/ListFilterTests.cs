@@ -2,13 +2,14 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Witnix.App.Localization;
+using Witnix.App.Theming;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
 
 namespace Witnix.App.Tests;
 
@@ -434,35 +435,162 @@ public class ListFilterTests : IDisposable
         window.Close();
     });
 
-    static string? Shots => Environment.GetEnvironmentVariable("WITNIX_SCREENSHOTS");
+    /// Many named people, for the list to have to give way.
+    void Crowd(int people)
+    {
+        for (var i = 0; i < people; i++) Make(5 + i, "Reunião " + i, people: ["Pessoa " + i.ToString("00")]);
+    }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public Task Screens_of_the_filter(bool folders) => Ui(async () =>
+    static double Bottom(Window window, Control control) => control.TranslatePoint(new Point(0, control.Bounds.Height), window)!.Value.Y;
+
+    [Fact]
+    public Task The_panel_has_a_heading_and_a_footer_that_counts_clears_and_closes() => Ui(async () =>
     {
         Library();
-        var (window, vm, _) = await OpenAsync(folders, sidebar: folders ? 220 : null);
-        var name = folders ? "folders-220" : "timeline";
-        void Save(string what)
-        {
-            Run();
-            using var frame = window.CaptureRenderedFrame();
-            Assert.NotNull(frame);
-#pragma warning disable CS0618 // as the other screenshots
-            if (Shots is { Length: > 0 } dir) frame!.Save(Path.Combine(dir, $"filter-{name}-{what}.png"));
-#pragma warning restore CS0618
-        }
-        Save("idle");
+        var (window, vm, _) = await OpenAsync();
         Click(window, Named<Button>(window, "FilterButton"));
-        Save("panel");
-        Person(vm, "Lívia").IsChecked = true;
-        Tag(vm, "cliente").PickCommand.Execute(null);
-        vm.FilterText = "contrato";
-        Save("chosen");
-        Press(window, PhysicalKey.Escape);
-        vm.FilterText = "zzz";
-        Save("empty");
+        var panel = Named<ListFilterPanel>(window, "FilterPanel");
+        Assert.True(panel.Bounds.Width >= 330, panel.Bounds.Width.ToString());
+        string[] said = [.. panel.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "")];
+        foreach (var expected in (string[])["Filtrar lista", "Ctrl+Shift+F", "Participantes", "Tags", "4 gravações"]) Assert.Contains(expected, said);
+        Assert.False(InSight(panel, "PeopleChosenText"));
+
+        Person(vm, "Ana").IsChecked = true;
+        Run();
+        Assert.Equal("2 de 4 gravações", Named<TextBlock>(panel, "MatchText").Text);
+        Assert.Equal("1 escolhido", Named<TextBlock>(panel, "PeopleChosenText").Text);
+
+        Click(window, Named<Button>(panel, "PanelClear"));
+        Assert.False(vm.Filtering);
+        Assert.True(InSight(window, "FilterPanel"));
+        Assert.Equal("4 gravações", Named<TextBlock>(panel, "MatchText").Text);
+
+        Click(window, Named<Button>(panel, "PanelDone"));
+        Assert.False(InSight(window, "FilterPanel"));
+        Click(window, Named<Button>(window, "FilterButton"));
+        Click(window, Named<Button>(window, "PanelClose"));
+        Assert.False(InSight(window, "FilterPanel"));
         window.Close();
     });
+
+    [Fact]
+    public Task A_person_has_their_initials_in_the_color_the_rows_give_them() => Ui(async () =>
+    {
+        Library();
+        var (window, vm, _) = await OpenAsync();
+        var livia = vm.Recordings.Single(r => r.Title == "Contrato").Voices.Single(v => v.Name == "Lívia");
+
+        Assert.Equal("LÍ", Person(vm, "Lívia").Initials); // as the recording's page writes them
+        Assert.Equal(livia.Color, Person(vm, "Lívia").Color);
+
+        Click(window, Named<Button>(window, "FilterButton"));
+        var row = Named<ListFilterPanel>(window, "FilterPanel").GetVisualDescendants().OfType<CheckBox>()
+            .Single(c => c.DataContext == Person(vm, "Lívia"));
+        var avatar = row.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("avatar"));
+        Assert.Same(Themes.SpeakerAvatarBrush(livia.Color), avatar.Background);
+        Assert.True(row.Bounds.Height <= 30, row.Bounds.Height.ToString());
+
+        // the keyboard checks, as with any box
+        row.Focus(NavigationMethod.Tab);
+        Press(window, PhysicalKey.Space);
+        Assert.Equal(["Contrato"], Listed(vm));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(960, 600)]
+    [InlineData(1240, 800)]
+    public Task The_panel_fits_the_window_and_the_people_give_way(int width, int height) => Ui(async () =>
+    {
+        Library();
+        Crowd(20);
+        var (window, _, _) = await OpenAsync(width: width, height: height);
+        Click(window, Named<Button>(window, "FilterButton"));
+        var panel = Named<ListFilterPanel>(window, "FilterPanel");
+
+        Assert.True(Bottom(window, panel) <= height, $"{Bottom(window, panel)} of {height}");
+        Assert.True(Bottom(window, Named<Button>(panel, "PanelDone")) <= height);
+        var people = Named<ScrollViewer>(panel, "PeopleScroll");
+        Assert.True(people.Extent.Height > people.Viewport.Height);
+        Assert.True(people.Bounds.Height >= 56, people.Bounds.Height.ToString()); // two of them at least
+        window.Close();
+    });
+}
+
+/// The magnifier's captures, in both themes: they change the app's theme, so they run alone.
+[Collection(nameof(ScreenshotCollection))]
+public sealed class ListFilterShots : IDisposable
+{
+    readonly string root = Directory.CreateTempSubdirectory("tt-filter-shots-").FullName;
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    void Make(int day, string title, string? folder, string[] people, params string[] tags)
+    {
+        var started = new DateTime(2026, 9, day, 9, 0, 0);
+        var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, RecordingFolder.NewName(started))).FullName);
+        var meta = RecordingMetadata.Start(rec, started);
+        meta.Stop(started.AddMinutes(30), 1800, new Dictionary<string, string>());
+        meta.Name = title;
+        if (folder is not null) meta.Node["folder"] = folder;
+        meta.Tags = [.. tags];
+        rec.WriteMetadata(meta);
+        rec.WriteSpeakerNames(people.Select((p, i) => (p, i)).ToDictionary(x => $"SPEAKER_{x.i:00}", x => x.p));
+    }
+
+    static void Run()
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [Theory]
+    [InlineData(ThemeChoice.Dracula, 1240, 800)]
+    [InlineData(ThemeChoice.Hero, 1240, 800)]
+    [InlineData(ThemeChoice.Dracula, 960, 600)]
+    [InlineData(ThemeChoice.Hero, 960, 600)]
+    public Task Screens_of_the_filter(ThemeChoice theme, int width, int height) => UiSession.Instance.Dispatch(async () =>
+    {
+        Make(9, "Daily do time", "Produto", ["Rafael Martins", "Lívia Sampaio", "Bruno Costa"], "daily", "produto");
+        Make(8, "Contrato anual", "Clientes/Acme", ["Ana Ribeiro", "Lívia Sampaio"], "cliente");
+        Make(7, "Planejamento", null, ["Carla Nunes", "Diego Alves", "Rafael Martins"], "planejamento", "produto");
+        Make(6, "Entrevista", null, ["Eduarda Lima", "Felipe Rocha", "Gabriela Souza"], "contratação");
+        Make(5, "Retrospectiva", "Produto", ["Henrique Dias", "Isabela Prado", "Lívia Sampaio"], "daily");
+        Tr.Instance.Use("pt-BR");
+        Themes.Apply(theme);
+        try
+        {
+            var vm = new MainViewModel(new FakeHost(root), a => Dispatcher.UIThread.Post(a), new FakePlayer());
+            await vm.LoadAsync();
+            var window = new MainWindow(vm) { Width = width, Height = height };
+            window.Show();
+            Run();
+            var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "FilterButton");
+            button.Flyout!.ShowAt(button);
+            Run();
+            void Save(string what)
+            {
+                Run();
+                using var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                if (Environment.GetEnvironmentVariable("WITNIX_SCREENSHOTS") is not { Length: > 0 } dir) return;
+#pragma warning disable CS0618 // as the other screenshots
+                frame.Save(Path.Combine(dir, $"panel-{(theme == ThemeChoice.Hero ? "light" : "dark")}-{width}x{height}-{what}.png"));
+#pragma warning restore CS0618
+            }
+            Save("idle");
+            vm.PeopleShown.Single(p => p.Name == "Lívia Sampaio").IsChecked = true;
+            vm.TagFilters.Single(t => t.Name == "daily").PickCommand.Execute(null);
+            Save("chosen");
+            window.Close();
+        }
+        finally
+        {
+            Themes.Apply(ThemeChoice.Dracula);
+        }
+        return true;
+    }, TestContext.Current.CancellationToken);
 }

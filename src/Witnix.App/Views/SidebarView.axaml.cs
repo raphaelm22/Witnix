@@ -56,7 +56,12 @@ public sealed partial class SidebarView : UserControl
         if (Vm is not { } vm) return;
         vm.ClearSearchCommand.Execute(null); // the list is what is filtered
         vm.PersonQuery = "";
+        // no taller than the window has room for, under the magnifier
+        if (sender is Flyout { Content: ListFilterPanel panel } && window is not null && FilterButton.TranslatePoint(default, window) is { } at)
+            panel.MaxHeight = window.ClientSize.Height - at.Y - 10;
     }
+
+    void OnFilterDone(object? sender, EventArgs e) => FilterButton.Flyout?.Hide();
 
     void ScrollToSelected() => Dispatcher.UIThread.Post(() =>
     {

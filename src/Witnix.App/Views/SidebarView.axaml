@@ -125,8 +125,8 @@
         <Button Grid.Column="1" x:Name="FilterButton" Classes="ghost filter" Classes.has="{Binding Filtering}" ToolTip.Tip="{l:T list_filter.open}"
                 AutomationProperties.Name="{l:T list_filter.open}">
           <Button.Flyout>
-            <Flyout Placement="RightEdgeAlignedTop" HorizontalOffset="12" Opening="OnFilterOpening">
-              <v:ListFilterPanel />
+            <Flyout Placement="RightEdgeAlignedTop" HorizontalOffset="12" Opening="OnFilterOpening" FlyoutPresenterClasses="filter">
+              <v:ListFilterPanel Done="OnFilterDone" />
             </Flyout>
           </Button.Flyout>
           <Panel>

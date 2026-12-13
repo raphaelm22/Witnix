@@ -2,52 +2,150 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Witnix.App.ViewModels"
              xmlns:l="using:Witnix.App.Localization"
+             xmlns:v="using:Witnix.App.Views"
              x:Class="Witnix.App.Views.ListFilterPanel"
              x:DataType="vm:MainViewModel"
-             x:Name="FilterPanel" Width="272">
-  <!-- what the magnifier asks by; what is chosen is said in the sidebar -->
-  <StackPanel Spacing="8">
-    <TextBox x:Name="FilterTextBox" Text="{Binding FilterText}" PlaceholderText="{l:T list_filter.text}" AutomationProperties.Name="{l:T list_filter.text}" />
-    <TextBlock Text="{l:T list_filter.people}" Classes="section" Margin="4,4,0,0" />
-    <TextBox x:Name="PersonQueryBox" Text="{Binding PersonQuery}" PlaceholderText="{l:T list_filter.people.search}" AutomationProperties.Name="{l:T list_filter.people.search}" />
-    <ScrollViewer MaxHeight="190" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel>
+             x:Name="FilterPanel" Width="340">
+  <!-- the measures are the prototype's (docs/specs/redesign/prototipo.dc.html, .fpanel) -->
+  <UserControl.Styles>
+    <Style Selector="TextBox.search.filterfield">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="8,0,10,0" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="TextBox.search.filterfield.small">
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="Padding" Value="10,0" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <!-- a person: a small box, who, and in how many recordings -->
+    <Style Selector="CheckBox.person">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Border Name="box" Width="15" Height="15" CornerRadius="4" BorderThickness="1.5"
+                      BorderBrush="{DynamicResource HairlineStrong}" VerticalAlignment="Center">
+                <v:IconView Name="mark" Data="{StaticResource Icon.check}" Width="11" Height="11" StrokeThickness="2.8"
+                            Foreground="{DynamicResource OnAccent}" IsVisible="False" />
+              </Border>
+              <ContentPresenter Grid.Column="1" Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.person:pointerover">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+    </Style>
+    <Style Selector="CheckBox.person:checked /template/ Border#box">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="CheckBox.person:checked /template/ v|IconView#mark">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.tag.compact">
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+    </Style>
+    <Style Selector="Button.foot">
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <!-- the people's row is the one that gives way in a low window -->
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="14,10,10,6">
+      <TextBlock Text="{l:T list_filter.title}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
+      <Border Grid.Column="1" BorderBrush="{DynamicResource HairlineStrong}" BorderThickness="1" CornerRadius="4" Padding="5,0" VerticalAlignment="Center">
+        <TextBlock Text="Ctrl+Shift+F" FontSize="11" Foreground="{DynamicResource TextFaint}" />
+      </Border>
+      <Button Grid.Column="2" x:Name="PanelClose" Classes="ghost icononly" Click="OnDone" ToolTip.Tip="{l:T list_filter.close}"
+              AutomationProperties.Name="{l:T list_filter.close}">
+        <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+      </Button>
+    </Grid>
+
+    <TextBox Grid.Row="1" x:Name="FilterTextBox" Classes="search filterfield" Margin="12,0,12,6" Text="{Binding FilterText}"
+             PlaceholderText="{l:T list_filter.text}" AutomationProperties.Name="{l:T list_filter.text}">
+      <TextBox.InnerLeftContent>
+        <v:IconView Data="{StaticResource Icon.search}" Width="15" Height="15" Margin="10,0,0,0" Foreground="{DynamicResource TextFaint}" />
+      </TextBox.InnerLeftContent>
+    </TextBox>
+
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="14,8,14,4">
+      <TextBlock Text="{l:T list_filter.people}" Classes="heading" />
+      <TextBlock Grid.Column="1" x:Name="PeopleChosenText" Text="{Binding PeopleChosen}" FontSize="11" Foreground="{DynamicResource TextFaint}"
+                 IsVisible="{Binding PeopleChosen, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    </Grid>
+    <TextBox Grid.Row="3" x:Name="PersonQueryBox" Classes="search filterfield small" Margin="12,0,12,4" Text="{Binding PersonQuery}"
+             PlaceholderText="{l:T list_filter.people.search}" AutomationProperties.Name="{l:T list_filter.people.search}" />
+    <ScrollViewer Grid.Row="4" x:Name="PeopleScroll" MaxHeight="308" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="8,0">
         <ItemsControl ItemsSource="{Binding PeopleShown}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PersonFilter">
-              <!-- the margin keeps the highlight off the sides, as in the menus -->
-              <CheckBox IsChecked="{Binding IsChecked}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="28" Margin="4,0">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" />
-                  <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
+              <CheckBox Classes="person" IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Name}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <Border Classes="avatar small" Width="22" Height="22" Background="{Binding AvatarColor}">
+                    <TextBlock Text="{Binding Initials}" Foreground="{Binding InkColor}" />
+                  </Border>
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Count}" Classes="mono" FontSize="12" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" />
                 </Grid>
               </CheckBox>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <TextBlock Text="{Binding PeopleHint}" Classes="muted" Margin="4,2" TextWrapping="Wrap"
+        <TextBlock Text="{Binding PeopleHint}" Classes="muted" Margin="8,6" TextWrapping="Wrap"
                    IsVisible="{Binding PeopleHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
     </ScrollViewer>
-    <StackPanel Spacing="6" IsVisible="{Binding HasTags}">
-      <TextBlock Text="{l:T tags.title}" Classes="section" Margin="4,4,0,0" />
-      <ScrollViewer MaxHeight="112" HorizontalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding TagFilters}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:TagFilter">
-              <Button Classes="tag" Classes.active="{Binding IsActive}" Command="{Binding PickCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Count}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </StackPanel>
-  </StackPanel>
+
+    <TextBlock Grid.Row="5" Text="{l:T tags.title}" Classes="heading" Margin="14,8,14,6" IsVisible="{Binding HasTags}" />
+    <ScrollViewer Grid.Row="6" MaxHeight="90" Margin="12,0,6,2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasTags}">
+      <ItemsControl ItemsSource="{Binding TagFilters}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:TagFilter">
+            <Button Classes="tag compact" Classes.active="{Binding IsActive}" Command="{Binding PickCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Count}" Classes="mono" FontSize="11" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+    <Border Grid.Row="7" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,10" Margin="0,4,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="MatchText" Text="{Binding MatchLabel}" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="PanelClear" Classes="ghost foot" Content="{l:T list_filter.clear}" Command="{Binding ClearListFilterCommand}" />
+        <Button Grid.Column="2" x:Name="PanelDone" Classes="primary foot" Content="{l:T list_filter.done}" Click="OnDone" />
+      </Grid>
+    </Border>
+  </Grid>
 </UserControl>
