@@ -96,7 +96,9 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<StatusCheck>>([new("check.mic", CheckLevel.Ok, "check.value", ["Headset"]), new("check.gpu", CheckLevel.Warning, "check.gpu.none", [])]);
     public Task RenameRecordingAsync(string d, string n, CancellationToken ct = default) { Calls.Add("rename " + n); return Task.CompletedTask; }
-    public Task SetTagsAsync(string d, IReadOnlyList<string> t, CancellationToken ct = default) { Calls.Add("tags " + string.Join(",", t)); return Task.CompletedTask; }
+    public Task SetTagsAsync(string d, IReadOnlyList<string> t, CancellationToken ct = default) { Calls.Add("tags " + string.Join(",", t)); Tagged.Add((d, t)); return Task.CompletedTask; }
+    public List<(string Directory, IReadOnlyList<string> Tags)> Tagged = [];
+    public List<string> Deleted = [];
     public Exception? MoveError;
     public int MoveFails;
 
@@ -143,7 +145,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
 
     public Exception? DeleteError;
     public DeleteResult Deletion = new([], []);
-    public Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); return DeleteError is { } e ? Task.FromException<DeleteResult>(e) : Task.FromResult(Deletion); }
+    public Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); Deleted.AddRange(d); return DeleteError is { } e ? Task.FromException<DeleteResult>(e) : Task.FromResult(Deletion); }
     public Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-permanently " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(new DeleteResult([], [])); }
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);
     public Exception? SaveFails;

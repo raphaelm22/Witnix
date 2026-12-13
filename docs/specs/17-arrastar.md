@@ -1,6 +1,6 @@
 ---
 title: Arrastar gravações para pastas
-status: in-review
+status: done
 plan: docs/specs/plan.md#17
 ---
 

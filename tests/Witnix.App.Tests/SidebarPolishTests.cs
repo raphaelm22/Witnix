@@ -314,6 +314,23 @@ public class SidebarPolishTests : IDisposable
     });
 
     [Fact]
+    public Task A_menu_row_keeps_clear_of_both_sides_of_its_menu() => Ui(async () =>
+    {
+        Make(1, null, "um");
+        var (window, _, _) = await OpenAsync();
+        var row = window.GetVisualDescendants().OfType<Border>().First(b => b.ContextMenu is not null && b.IsEffectivelyVisible);
+        var menu = row.ContextMenu!;
+        menu.Open(row);
+        Run();
+        var item = menu.GetVisualDescendants().OfType<MenuItem>().First(i => i.IsEffectivelyVisible);
+        var left = item.TranslatePoint(default, menu)!.Value.X;
+        Assert.True(left >= 4, $"left {left}");
+        Assert.True(menu.Bounds.Width - left - item.Bounds.Width >= 4, $"right {menu.Bounds.Width - left - item.Bounds.Width}");
+        menu.Close();
+        window.Close();
+    });
+
+    [Fact]
     public Task The_counts_say_what_they_count() => Ui(async () =>
     {
         Make(1, "Clientes/Acme", "um", "dois");

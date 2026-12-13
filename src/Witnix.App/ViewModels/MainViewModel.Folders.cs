@@ -59,7 +59,7 @@ public sealed partial class MainViewModel
     public ObservableCollection<ListEntry> TreeRows { get; } = [];
     public ObservableCollection<ListEntry> LooseRows { get; } = [];
 
-    /// The recordings selected in the panes: only ones in sight.
+    /// The recordings selected in the list, or in the two panes: only ones in sight.
     public IReadOnlyList<RecordingItem> Marked { get; private set; } = [];
 
     /// The rows are changing: what the lists say of their selection meanwhile is not the user's.
@@ -70,17 +70,6 @@ public sealed partial class MainViewModel
 
     /// A folder just made is to be scrolled to.
     public event Action<FolderRow>? FolderRevealRequested;
-
-    /// The timeline's list is bound to this: while the folders show, its rows are gone and it
-    /// must not take the selection with them.
-    public RecordingItem? TimelineItem
-    {
-        get => FoldersView ? null : SelectedItem;
-        set
-        {
-            if (!FoldersView && !rebuilding) SelectedItem = value;
-        }
-    }
 
     // while the app is open
     readonly HashSet<FolderPath> expanded = [];
@@ -120,13 +109,13 @@ public sealed partial class MainViewModel
         if (FoldersView != folders)
         {
             ClearSearch();
+            EndBatch();
             var keep = SelectedItem;
             rebuilding = true; // the lists let go of rows that are about to be replaced
             FoldersView = folders;
             rebuilding = false;
             ShowRows();
             SelectedItem = keep;
-            OnPropertyChanged(nameof(TimelineItem));
             Reveal();
         }
         return SaveViewAsync();
@@ -184,9 +173,11 @@ public sealed partial class MainViewModel
         ShowRows();
     }
 
-    /// The user's selection in the panes.
-    public void Select(IReadOnlyList<RecordingItem> items)
+    /// The user's selection in a list. Extending (Ctrl, Shift) keeps picking several; a plain
+    /// gesture starts over.
+    public void Select(IReadOnlyList<RecordingItem> items, bool extend = false)
     {
+        picking = extend && items.Count > 0;
         SetMarked(items);
         // none left (a Ctrl+click took the last one out): the open one stays open
         if (items.Count > 0 && (SelectedItem is null || !items.Contains(SelectedItem))) SelectedItem = items[0];
@@ -204,13 +195,14 @@ public sealed partial class MainViewModel
     void Reveal()
     {
         if (SelectedItem is not { } item) return;
+        picking = false;
         if (FoldersView)
         {
             Expand(item.Folder);
             ShowRows();
-            SetMarked([item]);
             _ = SaveViewAsync();
         }
+        SetMarked([item]);
         RevealRequested?.Invoke();
     }
 
@@ -301,24 +293,25 @@ public sealed partial class MainViewModel
     /// Drops from the selection what is no longer in sight; the open recording, when it is, is in it.
     void Mark()
     {
-        if (!FoldersView)
-        {
-            SetMarked([]);
-            return;
-        }
         var shown = Shown();
         var kept = Marked.Where(shown.Contains).ToList();
-        if (kept.Count == 0 && SelectedItem is { } open && shown.Contains(open)) kept.Add(open);
+        if (kept.Count == 0)
+        {
+            picking = false;
+            if (SelectedItem is { } open && shown.Contains(open)) kept.Add(open);
+        }
         SetMarked(kept);
     }
 
-    HashSet<RecordingItem> Shown() =>
-        (FoldersPaneOpen ? TreeRows : []).Concat(LoosePaneOpen ? LooseRows : []).OfType<RecordingItem>().ToHashSet();
+    HashSet<RecordingItem> Shown() => (FoldersView
+        ? (FoldersPaneOpen ? TreeRows : []).Concat(LoosePaneOpen ? LooseRows : [])
+        : Entries).OfType<RecordingItem>().ToHashSet();
 
     // said even when the same: the lists may have dropped it while their rows changed
     void SetMarked(IReadOnlyList<RecordingItem> items)
     {
         Marked = items;
+        ShowBatch();
         OnPropertyChanged(nameof(Marked));
     }
 }

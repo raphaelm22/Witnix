@@ -23,6 +23,7 @@ public sealed partial class SidebarView : UserControl
         foreach (var list in (ListBox[])[RecordingsList, TreeList, LooseList])
         {
             list.AddHandler(KeyDownEvent, OnListNavigation, RoutingStrategies.Tunnel);
+            list.AddHandler(ContextRequestedEvent, OnRowMenuRequested, RoutingStrategies.Tunnel);
             list.AddHandler(ContextRequestedEvent, OnKeyboardMenu);
         }
         WatchPanes();
@@ -59,15 +60,17 @@ public sealed partial class SidebarView : UserControl
 
     // Ctrl is held: what is selected in the other pane stays
     bool extending;
+    // Ctrl or Shift: several are being selected
+    bool several;
     bool reflecting;
     MainViewModel? watched;
 
     void WatchPanes()
     {
-        foreach (var list in (ListBox[])[TreeList, LooseList])
+        foreach (var list in Lists)
         {
-            list.AddHandler(PointerPressedEvent, (_, e) => extending = e.KeyModifiers.HasFlag(KeyModifiers.Control), RoutingStrategies.Tunnel);
-            list.AddHandler(KeyDownEvent, (_, e) => extending = e.KeyModifiers.HasFlag(KeyModifiers.Control), RoutingStrategies.Tunnel);
+            list.AddHandler(PointerPressedEvent, (_, e) => Held(e.KeyModifiers), RoutingStrategies.Tunnel);
+            list.AddHandler(KeyDownEvent, (_, e) => Held(e.KeyModifiers), RoutingStrategies.Tunnel);
             list.AddHandler(PointerPressedEvent, OnPaneClicked, RoutingStrategies.Bubble, handledEventsToo: true);
             list.SelectionChanged += OnPaneSelection;
         }
@@ -240,11 +243,20 @@ public sealed partial class SidebarView : UserControl
         Split(Math.Clamp(vm.FoldersSplit + step * SplitStep, min, 1 - min));
     }
 
+    ListBox[] Lists => [RecordingsList, TreeList, LooseList];
+
+    void Held(KeyModifiers modifiers)
+    {
+        extending = modifiers.HasFlag(KeyModifiers.Control);
+        several = extending || modifiers.HasFlag(KeyModifiers.Shift);
+    }
+
     void OnPaneSelection(object? sender, SelectionChangedEventArgs e)
     {
-        if (reflecting || Vm is not { FoldersView: true, Rebuilding: false } vm || sender is not ListBox list || !ReferenceEquals(e.Source, list)) return;
-        var other = list == TreeList ? vm.LooseRows : vm.TreeRows;
-        vm.Select([.. list.SelectedItems!.OfType<RecordingItem>(), .. extending ? vm.Marked.Where(other.Contains) : []]);
+        if (reflecting || Vm is not { Rebuilding: false } vm || sender is not ListBox list || !ReferenceEquals(e.Source, list)
+            || vm.FoldersView == (list == RecordingsList)) return;
+        var other = list == TreeList ? vm.LooseRows : list == LooseList ? vm.TreeRows : null;
+        vm.Select([.. list.SelectedItems!.OfType<RecordingItem>(), .. extending && other is not null ? vm.Marked.Where(other.Contains) : []], several);
     }
 
     /// A plain click selects only that row, also one its list had selected already (and so says
@@ -263,15 +275,50 @@ public sealed partial class SidebarView : UserControl
     {
         if (Vm is not { } vm) return;
         reflecting = true;
-        foreach (var list in (ListBox[])[TreeList, LooseList])
+        foreach (var list in Lists)
         {
+            list.Classes.Set("selecting", vm.BatchActive);
             if (list.ItemsSource is not IList<ListEntry> rows || list.SelectedItems is not { } selected) continue;
             var wanted = vm.Marked.Where(rows.Contains).ToList();
-            if (selected.Count == wanted.Count && wanted.All(selected.Contains)) continue;
-            selected.Clear();
-            foreach (var item in wanted) selected.Add(item);
+            // only the difference: emptying it first would scroll the list to what comes back
+            foreach (var item in selected.Cast<object>().Where(i => !wanted.Contains(i)).ToList()) selected.Remove(item);
+            foreach (var item in wanted.Where(i => !selected.Contains(i))) selected.Add(item);
         }
         reflecting = false;
+    }
+
+    void OnCheck(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: RecordingItem item } box || Vm is not { } vm) return;
+        vm.ToggleChecked(item);
+        // Shift+click goes on from here
+        if (box.FindAncestorOfType<ListBoxItem>() is { } row && box.FindAncestorOfType<ListBox>() is { } list)
+        {
+            row.Focus(NavigationMethod.Pointer);
+            list.Selection.AnchorIndex = list.IndexFromContainer(row);
+        }
+    }
+
+    void OnBatchCancel(object? sender, RoutedEventArgs e) => Vm?.EndBatch();
+
+    async void OnBatchMove(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null && Vm is { } vm && await window.MoveAsync(vm.Marked)) vm.EndBatch();
+    }
+
+    async void OnBatchTag(object? sender, RoutedEventArgs e)
+    {
+        if (window is null || Vm is not { Marked.Count: > 0 } vm) return;
+        var items = vm.Marked;
+        var dialog = new TagWindow(items, [.. vm.TagFilters.Select(t => t.Name)]);
+        if (await dialog.ShowDialog<string?>(window) is not { } tag) return;
+        await vm.AddTagAsync(items, tag);
+        vm.EndBatch();
+    }
+
+    async void OnBatchDelete(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null && Vm is { } vm) await window.DeleteAsync(vm.Marked);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -292,8 +339,8 @@ public sealed partial class SidebarView : UserControl
     void OnRecordingsKey(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Delete || (e.Source as Control)?.DataContext is HeadingEntry) return;
-        // in the panes only what is in sight: the open recording may be folded away
-        if (Vm is { FoldersView: true, Marked.Count: 0 }) return;
+        // only what is selected in sight: the open recording may be folded away
+        if (Vm is { Marked.Count: 0 }) return;
         _ = window?.DeleteSelectedAsync();
     }
 
@@ -302,6 +349,12 @@ public sealed partial class SidebarView : UserControl
     {
         if (sender is not ListBox { ItemsSource: IList<ListEntry> rows } list
             || Vm is not { } vm || e.KeyModifiers != KeyModifiers.None || (e.Source as Control)?.DataContext is not ListEntry entry) return;
+        if (e.Key == Key.Space && entry is RecordingItem spaced && e.Source is ListBoxItem)
+        {
+            vm.ToggleChecked(spaced);
+            e.Handled = true;
+            return;
+        }
         var heading = entry as HeadingEntry;
         if (heading is not null && e.Key is Key.Left or Key.Right)
         {
@@ -314,10 +367,11 @@ public sealed partial class SidebarView : UserControl
         var at = rows.IndexOf(entry) + step;
         while (at >= 0 && at < rows.Count && rows[at] is NoteRow) at += step;
         var next = rows.ElementAtOrDefault(at);
-        // from row to row the list does it
-        if (next is null || (heading is null && next is RecordingItem && at == rows.IndexOf(entry) + step)) return;
+        // from row to row the list does it, except while several are picked: the arrows then
+        // only walk, so that what is checked stays
+        if (next is null || (!vm.BatchActive && heading is null && next is RecordingItem && at == rows.IndexOf(entry) + step)) return;
         e.Handled = true;
-        if (next is RecordingItem item)
+        if (next is RecordingItem item && !vm.BatchActive)
         {
             if (vm.FoldersView)
             {
@@ -364,11 +418,8 @@ public sealed partial class SidebarView : UserControl
 
     void OnMore(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: RecordingItem item } button || Vm is not { } vm) return;
-        // as the right click: a row outside the selection is selected, one of several keeps them
-        var selected = vm.FoldersView ? vm.Marked.Contains(item) : RecordingsList.SelectedItems?.Contains(item) == true;
-        if (!selected && vm.FoldersView) vm.Select([item]);
-        else if (!selected) vm.SelectedItem = item;
+        if (sender is not Button button) return;
+        // the menu's opening sorts out the selection
         button.FindAncestorOfType<Border>()?.RaiseEvent(new ContextRequestedEventArgs());
     }
 
@@ -397,17 +448,28 @@ public sealed partial class SidebarView : UserControl
     // these act on the selected recording like the "..." menu of its page
     void OnRename(object? sender, RoutedEventArgs e) => window?.Rename();
 
-    /// With several recordings selected, only what works on all of them (move, delete).
+    /// The menu is about its row: one outside the selection takes its place, and a single one
+    /// is opened, as most of the menu acts on the open recording.
+    void OnRowMenuRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (e.Source is not Control { DataContext: RecordingItem row } source || source is ListBoxItem || Vm is not { } vm) return;
+        if (!vm.Marked.Contains(row)) vm.Select([row]);
+        else if (vm.Marked.Count == 1) vm.SelectedItem = row;
+    }
+
+    /// With several recordings selected, only what works on all of them (move, delete), saying
+    /// how many.
     void OnRecordMenuOpening(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (sender is not ContextMenu menu) return;
-        var rec = Vm?.Selected;
-        var several = window?.SelectedRecordings().Count > 1;
+        if (sender is not ContextMenu menu || Vm is not { } vm) return;
+        var rec = vm.Selected;
+        var count = vm.Marked.Count;
         foreach (var item in menu.Items.OfType<MenuItem>())
         {
-            var header = item.Header as string;
-            item.IsEnabled = header == Tr.Get("recording.delete") || header == Tr.Get("folder.move")
-                || (rec is not null && !several && (header != Tr.Get("recording.reprocess") || !rec.IsOpen));
+            var all = item.Name is "MenuMove" or "MenuDelete";
+            item.IsEnabled = all || (rec is not null && count <= 1 && (item.Name != "MenuReprocess" || !rec.IsOpen));
+            if (item.Name == "MenuMove") item.Header = count > 1 ? Tr.Format("batch.menu.move", count) : Tr.Get("folder.move");
+            if (item.Name == "MenuDelete") item.Header = count > 1 ? Tr.Format("batch.menu.delete", count) : Tr.Get("recording.delete");
         }
     }
 

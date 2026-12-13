@@ -184,6 +184,32 @@
     <Style Selector="ListBox.recordings ListBoxItem:selected Button.more">
       <Setter Property="Background" Value="{DynamicResource Selection}" />
     </Style>
+    <!-- the row's check box: under the pointer, and on every row while several are selected -->
+    <Style Selector="ListBox.recordings CheckBox.check">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="-2,0,8,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.recordings ListBoxItem:pointerover CheckBox.check">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.recordings.selecting CheckBox.check">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.recordings.selecting ListBoxItem:selected Border.row">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="11,6" />
+    </Style>
+    <Style Selector="Button.batch">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="4,6" />
+    </Style>
     <!-- date headings: a quiet line that folds its day away -->
     <Style Selector="ListBox.recordings Button.group">
       <Setter Property="Background" Value="{DynamicResource Clear}" />
@@ -1369,7 +1395,7 @@
             Margin="0,0,0,20" Padding="16,6,6,6" IsVisible="{Binding MoveNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
       <StackPanel Orientation="Horizontal" Spacing="12">
         <TextBlock Text="{Binding MoveNotice}" Foreground="{DynamicResource Canvas}" FontSize="13" VerticalAlignment="Center" MaxWidth="420" TextTrimming="CharacterEllipsis" />
-        <Button x:Name="UndoMoveButton" Classes="notice" Content="{l:T folder.undo}" FontWeight="Bold" Command="{Binding UndoMoveCommand}" />
+        <Button x:Name="UndoMoveButton" Classes="notice" Content="{l:T folder.undo}" FontWeight="Bold" Command="{Binding UndoMoveCommand}" IsVisible="{Binding CanUndoMove}" />
         <Button Classes="notice" Command="{Binding DismissMoveNoticeCommand}" ToolTip.Tip="{l:T folder.notice.close}">
           <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
         </Button>

@@ -21,14 +21,18 @@ public sealed partial class MoveViewModel : ObservableObject
 {
     readonly IReadOnlyList<FolderPath> folders;
 
-    public MoveViewModel(IReadOnlyList<FolderPath> folders, int count)
+    public MoveViewModel(IReadOnlyList<FolderPath> folders, int count, string? names = null)
     {
         this.folders = folders;
+        Names = names;
         Title = Tr.Plural("folder.move.title", count);
         Filter();
     }
 
     public string Title { get; }
+
+    /// Which recordings will move.
+    public string? Names { get; }
     public ObservableCollection<FolderOption> Options { get; } = [];
 
     [ObservableProperty] public partial string Query { get; set; } = "";

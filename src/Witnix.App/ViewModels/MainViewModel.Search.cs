@@ -96,6 +96,7 @@ public sealed partial class MainViewModel
         Searching = true;
         NothingFound = false;
         SearchStatus = Tr.Get(semantic ? "search.searching_meaning" : "search.searching");
+        EndBatch();
         ShowingResults = true;
         try
         {

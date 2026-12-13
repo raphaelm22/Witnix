@@ -39,7 +39,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     public bool ShowingAll => ActiveTag is null;
     public bool HasTags => TagFilters.Count > 0;
-    public string ListTitle => ActiveTag is { } t ? "#" + t : Tr.Get("list.title");
+    public string ListTitle => ActiveTag is { } t ? "#" + t : Tr.Get("nav.all");
     public string AllCount => Recordings.Count.ToString(Tr.Culture);
 
     /// The window is wide enough for the notes beside the conversation.
@@ -116,6 +116,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     DateTime? recordingStartedUtc;
     HostState? lastState;
+
+    /// The one being recorded now: the Host leaves it out of a delete.
+    public bool IsBeingRecorded(RecordingItem item) =>
+        string.Equals(item.Directory, lastState?.RecordingDirectory, StringComparison.OrdinalIgnoreCase);
     List<string> knownNames = [];
 
     public MainViewModel(IHostApi host, Action<Action> post, IAudioPlayer? player)
@@ -428,10 +432,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     partial void OnSelectedItemChanged(RecordingItem? value)
     {
-        OnPropertyChanged(nameof(TimelineItem));
         if (rebuilding) return;
-        // chosen from outside the panes: it takes the place of what was selected in them
-        if (FoldersView && (value is null || !Marked.Contains(value))) SetMarked(value is not null && Shown().Contains(value) ? [value] : []);
+        // chosen from outside the lists: it takes the place of what was selected in them
+        if (value is null || !Marked.Contains(value))
+        {
+            picking = false;
+            SetMarked(value is not null && Shown().Contains(value) ? [value] : []);
+        }
         // the row left behind is hidden again, once the list is done with this selection
         if (value is not null && collapsed.Count > 0 && !FoldersView) post(RebuildEntries);
         // the same recording (the list was reloaded): the open view keeps what is being typed
@@ -501,6 +508,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             return;
         }
         UpdateQueueStatus();
+        if (BatchActive) ShowBatch(); // the bar names them
         var moved = !Equals(folder, item.Folder);
         // a selected recording that moved is followed to where it went
         if (moved && marked) Expand(item.Folder);
@@ -1025,9 +1033,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     async Task<DeleteResult?> RunDeleteAsync(IReadOnlyList<RecordingItem> items,
         Func<IReadOnlyList<string>, CancellationToken, Task<DeleteResult>> delete)
     {
-        // the player keeps the audio file open; Windows will not delete a folder with a file in use
-        Selected?.Detach();
-        player?.Release();
+        // the player keeps the audio file open; Windows will not delete a folder with a file in use.
+        // The open recording is left as it is when it is not one of these
+        if (Selected is { } open && items.Any(i => string.Equals(i.Directory, open.Folder.Directory, StringComparison.OrdinalIgnoreCase)))
+        {
+            open.Detach();
+            player?.Release();
+        }
         try
         {
             var result = await delete(items.Select(i => i.Directory).ToList(), default);
@@ -1058,12 +1070,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [ObservableProperty] public partial string? MoveNotice { get; set; }
 
     FolderChange? lastMove;
+    public bool CanUndoMove => lastMove is not null;
     CancellationTokenSource? moveNoticeCts;
 
     /// How long the notice stays; tests shorten it.
     internal TimeSpan NoticeTime = TimeSpan.FromSeconds(8);
 
-    public async Task MoveAsync(IReadOnlyList<RecordingItem> items, FolderPath? folder)
+    /// False when nothing moved.
+    public async Task<bool> MoveAsync(IReadOnlyList<RecordingItem> items, FolderPath? folder)
     {
         FolderChange change;
         try
@@ -1073,14 +1087,22 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Error = Tr.Format("error.move", e.Message);
-            return;
+            return false;
         }
         if (change.Failed > 0) Error = Tr.Plural("error.move_some", change.Failed);
-        if (change.Moved.Count == 0) return;
+        if (change.Moved.Count == 0) return false;
         if (FoldersView) RebuildEntries(); // the list of folders may have a new one
         lastMove = change;
         var name = FolderPath.Parse(change.Folder)?.Name ?? Tr.Get("folder.none");
-        MoveNotice = Tr.Format(change.Moved.Count == 1 ? "folder.moved.one" : "folder.moved.other", change.Moved.Count, name);
+        Notify(Tr.Format(change.Moved.Count == 1 ? "folder.moved.one" : "folder.moved.other", change.Moved.Count, name));
+        return true;
+    }
+
+    /// What was just done, at the bottom of the window for a while.
+    void Notify(string text)
+    {
+        MoveNotice = text;
+        OnPropertyChanged(nameof(CanUndoMove));
         moveNoticeCts?.Cancel();
         var cts = moveNoticeCts = new CancellationTokenSource();
         _ = Task.Delay(NoticeTime, cts.Token).ContinueWith(_ => post(() =>
