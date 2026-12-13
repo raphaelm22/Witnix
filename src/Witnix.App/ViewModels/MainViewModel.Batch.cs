@@ -96,7 +96,6 @@ public sealed partial class MainViewModel
         }
         if (failed > 0) Error = Tr.Plural("error.tag_some", failed);
         if (added + had == 0) return;
-        lastMove = null; // the notice is no longer about a move: it offers no way back
         Notify(added == 0 ? Tr.Format("batch.tagged.none", clean)
             : Tr.Format(added == 1 ? "batch.tagged.one" : "batch.tagged.other", added, clean));
     }

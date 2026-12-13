@@ -112,6 +112,15 @@ sealed class HostService : IHostApi, IDisposable
     public Task<string> CreateFolderAsync(string folder, CancellationToken ct = default) =>
         Task.Run(() => core.CreateFolder(folder), ct);
 
+    public Task<FolderTreeChange> RelocateFolderAsync(string folder, string destination, bool merge, CancellationToken ct = default) =>
+        Task.Run(() => core.RelocateFolder(folder, destination, merge), ct);
+
+    public Task<FolderTreeChange> RemoveFolderAsync(string folder, CancellationToken ct = default) =>
+        Task.Run(() => core.RemoveFolder(folder), ct);
+
+    public Task<int> UndoFolderChangeAsync(FolderTreeChange change, CancellationToken ct = default) =>
+        Task.Run(() => core.UndoFolderChange(change), ct);
+
     public Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
         Task.Run(() => core.Delete(recordingDirectories), ct);
 

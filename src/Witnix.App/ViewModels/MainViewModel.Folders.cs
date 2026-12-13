@@ -110,6 +110,7 @@ public sealed partial class MainViewModel
         {
             ClearSearch();
             EndBatch();
+            CancelRename();
             var keep = SelectedItem;
             rebuilding = true; // the lists let go of rows that are about to be replaced
             FoldersView = folders;
@@ -169,6 +170,7 @@ public sealed partial class MainViewModel
     [RelayCommand]
     void ToggleFolder(FolderRow row)
     {
+        CancelRename();
         if (!expanded.Remove(row.Path)) expanded.Add(row.Path);
         ShowRows();
     }

@@ -42,6 +42,12 @@ public sealed partial class FolderRow(FolderPath path) : HeadingEntry
     [ObservableProperty] public partial string CountTip { get; set; } = "";
     /// A drag is over it and would drop there.
     [ObservableProperty] public partial bool IsDropTarget { get; set; }
+
+    /// Its name being typed over, in the row.
+    [ObservableProperty] public partial bool IsEditing { get; set; }
+    [ObservableProperty] public partial string Draft { get; set; } = "";
+    [ObservableProperty] public partial string? EditError { get; set; }
+    public bool CanHaveSubfolder => Path.Segments.Count < FolderPath.MaxDepth;
 }
 
 /// A line of the tree that only says something: an empty folder.

@@ -29,6 +29,21 @@ public sealed partial class MoveViewModel : ObservableObject
         Filter();
     }
 
+    // a folder is being moved: the destinations are the ones it can go to, none is made
+    readonly bool movingFolder;
+    readonly bool top;
+
+    /// Where a folder goes (null among the targets: the top), each by its whole path.
+    public MoveViewModel(FolderPath moving, IReadOnlyList<FolderPath?> targets, string contents)
+    {
+        movingFolder = true;
+        top = targets.Contains(null);
+        folders = [.. targets.OfType<FolderPath>()];
+        Names = contents;
+        Title = Tr.Format("folder.move.folder.title", moving.Display);
+        Filter();
+    }
+
     public string Title { get; }
 
     /// Which recordings will move.
@@ -54,13 +69,18 @@ public sealed partial class MoveViewModel : ObservableObject
     void Filter()
     {
         var query = (Query ?? "").Trim();
-        var typed = FolderPath.TryCreate(query);
-        var none = Tr.Get("folder.none");
+        var typed = movingFolder ? null : FolderPath.TryCreate(query);
+        var none = Tr.Get(movingFolder ? "folder.top" : "folder.none");
         Options.Clear();
-        if (Matches(none)) Options.Add(new(null, none, "", false, 0));
+        if ((!movingFolder || top) && Matches(none)) Options.Add(new(null, none, "", false, 0));
         foreach (var folder in folders)
         {
             if (!folder.Equals(typed) && !Matches(folder.ToString())) continue;
+            if (movingFolder)
+            {
+                Options.Add(new(folder, folder.Display, "", false, 0));
+                continue;
+            }
             // the tree while browsing; a flat list saying the parent while searching
             var parents = string.Join(" › ", folder.Segments.SkipLast(1));
             Options.Add(query.Length == 0
@@ -74,8 +94,8 @@ public sealed partial class MoveViewModel : ObservableObject
             Options.Add(new(made, Tr.Format("folder.create", made), "", true, 0));
         }
         // with something typed, Enter never takes the recording out of its folder by matching "No folder"
-        Selected = existing ?? Options.FirstOrDefault(o => query.Length == 0 || !o.IsNone);
-        Hint = Options.Count == 0 ? Tr.Get("folder.invalid") : null;
+        Selected = existing ?? Options.FirstOrDefault(o => movingFolder || query.Length == 0 || !o.IsNone);
+        Hint = Options.Count == 0 ? Tr.Get(movingFolder ? "folder.move.nowhere" : "folder.invalid") : null;
 
         bool Matches(string text) => Tr.Culture.CompareInfo.IndexOf(text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
     }

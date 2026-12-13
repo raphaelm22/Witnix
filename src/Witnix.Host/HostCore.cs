@@ -11,7 +11,7 @@ namespace Witnix.Host;
 
 /// What every UI connection shares: settings, the recording session, the job queue and the
 /// state the UI shows. The Host is the only writer of recording folders.
-sealed class HostCore
+sealed partial class HostCore
 {
     readonly CancellationTokenSource exit;
     readonly ISecretStore secrets;

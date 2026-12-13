@@ -7,7 +7,7 @@
         Title="{l:T folder.new}" Width="420" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <StackPanel Margin="16" Spacing="10">
-    <TextBlock Text="{l:T folder.new}" FontSize="14" FontWeight="SemiBold" />
+    <TextBlock x:Name="NewFolderHeading" Text="{Binding Heading}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" />
     <TextBox x:Name="NewFolderName" Text="{Binding Name}" PlaceholderText="{l:T folder.new.name}" />
     <TextBlock x:Name="NewFolderError" Text="{Binding Error}" Classes="muted" TextWrapping="Wrap"
                IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />

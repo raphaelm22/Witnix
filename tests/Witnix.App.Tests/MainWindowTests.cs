@@ -124,6 +124,61 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.FromResult(folder);
     }
 
+    /// What the next rename, move or removal answers instead of doing it.
+    public Queue<FolderTreeChange> TreeAnswers = new();
+
+    public Task<FolderTreeChange> RelocateFolderAsync(string folder, string destination, bool merge, CancellationToken ct = default)
+    {
+        Calls.Add($"relocate {folder} > {destination}{(merge ? " merge" : "")}");
+        if (FolderError is { } e) return Task.FromException<FolderTreeChange>(e);
+        if (TreeAnswers.TryDequeue(out var answer)) return Task.FromResult(answer);
+        var (from, to) = (FolderPath.Parse(folder)!, FolderPath.Parse(destination)!);
+        if (!merge && !from.Equals(to) && AllFolders().Contains(to)) return Task.FromResult(new FolderTreeChange(FolderOutcome.Exists, [], [], []));
+        return Task.FromResult(Reshape(from, to));
+    }
+
+    public Task<FolderTreeChange> RemoveFolderAsync(string folder, CancellationToken ct = default)
+    {
+        Calls.Add("remove " + folder);
+        if (TreeAnswers.TryDequeue(out var answer)) return Task.FromResult(answer);
+        var from = FolderPath.Parse(folder)!;
+        return Task.FromResult(Reshape(from, from.Parent));
+    }
+
+    public Task<int> UndoFolderChangeAsync(FolderTreeChange change, CancellationToken ct = default)
+    {
+        Calls.Add("undo-folder");
+        foreach (var m in change.Moved) SetFolder(m.RecordingDirectory, m.PreviousFolder);
+        ListFolders(Listed().Except(change.AddedFolders).Concat(change.RemovedFolders));
+        return Task.FromResult(0);
+    }
+
+    IEnumerable<string> Listed() => (FolderList.TryRead(Settings.Output.Directory) ?? []).Select(f => f.ToString());
+
+    IEnumerable<FolderPath> AllFolders() => FolderPath.Union(Listed().Select(f => FolderPath.Parse(f)!),
+        Directory.GetDirectories(Settings.Output.Directory, RecordingFolder.Prefix + "*")
+            .Select(d => new RecordingFolder(d).ReadMetadata()?.Folder).OfType<FolderPath>());
+
+    void ListFolders(IEnumerable<string> folders) => File.WriteAllText(Path.Combine(Settings.Output.Directory, FolderList.FileName),
+        $$"""{"folders":{{System.Text.Json.JsonSerializer.Serialize(folders.Distinct())}}}""");
+
+    /// As the Host, roughly: the prefix is rewritten in the recordings and in the list.
+    FolderTreeChange Reshape(FolderPath from, FolderPath? to)
+    {
+        var before = Listed().ToList();
+        var after = before.Select(f => FolderPath.Parse(f)!).Select(f => f.IsIn(from) ? f.Rebase(from, to).Path : f)
+            .Append(to).Append(from.Parent).OfType<FolderPath>().Select(f => f.ToString()).Distinct().ToList();
+        ListFolders(after);
+        var moved = new List<FolderTreeMove>();
+        foreach (var dir in Directory.GetDirectories(Settings.Output.Directory, RecordingFolder.Prefix + "*"))
+        {
+            if (new RecordingFolder(dir).ReadMetadata()?.Folder is not { } folder || !folder.IsIn(from)) continue;
+            var target = folder.Rebase(from, to).Path?.ToString();
+            moved.Add(new FolderTreeMove(dir, SetFolder(dir, target), target));
+        }
+        return new FolderTreeChange(FolderOutcome.Done, moved, [.. after.Except(before)], [.. before.Except(after)]);
+    }
+
     public Task<int> UndoMoveAsync(FolderChange change, CancellationToken ct = default)
     {
         Calls.Add($"undo {change.Folder ?? "-"}");

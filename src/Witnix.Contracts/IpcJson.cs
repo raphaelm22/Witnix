@@ -13,6 +13,7 @@ namespace Witnix.Contracts;
 [JsonSerializable(typeof(HostHello))]
 [JsonSerializable(typeof(HostState))]
 [JsonSerializable(typeof(FolderChange))]
+[JsonSerializable(typeof(FolderTreeChange))]
 [JsonSerializable(typeof(DeleteResult))]
 [JsonSerializable(typeof(AudioDevices))]
 [JsonSerializable(typeof(IReadOnlyList<AudioAppInfo>))]

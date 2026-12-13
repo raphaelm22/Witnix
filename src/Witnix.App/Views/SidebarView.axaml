@@ -63,7 +63,18 @@
 
     <DataTemplate DataType="vm:FolderRow">
       <Border Background="Transparent" Padding="12,0" PointerPressed="OnGroupPressed" PointerReleased="OnGroupReleased">
-        <Button Classes="folder" Classes.collapsed="{Binding IsCollapsed}" Classes.droptarget="{Binding IsDropTarget}" Click="OnFolder" ToolTip.Tip="{Binding Tip}">
+        <Panel>
+        <Button Classes="folder" Classes.collapsed="{Binding IsCollapsed}" Classes.droptarget="{Binding IsDropTarget}" Click="OnFolder" ToolTip.Tip="{Binding Tip}"
+                IsVisible="{Binding !IsEditing}">
+          <Button.ContextMenu>
+            <ContextMenu>
+              <MenuItem x:Name="MenuSubfolder" Header="{l:T folder.menu.sub}" Click="OnNewSubfolder" IsEnabled="{Binding CanHaveSubfolder}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.plus}" /></MenuItem.Icon></MenuItem>
+              <MenuItem x:Name="MenuRenameFolder" Header="{l:T recording.rename}" InputGesture="F2" Click="OnRenameFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.edit}" /></MenuItem.Icon></MenuItem>
+              <MenuItem x:Name="MenuMoveFolder" Header="{l:T folder.menu.move}" Click="OnMoveFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.arrow-right}" /></MenuItem.Icon></MenuItem>
+              <Separator />
+              <MenuItem x:Name="MenuDeleteFolder" Header="{l:T folder.menu.delete}" InputGesture="Delete" Click="OnDeleteFolder" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
+            </ContextMenu>
+          </Button.ContextMenu>
           <Grid ColumnDefinitions="13,16,*,Auto" ColumnSpacing="6">
             <v:IconView Classes="chevron" Width="13" Height="13" />
             <v:IconView Grid.Column="1" Data="{StaticResource Icon.folder}" Width="16" Height="16" />
@@ -71,6 +82,14 @@
             <TextBlock Grid.Column="3" x:Name="RowCount" Text="{Binding Count}" ToolTip.Tip="{Binding CountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
           </Grid>
         </Button>
+        <!-- renaming, in the row: what is wrong is said under it -->
+        <StackPanel Margin="29,2,4,4" Spacing="2" IsVisible="{Binding IsEditing}">
+          <TextBox x:Name="FolderName" Text="{Binding Draft}" FontSize="13" MinHeight="28" Padding="6,4" AutomationProperties.Name="{l:T folder.new.name}"
+                   KeyDown="OnRenameKey" LostFocus="OnRenameLostFocus" />
+          <TextBlock x:Name="FolderNameError" Text="{Binding EditError}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Danger}"
+                     IsVisible="{Binding EditError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+        </Panel>
       </Border>
     </DataTemplate>
     <DataTemplate DataType="vm:NoteRow">

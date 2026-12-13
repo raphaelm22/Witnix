@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Witnix.App.Localization;
 using Witnix.App.ViewModels;
+using Witnix.Core.Recordings;
 
 namespace Witnix.App.Views;
 
@@ -48,6 +49,81 @@ public sealed partial class SidebarView : UserControl
     }, DispatcherPriority.Background);
 
     void ScrollToFolder(FolderRow row) => Dispatcher.UIThread.Post(() => TreeList.ScrollIntoView(row), DispatcherPriority.Background);
+
+    // posted: after a menu gives the focus back to the row, and once the box is in sight
+    void EditFolder(FolderRow row) => Dispatcher.UIThread.Post(() =>
+    {
+        TreeList.ScrollIntoView(row);
+        TreeList.UpdateLayout();
+        if (TreeList.ContainerFromItem(row)?.FindDescendantOfType<TextBox>() is not { } box) return;
+        box.Focus();
+        box.SelectAll();
+    }, DispatcherPriority.Background);
+
+    void FocusFolder(FolderRow row) => Dispatcher.UIThread.Post(() =>
+    {
+        TreeList.ScrollIntoView(row);
+        TreeList.UpdateLayout();
+        TreeList.ContainerFromItem(row)?.FindDescendantOfType<Button>()?.Focus(NavigationMethod.Directional);
+    }, DispatcherPriority.Background);
+
+    void OnRenameKey(object? sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox { DataContext: FolderRow row } || Vm is not { } vm) return;
+        if (e.Key == Key.Enter) _ = vm.CommitRenameAsync(row);
+        else if (e.Key == Key.Escape)
+        {
+            vm.CancelRename();
+            FocusFolder(row);
+        }
+        else if (e.Key != Key.F2) return; // F2 would go to rename the open recording
+        e.Handled = true;
+    }
+
+    /// Leaving the box gives the rename up, never does it; its own menu is not leaving it.
+    void OnRenameLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBox box) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!box.IsFocused && box.ContextFlyout?.IsOpen != true && box.DataContext is FolderRow { IsEditing: true }) Vm?.CancelRename();
+        }, DispatcherPriority.Background);
+    }
+
+    static FolderRow? RowOf(object? sender) => (sender as Control)?.DataContext as FolderRow;
+
+    async void OnNewSubfolder(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null && Vm is { } vm && RowOf(sender) is { } row)
+            await new NewFolderWindow(new NewFolderViewModel(vm.CreateFolderAsync, row.Path)).ShowDialog(window);
+    }
+
+    void OnRenameFolder(object? sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) Vm?.BeginRename(row);
+    }
+
+    async void OnMoveFolder(object? sender, RoutedEventArgs e)
+    {
+        if (window is null || Vm is not { } vm || RowOf(sender) is not { } row) return;
+        var folder = row.Path; // the row may be another by the time the questions are answered
+        var picker = new MoveWindow(new MoveViewModel(folder, vm.MoveTargets(folder), vm.FolderContents(folder)));
+        if (await picker.ShowDialog<FolderOption?>(window) is not { } chosen) return;
+        var confirm = new ConfirmWindow(Tr.Get("folder.move.confirm.title"), vm.MoveFolderQuestion(folder, chosen.Destination), Tr.Get("folder.move.confirm.yes"));
+        if (await confirm.ShowDialog<bool>(window)) await vm.MoveFolderAsync(folder, chosen.Destination);
+    }
+
+    void OnDeleteFolder(object? sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) _ = DeleteFolderAsync(row.Path);
+    }
+
+    async Task DeleteFolderAsync(FolderPath folder)
+    {
+        if (window is null || Vm is not { } vm) return;
+        var confirm = new ConfirmWindow(Tr.Get("folder.delete.title"), vm.DeleteFolderQuestion(folder), Tr.Get("folder.menu.delete"));
+        if (await confirm.ShowDialog<bool>(window)) await vm.DeleteFolderAsync(folder);
+    }
 
     async void OnNewFolder(object? sender, RoutedEventArgs e)
     {
@@ -177,12 +253,16 @@ public sealed partial class SidebarView : UserControl
             watched.PropertyChanged -= OnVmChanged;
             watched.RevealRequested -= ScrollToSelected;
             watched.FolderRevealRequested -= ScrollToFolder;
+            watched.FolderEditRequested -= EditFolder;
+            watched.FolderFocusRequested -= FocusFolder;
         }
         watched = Vm;
         if (watched is null) return;
         watched.PropertyChanged += OnVmChanged;
         watched.RevealRequested += ScrollToSelected;
         watched.FolderRevealRequested += ScrollToFolder;
+        watched.FolderEditRequested += EditFolder;
+        watched.FolderFocusRequested += FocusFolder;
         LayoutPanes();
         // once the lists have their rows: the library may be in already
         Dispatcher.UIThread.Post(Reflect);
@@ -347,11 +427,19 @@ public sealed partial class SidebarView : UserControl
     /// The arrows stop at the headings and folders too; on one, left collapses it and right expands it.
     void OnListNavigation(object? sender, KeyEventArgs e)
     {
+        if (e.Source is TextBox) return; // a folder's name being typed: its keys are the box's
         if (sender is not ListBox { ItemsSource: IList<ListEntry> rows } list
             || Vm is not { } vm || e.KeyModifiers != KeyModifiers.None || (e.Source as Control)?.DataContext is not ListEntry entry) return;
         if (e.Key == Key.Space && entry is RecordingItem spaced && e.Source is ListBoxItem)
         {
             vm.ToggleChecked(spaced);
+            e.Handled = true;
+            return;
+        }
+        if (entry is FolderRow folder && e.Key is Key.F2 or Key.Delete)
+        {
+            if (e.Key == Key.F2) vm.BeginRename(folder);
+            else _ = DeleteFolderAsync(folder.Path);
             e.Handled = true;
             return;
         }
@@ -411,7 +499,11 @@ public sealed partial class SidebarView : UserControl
     /// The menu key is pressed on the list's item; the menu is the row's, inside it.
     void OnKeyboardMenu(object? sender, ContextRequestedEventArgs e)
     {
-        if (e.Source is not ListBoxItem item || item.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("row")) is not { } row) return;
+        if (e.Source is not ListBoxItem item) return;
+        Control? row = item.DataContext is FolderRow
+            ? item.GetVisualDescendants().OfType<Button>().FirstOrDefault()
+            : item.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Classes.Contains("row"));
+        if (row is null) return;
         row.RaiseEvent(new ContextRequestedEventArgs());
         e.Handled = true;
     }
