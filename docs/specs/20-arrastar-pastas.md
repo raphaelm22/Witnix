@@ -1,6 +1,6 @@
 ---
 title: Arrastar e soltar pastas
-status: review
+status: done
 plan: docs/specs/plan.md#20
 ---
 
