@@ -199,7 +199,7 @@
       <!-- by folder: the tree above, what is in no folder below, and a divider to share the room -->
       <Grid Grid.Row="2" x:Name="Panes" RowDefinitions="*,Auto,*" IsVisible="{Binding ShowingPanes}" Margin="0,8,0,0">
         <Grid RowDefinitions="Auto,*">
-          <Border Classes="panehead">
+          <Border x:Name="FoldersHead" Classes="panehead">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
             <Button x:Name="FoldersPaneTitle" Classes="pane" Classes.collapsed="{Binding !FoldersPaneOpen}" Command="{Binding ToggleFoldersPaneCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
