@@ -1,0 +1,126 @@
+# Creates the release tag v{version} at the current HEAD of main.
+# The only entry point the Repo Guardian can trigger (workflow_dispatch).
+# Building, signing and publishing stay 100% in release.yml, which runs on
+# the tag push. There is no sha/branch/ref input: the commit is always the
+# HEAD of main, read by this job when it runs.
+#
+# Secret: TAG_PUSH_TOKEN (fine-grained PAT, Witnix only, Contents: Read and
+# write). A tag created with the default GITHUB_TOKEN would not trigger
+# release.yml, hence the PAT. It is used only in the last step.
+name: create-tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versão sem o v: X.Y.Z ou X.Y.Z-beta.N"
+        required: true
+        type: string
+      beta:
+        description: "true se a versão tem o sufixo -beta.N"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: create-tag
+  cancel-in-progress: false
+
+jobs:
+  create-tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Only from main, even if someone dispatches it on another branch.
+    if: github.ref == 'refs/heads/main'
+    env:
+      # Inputs reach the shell only as environment variables, never as an expression inside run:.
+      VERSION: ${{ inputs.version }}
+      BETA: ${{ inputs.beta }}
+      REPO: ${{ github.repository }}
+      API: ${{ github.api_url }}
+    steps:
+      - name: Validar versão e coerência com beta
+        shell: bash
+        run: |
+          set -euo pipefail
+          num='(0|[1-9][0-9]{0,8})'
+          if [[ "$VERSION" =~ ^${num}\.${num}\.${num}$ ]]; then
+            has_suffix=false
+          elif [[ "$VERSION" =~ ^${num}\.${num}\.${num}-beta\.${num}$ ]]; then
+            has_suffix=true
+          else
+            echo "::error::Formato inválido: use X.Y.Z ou X.Y.Z-beta.N, sem zeros à esquerda."
+            exit 1
+          fi
+          if [[ "$BETA" != "true" && "$BETA" != "false" ]]; then
+            echo "::error::Input beta inválido."
+            exit 1
+          fi
+          if [[ "$BETA" != "$has_suffix" ]]; then
+            echo "::error::Incoerente: beta=$BETA, mas a versão $( [[ $has_suffix == true ]] && echo tem || echo 'não tem' ) o sufixo -beta.N."
+            exit 1
+          fi
+          echo "Versão v$VERSION válida (beta=$BETA)."
+
+      - name: Conferir que a tag ainda não existe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$API/repos/$REPO/git/ref/tags/v$VERSION")
+          case "$code" in
+            404) echo "Tag v$VERSION não existe; seguindo." ;;
+            200) echo "::error::A tag v$VERSION já existe. Nada foi criado."; exit 1 ;;
+            *)   echo "::error::Não consegui conferir a tag (HTTP $code). Nada foi criado."; exit 1 ;;
+          esac
+
+      - name: Ler o HEAD de main agora
+        id: head
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(curl -sS --fail \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$API/repos/$REPO/git/ref/heads/main" | jq -r '.object.sha')
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Não consegui ler o HEAD de main. Nada foi criado."
+            exit 1
+          fi
+          echo "HEAD de main: $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Criar a tag (dispara release.yml)
+        shell: bash
+        env:
+          TAG_PUSH_TOKEN: ${{ secrets.TAG_PUSH_TOKEN }}
+          SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAG_PUSH_TOKEN" ]]; then
+            echo "::error::Secret TAG_PUSH_TOKEN não configurado. Nada foi criado."
+            exit 1
+          fi
+          body=$(jq -n --arg ref "refs/tags/v$VERSION" --arg sha "$SHA" '{ref: $ref, sha: $sha}')
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $TAG_PUSH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -d "$body" \
+            "$API/repos/$REPO/git/refs")
+          case "$code" in
+            201) echo "Tag v$VERSION criada em $SHA." ;;
+            422) echo "::error::A tag v$VERSION já existe (criada no meio do caminho). Nada foi criado."; exit 1 ;;
+            *)   echo "::error::Falha ao criar a tag (HTTP $code)."; exit 1 ;;
+          esac
