@@ -768,8 +768,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// recorded, or where the player is), else the time of day.
     public string NoteTime()
     {
-        if (Selected is { Live.IsRecording: true } live) return SegmentViewModel.Format(live.PartStart + recorded.TotalSeconds);
-        if (Selected is { Player.HasAudio: true } played) return SegmentViewModel.Format(played.Player.Position);
+        if (Selected is { Live.IsRecording: true } live) return live.TimeStamp(live.PartStart + recorded.TotalSeconds);
+        if (Selected is { Player.HasAudio: true } played) return played.TimeStamp(played.Player.Position);
         return IsRecording ? Elapsed : DateTime.Now.ToString("HH:mm");
     }
 

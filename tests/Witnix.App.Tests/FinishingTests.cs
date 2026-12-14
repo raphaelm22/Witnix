@@ -209,6 +209,23 @@ public class FinishingTests : IDisposable
         window.Close();
     });
 
+    [Fact]
+    public Task A_time_of_day_written_in_the_notes_is_not_a_button_and_the_one_inserted_is() => Ui(async () =>
+    {
+        // recorded from 09:00 to 09:30
+        Make(1, "Um", "[09:15] cafezinho\n[02:30] preço", audio: true);
+        var (window, vm, _, _) = await OpenAsync();
+        Assert.Equal(["02:30"], Stamps(window).Select(b => b.Content));
+
+        vm.Selected!.Notes = "";
+        vm.Selected.Player.PlayFrom(555);
+        InsertTime(window);
+
+        Assert.Equal("[0:09:15] ", vm.Selected.Notes);
+        Assert.Equal(["0:09:15"], Stamps(window).Select(b => b.Content));
+        window.Close();
+    });
+
     static void InsertTime(Window window)
     {
         Named<Button>(window, "NotesInsertTime").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

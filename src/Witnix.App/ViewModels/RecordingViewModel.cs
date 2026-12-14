@@ -171,7 +171,7 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     void ShowNoteStamps()
     {
-        var found = Player.HasAudio ? NoteTimes.Find(Notes ?? "", Player.Duration) : [];
+        var found = Player.HasAudio ? NoteTimes.Find(Notes ?? "", Player.Duration, NoteTimes.Spans(meta)) : [];
         // typing elsewhere keeps the buttons, and the focus that may be on one
         if (found.Select(t => t.Text).SequenceEqual(NoteStamps.Select(s => s.Text))) return;
         NoteStamps.Clear();
@@ -179,6 +179,10 @@ public sealed partial class RecordingViewModel : ObservableObject
             NoteStamps.Add(new NoteStamp(text, Tr.Format("notes.stamp.tip", text), new RelayCommand(() => Player.PlayFrom(seconds))));
         OnPropertyChanged(nameof(HasNoteStamps));
     }
+
+    /// A position of this recording's audio as "Insert time" writes it. A recording in progress
+    /// has no end yet: the clock times of the next hours count as its own.
+    public string TimeStamp(double position) => NoteTimes.Stamp(position, NoteTimes.Spans(meta, DateTime.Now.AddHours(12)));
 
     /// Where the part being recorded starts in the joined audio; 0 when it is the first.
     public double PartStart => Parts is [_, _, ..] && Parts[^1].StoppedAt is null ? Parts[^1].Offset : 0;
