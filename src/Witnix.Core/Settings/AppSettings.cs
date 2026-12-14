@@ -213,6 +213,9 @@ public sealed class UiSettings
     /// The tags are folded away under their heading.
     public bool TagsCollapsed { get; set; }
 
+    /// The sidebar is folded to a rail (Ctrl+B).
+    public bool SidebarCollapsed { get; set; }
+
     public bool FoldersPaneCollapsed { get; set; }
     public bool LoosePaneCollapsed { get; set; }
 

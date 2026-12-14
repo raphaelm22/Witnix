@@ -101,7 +101,11 @@
              PlaceholderText="{l:T list_filter.people.search}" AutomationProperties.Name="{l:T list_filter.people.search}" />
     <ScrollViewer Grid.Row="4" x:Name="PeopleScroll" MaxHeight="308" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="8,0">
-        <ItemsControl ItemsSource="{Binding PeopleShown}">
+        <!-- only the rows in sight are made: there may be hundreds of people -->
+        <ItemsControl x:Name="People" ItemsSource="{Binding PeopleShown}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:PersonFilter">
               <CheckBox Classes="person" IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Name}">
@@ -122,7 +126,7 @@
     </ScrollViewer>
 
     <TextBlock Grid.Row="5" Text="{l:T tags.title}" Classes="heading" Margin="14,8,14,6" IsVisible="{Binding HasTags}" />
-    <ScrollViewer Grid.Row="6" MaxHeight="90" Margin="12,0,6,2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasTags}">
+    <ScrollViewer Grid.Row="6" x:Name="TagsScroll" MaxHeight="90" Margin="12,0,6,2" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasTags}">
       <ItemsControl ItemsSource="{Binding TagFilters}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>

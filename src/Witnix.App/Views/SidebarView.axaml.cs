@@ -48,8 +48,29 @@ public sealed partial class SidebarView : UserControl
 
     const double NarrowTabs = 230;
 
+    // the panel was opened from the keyboard: the magnifier shows it has the focus back
+    bool filterByKeyboard;
+
     /// Ctrl+Shift+F.
-    internal void OpenFilter() => FilterButton.Flyout?.ShowAt(FilterButton);
+    internal void OpenFilter()
+    {
+        filterByKeyboard = true;
+        FilterButton.Flyout?.ShowAt(FilterButton);
+    }
+
+    /// The focus that went away with the panel goes back to the magnifier; one the user put
+    /// elsewhere (a click, the search box) stays.
+    void OnFilterClosed(object? sender, EventArgs e)
+    {
+        var method = filterByKeyboard ? NavigationMethod.Tab : NavigationMethod.Unspecified;
+        filterByKeyboard = false;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (window?.FocusManager?.GetFocusedElement() is Visual focused && focused.IsAttachedToVisualTree()
+                && TopLevel.GetTopLevel(focused) == window) return;
+            FilterButton.Focus(method);
+        }, DispatcherPriority.Background);
+    }
 
     void OnFilterOpening(object? sender, EventArgs e)
     {
@@ -180,20 +201,21 @@ public sealed partial class SidebarView : UserControl
             list.SelectionChanged += OnPaneSelection;
         }
 
-        Wire(PaneSplit, () => Split(Share()), () => Split(Witnix.Core.Settings.UiSettings.DefaultFoldersSplit), StepPanes);
+        Wire(PaneSplit, () => Panes.RowDefinitions[0].ActualHeight, () => Split(Share()), () => Split(Witnix.Core.Settings.UiSettings.DefaultFoldersSplit), StepPanes);
     }
 
     /// What both dividers do: a drag is kept, a double click or Enter puts back the default, and
     /// the up (-1) and down (1) arrows move it.
-    static void Wire(GridSplitter split, Action dragged, Action reset, Action<int> step)
+    static void Wire(GridSplitter split, Func<double> size, Action dragged, Action reset, Action<int> step)
     {
         // the release of a double click ends a "drag" too: it must not be taken for one
         var halved = false;
-        split.DragStarted += (_, _) => halved = false;
-        split.DragCompleted += (_, e) =>
+        var from = 0.0; // the event's vector is not zero in a click that moved nothing
+        split.DragStarted += (_, _) => (halved, from) = (false, size());
+        split.DragCompleted += (_, _) =>
         {
-            // nor a plain click
-            if (!halved && Math.Abs(e.Vector.Y) >= 1) dragged();
+            // nor a plain click: what a small window shows is not what was chosen
+            if (!halved && Math.Abs(size() - from) >= 1) dragged();
         };
         split.DoubleTapped += (_, _) =>
         {
@@ -220,7 +242,7 @@ public sealed partial class SidebarView : UserControl
     {
         TagsSplit.DragStarted += (_, _) => sizingTags = true;
         TagsSplit.DragCompleted += (_, _) => sizingTags = false;
-        Wire(TagsSplit, () => SizeTags(ShownTags), () => SizeTags(Witnix.Core.Settings.UiSettings.DefaultTagsHeight),
+        Wire(TagsSplit, () => Layout.RowDefinitions[4].Height.Value, () => SizeTags(ShownTags), () => SizeTags(Witnix.Core.Settings.UiSettings.DefaultTagsHeight),
             step =>
             {
                 // up with no room left changes nothing: a bigger height chosen before stays
@@ -306,6 +328,10 @@ public sealed partial class SidebarView : UserControl
                 break;
             case nameof(MainViewModel.ShowingResults) when Vm is { ShowingResults: true }:
                 FilterButton.Flyout?.Hide();
+                break;
+            case nameof(MainViewModel.SidebarCollapsed):
+                if (Vm is { SidebarCollapsed: true }) FilterButton.Flyout?.Hide();
+                else ScrollToSelected();
                 break;
             case nameof(MainViewModel.TagsHeight) or nameof(MainViewModel.ShowingTagsSplit):
                 FitTags();
@@ -447,6 +473,14 @@ public sealed partial class SidebarView : UserControl
     }
 
     MainViewModel? Vm => DataContext as MainViewModel;
+
+    void OnRailRecording(object? sender, RoutedEventArgs e)
+    {
+        _ = Vm?.SetSidebarCollapsedAsync(false);
+        Vm?.ShowLiveCommand.Execute(null);
+    }
+
+    void OnRailJob(object? sender, RoutedEventArgs e) => _ = Vm?.SetSidebarCollapsedAsync(false);
 
     void OnRecordingsKey(object? sender, KeyEventArgs e)
     {

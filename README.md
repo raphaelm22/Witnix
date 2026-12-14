@@ -49,6 +49,8 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 | Light theme (Hero) | Recording, with live transcription |
 | ![Search across all recorded meetings by text or by meaning, search hits listed with their meeting and timestamp](docs/screenshots/search.png) | ![Witnix settings page with one-click MCP setup for AI coding assistants and chat apps](docs/screenshots/settings-mcp.png) |
 | Search across meetings | MCP setup in the settings |
+| ![Witnix with the sidebar listing the recordings by folder: a tree of folders and subfolders above, the recordings in no folder below](docs/screenshots/folders.png) | |
+| Recordings organised in folders | |
 
 ## Features
 
@@ -67,7 +69,15 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 - A player for the whole recording: the waveform to click anywhere in, 15 s back and forward, 1x to 2x without the voices going higher, and the line being heard highlighted. Any line plays from there.
 - Transcript editing, find and replace, undo; a filter for words or one person's turns; notes beside the conversation; export to TXT.
 - Your own tags on recordings, to list one kind of meeting from the sidebar (and from the MCP server).
-- Search across recordings, by text or by meaning.
+- Times written in the notes (mm:ss) become buttons that play the meeting from there.
+- Search across recordings (Ctrl+K), by text or by meaning, in titles, speech, notes and tags, grouped by meeting.
+
+**Organising**
+- The list by day or by folder (Ctrl+1 / Ctrl+2). Folders go three levels deep and are only a label: no file moves on disk.
+- Move recordings by drag and drop or "Move to…", with undo; select several to move, tag or delete them at once.
+- A filter for the list (Ctrl+Shift+F): title or folder name, participants and tags.
+- Delete sends the recording to the Recycle Bin.
+- The sidebar folds away (Ctrl+B).
 
 **AI assistants**
 - An MCP server, so AI tools can answer questions about your meetings, quote them and write minutes. See [below](#use-your-meetings-with-claude-copilot-and-cursor-mcp).

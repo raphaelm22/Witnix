@@ -792,6 +792,18 @@
     <Style Selector="Border.line">
       <Setter Property="Padding" Value="0,6" />
     </Style>
+    <Style Selector="Button.stamp">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="FontFamily" Value="{StaticResource Numbers}" />
+      <Setter Property="FontFeatures" Value="tnum" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="7,3" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Margin" Value="0,0,6,6" />
+    </Style>
   </Window.Styles>
 
   <!-- maximized, the window reaches past the screen edges by the border width -->
@@ -800,10 +812,16 @@
     <!-- top bar: also the window's title bar (drag to move) -->
     <Border Grid.Row="0" Background="{DynamicResource TitleBar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1"
             chrome:WindowDecorationProperties.ElementRole="TitleBar">
-      <Grid x:Name="TopColumns" ColumnDefinitions="320,*,Auto,Auto" Margin="24,0,0,0">
-        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsHitTestVisible="False">
-          <Image Source="{StaticResource WitnixLogo}" Width="22" Height="22" />
-          <TextBlock Text="Witnix" FontWeight="Bold" FontSize="15" LetterSpacing="-0.2" VerticalAlignment="Center" />
+      <Grid x:Name="TopColumns" ColumnDefinitions="332,*,Auto,Auto" Margin="12,0,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button x:Name="SidebarToggle" Classes="ghost toolbar" IsVisible="False" Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="{l:T sidebar.toggle}"
+                  AutomationProperties.Name="{l:T sidebar.toggle}" chrome:WindowDecorationProperties.ElementRole="User">
+            <v:IconView Data="{StaticResource Icon.panel}" Width="18" Height="18" />
+          </Button>
+          <StackPanel Orientation="Horizontal" Spacing="12" IsHitTestVisible="False">
+            <Image Source="{StaticResource WitnixLogo}" Width="22" Height="22" />
+            <TextBlock Text="Witnix" FontWeight="Bold" FontSize="15" LetterSpacing="-0.2" VerticalAlignment="Center" />
+          </StackPanel>
         </StackPanel>
 
         <Grid Grid.Column="1" x:Name="TopSearch" IsVisible="False" MaxWidth="560" VerticalAlignment="Center" Margin="0,0,24,0">
@@ -1363,8 +1381,8 @@
                     <!-- notes: beside the conversation when there is room -->
                     <Border Grid.Column="{Binding NotesColumn}" Grid.ColumnSpan="{Binding NotesColumnSpan}" Classes="panel" Width="{Binding NotesWidth}" Margin="{Binding NotesMargin}" Padding="16,12,16,12"
                             IsVisible="{Binding ShowNotes}" VerticalAlignment="Stretch">
-                      <Grid RowDefinitions="Auto,*" RowSpacing="8">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" MinHeight="28">
+                      <Grid RowDefinitions="Auto,Auto,*">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" MinHeight="28" Margin="0,0,0,8">
                           <TextBlock Text="{l:T notes.title}" Classes="section" VerticalAlignment="Center" />
                           <!-- saved, or changes saved when the box is left -->
                           <StackPanel Grid.Column="1" x:Name="NotesState" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Background="Transparent"
@@ -1410,14 +1428,27 @@
                             </StackPanel>
                           </Border>
                         </Grid>
+                        <!-- the times written below: each plays from there -->
+                        <ScrollViewer Grid.Row="1" MaxHeight="56" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasNoteStamps}">
+                          <ItemsControl x:Name="NoteStamps" ItemsSource="{Binding NoteStamps}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:NoteStamp">
+                                <Button Classes="stamp" Content="{Binding Text}" Command="{Binding Play}" ToolTip.Tip="{Binding Tip}" />
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </ScrollViewer>
                         <!-- read: Markdown; a click types there (a drag selects). The scroll bar is at the
                              box's right edge, beside the text, not over it; expanded, the text is a
                              column of a readable width in the middle (the box's padding, in NotesBox) -->
-                        <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" Padding="0,4,12,0">
+                        <ScrollViewer Grid.Row="2" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" Padding="0,4,12,0">
                           <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" BaseDirectory="{Binding Folder.Directory}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
                                           MaxWidth="{Binding NotesMaxWidth}" />
                         </ScrollViewer>
-                        <TextBox Grid.Row="1" x:Name="NotesBox" Classes="flat" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14"
+                        <TextBox Grid.Row="2" x:Name="NotesBox" Classes="flat" Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14"
                                  IsVisible="{Binding ShowNotesEditor}" VerticalContentAlignment="Top" GotFocus="OnNotesGotFocus" LostFocus="OnNotesLostFocus" PlaceholderText="{l:T notes.placeholder}"
                                  Margin="0,0,-12,0" Padding="0,4" SizeChanged="OnNotesBoxSizeChanged" />
                       </Grid>

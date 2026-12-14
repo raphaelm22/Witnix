@@ -25,7 +25,52 @@ public static class TestApp
 /// One headless app per test process, shared by every class that shows windows.
 static class UiSession
 {
-    public static readonly HeadlessUnitTestSession Instance = HeadlessUnitTestSession.StartNew(typeof(TestApp));
+    public static readonly UiDispatcher Instance = new(HeadlessUnitTestSession.StartNew(typeof(TestApp)));
+}
+
+/// Runs a test on the UI thread and leaves no window of it open, however it ends: one left by a
+/// failed test goes on rendering with the fonts of an app that is gone, and fails the next one.
+sealed class UiDispatcher
+{
+    readonly HeadlessUnitTestSession session;
+    readonly List<Window> open = []; // UI thread only
+
+    public UiDispatcher(HeadlessUnitTestSession session)
+    {
+        this.session = session;
+        Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => open.Add(window));
+    }
+
+    public Task<T> Dispatch<T>(Func<Task<T>> test, CancellationToken ct) => session.Dispatch(async () =>
+    {
+        try { return await test(); }
+        finally { CloseLeft(); }
+    }, ct);
+
+    public Task<T> Dispatch<T>(Func<T> test, CancellationToken ct) => session.Dispatch(() =>
+    {
+        try { return test(); }
+        finally { CloseLeft(); }
+    }, ct);
+
+    public Task Dispatch(Action test, CancellationToken ct) => Dispatch(() =>
+    {
+        test();
+        return true;
+    }, ct);
+
+    void CloseLeft()
+    {
+        // the newest first: a dialog before the window it is over
+        for (var i = open.Count - 1; i >= 0; i--)
+        {
+            if (!open[i].IsVisible) continue;
+            // the app's window only goes to the tray (or asks) when closed
+            if (open[i] is MainWindow) open[i].Hide();
+            else open[i].Close();
+        }
+        open.Clear();
+    }
 }
 
 /// A Host that records the calls it gets.
@@ -303,7 +348,7 @@ sealed class FakeSettingsStore : ISettingsStore
 
 public class MainWindowTests : IDisposable
 {
-    static readonly HeadlessUnitTestSession Session = UiSession.Instance;
+    static readonly UiDispatcher Session = UiSession.Instance;
     readonly string root = Directory.CreateTempSubdirectory("tt-ui-").FullName;
 
     public void Dispose() => Directory.Delete(root, recursive: true);

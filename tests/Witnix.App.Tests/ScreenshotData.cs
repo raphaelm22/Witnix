@@ -12,7 +12,7 @@ static class ScreenshotData
     /// as earlier today whenever the screenshots are made; older ones at that time of day.
     public sealed record Meeting(
         int DaysAgo, int Hour, int Minute, int Minutes, string Title, string[] Tags,
-        Line[] Lines, string? Notes = null, bool Audio = false);
+        Line[] Lines, string? Notes = null, bool Audio = false, string? Folder = null);
 
     public const string Me = "SPEAKER_00";
 
@@ -40,6 +40,7 @@ static class ScreenshotData
             meta.Stop(started.AddSeconds(seconds), seconds, new Dictionary<string, string>());
             meta.Name = m.Title;
             meta.Tags = m.Tags;
+            if (m.Folder is { } folder) meta.Node["folder"] = folder;
             rec.WriteMetadata(meta);
             if (m.Audio) WriteSpeech(rec.PathOf("combined_audio.wav"), seconds);
             var t = Transcript.Create(language == "en" ? "en" : "pt", seconds);
@@ -137,8 +138,9 @@ static class ScreenshotData
         - Carla: share checkout prototype for review
         - Diego: feature flag + load test before Thursday
 
-        Baseline: 31% drop-off on the payment step
-        """, Audio: true),
+        Baseline: 31% drop-off on the payment step (00:53)
+        Rollout owner decided at 01:06
+        """, Audio: true, Folder: "Product/Sprints"),
         new(0, 3, 0, 27, "Weekly 1:1 — Bruno", ["1-on-1"],
         [
             L(1.5, 6.0, 0, "How was your week? You were deep in the payments work."),
@@ -152,25 +154,25 @@ static class ScreenshotData
             L(9.8, 18.2, 2, "Before we start: Acme has around forty people in the support team. Does the pricing tier we discussed cover all of them?"),
             L(18.6, 25.1, 0, "It does. And everything is transcribed on your own machines, so nothing leaves the building."),
             L(25.6, 31.0, 2, "That's the part our security team cared about most."),
-        ]),
+        ], Folder: "Clients/Acme"),
         new(1, 11, 0, 44, "Mobile checkout review", ["Design", "Product"],
         [
             L(1.2, 8.8, 2, "Here's the flow again, with the address step merged into payment."),
             L(9.1, 15.6, 3, "I like it. Can we test the sticky pricing summary on smaller phones?"),
             L(16.0, 21.4, 2, "Yes, I'll add the compact variant to the prototype."),
-        ]),
+        ], Folder: "Product"),
         new(3, 14, 30, 35, "Interview — Blue Harbor", ["Research"],
         [
             L(2.4, 10.2, 0, "What made you look for a new tool in the first place?"),
             L(10.8, 19.6, 3, "Honestly, our notes were all over the place. And the pricing page of the last tool we tried was confusing."),
             L(20.0, 26.5, 0, "What would a good week look like with the new one?"),
-        ]),
+        ], Folder: "Clients/Blue Harbor"),
         new(6, 16, 0, 61, "Quarterly roadmap review", ["Product"],
         [
             L(4.0, 12.5, 0, "Three themes for next quarter: search, sharing and usage-based pricing."),
             L(13.0, 20.8, 1, "Search first, please. Support asks about it every week."),
             L(21.2, 27.0, 3, "Agreed. Sharing can wait until the permissions model is done."),
-        ]),
+        ], Folder: "Product"),
     ];
 
     static readonly Meeting[] Portuguese =
@@ -202,8 +204,9 @@ static class ScreenshotData
         - Carla: compartilhar protótipo do checkout
         - Diego: feature flag + teste de carga até quinta
 
-        Base: 31% de abandono no pagamento
-        """, Audio: true),
+        Base: 31% de abandono no pagamento (00:53)
+        Quem cuida da liberação: 01:06
+        """, Audio: true, Folder: "Produto/Sprints"),
         new(0, 3, 0, 27, "1:1 semanal — Bruno", ["1-on-1"],
         [
             L(1.5, 6.0, 0, "Como foi a semana? Você estava mergulhado em pagamentos."),
@@ -215,21 +218,21 @@ static class ScreenshotData
             L(3.0, 9.4, 0, "Obrigada por participarem. Hoje vamos passar pela configuração e pelas primeiras gravações."),
             L(9.8, 18.2, 2, "Antes de começar: a Acme tem umas quarenta pessoas no suporte. O plano que conversamos cobre todas?"),
             L(18.6, 25.1, 0, "Cobre. E tudo é transcrito nas máquinas de vocês, nada sai da empresa."),
-        ]),
+        ], Folder: "Clientes/Acme"),
         new(1, 11, 0, 44, "Revisão do checkout", ["Design", "Produto"],
         [
             L(1.2, 8.8, 2, "Aqui está o fluxo de novo, com o endereço junto do pagamento."),
             L(9.1, 15.6, 3, "Gostei. Dá para testar o resumo de preços fixo em celulares menores?"),
-        ]),
+        ], Folder: "Produto"),
         new(3, 14, 30, 35, "Entrevista — Blue Harbor", ["Pesquisa"],
         [
             L(2.4, 10.2, 0, "O que fez vocês procurarem uma ferramenta nova?"),
             L(10.8, 19.6, 3, "Sinceramente, nossas anotações estavam espalhadas por todo lado."),
-        ]),
+        ], Folder: "Clientes/Blue Harbor"),
         new(6, 16, 0, 61, "Roadmap do trimestre", ["Produto"],
         [
             L(4.0, 12.5, 0, "Três temas para o próximo trimestre: busca, compartilhamento e preço por uso."),
             L(13.0, 20.8, 1, "Busca primeiro, por favor. O suporte pede toda semana."),
-        ]),
+        ], Folder: "Produto"),
     ];
 }

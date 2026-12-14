@@ -53,10 +53,8 @@ public sealed class MetadataWriteTests : IDisposable
     {
         core.Rename(dir, "typed name");
         core.SetTags(dir, ["one", "two"]);
-        var rec = new RecordingFolder(dir);
-        var meta = rec.ReadMetadata()!;
-        meta.Node["folder"] = "Work";
-        rec.WriteMetadata(meta);
+        // as the app does: a write of its own would skip the Host's lock and race it
+        core.MoveToFolder([dir], "Work");
     }
 
     static void AssertOrganized(string dir)

@@ -89,6 +89,17 @@ public sealed class ScreenshotGenerator : IDisposable
             return;
         }
 
+        // by folder, the tree opened down to the meeting on screen
+        await vm.SetViewAsync(true);
+        await SettleAsync();
+        // one at a time: opening a folder is what puts the ones inside it among the rows
+        while (vm.TreeRows.OfType<FolderRow>().FirstOrDefault(f => f.IsCollapsed) is { } closed) vm.ToggleFolderCommand.Execute(closed);
+        await vm.SaveFoldersSplitAsync(0.8); // room for the whole tree, no row cut
+        await SettleAsync();
+        await SaveAsync(window, "folders");
+        await vm.SetViewAsync(false);
+        await SettleAsync();
+
         Themes.Apply(ThemeChoice.Hero);
         await SettleAsync();
         await SaveAsync(window, "main-light");
