@@ -113,6 +113,15 @@
               AutomationProperties.Name="{l:T rail.folders}">
         <v:IconView Data="{StaticResource Icon.folder}" Width="18" Height="18" />
       </Button>
+      <!-- what the folded sidebar was saying: each opens it, where the rest of it is -->
+      <Button x:Name="RailRecording" Classes="ghost toolbar" Click="OnRailRecording" IsVisible="{Binding IsRecording}" ToolTip.Tip="{l:T nav.live}"
+              AutomationProperties.Name="{l:T nav.live}">
+        <Ellipse Classes="pulse" Width="10" Height="10" Fill="{DynamicResource Record}" />
+      </Button>
+      <Button x:Name="RailJob" Classes="ghost toolbar" Click="OnRailJob" IsVisible="{Binding HasJob}" ToolTip.Tip="{Binding JobText}"
+              AutomationProperties.Name="{Binding JobText}">
+        <Ellipse Classes="pulse" Width="12" Height="12" Stroke="{DynamicResource Accent}" StrokeThickness="2" />
+      </Button>
     </StackPanel>
     <Grid x:Name="Layout" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" IsVisible="{Binding !SidebarCollapsed}">
       <StackPanel Margin="12,12,12,0" Spacing="4">

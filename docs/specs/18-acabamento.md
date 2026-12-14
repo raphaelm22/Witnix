@@ -18,6 +18,8 @@ Fechar o que sobrou: recolher a barra (F3.3), horas das notas clicáveis (F4.4),
 - AC4: "Inserir hora" põe o tempo da gravação (na continuada, somado às partes anteriores) ou, parada e com áudio, o ponto do player; sem áudio, a hora atual.
 - AC5: com 400 pessoas, o painel do filtro cria só as linhas à vista.
 - AC6: fechado o painel do filtro, o foco que se perderia volta à lupa.
+- AC8: recolhida, o trilho mostra a gravação em andamento (ponto pulsante) e o processamento (anel, com o texto na dica); ambos reabrem a barra.
+- AC9: Tab e Shift+Tab percorrem todas as pessoas do filtro, também as sem linha criada.
 - AC7: um clique simples nos divisores (painéis, tags) não grava o tamanho limitado pela janela.
 
 ## Implementation notes

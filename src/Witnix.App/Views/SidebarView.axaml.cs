@@ -474,6 +474,14 @@ public sealed partial class SidebarView : UserControl
 
     MainViewModel? Vm => DataContext as MainViewModel;
 
+    void OnRailRecording(object? sender, RoutedEventArgs e)
+    {
+        _ = Vm?.SetSidebarCollapsedAsync(false);
+        Vm?.ShowLiveCommand.Execute(null);
+    }
+
+    void OnRailJob(object? sender, RoutedEventArgs e) => _ = Vm?.SetSidebarCollapsedAsync(false);
+
     void OnRecordingsKey(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Delete || (e.Source as Control)?.DataContext is HeadingEntry) return;

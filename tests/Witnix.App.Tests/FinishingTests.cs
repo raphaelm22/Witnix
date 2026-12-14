@@ -273,6 +273,107 @@ public class FinishingTests : IDisposable
         window.Close();
     });
 
+    [Fact]
+    public Task Tab_and_Shift_Tab_go_through_every_person() => Ui(async () =>
+    {
+        for (var i = 0; i < 20; i++)
+            Make(i, $"Reunião {i}", people: [.. Enumerable.Range(0, 10).Select(n => $"Pessoa {i * 10 + n:000}")], tags: "cliente");
+        var (window, vm, _, _) = await OpenAsync();
+        var button = Named<Button>(window, "FilterButton");
+        Press(window, Key.F, PhysicalKey.F, RawInputModifiers.Control | RawInputModifiers.Shift);
+        var panel = (ListFilterPanel)((Flyout)button.Flyout!).Content!;
+        var top = TopLevel.GetTopLevel(panel)!;
+        var query = panel.FindControl<TextBox>("PersonQueryBox")!;
+        query.Focus(NavigationMethod.Tab);
+        Run();
+
+        void Tab(bool back = false)
+        {
+            var modifiers = back ? RawInputModifiers.Shift : RawInputModifiers.None;
+            top.KeyPress(Key.Tab, modifiers, PhysicalKey.Tab, null);
+            top.KeyRelease(Key.Tab, modifiers, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+        }
+        object? Focused() => top.FocusManager!.GetFocusedElement();
+        string? Person() => ((Focused() as CheckBox)?.DataContext as PersonFilter)?.Name;
+
+        for (var i = 0; i < 200; i++)
+        {
+            Tab();
+            Assert.Equal($"Pessoa {i:000}", Person());
+        }
+        Run();
+        Assert.True(panel.FindControl<ScrollViewer>("PeopleScroll")!.Offset.Y > 0);
+
+        Tab(); // out of the list, to what follows it
+        var after = Assert.IsType<Button>(Focused());
+        Assert.IsType<TagFilter>(after.DataContext);
+        Tab(back: true);
+        for (var i = 199; i >= 0; i--)
+        {
+            Assert.Equal($"Pessoa {i:000}", Person());
+            Tab(back: true);
+        }
+        Assert.Same(query, Focused());
+
+        // scrolled away with the mouse, Tab still enters at the first
+        panel.FindControl<ScrollViewer>("PeopleScroll")!.ScrollToEnd();
+        Run();
+        Tab();
+        Assert.Equal("Pessoa 000", Person());
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_rail_says_what_is_being_recorded_and_processed_and_opens_the_sidebar() => Ui(async () =>
+    {
+        var rec = Make(1, "Um");
+        Make(2, "Dois");
+        var (window, vm, host, _) = await OpenAsync();
+        CtrlB(window);
+        Assert.False(Named<Button>(window, "RailRecording").IsEffectivelyVisible);
+        Assert.False(Named<Button>(window, "RailJob").IsEffectivelyVisible);
+
+        host.Raise(host.State with
+        {
+            Recording = RecordingStatus.Recording, RecordingDirectory = rec.Directory, RecordingStartedUtc = DateTime.UtcNow,
+            CurrentJob = new JobState(rec.Directory, JobStages.Transcribing, 1, 2, "GPU"),
+        });
+        Run();
+        var job = Named<Button>(window, "RailJob");
+        Assert.True(job.IsEffectivelyVisible);
+        Assert.Equal(vm.JobText, ToolTip.GetTip(job));
+        Assert.NotEmpty(vm.JobText);
+
+        Click(window, job);
+        Assert.False(Folded(window));
+        CtrlB(window);
+
+        Click(window, Named<Button>(window, "RailRecording"));
+        Assert.False(Folded(window));
+        Assert.Equal("Um", vm.Selected!.Item!.Title);
+        window.Close();
+    });
+
+    [Fact]
+    public async Task A_test_that_fails_leaves_no_window_open()
+    {
+        Window? left = null;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Ui(async () =>
+        {
+            left = new Window();
+            left.Show();
+            await Task.Yield();
+            throw new InvalidOperationException("the test fails");
+        }));
+
+        await Ui(() =>
+        {
+            Assert.False(left!.IsVisible);
+            return Task.CompletedTask;
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
