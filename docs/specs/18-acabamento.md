@@ -1,6 +1,6 @@
 ---
 title: Acabamento da repaginada
-status: review
+status: done
 plan: docs/specs/plan.md#18
 ---
 
