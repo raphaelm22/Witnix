@@ -130,10 +130,16 @@ public sealed partial class SidebarView : UserControl
         if (window is null || Vm is not { } vm || RowOf(sender) is not { } row) return;
         var folder = row.Path; // the row may be another by the time the questions are answered
         var picker = new MoveWindow(new MoveViewModel(folder, vm.MoveTargets(folder), vm.FolderContents(folder)));
-        if (await picker.ShowDialog<FolderOption?>(window) is not { } chosen) return;
-        var (question, merge) = vm.MoveFolderQuestion(folder, chosen.Destination);
+        if (await picker.ShowDialog<FolderOption?>(window) is { } chosen) await AskAndMoveFolderAsync(folder, chosen.Destination);
+    }
+
+    /// The menu's and the drag's: nothing moves without a yes to both whole paths.
+    async Task AskAndMoveFolderAsync(FolderPath folder, FolderPath? into)
+    {
+        if (window is null || Vm is not { } vm) return;
+        var (question, merge) = vm.MoveFolderQuestion(folder, into);
         var confirm = new ConfirmWindow(Tr.Get("folder.move.confirm.title"), question, Tr.Get("folder.move.confirm.yes"));
-        if (await confirm.ShowDialog<bool>(window)) await vm.MoveFolderAsync(folder, chosen.Destination, merge);
+        if (await confirm.ShowDialog<bool>(window)) await vm.MoveFolderAsync(folder, into, merge);
     }
 
     void OnDeleteFolder(object? sender, RoutedEventArgs e)

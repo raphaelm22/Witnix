@@ -55,11 +55,11 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 13 | Busca global Ctrl+K: títulos, notas, tags, agrupada (F11) | 3 | 4,9 | 11,12 | witnix | | M | done | 0 | | 13-busca-global.md |
 | 14 | Lote e menus: Mover, Tag, Excluir (F8 parte) | 4 | 6,7,9 | — | witnix | | M | done | 1 | | 14-lote-menus.md |
 | 15 | Gerir pastas: subpastas, renomear, mover, apagar (F7) | 4 | 11 | — | witnix | | M | done | 1 | | 15-gerir-pastas.md |
-| 16 | Lupa: filtrar a lista por pasta, título, pessoas, tags (F10) | 4 | 4,7,11 | — | witnix | | M | integrate | 1 | | 16-lupa-filtro.md |
+| 16 | Lupa: filtrar a lista por pasta, título, pessoas, tags (F10) | 4 | 4,7,11 | — | witnix | | M | done | 1 | | 16-lupa-filtro.md |
 | 17 | Arrastar e soltar gravações (F8.1, F8.2) | 5 | 10,11 | 18 | witnix | | M | done | 1 | | 17-arrastar.md |
-| 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | todo | 0 | | |
+| 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | review | 0 | | 18-acabamento.md |
 | 19 | Arquivo preso não é arquivo corrompido: não apagar perfis de voz nem configurações | 1 | — | 2,3,4,5 | witnix | | P | done | 0 | | 19-arquivo-preso-perfis-de-voz.md |
-| 20 | Arrastar e soltar pastas (F8.1) | 5 | 15,17 | 18 | witnix | | P | todo | 0 | | |
+| 20 | Arrastar e soltar pastas (F8.1) | 5 | 15,17 | 18 | witnix | | P | integrate | 0 | | 20-arrastar-pastas.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -115,3 +115,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-13 PR #59 (item 15) integrado na main.
 - 2026-12-13 item 16 aprovado pelo usuário no app NativeAOT; painel refeito como o protótipo; o bloco de tags do rodapé fica (F10.5 não aplicado).
 - 2026-12-13 item 16, limites conhecidos para o item 18: busca de participante lenta com centenas de pessoas (cerca de 1 s por tecla com 400); foco perdido ao fechar o painel aberto por Ctrl+Shift+F.
+- 2026-12-14 PR #60 (item 16) integrado na main. Item 20 aprovado pelo usuário no app NativeAOT e revisado sem defeito.
