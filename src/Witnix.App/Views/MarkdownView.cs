@@ -578,10 +578,14 @@ public sealed class MarkdownView : StackPanel
         return string.Join(Environment.NewLine, parts);
     }
 
+    // called from async void handlers: an exception here would end the app, and the clipboard
+    // can be held by another program (COMException), so the copy simply does not happen then
     async Task CopyAsync()
     {
         var text = SelectedText();
-        if (text.Length > 0 && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
+        if (text.Length == 0 || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        try { await clipboard.SetTextAsync(text); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
     }
 
     protected override async void OnKeyDown(KeyEventArgs e)
