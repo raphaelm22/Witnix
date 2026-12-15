@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
@@ -10,6 +11,7 @@ using Markdig.Extensions.Tables;
 using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using Witnix.App.Localization;
 using MdInline = Markdig.Syntax.Inlines.Inline;
 
 namespace Witnix.App.Views;
@@ -17,8 +19,10 @@ namespace Witnix.App.Views;
 /// Notes shown as Markdown: headings, emphasis, lists (task lists too), quotes, code, tables,
 /// links and rules. A line break is a line break, as people write notes. A line framed by
 /// "──" (the heading of what an AI agent added) shows as a small section title over a rule.
-/// Links open in the browser; a click elsewhere (not a drag, which selects) raises EditAt
-/// with the place in the Markdown text that was clicked, to type there.
+/// The view selects as one text: a drag selects from where it was pressed (on the text or
+/// beside it) across the blocks, Shift+click extends, Ctrl+A selects all, Ctrl+C or the
+/// menu copies. Links open in the browser; a click elsewhere (not a drag) raises EditAt
+/// with the place in the Markdown text nearest it, to type there.
 public sealed class MarkdownView : StackPanel
 {
     public static readonly StyledProperty<string?> MarkdownProperty =
@@ -58,12 +62,9 @@ public sealed class MarkdownView : StackPanel
         .UsePreciseSourceLocation()
         .Build();
 
-    /// Where in the Markdown a control's content starts (a bullet, a rule, a block).
-    readonly Dictionary<Control, int> origins = [];
-
-    /// A piece of a text block's text and where it is in the Markdown; exact when it is the
-    /// same characters there, so any one of them maps.
-    sealed record Piece(int Start, int Length, int Source, bool Exact);
+    /// A piece of a text block's text, what it copies as, and where it is in the Markdown;
+    /// exact when it is the same characters there, so any one of them maps.
+    sealed record Piece(int Start, int Length, int Source, bool Exact, string Text);
 
     /// What one text block is being built from: its pieces, and the length of its text so far.
     sealed class Built(SelectableTextBlock block)
@@ -72,20 +73,41 @@ public sealed class MarkdownView : StackPanel
         public readonly List<Piece> Pieces = [];
         public int Length;
 
-        public void Add(int length, int source, bool exact)
+        public void Add(int length, int source, bool exact, string text)
         {
-            Pieces.Add(new Piece(Length, length, source, exact));
+            Pieces.Add(new Piece(Length, length, source, exact, text));
             Length += length;
         }
     }
 
     readonly Dictionary<SelectableTextBlock, List<Piece>> pieces = [];
 
+    /// The text blocks in reading order: what a selection runs through.
+    readonly List<SelectableTextBlock> texts = [];
+
     public MarkdownView()
     {
         Spacing = 8;
+        Focusable = true;
+        FocusAdorner = null;
         AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
-        AddHandler(PointerReleasedEvent, OnReleased, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerMovedEvent, OnMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerCaptureLostEvent, (_, _) => pressed = null, RoutingStrategies.Bubble, handledEventsToo: true);
+        var copy = new MenuItem { Header = Tr.Get("notes.copy"), InputGesture = new KeyGesture(Key.C, KeyModifiers.Control) };
+        copy.Click += async (_, _) => await CopyAsync();
+        var all = new MenuItem { Header = Tr.Get("notes.select_all"), InputGesture = new KeyGesture(Key.A, KeyModifiers.Control) };
+        all.Click += (_, _) => SelectAll();
+        ContextMenu = new ContextMenu { Items = { copy, all } };
+        ContextMenu.Opening += (_, _) => copy.IsEnabled = SelectedText().Length > 0;
+    }
+
+    void Register(SelectableTextBlock block, List<Piece> list)
+    {
+        block.ContextFlyout = null; // the view's menu, copying the whole selection
+        if (list.Count == 0) return; // nothing to select (an empty heading)
+        pieces[block] = list;
+        texts.Add(block);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -97,8 +119,10 @@ public sealed class MarkdownView : StackPanel
     void Render()
     {
         Children.Clear();
-        origins.Clear();
         pieces.Clear();
+        texts.Clear();
+        anchor = caret = null;
+        pressed = null;
         var doc = Markdig.Markdown.Parse(Markdown ?? "", Pipeline);
         foreach (var block in doc) Children.Add(Block(block, 0));
     }
@@ -116,12 +140,11 @@ public sealed class MarkdownView : StackPanel
             FencedCodeBlock or CodeBlock => Code((LeafBlock)block),
             ThematicBreakBlock => Rule(),
             Table t => TableGrid(t),
-            HtmlBlock html => Plain(string.Join('\n', html.Lines.Lines.Take(html.Lines.Count).Select(l => l.ToString()))),
+            HtmlBlock html => Plain(string.Join('\n', html.Lines.Lines.Take(html.Lines.Count).Select(l => l.ToString())), html.Span.Start),
             ContainerBlock c => Stack(c, depth),
             LeafBlock leaf when leaf.Inline is { } inline => Text(inline),
             _ => new Control(),
         };
-        origins.TryAdd(control, block.Span.Start);
         return control;
     }
 
@@ -167,7 +190,6 @@ public sealed class MarkdownView : StackPanel
             {
                 shown = Themed(new TextBlock { Text = string.Concat(image.Descendants<LiteralInline>().Select(x => x.Content.ToString())) is { Length: > 0 } alt ? alt : image.Url ?? "", FontSize = 13, FontStyle = FontStyle.Italic }, "TextMuted");
             }
-            origins.TryAdd(shown, image.Span.Start);
             panel.Children.Add(shown);
         }
         return panel;
@@ -217,7 +239,6 @@ public sealed class MarkdownView : StackPanel
             var marker = task is not null ? (task.Checked ? "☑" : "☐") : list.IsOrdered ? $"{n++}." : depth % 2 == 0 ? "•" : "◦";
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 6 };
             var bullet = Themed(new TextBlock { Text = marker, FontSize = 14, LineHeight = 22, MinWidth = list.IsOrdered ? 18 : 10 }, "TextMuted");
-            origins[bullet] = item.Span.Start;
             row.Children.Add(bullet);
             var body = Stack(item, depth);
             Grid.SetColumn(body, 1);
@@ -243,12 +264,12 @@ public sealed class MarkdownView : StackPanel
         while (lines.Count > 0 && lines[^1].Slice.Length == 0) lines.RemoveAt(lines.Count - 1);
         for (var i = 0; i < lines.Count; i++)
         {
-            if (i > 0) AddBreak(text.Inlines!, built);
+            if (i > 0) AddBreak(text.Inlines!, built, lines[i - 1].Position + lines[i - 1].Slice.Length);
             var line = lines[i].Slice.ToString();
             text.Inlines!.Add(new Run(line));
-            built.Add(line.Length, lines[i].Position, exact: true);
+            built.Add(line.Length, lines[i].Position, exact: true, line);
         }
-        pieces[text] = built.Pieces;
+        Register(text, built.Pieces);
         return Themed(new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Child = text }, "SurfaceHover", Border.BackgroundProperty);
     }
 
@@ -266,7 +287,6 @@ public sealed class MarkdownView : StackPanel
             {
                 var cell = (TableCell)rows[r][c];
                 var content = new StackPanel();
-                origins[content] = cell.Span.Start;
                 foreach (var b in cell) content.Children.Add(b is ParagraphBlock p ? Text(p.Inline, weight: rows[r].IsHeader ? FontWeight.SemiBold : FontWeight.Normal) : Block(b, 1));
                 var border = Themed(new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 4, 14, 4), Child = content, Background = Brushes.Transparent }, "Hairline", Border.BorderBrushProperty);
                 Grid.SetRow(border, r);
@@ -292,7 +312,7 @@ public sealed class MarkdownView : StackPanel
         var panel = new StackPanel { Spacing = 6, Margin = new Thickness(0, 6, 0, 0) };
         panel.Children.Add(Rule());
         var heading = Themed(new SelectableTextBlock { Text = title, FontSize = 11.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }, "TextMuted");
-        origins[heading] = p.Span.Start;
+        Register(heading, [new Piece(0, title.Length, p.Span.Start, false, title)]);
         panel.Children.Add(heading);
         if (p.Inline!.FirstChild!.NextSibling is LineBreakInline { NextSibling: not null } br)
         {
@@ -304,15 +324,18 @@ public sealed class MarkdownView : StackPanel
             var rest = Text(null);
             var built = new Built(rest);
             for (var i = br.NextSibling; i is not null; i = i.NextSibling) Add(rest.Inlines!, i, built);
-            pieces[rest] = built.Pieces;
-            origins[rest] = br.NextSibling!.Span.Start;
+            Register(rest, built.Pieces);
             panel.Children.Add(rest);
         }
         return panel;
     }
 
-    SelectableTextBlock Plain(string text) =>
-        Themed(new SelectableTextBlock { Text = text, FontSize = 14, LineHeight = 22, TextWrapping = TextWrapping.Wrap }, "Text");
+    SelectableTextBlock Plain(string text, int source)
+    {
+        var block = Themed(new SelectableTextBlock { Text = text, FontSize = 14, LineHeight = 22, TextWrapping = TextWrapping.Wrap }, "Text");
+        Register(block, [new Piece(0, text.Length, source, false, text)]);
+        return block;
+    }
 
     SelectableTextBlock Text(ContainerInline? inline, double size = 14, FontWeight? weight = null, double top = 0)
     {
@@ -328,17 +351,16 @@ public sealed class MarkdownView : StackPanel
         {
             var built = new Built(block);
             foreach (var i in inline) Add(block.Inlines!, i, built);
-            pieces[block] = built.Pieces;
-            origins[block] = inline.Span.Start;
+            Register(block, built.Pieces);
         }
         return block;
     }
 
     // a line break is NewLine in the text block's text
-    static void AddBreak(InlineCollection target, Built built)
+    static void AddBreak(InlineCollection target, Built built, int source)
     {
         target.Add(new LineBreak());
-        built.Length += Environment.NewLine.Length;
+        built.Add(Environment.NewLine.Length, source, exact: false, Environment.NewLine);
     }
 
     void Add(InlineCollection target, MdInline inline, Built built)
@@ -351,16 +373,16 @@ public sealed class MarkdownView : StackPanel
                 var text = l.Content.ToString();
                 target.Add(new Run(text));
                 // an escape (\*) or an entity is more characters in the Markdown than shown
-                built.Add(text.Length, l.Span.Start, exact: l.Span.Length == text.Length);
+                built.Add(text.Length, l.Span.Start, exact: l.Span.Length == text.Length, text);
                 break;
             case LineBreakInline br:
                 target.Add(new LineBreak());
-                built.Add(Environment.NewLine.Length, br.Span.Start, exact: false);
+                built.Add(Environment.NewLine.Length, br.Span.Start, exact: false, Environment.NewLine);
                 break;
             case CodeInline c:
                 var code = Themed(new TextBlock { Text = c.Content, FontFamily = Mono, FontSize = 12.5 }, "Text");
                 target.Add(Boxed(Themed(new Border { Child = code, CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 0) }, "SurfaceHover", Border.BackgroundProperty), 12.5, built.Block));
-                built.Add(1, c.Span.Start, exact: false);
+                built.Add(1, c.Span.Start, exact: false, c.Content);
                 break;
             case EmphasisInline e:
                 var span = new Span();
@@ -372,16 +394,17 @@ public sealed class MarkdownView : StackPanel
                 break;
             case AutolinkInline a:
                 target.Add(Link(a.Url, a.Url, built.Block));
-                built.Add(1, a.Span.Start, exact: false);
+                built.Add(1, a.Span.Start, exact: false, a.Url);
                 break;
             case LinkInline link:
                 var label = string.Concat(link.Descendants<LiteralInline>().Select(x => x.Content.ToString()));
-                target.Add(Link(label.Length > 0 ? label : link.Url ?? "", link.Url, built.Block));
-                built.Add(1, link.Span.Start, exact: false);
+                var shown = label.Length > 0 ? label : link.Url ?? "";
+                target.Add(Link(shown, link.Url, built.Block));
+                built.Add(1, link.Span.Start, exact: false, shown);
                 break;
             case HtmlInline h:
                 target.Add(new Run(h.Tag));
-                built.Add(h.Tag.Length, h.Span.Start, exact: h.Span.Length == h.Tag.Length);
+                built.Add(h.Tag.Length, h.Span.Start, exact: h.Span.Length == h.Tag.Length, h.Tag);
                 break;
             case ContainerInline c:
                 foreach (var child in c) Add(target, child, built);
@@ -419,39 +442,162 @@ public sealed class MarkdownView : StackPanel
         return new InlineUIContainer(child) { BaselineAlignment = BaselineAlignment.Baseline };
     }
 
-    // a click, not a drag (that selects text to copy) nor a link (that opens it)
-    Point? pressedAt;
+    /// A place in the view's text: a text block (its index in reading order) and a character in it.
+    readonly record struct Place(int Block, int At) : IComparable<Place>
+    {
+        public int CompareTo(Place other) => Block != other.Block ? Block.CompareTo(other.Block) : At.CompareTo(other.At);
+    }
 
-    void OnPressed(object? sender, PointerPressedEventArgs e) =>
-        pressedAt = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.ClickCount == 1 ? e.GetPosition(this) : null;
+    // the selection runs from where it was pressed (anchor) to where the pointer is (caret)
+    Place? anchor, caret;
+    // a press not yet a drag: where it was, to tell a click (types there) from a drag (selects)
+    Point? pressed;
+    bool dragged;
+
+    void OnPressed(object? sender, PointerPressedEventArgs e)
+    {
+        pressed = null;
+        var point = e.GetCurrentPoint(this);
+        if (!point.Properties.IsLeftButtonPressed || e.Source is not Visual source || OnLinkOrScrollBar(source)) return;
+        if (PlaceAt(e.GetPosition(this)) is not { } at) return;
+        e.Handled = true; // the view selects, not a text block on its own
+        Focus();
+        var extend = e.KeyModifiers.HasFlag(KeyModifiers.Shift) && anchor is not null;
+        if (!extend) anchor = at;
+        caret = at;
+        Show();
+        pressed = e.GetPosition(this);
+        dragged = extend;
+        e.Pointer.Capture(this);
+    }
+
+    void OnMoved(object? sender, PointerEventArgs e)
+    {
+        if (pressed is not { } from || e.Pointer.Captured != this) return;
+        var to = e.GetPosition(this);
+        if (!dragged && Math.Abs(to.X - from.X) <= 4 && Math.Abs(to.Y - from.Y) <= 4) return;
+        dragged = true;
+        if (PlaceAt(to) is { } at)
+        {
+            caret = at;
+            Show();
+        }
+        e.Handled = true;
+    }
 
     void OnReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (pressedAt is not { } from) return;
-        pressedAt = null;
-        if (e.InitialPressMouseButton != MouseButton.Left) return;
-        var to = e.GetPosition(this);
-        if (Math.Abs(to.X - from.X) > 4 || Math.Abs(to.Y - from.Y) > 4) return;
-        if (e.Source is not Visual source || OffsetAt(source, e) is not { } offset) return;
-        RaiseEvent(new EditAtEventArgs(EditAtEvent, offset));
+        if (pressed is null || e.InitialPressMouseButton != MouseButton.Left) return;
+        pressed = null;
+        e.Pointer.Capture(null);
+        e.Handled = true;
+        if (dragged || caret is not { } at) return;
+        // a click: no selection, and the text at that place, to type there
+        anchor = caret = null;
+        Show();
+        RaiseEvent(new EditAtEventArgs(EditAtEvent, Map(pieces[texts[at.Block]], at.At)));
     }
 
-    /// The place in the Markdown under the pointer: in a text, the character clicked; anywhere
-    /// else, where the thing clicked starts.
-    int? OffsetAt(Visual source, PointerEventArgs e)
+    bool OnLinkOrScrollBar(Visual source)
     {
         for (var v = source; v is not null && v != this; v = v.GetVisualParent())
+            if (v is Control c && c.Classes.Contains(LinkClass) || v is Avalonia.Controls.Primitives.ScrollBar) return true;
+        return false;
+    }
+
+    /// The place in the text nearest a point of the view: in the text block under it, or the
+    /// nearest one (beside a line, between paragraphs); above a block, its start; below, its end.
+    Place? PlaceAt(Point p)
+    {
+        int best = -1;
+        Rect box = default;
+        double bestY = double.MaxValue, bestX = double.MaxValue;
+        for (var i = 0; i < texts.Count; i++)
         {
-            if (v is Control { } link && link.Classes.Contains(LinkClass)) return null;
-            if (v is SelectableTextBlock text && pieces.TryGetValue(text, out var list) && list.Count > 0)
-            {
-                var hit = text.TextLayout.HitTestPoint(e.GetPosition(text) - new Point(text.Padding.Left, text.Padding.Top));
-                var at = hit.CharacterHit.FirstCharacterIndex + hit.CharacterHit.TrailingLength;
-                return Map(list, at);
-            }
-            if (v is Control c && origins.TryGetValue(c, out var start)) return start;
+            var t = texts[i];
+            if (!t.IsEffectivelyVisible || t.TranslatePoint(default, this) is not { } origin) continue;
+            var r = new Rect(origin, t.Bounds.Size);
+            var dy = p.Y < r.Top ? r.Top - p.Y : p.Y > r.Bottom ? p.Y - r.Bottom : 0;
+            var dx = p.X < r.Left ? r.Left - p.X : p.X > r.Right ? p.X - r.Right : 0;
+            if (dy < bestY || dy == bestY && dx < bestX) (best, box, bestY, bestX) = (i, r, dy, dx);
         }
-        return Markdown?.Length;
+        if (best < 0) return null;
+        var text = texts[best];
+        var length = Length(best);
+        if (p.Y < box.Top) return new Place(best, 0);
+        if (p.Y > box.Bottom) return new Place(best, length);
+        var hit = text.TextLayout.HitTestPoint(p - box.Position - new Point(text.Padding.Left, text.Padding.Top));
+        return new Place(best, Math.Clamp(hit.CharacterHit.FirstCharacterIndex + hit.CharacterHit.TrailingLength, 0, length));
+    }
+
+    int Length(int block) => pieces[texts[block]] is { Count: > 0 } list ? list[^1].Start + list[^1].Length : 0;
+
+    (Place From, Place To)? Range() =>
+        anchor is { } a && caret is { } c && a.CompareTo(c) != 0 ? (a.CompareTo(c) < 0 ? (a, c) : (c, a)) : null;
+
+    /// The selection, shown on each text block it runs through.
+    void Show()
+    {
+        var range = Range();
+        for (var i = 0; i < texts.Count; i++)
+        {
+            var (start, end) = range is var (from, to) && i >= from.Block && i <= to.Block
+                ? (i == from.Block ? from.At : 0, i == to.Block ? to.At : Length(i))
+                : (0, 0);
+            texts[i].SelectionStart = start;
+            texts[i].SelectionEnd = end;
+        }
+    }
+
+    public void SelectAll()
+    {
+        if (texts.Count == 0) return;
+        anchor = new Place(0, 0);
+        caret = new Place(texts.Count - 1, Length(texts.Count - 1));
+        Show();
+    }
+
+    /// The selected text as it reads (a link as its words, a line between blocks).
+    public string SelectedText()
+    {
+        if (Range() is not var (from, to)) return "";
+        var parts = new List<string>();
+        for (var i = from.Block; i <= to.Block; i++)
+        {
+            var (start, end) = (i == from.Block ? from.At : 0, i == to.Block ? to.At : Length(i));
+            var part = new System.Text.StringBuilder();
+            foreach (var piece in pieces[texts[i]])
+            {
+                var s = Math.Max(start, piece.Start);
+                var e = Math.Min(end, piece.Start + piece.Length);
+                if (s >= e) continue;
+                part.Append(piece.Text.Length == piece.Length ? piece.Text.AsSpan(s - piece.Start, e - s) : piece.Text);
+            }
+            parts.Add(part.ToString());
+        }
+        return string.Join(Environment.NewLine, parts);
+    }
+
+    async Task CopyAsync()
+    {
+        var text = SelectedText();
+        if (text.Length > 0 && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(text);
+    }
+
+    protected override async void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Meta)) return;
+        if (e.Key == Key.A)
+        {
+            e.Handled = true;
+            SelectAll();
+        }
+        else if (e.Key == Key.C)
+        {
+            e.Handled = true;
+            await CopyAsync();
+        }
     }
 
     static int Map(List<Piece> list, int at)

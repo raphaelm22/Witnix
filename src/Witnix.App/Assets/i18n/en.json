@@ -140,6 +140,8 @@
   "notes.saved": "Saved",
   "notes.unsaved": "Not saved",
   "notes.saved_on_leave": "Your changes are saved when you leave the box",
+  "notes.copy": "Copy",
+  "notes.select_all": "Select all",
   "notes.placeholder": "Notes for this meeting",
   "empty.title": "No recordings yet",
   "empty.text": "Click Record when the meeting starts. The transcript is ready shortly after.",

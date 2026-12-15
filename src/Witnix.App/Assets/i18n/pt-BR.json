@@ -140,6 +140,8 @@
   "notes.saved": "Salvas",
   "notes.unsaved": "Não salvas",
   "notes.saved_on_leave": "As alterações são salvas ao sair do campo",
+  "notes.copy": "Copiar",
+  "notes.select_all": "Selecionar tudo",
   "notes.placeholder": "Anotações desta reunião",
   "empty.title": "Nenhuma gravação ainda",
   "empty.text": "Clique em Gravar quando a reunião começar. A transcrição fica pronta logo depois.",
