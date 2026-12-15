@@ -1360,6 +1360,39 @@ public class MainWindowTests : IDisposable
             Assert.Equal(rec.Notes.IndexOf(word, StringComparison.Ordinal), box.CaretIndex);
         }
 
+        // the formatted notes select as one text: a drag from beside the last line up to the
+        // first selects all the paragraphs, Ctrl+A too; a click beside a short line types at its end
+        rec.EditingNotes = false;
+        Dispatcher.UIThread.RunJobs();
+        var md = window.FindDescendant<MarkdownView>("NotesView")!;
+        SelectableTextBlock Shown(string start) => md.GetVisualDescendants().OfType<SelectableTextBlock>()
+            .First(t => (t.Inlines?.Text ?? t.Text)?.StartsWith(start, StringComparison.Ordinal) == true);
+        var (first, lastBlock) = (Shown("Intro"), Shown("linha um"));
+        var from = lastBlock.TranslatePoint(new Point(lastBlock.Bounds.Width - 2, lastBlock.Bounds.Height - 4), window)!.Value;
+        var to = first.TranslatePoint(new Point(0, first.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(from, MouseButton.Left);
+        window.MouseMove(new Point(from.X, (from.Y + to.Y) / 2));
+        window.MouseMove(to);
+        window.MouseUp(to, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(rec.EditingNotes); // a drag selects, it does not edit
+        var nl = Environment.NewLine;
+        var all = $"Intro{nl}Ana liga para o cliente{nl}linha um{nl}linha dois e mais";
+        Assert.Equal(all, md.SelectedText());
+        Assert.Equal((0, "linha um".Length + nl.Length + "linha dois e mais".Length), (lastBlock.SelectionStart, lastBlock.SelectionEnd));
+        var beside = first.TranslatePoint(new Point(first.Bounds.Width - 2, first.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(beside, MouseButton.Left);
+        window.MouseUp(beside, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(rec.EditingNotes);
+        Assert.Equal("Intro".Length, box.CaretIndex); // the end of that line, not of the notes
+        rec.EditingNotes = false;
+        Dispatcher.UIThread.RunJobs();
+        md = window.FindDescendant<MarkdownView>("NotesView")!;
+        md.Focus();
+        window.KeyPress(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
+        Assert.Equal(all, md.SelectedText());
+
         rec.Notes = " ";
         Assert.True(rec.ShowNotesEditor && !rec.HasNotes); // nothing to read: the box, to write in
         Dispatcher.UIThread.RunJobs();
