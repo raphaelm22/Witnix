@@ -22,6 +22,9 @@ public sealed partial class SettingsWindow : Window
     public SettingsWindow(SettingsViewModel vm) : this()
     {
         DataContext = vm;
+#if MACOS
+        MacMenu.ForWindow(this);
+#endif
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SettingsViewModel.Category) or nameof(SettingsViewModel.Search)) ShowPages();

@@ -7,6 +7,7 @@
     <Project Path="src/Witnix.Host/Witnix.Host.csproj" />
     <Project Path="src/Witnix.Inference/Witnix.Inference.csproj" />
     <Project Path="src/Witnix.Mcp/Witnix.Mcp.csproj" />
+    <Project Path="src/Witnix.Platform.Mac/Witnix.Platform.Mac.csproj" />
     <Project Path="src/Witnix.Platform.Windows/Witnix.Platform.Windows.csproj" />
     <Project Path="src/Witnix.Worker/Witnix.Worker.csproj" />
   </Folder>

@@ -20,7 +20,7 @@ public class WhisperModelChoiceTests
         var home = Directory.CreateTempSubdirectory("tt-home-").FullName;
         try
         {
-            await using var sup = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe"), "--home", home);
+            await using var sup = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, Witnix.Contracts.Ipc.Executable("Witnix.Worker")), "--home", home);
             await sup.StartAsync(ct);
             var api = sup.Api!;
 

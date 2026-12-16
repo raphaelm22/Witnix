@@ -77,7 +77,7 @@
     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="14,10,10,6">
       <TextBlock Text="{l:T list_filter.title}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" />
       <Border Grid.Column="1" BorderBrush="{DynamicResource HairlineStrong}" BorderThickness="1" CornerRadius="4" Padding="5,0" VerticalAlignment="Center">
-        <TextBlock Text="Ctrl+Shift+F" FontSize="11" Foreground="{DynamicResource TextFaint}" />
+        <TextBlock Text="{x:Static v:Shortcuts.FilterTip}" FontSize="11" Foreground="{DynamicResource TextFaint}" />
       </Border>
       <Button Grid.Column="2" x:Name="PanelClose" Classes="ghost icononly" Click="OnDone" ToolTip.Tip="{l:T list_filter.close}"
               AutomationProperties.Name="{l:T list_filter.close}">

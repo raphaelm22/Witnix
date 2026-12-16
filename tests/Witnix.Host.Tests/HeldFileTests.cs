@@ -60,6 +60,7 @@ public sealed class HeldFileTests : IDisposable
     [Fact]
     public void Naming_a_speaker_with_held_profiles_keeps_the_name_and_logs()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var core = Core();
         var text = Profiles();
         var rec = Recording();
@@ -79,6 +80,7 @@ public sealed class HeldFileTests : IDisposable
     [Fact]
     public void Deleting_a_held_profile_fails_for_the_caller()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var core = Core();
         var text = Profiles();
         using (Hold(Paths.VoiceProfiles))
@@ -91,6 +93,7 @@ public sealed class HeldFileTests : IDisposable
     [InlineData(FileShare.Read)] // readable, not writable: the recording's voices are not learned
     public void The_end_of_a_job_goes_on_with_held_profiles(FileShare share)
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var text = Profiles();
         var rec = Recording();
         rec.WriteSpeakerNames(Bruno);
@@ -139,6 +142,7 @@ public sealed class HeldFileTests : IDisposable
     [Fact]
     public void Held_settings_are_not_overwritten_by_a_save()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var core = Core();
         var text = File.ReadAllText(Paths.Settings);
         var before = core.Settings;

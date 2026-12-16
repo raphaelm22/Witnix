@@ -129,13 +129,13 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
         <Border x:Name="ViewTabs" Classes="viewtabs">
           <Grid ColumnDefinitions="3*,2*" ColumnSpacing="2">
-            <Button x:Name="TimelineTab" Classes="viewtab" Classes.active="{Binding !FoldersView}" Command="{Binding ShowTimelineCommand}" ToolTip.Tip="Ctrl+1">
+            <Button x:Name="TimelineTab" Classes="viewtab" Classes.active="{Binding !FoldersView}" Command="{Binding ShowTimelineCommand}" ToolTip.Tip="{x:Static v:Shortcuts.TimelineTip}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
                 <TextBlock Text="{l:T view.timeline}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="1" x:Name="FoldersTab" Classes="viewtab" Classes.active="{Binding FoldersView}" Command="{Binding ShowFoldersCommand}" ToolTip.Tip="Ctrl+2">
+            <Button Grid.Column="1" x:Name="FoldersTab" Classes="viewtab" Classes.active="{Binding FoldersView}" Command="{Binding ShowFoldersCommand}" ToolTip.Tip="{x:Static v:Shortcuts.FoldersTip}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <v:IconView Data="{StaticResource Icon.folder}" Width="14" Height="14" />
                 <TextBlock Text="{l:T view.folders}" VerticalAlignment="Center" />

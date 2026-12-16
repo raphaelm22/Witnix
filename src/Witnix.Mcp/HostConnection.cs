@@ -61,9 +61,9 @@ sealed class HostConnection : ISemanticSearch, ILiveTranscripts, INotesWriter, I
             }
             catch (TimeoutException)
             {
-                var path = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Witnix.Host.exe" : "Witnix.Host");
+                var path = Path.Combine(AppContext.BaseDirectory, Ipc.Executable("Witnix.Host"));
                 if (!File.Exists(path)) throw new InvalidOperationException("Witnix is not running and its Host was not found next to the MCP server");
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
+                Process.Start(HostStart(path))?.Dispose();
                 stream = await Ipc.ConnectAsync(Ipc.HostPipeName(), TimeSpan.FromSeconds(30), ct);
             }
             rpc = Ipc.Attach(stream);
@@ -76,6 +76,16 @@ sealed class HostConnection : ISemanticSearch, ILiveTranscripts, INotesWriter, I
         {
             gate.Release();
         }
+    }
+
+    /// On macOS the app is opened, in the menu bar, and it starts the Host: started from here, the
+    /// Host would run with the permissions (microphone, system audio) of the AI tool, not Witnix's.
+    static ProcessStartInfo HostStart(string path)
+    {
+        var contents = Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+        return OperatingSystem.IsMacOS() && contents is { Name: "Contents", Parent: { Extension: ".app" } bundle }
+            ? new ProcessStartInfo("/usr/bin/open", ["-g", "-a", bundle.FullName, "--args", "--tray"]) { UseShellExecute = false }
+            : new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true };
     }
 
     public void Dispose() => rpc?.Dispose();

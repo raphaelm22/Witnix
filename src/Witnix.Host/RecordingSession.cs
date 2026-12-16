@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using Witnix.Audio;
 using Witnix.Contracts;
 using Witnix.Core.Recordings;
-using Witnix.Platform.Windows;
 
 namespace Witnix.Host;
 
@@ -70,7 +69,7 @@ sealed class RecordingSession : IAsyncDisposable
     /// The folder a continued part is captured into, inside the recording's: the tracks are
     /// joined to the recording's at Stop. Its files are the capture's usual ones.
     static Func<string?, string?>? Follow(string? app, bool capture) =>
-        app is null ? null : current => AppAudioDevices.ForMeeting(app, capture, current);
+        app is null ? null : current => Native.AppAudioDevices.ForMeeting(app, capture, current);
 
     public static string PartDirectory(RecordingFolder folder, int part) => folder.PathOf($"part_{part}");
 
@@ -107,7 +106,7 @@ sealed class RecordingSession : IAsyncDisposable
             metadata = RecordingMetadata.Start(folder, now);
         }
 
-        var perApp = request.CaptureSystem && request.AppProcessIds is { Count: > 0 } && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
+        var perApp = request.CaptureSystem && request.AppProcessIds is { Count: > 0 } && PerAppSupported;
         var (system, mics) = sources?.Invoke() ?? Devices(request, perApp, meetingApp);
 
         var capture = new RecordingCapture(dir);
@@ -138,13 +137,20 @@ sealed class RecordingSession : IAsyncDisposable
         return new RecordingSession(folder, capture, metadata, null, levels) { micSource = mics[0], systemSource = system };
     }
 
+#if MACOS
+    static bool PerAppSupported => true;
+#else
+    [System.Runtime.Versioning.SupportedOSPlatformGuard("windows10.0.19041")]
+    static bool PerAppSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
+#endif
+
     static (ICaptureSource? System, List<ICaptureSource> Mics) Devices(StartRecording request, bool perApp, string? meetingApp)
     {
         ICaptureSource? system = !request.CaptureSystem ? null
-            : perApp && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) ? new ProcessLoopbackSource(request.AppProcessIds!, request.AppNames ?? "apps")
-            : new LoopbackSource(request.OutputDeviceId, Follow(meetingApp, capture: false));
-        var mics = new List<ICaptureSource> { new MicrophoneSource(request.MicDeviceId, Follow(meetingApp, capture: true)) };
-        if (request.Mic2DeviceId is not null) mics.Add(new MicrophoneSource(request.Mic2DeviceId));
+            : perApp && PerAppSupported ? new Native.ProcessLoopbackSource(request.AppProcessIds!, request.AppNames ?? "apps")
+            : new Native.LoopbackSource(request.OutputDeviceId, Follow(meetingApp, capture: false));
+        var mics = new List<ICaptureSource> { new Native.MicrophoneSource(request.MicDeviceId, Follow(meetingApp, capture: true)) };
+        if (request.Mic2DeviceId is not null) mics.Add(new Native.MicrophoneSource(request.Mic2DeviceId));
         return (system, mics);
     }
 

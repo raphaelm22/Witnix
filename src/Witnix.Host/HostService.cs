@@ -41,13 +41,13 @@ sealed class HostService : IHostApi, IDisposable
 
     public Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default) => Task.Run(() =>
     {
-        static List<AudioEndpoint> Map(IEnumerable<Platform.Windows.AudioDevice> d) => d.Select(x => new AudioEndpoint(x.Id, x.Name, x.IsDefault)).ToList();
-        return new AudioDevices(Map(Platform.Windows.AudioDevices.Microphones()), Map(Platform.Windows.AudioDevices.Outputs()));
+        static List<AudioEndpoint> Map(IEnumerable<Native.AudioDevice> d) => d.Select(x => new AudioEndpoint(x.Id, x.Name, x.IsDefault)).ToList();
+        return new AudioDevices(Map(Native.AudioDevices.Microphones()), Map(Native.AudioDevices.Outputs()));
     }, ct);
 
     public Task<IReadOnlyList<AudioAppInfo>> ListAppsAsync(CancellationToken ct = default) => Task.Run(() =>
-        (IReadOnlyList<AudioAppInfo>)Platform.Windows.AudioApps.List()
-            .Select(a => new AudioAppInfo(a.Name, a.ProcessIds, a.Active, Platform.Windows.AudioApps.ConferencingApps.Contains(a.Name))).ToList(), ct);
+        (IReadOnlyList<AudioAppInfo>)Native.AudioApps.List()
+            .Select(a => new AudioAppInfo(a.Name, a.ProcessIds, a.Active, Native.AudioApps.ConferencingApps.Contains(a.Name))).ToList(), ct);
 
     public async Task StartRecordingAsync(StartRecording request, CancellationToken ct = default)
     {
@@ -87,7 +87,7 @@ sealed class HostService : IHostApi, IDisposable
         Task.Run(() => core.AddNotes(recordingDirectory, title, author, text), ct);
 
     public Task<long> GetMeetingWindowAsync(CancellationToken ct = default) =>
-        Task.Run(() => (long)Platform.Windows.MeetingWindows.FindMeetingWindow(), ct);
+        Task.Run(() => (long)Native.MeetingWindows.FindMeetingWindow(), ct);
 
     public Task<string?> GetSelfSpeakerAsync(string recordingDirectory, CancellationToken ct = default) => core.GetSelfSpeakerAsync(recordingDirectory, ct);
     public Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default) => Task.FromResult(core.CurrentLiveTranscript());

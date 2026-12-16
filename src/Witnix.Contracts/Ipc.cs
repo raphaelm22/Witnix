@@ -14,10 +14,29 @@ public static class Ipc
     public const int ContractVersion = 17;
 
     /// The Host's pipe, one per Windows user (pipe names are machine-wide).
-    public static string HostPipeName() => "Witnix.Host." + UserKey();
+    /// On macOS it is a socket in the app's folder: a plain name would go to $TMPDIR, which an
+    /// AI tool can set differently for the MCP server it starts.
+    public static string HostPipeName()
+    {
+        if (OperatingSystem.IsWindows()) return HostName();
+        var dir = new Witnix.Core.Settings.AppPaths().OwnDir;
+        Directory.CreateDirectory(dir);
+        return Path.Combine(dir, "host.sock");
+    }
+
+    /// The name of the mutex that keeps the Host to one per user. On macOS "Local" would be one
+    /// per launch: every app started from the Finder is a session of its own.
+    public static string HostMutexName() => (OperatingSystem.IsWindows() ? "Local\\" : "Global\\") + HostName();
+
+    static string HostName() => "Witnix.Host." + UserKey();
 
     /// A fresh Worker pipe name; the Host passes it on the Worker's command line.
-    public static string NewWorkerPipeName() => "Witnix.Worker." + Guid.NewGuid().ToString("N");
+    /// Shorter outside Windows, where the whole path of the socket has to fit in 104 characters.
+    public static string NewWorkerPipeName() =>
+        OperatingSystem.IsWindows() ? "Witnix.Worker." + Guid.NewGuid().ToString("N") : "Witnix." + Guid.NewGuid().ToString("N")[..16];
+
+    /// The file name of one of Witnix's executables here.
+    public static string Executable(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
 
     static string UserKey() =>
         OperatingSystem.IsWindows() ? WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName : Environment.UserName;

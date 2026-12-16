@@ -1,5 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using Witnix.Inference.Apple;
 using Witnix.Inference.Nvidia;
 using Witnix.Inference.OpenVino;
 using Witnix.Inference.Transcription;
@@ -80,10 +81,12 @@ public sealed class Diarizer : IDisposable
         }
     }
 
-    /// OpenVINO cannot run on an NVIDIA GPU: there the same ONNX runs on DirectML.
+    /// OpenVINO cannot run on an NVIDIA GPU: there the same ONNX runs on DirectML. A Mac has
+    /// neither: ONNX Runtime with CoreML, or on the CPU.
     IStaticModel Compile(string device)
     {
         long[][] shapes = [[Batch, FbankFrames, 80], [Batch, 3, SegFrames]];
+        if (OperatingSystem.IsMacOS()) return new OrtModel(embedderPath, device, cacheDir, shapes);
         if (device != "NVIDIA") return new OvModel(embedderPath, device, cacheDir, shapes);
         var adapter = DxgiAdapters.Nvidia() ?? throw new GpuBackendException("no NVIDIA adapter in DXGI");
         return new DmlModel(embedderPath, adapter, shapes);

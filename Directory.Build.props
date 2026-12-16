@@ -1,6 +1,16 @@
 <Project>
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
+    <!-- the platform the app is built for: the one it is built on (-p:WitnixPlatform=Windows also
+         compiles the Windows one elsewhere, without running it) -->
+    <WitnixPlatform Condition="'$(WitnixPlatform)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">Mac</WitnixPlatform>
+    <WitnixPlatform Condition="'$(WitnixPlatform)' == ''">Windows</WitnixPlatform>
+    <WitnixTargetFramework>net11.0-windows</WitnixTargetFramework>
+    <WitnixTargetFramework Condition="'$(WitnixPlatform)' == 'Mac'">net11.0</WitnixTargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- process taps, which capture the system audio -->
+    <WitnixMinMacOS>14.4</WitnixMinMacOS>
+    <DefineConstants Condition="'$(WitnixPlatform)' == 'Mac'">$(DefineConstants);MACOS</DefineConstants>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>

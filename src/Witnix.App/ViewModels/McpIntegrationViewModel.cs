@@ -11,9 +11,9 @@ public sealed partial class McpIntegrationViewModel : ObservableObject
 {
     /// The Store build lives in a folder that changes with every version: AI tools get its
     /// execution alias instead, which stays put.
-    public static string DefaultServerExe => Witnix.Platform.Windows.AppPackage.IsPackaged
-        ? Witnix.Platform.Windows.AppPackage.AliasPath(Witnix.Platform.Windows.AppPackage.McpAlias)
-        : Path.Combine(AppContext.BaseDirectory, "Witnix.Mcp.exe");
+    public static string DefaultServerExe => Native.AppPackage.IsPackaged
+        ? Native.AppPackage.AliasPath(Native.AppPackage.McpAlias)
+        : Path.Combine(AppContext.BaseDirectory, Witnix.Contracts.Ipc.Executable("Witnix.Mcp"));
 
     public string ServerExe { get; }
     public bool Available { get; }

@@ -16,11 +16,29 @@ static class TrayIcons
 
     public static WindowIcon Idle()
     {
+        if (OperatingSystem.IsMacOS()) return new WindowIcon(Glyph(44));
         using var s = AssetLoader.Open(Ico);
         return new WindowIcon(s);
     }
 
     public static WindowIcon Recording() => new(WithDot(64));
+
+    /// The logo's shapes alone, in one color: the menu bar of macOS uses only the opacity.
+    internal static RenderTargetBitmap Glyph(int size)
+    {
+        var bitmap = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
+        using var ctx = bitmap.CreateDrawingContext();
+        var scale = size / 44.0;
+        void Line(double x1, double y1, double x2, double y2, double width) =>
+            ctx.DrawLine(new Pen(Brushes.Black, width * scale, lineCap: PenLineCap.Round), new Point(x1 * scale, y1 * scale), new Point(x2 * scale, y2 * scale));
+        Line(4, 18, 4, 26, 3.4);
+        Line(10, 13, 10, 31, 3.4);
+        Line(16, 10, 22, 33, 4.4);
+        Line(28, 10, 22, 33, 4.4);
+        Line(34, 13, 34, 31, 3.4);
+        Line(40, 18, 40, 26, 3.4);
+        return bitmap;
+    }
 
     internal static RenderTargetBitmap WithDot(int size)
     {

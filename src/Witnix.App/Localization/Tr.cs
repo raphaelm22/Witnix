@@ -42,6 +42,10 @@ public sealed class Tr
             using var stream = AssetLoader.Open(uri);
             using var doc = JsonDocument.Parse(stream);
             languages[name] = doc.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "", StringComparer.Ordinal);
+            // "key.mac": what the key says on macOS (the Trash, the Keychain, Cmd)
+            if (OperatingSystem.IsMacOS())
+                foreach (var (key, text) in languages[name].Where(t => t.Key.EndsWith(".mac", StringComparison.Ordinal)).ToList())
+                    languages[name][key[..^4]] = text;
         }
         fallback = languages.GetValueOrDefault(Fallback) ?? [];
         Use(null);

@@ -60,6 +60,7 @@ public sealed class ContinueRecordingTests : IDisposable
     [Fact]
     public async Task A_part_that_cannot_be_joined_stays_pending_and_joins_when_the_audio_is_free()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var (rec, part, files) = await ContinuedAsync();
         var combined = rec.PathOf(RecordingCapture.CombinedFile);
         var core = new HostCore(new AppPaths(home), new MemorySecrets(), exit);

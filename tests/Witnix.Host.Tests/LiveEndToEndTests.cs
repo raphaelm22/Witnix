@@ -26,7 +26,7 @@ public class LiveEndToEndTests
             var sys = AudioFile.ReadWav(Path.Combine(meeting, "system_audio.wav")).Samples;
             var length = Math.Min(mic.Length, sys.Length);
 
-            await using var worker = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe"));
+            await using var worker = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, Witnix.Contracts.Ipc.Executable("Witnix.Worker")));
             var api = await worker.EnsureRunningAsync(ct);
             var micPath = Path.Combine(dir, RecordingCapture.MicFile);
             var sysPath = Path.Combine(dir, RecordingCapture.SystemFile);

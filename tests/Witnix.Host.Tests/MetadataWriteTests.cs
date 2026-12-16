@@ -247,6 +247,7 @@ public sealed class MetadataWriteTests : IDisposable
     [Fact]
     public void The_hosts_reader_lets_the_file_be_replaced_or_deleted()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var rec = Stopped();
         var path = rec.PathOf(RecordingFolder.MetadataFile);
         // a handle with delete access: only a reader that shares delete can open beside it

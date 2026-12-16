@@ -29,10 +29,11 @@ The licenses of the segmentation copy and of the community-1 PLDA are to be conf
 | .NET runtime | MIT |
 | [OpenVINO](https://github.com/openvinotoolkit/openvino) and [OpenVINO GenAI](https://github.com/openvinotoolkit/openvino.genai) runtime (shipped) | Apache-2.0 (license text in `openvino/LICENSE-openvino.txt`) |
 | [oneTBB](https://github.com/uxlfoundation/oneTBB) (shipped with OpenVINO) | Apache-2.0 |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime), DirectML build | MIT |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime), DirectML build (Windows) and the standard one (macOS) | MIT |
 | [DirectML](https://github.com/microsoft/DirectML) (`DirectML.dll`, shipped) | Microsoft Software License Terms for DirectML (redistributable in applications built with machine learning frameworks) |
 | [Whisper.net](https://github.com/sandrohanea/whisper.net) | MIT |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and ggml, CUDA build (Whisper.net.Runtime.Cuda.Windows) | MIT. Downloaded from nuget.org on first use, only on an NVIDIA GPU |
+| whisper.cpp and ggml, macOS build with Metal (Whisper.net.Runtime, shipped on macOS) | MIT |
 | NVIDIA cuBLAS 13 (`cublas64_13.dll`, `cublasLt64_13.dll`) | [NVIDIA CUDA Toolkit EULA](https://docs.nvidia.com/cuda/eula/), redistributable files. Downloaded from NVIDIA's redistributable archive on first use, only on an NVIDIA GPU |
 | [Microsoft.ML.Tokenizers](https://github.com/dotnet/machinelearning) | MIT |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) and Inter font | MIT / OFL-1.1 |

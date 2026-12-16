@@ -80,62 +80,15 @@ public sealed class RecordingPlayer : IDisposable
     /// The file through the time stretch, as float samples for WASAPI.
     sealed class StretchProvider(AudioReader reader, double speed) : IWaveProvider
     {
-        readonly TimeStretch stretch = new(reader.Rate) { Speed = speed };
-        readonly float[] input = new float[2048];
-        readonly double start = (double)reader.Position / reader.Rate;
-        float[] output = new float[8192];
-        int held, offset;   // produced samples not handed out yet
-        double played;      // seconds of the recording handed out
-        volatile float speedNow = (float)speed;
-        bool ended;
+        readonly StretchReader source = new(reader, speed);
 
         public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(reader.Rate, 1);
 
-        public double Position => start + played;
-        public bool Finished { get; private set; }
+        public double Position => source.Position;
+        public bool Finished => source.Finished;
+        public void SetSpeed(double value) => source.SetSpeed(value);
 
-        public void SetSpeed(double value) => speedNow = (float)value;
-
-        public int Read(Span<byte> buffer)
-        {
-            var want = buffer.Length / sizeof(float);
-            var dest = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(buffer[..(want * sizeof(float))]);
-            var written = 0;
-            while (written < want)
-            {
-                if (held == 0 && !Refill()) break;
-                var n = Math.Min(held, want - written);
-                output.AsSpan(offset, n).CopyTo(dest[written..]);
-                offset += n;
-                held -= n;
-                written += n;
-                played += n * (double)speedNow / reader.Rate;
-            }
-            if (written == 0) Finished = true;
-            return written * sizeof(float);
-        }
-
-        bool Refill()
-        {
-            stretch.Speed = speedNow;
-            offset = 0;
-            if (output.Length < input.Length * 4) output = new float[input.Length * 4];
-            while (true)
-            {
-                if (ended)
-                {
-                    held = stretch.Flush(output);
-                    return held > 0;
-                }
-                var n = reader.Read(input);
-                if (n == 0)
-                {
-                    ended = true;
-                    continue;
-                }
-                held = stretch.Process(input.AsSpan(0, n), output);
-                if (held > 0) return true;
-            }
-        }
+        public int Read(Span<byte> buffer) =>
+            source.Read(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(buffer[..(buffer.Length / sizeof(float) * sizeof(float))])) * sizeof(float);
     }
 }

@@ -255,6 +255,7 @@ public sealed class ManageFolderTests : IDisposable
     [Fact]
     public void A_failure_midway_keeps_the_old_folder_and_repeating_completes_it()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         string a = Make("a", "Um"), b = Make("b", "Um");
         List("Um");
         FolderTreeChange change;
@@ -288,6 +289,7 @@ public sealed class ManageFolderTests : IDisposable
     [Fact]
     public void When_no_recording_could_be_written_nothing_changes()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var a = Make("a", "Um");
         List("Um");
         FolderTreeChange change;

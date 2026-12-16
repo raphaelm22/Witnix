@@ -813,7 +813,7 @@
     <Border Grid.Row="0" Background="{DynamicResource TitleBar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1"
             chrome:WindowDecorationProperties.ElementRole="TitleBar">
       <Grid x:Name="TopColumns" ColumnDefinitions="332,*,Auto,Auto" Margin="12,0,0,0">
-        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <StackPanel x:Name="Brand" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button x:Name="SidebarToggle" Classes="ghost toolbar" IsVisible="False" Command="{Binding ToggleSidebarCommand}" ToolTip.Tip="{l:T sidebar.toggle}"
                   AutomationProperties.Name="{l:T sidebar.toggle}" chrome:WindowDecorationProperties.ElementRole="User">
             <v:IconView Data="{StaticResource Icon.panel}" Width="18" Height="18" />
@@ -928,7 +928,7 @@
           </Button>
         </StackPanel>
 
-        <StackPanel Grid.Column="3" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Top">
+        <StackPanel x:Name="CaptionButtons" Grid.Column="3" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Top">
           <Button Classes="caption" Click="OnMinimize" chrome:WindowDecorationProperties.ElementRole="User">
             <v:IconView Data="{StaticResource Icon.window-minimize}" Width="16" Height="16" />
           </Button>

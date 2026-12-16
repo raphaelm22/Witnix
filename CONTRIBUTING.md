@@ -12,12 +12,13 @@ Thanks for helping. Bug reports, ideas, translations and pull requests are welco
 
 ## Build and test
 
-You need Windows and the .NET SDK version in [global.json](global.json).
+You need the .NET SDK version in [global.json](global.json), on Windows or on a Mac with Apple silicon and the Xcode Command Line Tools (`xcode-select --install`). Each builds its own version; `dotnet build -p:WitnixPlatform=Windows` on a Mac checks that the Windows one still compiles.
 
 ```
 dotnet build Witnix.slnx
 dotnet test --solution Witnix.slnx
-pwsh build/pack.ps1          # installer in artifacts/releases
+pwsh build/pack.ps1          # installer in artifacts/releases (Windows)
+build/pack-mac.sh            # Witnix.app and a .dmg in artifacts/mac (macOS)
 ```
 
 ## Pull requests

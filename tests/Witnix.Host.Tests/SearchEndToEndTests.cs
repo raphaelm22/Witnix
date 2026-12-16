@@ -34,7 +34,7 @@ public class SearchEndToEndTests
 
             var core = new HostCore(paths, new MemorySecrets(), exit);
             core.SaveSettings(new AppSettings { Output = { Directory = root } });
-            await using var worker = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe"), "--home", home);
+            await using var worker = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, Witnix.Contracts.Ipc.Executable("Witnix.Worker")), "--home", home);
             core.Worker = worker;
 
             var sw = Stopwatch.StartNew();

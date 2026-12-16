@@ -42,11 +42,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// "Small, English only (260 MB)": the size is the download for the Intel GPU and the CPU.
     public IReadOnlyList<Choice<string>> WhisperModelChoices { get; } =
         [.. WhisperModels.All.Select(m => new Choice<string>(Tr.Format(m.EnglishOnly ? "settings.model.item.en" : "settings.model.item",
-            Tr.Get("settings.model." + m.Id.Replace(".en", "", StringComparison.Ordinal)), Math.Round(m.OpenVinoBytes / 1e6).ToString("0", System.Globalization.CultureInfo.CurrentCulture)), m.Id))];
+            Tr.Get("settings.model." + m.Id.Replace(".en", "", StringComparison.Ordinal)), Math.Round((OperatingSystem.IsMacOS() ? m.GgmlBytes : m.OpenVinoBytes) / 1e6).ToString("0", System.Globalization.CultureInfo.CurrentCulture)), m.Id))];
 
     public IReadOnlyList<Choice<ComputeDevice>> Devices { get; } =
     [
-        new(Tr.Get("settings.device.auto"), ComputeDevice.Auto), new(Tr.Get("settings.device.nvidia"), ComputeDevice.Nvidia), new(Tr.Get("settings.device.gpu"), ComputeDevice.Gpu),
+        new(Tr.Get("settings.device.auto"), ComputeDevice.Auto),
+        .. OperatingSystem.IsMacOS() ? [] : new[] { new Choice<ComputeDevice>(Tr.Get("settings.device.nvidia"), ComputeDevice.Nvidia) },
+        new(Tr.Get("settings.device.gpu"), ComputeDevice.Gpu),
         new(Tr.Get("settings.device.cpu"), ComputeDevice.Cpu),
     ];
 
@@ -190,7 +192,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         Category = Categories[0];
         RecordingsFolder = settings.Output.Directory;
         Language = Languages.FirstOrDefault(l => l.Value == settings.Transcription.Language) ?? Languages[0];
-        Device = Devices.First(d => d.Value == settings.Transcription.Device);
+        Device = Devices.FirstOrDefault(d => d.Value == settings.Transcription.Device) ?? Devices[0];
         WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.Get(settings.Transcription.Model).Id);
         UiLanguage = UiLanguages.FirstOrDefault(l => string.Equals(l.Value, settings.Ui.Language, StringComparison.OrdinalIgnoreCase)) ?? UiLanguages[0];
         Theme = Themes.First(t => t.Value == settings.Ui.Theme);

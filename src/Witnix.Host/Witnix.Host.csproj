@@ -1,15 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0-windows</TargetFramework>
+    <TargetFramework>$(WitnixTargetFramework)</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Witnix.Contracts\Witnix.Contracts.csproj" />
     <ProjectReference Include="..\Witnix.Audio\Witnix.Audio.csproj" />
-    <ProjectReference Include="..\Witnix.Platform.Windows\Witnix.Platform.Windows.csproj" />
+    <ProjectReference Include="..\Witnix.Platform.$(WitnixPlatform)\Witnix.Platform.$(WitnixPlatform).csproj" />
     <!-- the Worker executable sits next to the Host -->
     <ProjectReference Include="..\Witnix.Worker\Witnix.Worker.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Native.X: the type X of the platform built for; both have the same ones -->
+    <Using Include="Witnix.Platform.$(WitnixPlatform)" Alias="Native" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="WindowsRecycleBin.cs" Condition="'$(WitnixPlatform)' == 'Mac'" />
+    <Compile Remove="MacTrash.cs" Condition="'$(WitnixPlatform)' != 'Mac'" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Witnix.Host.Tests" />

@@ -653,7 +653,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             var name = Recordings.FirstOrDefault(r => string.Equals(r.Directory, j.RecordingDirectory, StringComparison.OrdinalIgnoreCase))?.FullTitle
                        ?? Path.GetFileName(j.RecordingDirectory);
-            var count = j.Total > 0 ? $" {j.Done}/{j.Total}" : "";
+            // a download counts bytes
+            var count = j.Total <= 0 ? "" : j.Stage == JobStages.Downloading ? $" {100 * j.Done / j.Total}%" : $" {j.Done}/{j.Total}";
             var device = j.Device is null ? "" : $" · {j.Device}";
             JobText = $"{Tr.Get("stage." + j.Stage)}{count}{device}";
             JobDetail = s.QueuedJobs.Count > 1 ? $"{name} · {Tr.Plural("job.queued", s.QueuedJobs.Count - 1)}" : name;
@@ -874,8 +875,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             var name = await Task.Run(() =>
             {
                 var shot = screen >= 0
-                    ? region is { } r ? Platform.Windows.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null
-                    : Platform.Windows.ScreenCapture.CaptureWindow((nint)window);
+                    ? region is { } r ? Native.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null
+                    : Native.ScreenCapture.CaptureWindow((nint)window);
                 return Screenshots.Save(dir, shot ?? throw new InvalidOperationException("The picture could not be taken."));
             });
             await host.AddNotesAsync(dir, Tr.Get("screenshot.title"), "Witnix", $"![]({name})");
