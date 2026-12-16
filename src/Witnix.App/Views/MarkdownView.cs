@@ -94,9 +94,9 @@ public sealed class MarkdownView : StackPanel
         AddHandler(PointerMovedEvent, OnMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerCaptureLostEvent, (_, _) => pressed = null, RoutingStrategies.Bubble, handledEventsToo: true);
-        var copy = new MenuItem { Header = Tr.Get("notes.copy"), InputGesture = new KeyGesture(Key.C, KeyModifiers.Control) };
+        var copy = new MenuItem { Header = Tr.Get("notes.copy"), InputGesture = new KeyGesture(Key.C, Shortcuts.Command) };
         copy.Click += async (_, _) => await CopyAsync();
-        var all = new MenuItem { Header = Tr.Get("notes.select_all"), InputGesture = new KeyGesture(Key.A, KeyModifiers.Control) };
+        var all = new MenuItem { Header = Tr.Get("notes.select_all"), InputGesture = new KeyGesture(Key.A, Shortcuts.Command) };
         all.Click += (_, _) => SelectAll();
         ContextMenu = new ContextMenu { Items = { copy, all } };
         ContextMenu.Opening += (_, _) => copy.IsEnabled = SelectedText().Length > 0;

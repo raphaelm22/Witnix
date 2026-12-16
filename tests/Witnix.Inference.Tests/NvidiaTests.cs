@@ -94,6 +94,7 @@ public class NvidiaTests
     [Fact]
     public void The_runtime_files_are_the_CUDA_build_and_cuBLAS()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows paths");
         Assert.Contains(@"runtimes\cuda\win-x64\ggml-cuda-whisper.dll", CppWhisper.RuntimeFiles);
         Assert.Contains(@"runtimes\cuda\win-x64\whisper.dll", CppWhisper.RuntimeFiles);
         Assert.Contains(@"runtimes\cuda\win-x64\cublas64_13.dll", CppWhisper.RuntimeFiles);

@@ -156,9 +156,19 @@ Download `Witnix-win-Setup.exe` from the [latest release](https://github.com/rap
 
 Until the installer is code signed and known to Windows, Microsoft Defender SmartScreen may say "Windows protected your PC". Choose **More info** and then **Run anyway**. See the [code signing policy](#code-signing-policy).
 
+### macOS
+
+The Mac version (Apple silicon, macOS 14.4 or newer) is built from source for now, see [Building from source](#building-from-source). It does not update itself. macOS asks for permissions as they are needed, all under System Settings > Privacy & Security:
+
+- **Microphone** and **System Audio Recording**, on the first recording;
+- **Accessibility** (optional), to name recordings after the Teams meeting;
+- **Screen Recording** (optional), for screenshots into the notes.
+
+A build that is not signed with a Developer ID is refused when it is first opened on another Mac: allow it in System Settings > Privacy & Security > Open Anyway.
+
 ## Requirements
 
-- Windows 10 or 11 (per-app capture needs Windows 11).
+- Windows 10 or 11 (per-app capture needs Windows 11), or a Mac with Apple silicon and macOS 14.4 or newer.
 - A GPU is optional: without one everything runs on the CPU, slower.
   - NVIDIA: a driver for CUDA 13 or newer and a Turing GPU (GeForce RTX 20 series) or newer. Nothing else to install: the CUDA build of whisper.cpp and NVIDIA's cuBLAS (~570 MB) and the model (~1.6 GB) are downloaded on the first transcription. Chosen automatically, or in Settings > Transcription.
   - Intel: the integrated or Arc GPU, through OpenVINO (shipped).
@@ -195,7 +205,8 @@ Yes, but not at the same time. See [Using it next to TalkTrack](#using-it-next-t
 ```
 dotnet build Witnix.slnx
 dotnet test --solution Witnix.slnx
-pwsh build/pack.ps1          # installer in artifacts/releases
+pwsh build/pack.ps1          # installer in artifacts/releases (Windows)
+build/pack-mac.sh            # Witnix.app and a .dmg in artifacts/mac (macOS)
 ```
 
 `WITNIX_RECORDINGS=<folder>` makes the contract tests also read a real TalkTrack recordings folder (read only; nothing from it is copied).

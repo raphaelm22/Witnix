@@ -85,7 +85,8 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     {
         var m = WhisperModels.Get(whisperModel);
         return new([
-        .. InferenceEngine.ResolveDevice(device) == "NVIDIA"
+        .. OperatingSystem.IsMacOS() ? [new("whisper", File.Exists(GgmlPath(m)), m.GgmlBytes, false)]
+            : InferenceEngine.ResolveDevice(device) == "NVIDIA"
             ? new ModelState[] { new("whisper", File.Exists(GgmlPath(m)), m.GgmlBytes, false), new("nvidia", NvidiaRuntimeReady, CudaRuntimeBytes + CuBlasBytes, false) }
             : [new("whisper", WhisperDir(m) is not null, m.OpenVinoBytes, false)],
         new("vad", File.Exists(VadPath), 1_245_151, false),
@@ -122,17 +123,17 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     }
 
     /// The Whisper model for an engine device ("NVIDIA", "GPU" or "CPU"), and for NVIDIA the
-    /// CUDA runtime too.
+    /// CUDA runtime too. A Mac uses the whisper.cpp model on either device.
     public async Task EnsureWhisperAsync(string device, WhisperModel m, Action<WorkerProgress> progress, CancellationToken ct)
     {
-        if (device != "NVIDIA")
+        if (device != "NVIDIA" && !OperatingSystem.IsMacOS())
         {
             if (WhisperDir(m) is null) await DownloadRepoAsync(m.OpenVinoRepo, m.OpenVinoRevision, OwnWhisperDir(m), null, null, progress, ct);
             return;
         }
         if (!File.Exists(GgmlPath(m)))
             await DownloadAsync(HfUrl(GgmlRepo, GgmlRevision, m.GgmlFile), GgmlPath(m), m.GgmlSha256, null, $"whisper {m.Id} (whisper.cpp)", progress, ct);
-        if (!NvidiaRuntimeReady) await DownloadNvidiaRuntimeAsync(progress, ct);
+        if (device == "NVIDIA" && !NvidiaRuntimeReady) await DownloadNvidiaRuntimeAsync(progress, ct);
     }
 
     /// whisper.cpp's CUDA DLLs from the Whisper.net NuGet package and cuBLAS from NVIDIA's

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- Windows for now: segment playback uses WASAPI (Platform.Windows); the views are portable -->
-    <TargetFramework>net11.0-windows</TargetFramework>
+    <TargetFramework>$(WitnixTargetFramework)</TargetFramework>
     <AssemblyName>Witnix</AssemblyName>
     <RootNamespace>Witnix.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -23,7 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Witnix.Contracts\Witnix.Contracts.csproj" />
     <ProjectReference Include="..\Witnix.Core\Witnix.Core.csproj" />
-    <ProjectReference Include="..\Witnix.Platform.Windows\Witnix.Platform.Windows.csproj" />
+    <ProjectReference Include="..\Witnix.Platform.$(WitnixPlatform)\Witnix.Platform.$(WitnixPlatform).csproj" />
     <!-- the Host (and through it the Worker) sit next to the UI -->
     <ProjectReference Include="..\Witnix.Host\Witnix.Host.csproj" />
     <!-- and the MCP server, which AI tools start themselves -->
@@ -36,6 +36,13 @@
     <!-- the license and the notices travel with the app -->
     <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Native.X: the type X of the platform built for; both have the same ones -->
+    <Using Include="Witnix.Platform.$(WitnixPlatform)" Alias="Native" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(WitnixPlatform)' == 'Mac'">
+    <Compile Remove="Views\ScreenshotKey.cs" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Witnix.App.Tests" />

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>io.github.raphaelm22.witnix</string>
+  <key>CFBundleName</key><string>Witnix</string>
+  <key>CFBundleDisplayName</key><string>Witnix</string>
+  <key>CFBundleExecutable</key><string>Witnix</string>
+  <key>CFBundleIconFile</key><string>Witnix</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array>
+  <key>LSMinimumSystemVersion</key><string>14.4</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Copyright (c) 2026 Raphael Nunes; portions derived from TalkTrack, Copyright (c) 2026 ObscureAintSecure</string>
+  <key>NSMicrophoneUsageDescription</key><string>Witnix records your side of the meeting. The audio stays on this Mac.</string>
+  <key>NSAudioCaptureUsageDescription</key><string>Witnix records what the other people in the meeting say. The audio stays on this Mac.</string>
+</dict>
+</plist>

@@ -1,5 +1,4 @@
 using Witnix.Audio;
-using Witnix.Platform.Windows;
 
 namespace Witnix.Host.Tests;
 
@@ -15,7 +14,7 @@ public class CaptureSmokeTests
         try
         {
             var capture = new RecordingCapture(dir);
-            capture.Start(new LoopbackSource(null), [new MicrophoneSource(null)]);
+            capture.Start(new Native.LoopbackSource(null), [new Native.MicrophoneSource(null)]);
             await Task.Delay(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
             var files = await capture.StopAsync();
 
@@ -49,8 +48,9 @@ public class CaptureSmokeTests
     [Fact]
     public void The_microphone_privacy_store_is_readable()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "macOS lists only the apps using the microphone now");
         if (Environment.GetEnvironmentVariable("WITNIX_AUDIO_SMOKE") != "1") Assert.Skip("set WITNIX_AUDIO_SMOKE=1");
-        var entries = MicUsageReader.Read();
+        var entries = Native.MicUsageReader.Read();
         var apps = Witnix.Core.Meetings.MeetingApps.UsingMicrophone(entries);
         TestContext.Current.TestOutputHelper?.WriteLine($"{entries.Count} entries; meeting apps on the mic now: {string.Join(", ", apps)}; known meeting apps seen: {string.Join(", ", entries.Select(e => Witnix.Core.Meetings.MeetingApps.Name(e.KeyName, e.Packaged)).OfType<string>().Distinct())}");
         Assert.NotEmpty(entries);
@@ -66,12 +66,12 @@ public class CaptureSmokeTests
         try
         {
             var capture = new RecordingCapture(dir);
-            capture.Start(new ProcessLoopbackSource([Environment.ProcessId], "test"), []);
+            capture.Start(new Native.ProcessLoopbackSource([Environment.ProcessId], "test"), []);
             // play 2 s of a 440 Hz tone from this very process
             var tone = Enumerable.Range(0, 48000 * 2).Select(i => (float)(0.3 * Math.Sin(2 * Math.PI * 440 * i / 48000))).ToArray();
             var path = Path.Combine(dir, "tone.wav");
             await using (var w = new ChunkWriter(path, 48000)) w.Put(tone);
-            using (var player = new RecordingPlayer())
+            using (var player = new Native.RecordingPlayer())
             {
                 player.Play(path, 0);
                 await Task.Delay(2500, ct);
@@ -92,8 +92,33 @@ public class CaptureSmokeTests
     public void Apps_that_play_audio_are_listed()
     {
         if (Environment.GetEnvironmentVariable("WITNIX_AUDIO_SMOKE") != "1") Assert.Skip("set WITNIX_AUDIO_SMOKE=1");
-        var apps = AudioApps.List();
+        var apps = Native.AudioApps.List();
         TestContext.Current.TestOutputHelper?.WriteLine(string.Join("; ", apps.Select(a => $"{a.Name} [{a.ProcessIds.Count} pid] {(a.Active ? "active" : "")}")));
         Assert.All(apps, a => Assert.NotEmpty(a.ProcessIds));
+    }
+
+    /// Playback on the default output (silence) that starts right at, or just before, the end.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.02)]
+    [InlineData(0.1)]
+    [InlineData(0.5)]
+    public async Task Playback_started_near_the_end_still_ends(double left)
+    {
+        if (Environment.GetEnvironmentVariable("WITNIX_AUDIO_SMOKE") != "1") Assert.Skip("set WITNIX_AUDIO_SMOKE=1");
+        var path = Path.Combine(Directory.CreateTempSubdirectory("tt-play-").FullName, "a.wav");
+        try
+        {
+            await using (var w = new ChunkWriter(path, 16000)) w.Put(new float[16000 * 2]);
+            using var player = new Native.RecordingPlayer();
+            using var ended = new ManualResetEventSlim();
+            player.Ended += ended.Set;
+            player.Play(path, 2 - left);
+            Assert.True(ended.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+        }
     }
 }

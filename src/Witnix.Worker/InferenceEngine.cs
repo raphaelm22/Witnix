@@ -3,6 +3,7 @@ using Witnix.Audio;
 using Witnix.Contracts;
 using Witnix.Core.Settings;
 using Witnix.Inference;
+using Witnix.Inference.Apple;
 using Witnix.Inference.Diarization;
 using Witnix.Inference.Nvidia;
 using Witnix.Inference.OpenVino;
@@ -48,8 +49,10 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
     }
 
     /// An NVIDIA GPU runs whisper.cpp (CUDA); the Intel GPU and the CPU run OpenVINO, which is
-    /// also where an NVIDIA GPU that fails hands over to.
-    IWhisperEngine OpenWhisper(WhisperModel model, string device) => device == "NVIDIA"
+    /// also where an NVIDIA GPU that fails hands over to. On a Mac it is whisper.cpp for both.
+    IWhisperEngine OpenWhisper(WhisperModel model, string device) => OperatingSystem.IsMacOS()
+        ? new MetalWhisper(models.GgmlPath(model), device)
+        : device == "NVIDIA"
         ? new CppWhisper(models.GgmlPath(model), models.NvidiaRuntimeRoot)
         : new OvWhisper(models.WhisperDir(model) ?? throw new WhisperModelMissingException(), device, cacheDir);
 
@@ -64,7 +67,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
     void LoadWhisper(WhisperTranscriber w, WhisperModel model, Device requested, Action<WorkerProgress> progress, CancellationToken ct)
     {
         var device = ResolveDevice(requested);
-        if (requested == Device.Nvidia && device != "NVIDIA")
+        if (requested == Device.Nvidia && device != "NVIDIA" && !OperatingSystem.IsMacOS())
             progress(new WorkerProgress(WorkerStage.DeviceFallback, 0, 0,
                 "whisper: no NVIDIA GPU usable here (it needs a driver for CUDA 13 or newer), using " + device));
         Exception? error;
@@ -86,6 +89,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
     internal static string ResolveDevice(Device d) => d switch
     {
         Device.Cpu => "CPU",
+        _ when OperatingSystem.IsMacOS() => "GPU", // the Apple GPU, whatever the settings brought from Windows say
         Device.Gpu => "GPU",
         _ when NvidiaGpu.Available => "NVIDIA",
         _ => "GPU",

@@ -14,6 +14,10 @@ public sealed class App : Application
 {
     public override void Initialize()
     {
+#if MACOS
+        // before the platform builds the menu bar, which it does once
+        MacMenu.ForApp(this);
+#endif
         AvaloniaXamlLoader.Load(this);
         Tr.Instance.Changed += () =>
         {
@@ -50,6 +54,16 @@ public sealed class App : Application
             // show the recordings during a screen share; "Open" shows it
             if (desktop.Args?.Contains(TrayArgument) == true) _ = window.ConnectAsync();
             else desktop.MainWindow = window;
+#if MACOS
+            MacMenu.Main = window;
+            desktop.ShutdownRequested += (_, e) => window.OnShutdownRequested(e);
+#endif
+            // macOS: the Dock icon, or the app opened again, with its window hidden
+            if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
+                activatable.Activated += (_, e) =>
+                {
+                    if (e.Kind == ActivationKind.Reopen) window.ShowFromTray();
+                };
             SingleInstance.OnShowRequested(() => Avalonia.Threading.Dispatcher.UIThread.Post(window.ShowFromTray));
         }
         base.OnFrameworkInitializationCompleted();
@@ -94,6 +108,11 @@ public sealed class App : Application
             Icons();
             tray.ToolTipText = recording ? TrayIcons.RecordingTip(Tr.Get(paused ? "tray.paused" : "tray.recording"), vm?.MeetingName, vm?.Elapsed) : "Witnix";
         }
+        void SetIcon(bool red)
+        {
+            tray.Icon = red ? recordingIcon : idle;
+            if (OperatingSystem.IsMacOS()) MacOSProperties.SetIsTemplateIcon(tray, !red);
+        }
         Texts();
         Tr.Instance.Changed += Texts;
         Theming.Themes.Changed += Icons;
@@ -101,13 +120,13 @@ public sealed class App : Application
         window.RecordingChanged += r =>
         {
             recording = r;
-            tray.Icon = r ? recordingIcon : idle;
+            SetIcon(r);
             Texts();
         };
         window.PausedChanged += p =>
         {
             paused = p;
-            tray.Icon = recording && !p ? recordingIcon : idle;
+            SetIcon(recording && !p);
             Texts();
         };
         window.DataContextChanged += (_, _) =>
@@ -125,8 +144,10 @@ public sealed class App : Application
                 () => _ = window.ToggleRecordFromTrayAsync(),
                 () => _ = window.TogglePauseFromTrayAsync(),
                 ((ISettingsStore)now).Current.Ui,
-                Platform.Windows.MeetingWindows.MeetingCenter(name)).Show();
+                Native.MeetingWindows.MeetingCenter(name)).Show();
         };
+        // macOS: one color, which the menu bar turns light or dark; recording keeps its red dot
+        if (OperatingSystem.IsMacOS()) MacOSProperties.SetIsTemplateIcon(tray, true);
         TrayIcon.SetIcons(Current!, [tray]);
     }
 }

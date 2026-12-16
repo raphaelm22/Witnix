@@ -34,6 +34,7 @@ sealed class WorkerService(string expectedSecret, CancellationTokenSource exit, 
     public Task<IReadOnlyList<string>> GetDevicesAsync(CancellationToken ct = default)
     {
         Demand();
+        if (OperatingSystem.IsMacOS()) return Task.FromResult<IReadOnlyList<string>>(["CPU", "METAL:" + Inference.Apple.AppleChip.Name()]);
         return Task.Run(() => (IReadOnlyList<string>)
         [
             .. Inference.OpenVino.OvDevices.Available().Where(d => !d.StartsWith("GPU", StringComparison.Ordinal)),

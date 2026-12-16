@@ -385,7 +385,7 @@ public sealed partial class SidebarView : UserControl
 
     void Held(KeyModifiers modifiers)
     {
-        extending = modifiers.HasFlag(KeyModifiers.Control);
+        extending = modifiers.HasFlag(Shortcuts.Command);
         several = extending || modifiers.HasFlag(KeyModifiers.Shift);
     }
 

@@ -178,11 +178,20 @@ public sealed class RecycleBinTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(home, "bin")));
     }
 
+    /// Outside Windows: a program that takes any arguments, as cmd.exe does, and only waits.
+    string SilentProgram()
+    {
+        var path = Path.Combine(home, "silent.sh");
+        File.WriteAllText(path, "#!/bin/sh\nsleep 60\n");
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        return path;
+    }
+
     /// Runs `test` while the recording's job is running: its "Worker" never answers.
     async Task WhileTranscribing(string dir, Action test)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var worker = new WorkerSupervisor(Path.Combine(Environment.SystemDirectory, "cmd.exe"));
+        await using var worker = new WorkerSupervisor(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : SilentProgram());
         core.Runner = new JobRunner(core, worker);
         using var stop = new CancellationTokenSource();
         core.Queue.Enqueue(dir);
@@ -199,6 +208,23 @@ public sealed class RecycleBinTests : IDisposable
             try { await running; }
             catch (OperationCanceledException) { } // the job was cut off by the stop
         }
+    }
+
+    [Fact]
+    public async Task Quitting_ends_the_running_job_at_once_and_keeps_it_queued()
+    {
+        var dir = Recording("a");
+        await using var worker = new WorkerSupervisor(OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "cmd.exe") : SilentProgram());
+        using var stop = new CancellationTokenSource();
+        core.Queue.Enqueue(dir);
+        var running = new JobRunner(core, worker).RunAsync(stop.Token);
+        Assert.True(SpinWait.SpinUntil(() => worker.ProcessId is not null, TimeSpan.FromSeconds(10)));
+
+        stop.Cancel();
+
+        Assert.Null(worker.ProcessId);
+        await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal([dir], core.Queue.Snapshot());
     }
 
     [Theory]
@@ -247,6 +273,7 @@ public sealed class RecycleBinTests : IDisposable
         Assert.Equal([dir], changed);
     }
 
+#if !MACOS
     // need: the files plus 1 MB each (clusters, the bin's own records), within 95% of the quota
     [Theory]
     [InlineData("ample", false, true)]
@@ -294,4 +321,5 @@ public sealed class RecycleBinTests : IDisposable
     [Fact]
     public void A_path_the_shell_cannot_open_is_an_error() =>
         Assert.Throws<IOException>(() => WindowsRecycleBin.Shell(Path.Combine(home, "missing"), _ => false));
+#endif
 }

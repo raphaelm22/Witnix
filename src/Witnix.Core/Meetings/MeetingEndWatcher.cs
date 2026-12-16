@@ -17,6 +17,17 @@ public static class MeetingApps
         ("Microsoft.SkypeApp_", "Skype"), ("Zoom.Zoom_", "Zoom"),
     ];
 
+    // macOS apps, by bundle id; not prefixes, as "com.google.Chrome" is one of other Chromes
+    static readonly Dictionary<string, string> Bundles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["com.microsoft.teams2"] = "Microsoft Teams", ["com.microsoft.teams"] = "Microsoft Teams",
+        ["us.zoom.xos"] = "Zoom",
+        ["Cisco-Systems.Spark"] = "Webex", ["com.webex.meetingmanager"] = "Webex", ["com.cisco.webexmeetingsapp"] = "Webex",
+        ["com.tinyspeck.slackmacgap"] = "Slack",
+        ["com.google.Chrome"] = "Google Chrome", ["com.microsoft.edgemac"] = "Microsoft Edge", ["org.mozilla.firefox"] = "Firefox",
+        ["com.brave.Browser"] = "Brave", ["com.apple.Safari"] = "Safari",
+    };
+
     // desktop apps, by executable; browsers count (Meet, Teams and Zoom on the web)
     static readonly Dictionary<string, string> Desktop = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -27,10 +38,11 @@ public static class MeetingApps
         ["chrome.exe"] = "Google Chrome", ["msedge.exe"] = "Microsoft Edge", ["firefox.exe"] = "Firefox", ["brave.exe"] = "Brave",
     };
 
-    /// The meeting app behind a privacy-store key, or null. Desktop keys are exe paths with '#'
+    /// The meeting app behind a privacy-store key (or a macOS bundle id), or null. Desktop keys are exe paths with '#'
     /// for '\'. This app itself also holds the microphone while recording, and is not listed.
     public static string? Name(string keyName, bool packaged)
     {
+        if (packaged && Bundles.TryGetValue(keyName, out var mac)) return mac;
         if (packaged) return Packaged.FirstOrDefault(p => keyName.StartsWith(p.Prefix, StringComparison.Ordinal)).Name;
         var exe = keyName.Replace('#', '\\');
         exe = exe[(exe.LastIndexOf('\\') + 1)..];

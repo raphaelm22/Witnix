@@ -33,7 +33,7 @@ sealed class HostConnection : IAsyncDisposable
 
     static void StartHost()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "Witnix.Host.exe" : "Witnix.Host");
+        var path = Path.Combine(AppContext.BaseDirectory, Ipc.Executable("Witnix.Host"));
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
     }
 

@@ -41,9 +41,9 @@
         <v:IconView FillData="{StaticResource Icon.more.Fill}" Width="16" Height="16" />
         <Button.Flyout>
           <MenuFlyout Placement="BottomEdgeAlignedRight">
-            <MenuItem Header="{l:T recording.find}" InputGesture="Ctrl+F" Command="{Binding ToggleFindCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.undo}" InputGesture="Ctrl+Z" Command="{Binding UndoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.redo}" InputGesture="Ctrl+Y" Command="{Binding RedoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
+            <MenuItem Header="{l:T recording.find}" InputGesture="{x:Static v:Shortcuts.Find}" Command="{Binding ToggleFindCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
+            <MenuItem Header="{l:T recording.undo}" InputGesture="{x:Static v:Shortcuts.Undo}" Command="{Binding UndoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
+            <MenuItem Header="{l:T recording.redo}" InputGesture="{x:Static v:Shortcuts.Redo}" Command="{Binding RedoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>

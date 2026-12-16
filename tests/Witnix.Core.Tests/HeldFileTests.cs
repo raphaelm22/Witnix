@@ -31,6 +31,7 @@ public sealed class HeldFileTests : IDisposable
     [Fact]
     public void Held_profiles_are_not_overwritten_when_a_speaker_is_named()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var (store, text) = Profiles();
         using (Hold(store.Path))
             Assert.ThrowsAny<IOException>(() => store.SetRecording("two", Bruno));
@@ -40,6 +41,7 @@ public sealed class HeldFileTests : IDisposable
     [Fact]
     public void Held_profiles_fail_a_delete()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var (store, text) = Profiles();
         using (Hold(store.Path))
             Assert.ThrowsAny<IOException>(() => store.DeleteProfile("Ana"));
@@ -87,6 +89,7 @@ public sealed class HeldFileTests : IDisposable
     [Fact]
     public void Held_settings_never_become_defaults()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var path = Settings();
         var text = File.ReadAllText(path);
         using (Hold(path))
@@ -111,6 +114,7 @@ public sealed class HeldFileTests : IDisposable
     [Fact]
     public void Held_python_settings_are_not_taken_as_missing()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows keeps a file open in one program from the others");
         var path = Path.Combine(dir, "settings.json");
         File.WriteAllText(path, "{}");
         using (Hold(path))

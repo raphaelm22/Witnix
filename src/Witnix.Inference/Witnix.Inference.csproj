@@ -4,7 +4,9 @@
     <OpenVinoDir>$(MSBuildThisFileDirectory)..\..\third_party\openvino\</OpenVinoDir>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Condition="'$(WitnixPlatform)' != 'Mac'" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Condition="'$(WitnixPlatform)' == 'Mac'" />
+    <PackageReference Include="Whisper.net.Runtime" Condition="'$(WitnixPlatform)' == 'Mac'" />
     <PackageReference Include="Microsoft.ML.Tokenizers" />
     <PackageReference Include="Whisper.net" />
   </ItemGroup>

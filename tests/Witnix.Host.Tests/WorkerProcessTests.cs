@@ -7,7 +7,7 @@ namespace Witnix.Host.Tests;
 /// The real Worker executable, started the way the Host starts it.
 public class WorkerProcessTests
 {
-    static string WorkerPath => Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe");
+    static string WorkerPath => Path.Combine(AppContext.BaseDirectory, Witnix.Contracts.Ipc.Executable("Witnix.Worker"));
 
     [Fact]
     public async Task Supervisor_starts_the_worker_and_kill_stops_it_at_once()

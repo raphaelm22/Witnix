@@ -1015,6 +1015,7 @@ public class MainWindowTests : IDisposable
         {
             System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer);
         }
+        if (dot.Format == Avalonia.Platform.PixelFormat.Rgba8888) (pixel[0], pixel[2]) = (pixel[2], pixel[0]);
         Assert.True(pixel[2] > 200 && pixel[1] < 100 && pixel[0] < 100, string.Join(",", pixel)); // red (BGRA)
         window.Close();
     });
@@ -1209,7 +1210,7 @@ public class MainWindowTests : IDisposable
             }
         Directory.CreateDirectory(Path.Combine(rec.Folder.Directory, "screenshots"));
         var file = Path.Combine(rec.Folder.Directory, "screenshots", "screenshot_20261211_101530.png");
-        Screenshots.WritePng(new Witnix.Platform.Windows.ScreenCapture.Shot(width, height, pixels), file);
+        Screenshots.WritePng(new Native.ScreenCapture.Shot(width, height, pixels), file);
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, File.ReadAllBytes(file)[..4]); // a PNG
 
         rec.Notes = "Pauta\n\n── Screenshot · Witnix · 2026-12-11 10:15 ──\n![](screenshots/screenshot_20261211_101530.png)\n\n![fora](../outside.png)";
@@ -1226,7 +1227,7 @@ public class MainWindowTests : IDisposable
     public Task Saving_a_screenshot_writes_a_PNG_in_the_recordings_folder() => Ui(() =>
     {
         var dir = Directory.CreateDirectory(Path.Combine(root, "recording_20261211_090000")).FullName;
-        if (Witnix.Platform.Windows.ScreenCapture.CaptureRegion(0, 0, 400, 300) is not { } shot) return Task.CompletedTask; // no desktop to read (a build agent without a session)
+        if (Native.ScreenCapture.CaptureRegion(0, 0, 400, 300) is not { } shot) return Task.CompletedTask; // no desktop to read (a build agent without a session)
         var name = Screenshots.Save(dir, shot);
         Assert.StartsWith("screenshots/screenshot_", name);
         var file = Path.Combine(dir, name.Replace('/', Path.DirectorySeparatorChar));
@@ -1615,7 +1616,7 @@ public class MainWindowTests : IDisposable
             Assert.Equal("Record", vm.RecordButtonText);
             Assert.Equal("Person 3", vm.Selected!.Segments[3].SpeakerName);
             Assert.Equal("Person 3", vm.Selected.Speakers[2].DisplayName);
-            Assert.Equal("Recording at 9:00 AM", vm.Recordings[1].Title);
+            Assert.Equal("Recording at 9:00 AM", vm.Recordings[1].Title.Replace('\u202f', ' ')); // macOS' ICU puts a narrow space there
             Assert.Equal("No text", vm.Recordings[1].Status);
             Assert.Contains(Tr.Instance.Available, l => l.Code == "pt-BR");
             Screenshot(window, "english");
@@ -1657,7 +1658,7 @@ public class MainWindowTests : IDisposable
         var window = new SettingsWindow(vm);
         window.Show();
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(["Igual ao Windows", "Dracula", "Hero"], vm.Themes.Select(t => t.Label));
+        Assert.Equal([OperatingSystem.IsMacOS() ? "Igual ao macOS" : "Igual ao Windows", "Dracula", "Hero"], vm.Themes.Select(t => t.Label));
         Assert.Equal(["Aparência", "Gravações", "Transcrição", "Falantes", "Perfis de voz", "IA (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
         Assert.Equal(["appearance"], VisiblePages(window));
         Assert.Equal("Witnix 0.6.0", vm.VersionText);

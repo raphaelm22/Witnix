@@ -41,7 +41,7 @@ public class JobEndToEndTests
             settings.Diarization.VoiceProfiles = true;
             core.SaveSettings(settings);
 
-            await using var worker = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe"), "--home", home);
+            await using var worker = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, Witnix.Contracts.Ipc.Executable("Witnix.Worker")), "--home", home);
             var runner = new JobRunner(core, worker);
             core.Runner = runner;
             var stages = new List<string>();
@@ -122,7 +122,7 @@ public class JobEndToEndTests
             settings.Transcription.Language = "pt";
             settings.Diarization.VoiceProfiles = true; // the recording keeps its voices: no profiles to match
             core.SaveSettings(settings);
-            await using var worker = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe"), "--home", home);
+            await using var worker = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, Witnix.Contracts.Ipc.Executable("Witnix.Worker")), "--home", home);
             var runner = new JobRunner(core, worker);
             core.Runner = runner;
             var running = runner.RunAsync(exit.Token);

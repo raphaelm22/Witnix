@@ -123,6 +123,10 @@ sealed partial class HostCore
     public void SaveSettings(AppSettings settings)
     {
         settings.Save(Paths.Settings);
+#if MACOS
+        // the meetings' names and their end come from Teams' windows: asked when it starts to matter
+        if (settings.General.AutoRecord && !Settings.General.AutoRecord) Native.Permissions.RequestAccessibility();
+#endif
         Settings = settings;
     }
 
@@ -380,7 +384,7 @@ sealed partial class HostCore
     bool waitingLogged;
 
     /// Whether the app has the microphone open now; tests replace it.
-    public Func<string, bool> AppOnMicrophone { get; set; } = app => Platform.Windows.AppAudioDevices.InUse(app, capture: true).Count > 0;
+    public Func<string, bool> AppOnMicrophone { get; set; } = app => Native.AppAudioDevices.InUse(app, capture: true).Count > 0;
 
     /// The meeting check is only needed while recording (the end, the name, a switch) or to
     /// start recording automatically; idle with that off, it does not run.
@@ -429,7 +433,7 @@ sealed partial class HostCore
     /// open). The whole output is captured: Teams and Zoom keep the call out of per-app capture.
     /// The recording follows the app when it moves to another device (a headset connects).
     static StartRecording AutoRecordRequest(string app) =>
-        new(Platform.Windows.AppAudioDevices.ForMeeting(app, capture: true, null), null, Platform.Windows.AppAudioDevices.ForMeeting(app, capture: false, null), CaptureSystem: true);
+        new(Native.AppAudioDevices.ForMeeting(app, capture: true, null), null, Native.AppAudioDevices.ForMeeting(app, capture: false, null), CaptureSystem: true);
 
     /// Names a recording after the Teams meeting seen while it ran, unless it already has a name
     /// (a continued recording, or one renamed while it recorded). A name that cannot be saved
@@ -718,8 +722,8 @@ sealed partial class HostCore
                 return (0, e.Message, e is AudioRefusedException);
             }
         }
-        var mic = Listen(() => new Platform.Windows.MicrophoneSource(micId), ct);
-        var system = Listen(() => new Platform.Windows.LoopbackSource(outputId), ct);
+        var mic = Listen(() => new Native.MicrophoneSource(micId), ct);
+        var system = Listen(() => new Native.LoopbackSource(outputId), ct);
         var (m, s) = ((await mic), (await system));
         return new AudioTest(m.Peak, m.Error, s.Peak, s.Error, m.Refused, s.Refused);
     }
@@ -729,15 +733,24 @@ sealed partial class HostCore
         var checks = new List<StatusCheck>();
         void Add(string key, CheckLevel level, string detail, params string[] args) => checks.Add(new(key, level, detail, args));
 
-        var mics = Platform.Windows.AudioDevices.Microphones();
+        var mics = Native.AudioDevices.Microphones();
         if (mics.Count > 0) Add("check.mic", CheckLevel.Ok, "check.value", string.Join(", ", mics.Select(m => m.Name)));
         else Add("check.mic", CheckLevel.Error, "check.mic.none");
-        var outputs = Platform.Windows.AudioDevices.Outputs();
+        var outputs = Native.AudioDevices.Outputs();
         if (outputs.Count > 0) Add("check.output", CheckLevel.Ok, "check.value", string.Join(", ", outputs.Select(o => o.Name)));
         else Add("check.output", CheckLevel.Warning, "check.output.none");
+#if MACOS
+        Add("check.windows", CheckLevel.Ok, "check.macos", Environment.OSVersion.Version.ToString());
+        var allowed = Native.Permissions.State();
+        if (!allowed.Microphone) Add("check.permission.mic", CheckLevel.Warning, "check.permission.mic.off");
+        if (allowed.Accessibility) Add("check.permission.windows", CheckLevel.Ok, "check.permission.on");
+        else Add("check.permission.windows", CheckLevel.Warning, "check.permission.windows.off");
+        if (!allowed.ScreenRecording) Add("check.permission.screen", CheckLevel.Warning, "check.permission.screen.off");
+#else
         var build = Environment.OSVersion.Version.Build.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (Environment.OSVersion.Version.Build >= 22000) Add("check.windows", CheckLevel.Ok, "check.windows.11", build);
         else Add("check.windows", CheckLevel.Warning, "check.windows.10", build);
+#endif
         var dir = Settings.Output.Directory;
         try
         {
@@ -761,8 +774,10 @@ sealed partial class HostCore
             List<string> Named(string kind) => devices.Where(d => d.StartsWith(kind + ":", StringComparison.Ordinal)).Select(d => d[(kind.Length + 1)..]).ToList();
             var nvidia = Named("CUDA");
             var intel = Named("GPU");
+            var apple = Named("METAL");
             switch (nvidia.Count > 0, intel.Count > 0)
             {
+                case var _ when apple.Count > 0: Add("check.gpu", CheckLevel.Ok, "check.gpu.apple", string.Join(", ", apple)); break;
                 case (true, true): Add("check.gpu", CheckLevel.Ok, "check.gpu.both", string.Join(", ", nvidia), string.Join(", ", intel)); break;
                 case (true, false): Add("check.gpu", CheckLevel.Ok, "check.gpu.nvidia", string.Join(", ", nvidia)); break;
                 case (false, true): Add("check.gpu", CheckLevel.Ok, "check.gpu.ok", string.Join(", ", intel)); break;

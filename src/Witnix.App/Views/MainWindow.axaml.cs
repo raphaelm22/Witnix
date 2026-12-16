@@ -27,6 +27,19 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        if (OperatingSystem.IsMacOS())
+        {
+            // macOS draws its own three buttons, at the left; the top bar starts after them
+            WindowDecorations = Avalonia.Controls.WindowDecorations.Full;
+            CaptionButtons.IsVisible = false;
+            TopColumns.Margin = new Avalonia.Thickness(12, 0, 12, 0);
+#if MACOS
+            MacMenu.ForWindow(this);
+            // before the window is first seen, so that the buttons do not jump
+            if (TryGetPlatformHandle()?.Handle is { } handle and not 0) Native.TitleBar.Unify(handle);
+#endif
+            ClearMacButtons();
+        }
         TopSearch.SizeChanged += (_, e) => FitSearch(e.NewSize.Width);
         // opened normal, CenterScreen has placed it; from then on it stays where the user puts it
         Opened += (_, _) => placed = WindowState == WindowState.Normal;
@@ -147,7 +160,7 @@ public sealed partial class MainWindow : Window
     {
         var w = SidebarColumn.Width.IsAbsolute ? SidebarColumn.Width.Value : SidebarColumn.ActualWidth;
         // the top bar's first column has the button and the name, whatever the sidebar takes
-        TopColumns.ColumnDefinitions[0].Width = new GridLength(Math.Max(w + 12, MinBrandWidth));
+        TopColumns.ColumnDefinitions[0].Width = new GridLength(Math.Max(w + 12, MinBrandWidth + Brand.Margin.Left));
         Loading.ColumnDefinitions[0].Width = new GridLength(w);
         if (Vm is { } vm) vm.NotesWidthLimit = Witnix.Core.Settings.UiSettings.NotesLimit(ClientSize.Width, w);
     }
@@ -247,11 +260,22 @@ public sealed partial class MainWindow : Window
     /// Live text keeps the newest line in view.
     // Ctrl+Alt+S takes a screenshot of the meeting from any program, but only while recording:
     // the key is not taken from other programs the rest of the time
+    bool screenshotKeyOn;
+#if !MACOS
     const int ScreenshotKeyId = 0x5754;
-    bool screenshotKeyOn, screenshotKeyHooked;
+    bool screenshotKeyHooked;
+#endif
 
     void UpdateScreenshotKey(bool recording)
     {
+#if MACOS
+        if (recording && !screenshotKeyOn) screenshotKeyOn = Native.HotKey.Register(() => Dispatcher.UIThread.Post(() => _ = Vm?.ScreenshotAsync()));
+        else if (!recording && screenshotKeyOn)
+        {
+            Native.HotKey.Unregister();
+            screenshotKeyOn = false;
+        }
+#else
         if (TryGetPlatformHandle()?.Handle is not { } handle || handle == 0) return;
         if (!screenshotKeyHooked)
         {
@@ -264,8 +288,10 @@ public sealed partial class MainWindow : Window
             ScreenshotKey.Unregister(handle, ScreenshotKeyId);
             screenshotKeyOn = false;
         }
+#endif
     }
 
+#if !MACOS
     nint OnWindowMessage(nint hwnd, uint msg, nint wParam, nint lParam, ref bool handled)
     {
         if (msg == ScreenshotKey.Message && wParam == ScreenshotKeyId)
@@ -275,6 +301,7 @@ public sealed partial class MainWindow : Window
         }
         return 0;
     }
+#endif
 
     void WatchLive(LiveSession? live)
     {
@@ -433,9 +460,19 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    const double MacButtonsRoom = 80;
+
+    /// The room macOS' buttons take in the top bar; in full screen they are not there.
+    void ClearMacButtons()
+    {
+        Brand.Margin = new Avalonia.Thickness(WindowState == WindowState.FullScreen ? 0 : MacButtonsRoom, 0, 0, 0);
+        AlignToSidebar();
+    }
+
     protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && OperatingSystem.IsMacOS() && Brand is not null) ClearMacButtons();
         // maximize and restore have different icons
         if (change.Property == WindowStateProperty && this.FindControl<IconView>("MaximizeIcon") is { } icon)
             icon.Data = Theming.Themes.Icon(WindowState == WindowState.Maximized ? "window-restore" : "window-maximize");
@@ -445,6 +482,30 @@ public sealed partial class MainWindow : Window
             vm.Wide = ClientSize.Width >= WideWidth;
             FitPanels();
         }
+    }
+
+    /// macOS: Quit in the Dock or the menu, or the Mac shutting down; also with the window never
+    /// shown. Saying no and quitting a moment later would call the shutdown off, so the Host is
+    /// told here, unless there is a recording to ask about.
+    public void OnShutdownRequested(Avalonia.Controls.ApplicationLifetimes.ShutdownRequestedEventArgs e)
+    {
+        if (quitting) return;
+        if (Vm?.IsRecording == true)
+        {
+            e.Cancel = true;
+            _ = QuitAsync();
+            return;
+        }
+        quitting = true;
+        if (connection?.Api is { } api)
+        {
+            try
+            {
+                Task.Run(() => api.ShutdownAsync()).Wait(TimeSpan.FromSeconds(3));
+            }
+            catch (AggregateException) { /* the Host is gone already */ }
+        }
+        updates?.ApplyOnExit(false);
     }
 
     /// Closing the window keeps the app in the tray (recording and processing go on), unless
@@ -484,6 +545,13 @@ public sealed partial class MainWindow : Window
         Close();
         if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
             desktop.Shutdown();
+    }
+
+    /// "Settings…" in macOS' menu bar, which answers with the window hidden or another one open too.
+    public void ShowSettings()
+    {
+        ShowFromTray();
+        if (OwnedWindows.Count == 0) OnSettings(null, new RoutedEventArgs());
     }
 
     async void OnSettings(object? sender, RoutedEventArgs e)
@@ -641,7 +709,7 @@ public sealed partial class MainWindow : Window
             batch.EndBatch();
             e.Handled = true;
         }
-        if (!e.Handled && e.Key == Avalonia.Input.Key.F && e.KeyModifiers == (Avalonia.Input.KeyModifiers.Control | Avalonia.Input.KeyModifiers.Shift))
+        if (!e.Handled && e.Key == Avalonia.Input.Key.F && e.KeyModifiers == (Shortcuts.Command | Avalonia.Input.KeyModifiers.Shift))
         {
             _ = Vm?.SetSidebarCollapsedAsync(false);
             // once the magnifier is in sight
@@ -650,7 +718,13 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Handled || e.KeyModifiers != Avalonia.Input.KeyModifiers.Control) return;
+        if (!e.Handled && Shortcuts.Redo is { KeyModifiers: not Avalonia.Input.KeyModifiers.Control } redo && redo.Matches(e) && FocusManager?.GetFocusedElement() is not TextBox && Vm?.Selected is { } edited)
+        {
+            _ = edited.RedoCommand.ExecuteAsync(null);
+            e.Handled = true;
+            return;
+        }
+        if (e.Handled || e.KeyModifiers != Shortcuts.Command) return;
         var view = e.Key switch
         {
             Avalonia.Input.Key.D1 or Avalonia.Input.Key.NumPad1 => false,
@@ -809,7 +883,7 @@ public sealed partial class MainWindow : Window
     /// Playback through WASAPI; its end is reported on the UI thread.
     sealed class PlayerAdapter : IAudioPlayer, IDisposable
     {
-        readonly Platform.Windows.RecordingPlayer player = new();
+        readonly Native.RecordingPlayer player = new();
 
         public event Action? Ended;
 

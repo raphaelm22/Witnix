@@ -32,6 +32,13 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             currentJob = job;
             currentDir = dir;
             core.SetJob(new JobState(dir, JobStages.Preparing, 0, 0, null));
+            // quitting is a cancel too: the Worker may be in a batch or a download it does not stop
+            // (cancelled first, or the dead Worker would look like a failure to retry on the CPU)
+            using var quitting = stop.Register(() =>
+            {
+                job.Cancel();
+                worker.Kill();
+            });
             try
             {
                 HostLog.Write($"job started: {Path.GetFileName(dir)}");
@@ -47,6 +54,11 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             {
                 HostLog.Write($"job failed: {Path.GetFileName(dir)}: {e}");
                 core.SetError($"{Path.GetFileName(dir)}: {e.Message}");
+            }
+            catch (Exception)
+            {
+                // quitting: the job stays queued for the next start
+                HostLog.Write($"job interrupted: {Path.GetFileName(dir)}");
             }
             finally
             {

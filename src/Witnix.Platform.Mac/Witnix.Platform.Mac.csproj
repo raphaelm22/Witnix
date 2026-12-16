@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The macOS counterpart of Witnix.Platform.Windows: the same public types, over a small native
+       library (native/witnixmac.m) built here with Apple's clang (Xcode Command Line Tools). -->
+  <PropertyGroup>
+    <TargetFramework>$(WitnixTargetFramework)</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NativeSource>$(MSBuildThisFileDirectory)native/witnixmac.m</NativeSource>
+    <NativeLibrary>$(MSBuildThisFileDirectory)obj/native/libwitnixmac.dylib</NativeLibrary>
+    <NativeFrameworks>AppKit;ApplicationServices;AudioToolbox;AVFoundation;Carbon;CoreAudio;ScreenCaptureKit;Security</NativeFrameworks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Witnix.Audio\Witnix.Audio.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <NativeFramework Include="$(NativeFrameworks)" />
+    <None Include="$(NativeLibrary)" Link="libwitnixmac.dylib" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <!-- elsewhere only the C# is compiled -->
+  <Target Name="BuildNative" Condition="$([MSBuild]::IsOSPlatform('OSX'))" BeforeTargets="PrepareForBuild;GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems" Inputs="$(NativeSource);$(MSBuildThisFileFullPath)" Outputs="$(NativeLibrary)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(NativeLibrary)'))" />
+    <Exec Command="xcrun clang -dynamiclib -fobjc-arc -fvisibility=hidden -O2 -Wall -Werror -arch arm64 -mmacosx-version-min=$(WitnixMinMacOS) -install_name @rpath/libwitnixmac.dylib @(NativeFramework->'-framework %(Identity)', ' ') &quot;$(NativeSource)&quot; -o &quot;$(NativeLibrary)&quot;" />
+  </Target>
+</Project>

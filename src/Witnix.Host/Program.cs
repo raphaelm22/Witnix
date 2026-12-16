@@ -8,13 +8,14 @@ using System.Diagnostics;
 using Witnix.Contracts;
 using Witnix.Core.Settings;
 using Witnix.Host;
-using Witnix.Platform.Windows;
 
-using var mutex = new Mutex(initiallyOwned: true, "Local\\" + Ipc.HostPipeName(), out var first);
+using var mutex = new Mutex(initiallyOwned: true, Ipc.HostMutexName(), out var first);
 if (!first) return 0; // already running; the UI connects to that one
 
 // capture runs here and must not be starved by inference
-using (var self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.AboveNormal;
+// (on macOS a process cannot raise its own priority; Core Audio's threads are real time anyway)
+if (OperatingSystem.IsWindows())
+    using (var self = Process.GetCurrentProcess()) self.PriorityClass = ProcessPriorityClass.AboveNormal;
 
 var home = args.SkipWhile(a => a != "--home").Skip(1).FirstOrDefault();
 using var exit = new CancellationTokenSource();
@@ -22,21 +23,35 @@ var paths = new AppPaths(home);
 HostLog.Init(paths.Logs);
 Witnix.Audio.CaptureLog.Write = m => HostLog.Write("capture: " + m);
 HostLog.Write($"host started, version {HostService.AppVersion}");
-var core = new HostCore(paths, new CredentialManagerSecretStore(), exit) { RecycleBin = new WindowsRecycleBin() };
+#if MACOS
+var core = new HostCore(paths, new Native.KeychainSecretStore(), exit) { RecycleBin = new MacTrash() };
+#else
+var core = new HostCore(paths, new Native.CredentialManagerSecretStore(), exit) { RecycleBin = new WindowsRecycleBin() };
+#endif
 
-var workerPath = Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe");
+var workerPath = Path.Combine(AppContext.BaseDirectory, Ipc.Executable("Witnix.Worker"));
 await using var worker = new WorkerSupervisor(workerPath, home is null ? [] : ["--home", home]);
 var runner = new JobRunner(core, worker);
 core.Runner = runner;
 core.Worker = worker;
-var uiPath = Path.Combine(AppContext.BaseDirectory, "Witnix.exe");
+var uiPath = Path.Combine(AppContext.BaseDirectory, Ipc.Executable("Witnix"));
+#if MACOS
+if (Native.AppPackage.Bundle is { } bundle)
+{
+    // through Launch Services, so that it is the app that runs, with its permissions and one instance
+    void Open(params string[] more) => Process.Start(new ProcessStartInfo("/usr/bin/open", ["-g", "-a", bundle, .. more]) { UseShellExecute = false })?.Dispose();
+    core.RelaunchUi = () => Open();
+    core.OpenUiInTray = () => Open("--args", "--tray");
+}
+else
+#endif
 if (File.Exists(uiPath))
 {
     core.RelaunchUi = () => Process.Start(new ProcessStartInfo(uiPath) { UseShellExecute = false })?.Dispose();
     core.OpenUiInTray = () => Process.Start(new ProcessStartInfo(uiPath, "--tray") { UseShellExecute = false })?.Dispose();
 }
 var session = Process.GetCurrentProcess().SessionId;
-core.UiRunning = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(uiPath)).Any(p => p.SessionId == session);
+core.UiRunning = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(uiPath)).Any(p => !OperatingSystem.IsWindows() || p.SessionId == session);
 
 await core.RecoverAsync();
 var jobs = runner.RunAsync(exit.Token);
@@ -69,16 +84,16 @@ var meetingCheck = Task.Run(async () =>
             // one tick that fails is logged, and the next one tries again: the check never stops
             try
             {
-                var mic = Witnix.Core.Meetings.MeetingApps.UsingMicrophone(MicUsageReader.Read());
+                var mic = Witnix.Core.Meetings.MeetingApps.UsingMicrophone(Native.MicUsageReader.Read());
                 IReadOnlyList<Witnix.Core.Meetings.TeamsWindow> windows = [];
                 IReadOnlySet<nint> calls = new HashSet<nint>();
                 var sound = false;
                 bool? stream = null;
                 try
                 {
-                    (stream, sound) = TeamsAudio.State();
+                    (stream, sound) = Native.TeamsAudio.State();
                     // a window's call controls are only looked for while Teams has call audio open
-                    windows = MeetingWindows.Teams(checkCalls: stream != false);
+                    windows = Native.MeetingWindows.Teams(checkCalls: stream != false);
                     calls = callWindows.Update(windows, stream).Select(w => w.Handle).ToHashSet();
                 }
                 catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException)

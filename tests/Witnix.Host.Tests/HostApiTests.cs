@@ -67,7 +67,7 @@ public class HostApiTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var core = Core();
-        var pipe = "Witnix.Test." + Guid.NewGuid().ToString("N");
+        var pipe = Ipc.NewWorkerPipeName();
         var serving = Ipc.ServeAsync<IHostApi>(pipe, () => new HostService(core), exit.Token);
 
         await using var stream = await Ipc.ConnectAsync(pipe, TimeSpan.FromSeconds(10), ct);
@@ -100,7 +100,7 @@ public class HostApiTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var core = Core();
-        var pipe = "Witnix.Test." + Guid.NewGuid().ToString("N");
+        var pipe = Ipc.NewWorkerPipeName();
         var serving = Ipc.ServeAsync<IHostApi>(pipe, () => new HostService(core), exit.Token);
         await using var stream = await Ipc.ConnectAsync(pipe, TimeSpan.FromSeconds(10), ct);
         using var rpc = Ipc.Attach(stream);

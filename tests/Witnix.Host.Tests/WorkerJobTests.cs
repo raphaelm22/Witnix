@@ -23,7 +23,7 @@ public class WorkerJobTests
             Directory.CreateDirectory(models);
             File.Copy(Path.Combine(poc, "models", "wespeaker-chunk-embedder.onnx"), Path.Combine(models, "wespeaker-chunk-embedder.onnx"));
 
-            await using var sup = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "Witnix.Worker.exe"), "--home", home);
+            await using var sup = new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, Witnix.Contracts.Ipc.Executable("Witnix.Worker")), "--home", home);
             await sup.StartAsync(ct);
             var api = sup.Api!;
             var events = new List<WorkerProgress>();

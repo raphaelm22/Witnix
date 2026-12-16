@@ -17,7 +17,7 @@ public partial interface IWorkerApi
 
     /// The devices here, for the system status: OpenVINO's other than GPUs ("CPU", "NPU"), one
     /// "GPU:<name>" per Intel GPU (OpenVINO), and one "CUDA:<name>" per NVIDIA GPU that can run
-    /// the CUDA runtime.
+    /// the CUDA runtime; on a Mac, "METAL:<name>".
     Task<IReadOnlyList<string>> GetDevicesAsync(CancellationToken ct = default);
 
     /// Downloads what is missing (resumable, checked against its hash). The Hugging Face token

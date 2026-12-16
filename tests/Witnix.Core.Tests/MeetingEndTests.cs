@@ -14,6 +14,10 @@ public class MeetingEndTests
     [InlineData("C:#Users#a#AppData#Local#Zoom#bin#Zoom.exe", false, "Zoom")]
     [InlineData("C:#Program Files#Google#Chrome#Application#CHROME.EXE", false, "Google Chrome")]
     [InlineData("C:#Program Files#Witnix#Witnix.Host.exe", false, null)]
+    [InlineData("com.microsoft.teams2", true, "Microsoft Teams")] // macOS bundle ids
+    [InlineData("us.zoom.xos", true, "Zoom")]
+    [InlineData("com.google.Chrome.canary", true, null)]
+    [InlineData("io.github.raphaelm22.witnix", true, null)]
     [InlineData("Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe", true, null)]
     public void Meeting_apps_by_package_or_executable(string key, bool packaged, string? expected) =>
         Assert.Equal(expected, MeetingApps.Name(key, packaged));
