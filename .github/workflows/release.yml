@@ -154,6 +154,46 @@ jobs:
           "@
           gh release edit $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --notes $notes
 
+  # macOS (Apple silicon): a .dmg added to the release the job above made. A failure here leaves
+  # the Windows release as it is. Not signed with a Developer ID, so another Mac has to allow it
+  # in System Settings > Privacy & Security; set the secrets below to sign and notarize:
+  #   secret MACOS_CERTIFICATE         a base64 .p12 of the "Developer ID Application" certificate
+  #   secret MACOS_CERTIFICATE_PASSWORD
+  #   variable MACOS_SIGN_IDENTITY     "Developer ID Application: ..."
+  mac:
+    needs: release
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build Witnix.slnx -c Release
+      # the tests that need a sound card or local data are skipped on a runner
+      - run: dotnet test --solution Witnix.slnx -c Release --no-build
+      - name: Import the signing certificate
+        if: vars.MACOS_SIGN_IDENTITY != ''
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$PASSWORD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$PASSWORD" build.keychain
+          security import "$RUNNER_TEMP/cert.p12" -k build.keychain -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" build.keychain
+          rm "$RUNNER_TEMP/cert.p12"
+      - name: Pack
+        env:
+          WITNIX_SIGN_IDENTITY: ${{ vars.MACOS_SIGN_IDENTITY }}
+        run: build/pack-mac.sh "${GITHUB_REF_NAME#v}"
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" artifacts/mac/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+
   virustotal:
     needs: release
     if: ${{ !contains(github.ref_name, '-') }}
