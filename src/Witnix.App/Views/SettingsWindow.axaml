@@ -483,6 +483,13 @@
                 <Button Classes="subtle" Content="{l:T settings.guide.open}" Command="{Binding OpenGuideCommand}" HorizontalAlignment="Left" />
               </StackPanel>
             </Border>
+            <Border Classes="setting" Tag="reportar problema conteúdo ia report problem ai content feedback">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T report.title}" />
+                <TextBlock Classes="hint" Text="{l:T report.hint}" />
+                <Button Classes="subtle" Content="{l:T report.open}" Click="OnOpenLink" Tag="{Binding ReportUrl}" HorizontalAlignment="Left" />
+              </StackPanel>
+            </Border>
             <Border Classes="setting" Tag="status gpu microfone microphone whisper">
               <StackPanel Spacing="10">
                 <Grid ColumnDefinitions="*,Auto">
