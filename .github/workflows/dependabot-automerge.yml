@@ -1,0 +1,78 @@
+# Turns on GitHub's native auto-merge (squash) for Dependabot PRs that
+# dependabot.yml already groups as low risk: "nuget-minor-and-patch" and
+# "actions". The merge itself happens only after the required checks of the
+# "Protect main branch" ruleset pass; nothing here skips CI.
+# A PR outside those groups (a nuget major, e.g. #68), or a major in the
+# "actions" group (update-type = highest bump in the PR), never gets auto-merge;
+# it gets one fixed comment asking for a manual review.
+#
+# pull_request_target runs with a write token, so:
+# - the job runs only when both the actor and the PR author are dependabot[bot];
+# - the PR code is never checked out or executed (no actions/checkout);
+# - no PR title or body is read; the shell gets only the PR URL and the
+#   structured outputs of fetch-metadata, through env vars.
+# Merges done with this GITHUB_TOKEN start no new workflow runs. That is fine:
+# ci.yml already ran as the PR check, pages.yml runs after Release, and
+# release.yml reacts only to tags.
+name: dependabot-automerge
+
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  automerge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # dependabot[bot] is a reserved GitHub App login: no user or fork can take it.
+    if: >-
+      github.repository == 'raphaelm22/Witnix' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]'
+    steps:
+      - name: Ler metadados do Dependabot
+        id: meta
+        # dependabot/fetch-metadata v3.1.0, pinned by commit (the tag can move).
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
+        with:
+          github-token: ${{ github.token }}
+
+      - name: Habilitar auto-merge (squash)
+        if: >-
+          steps.meta.outputs.dependency-group == 'nuget-minor-and-patch' ||
+          (steps.meta.outputs.dependency-group == 'actions' &&
+           steps.meta.outputs.update-type != 'version-update:semver-major')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GROUP: ${{ steps.meta.outputs.dependency-group }}
+        run: |
+          set -euo pipefail
+          gh pr merge --auto --squash "$PR_URL"
+          echo "Auto-merge habilitado (grupo $GROUP). O GitHub mescla quando os checks obrigatórios passarem."
+
+      # Only on "opened": a rebase by Dependabot (synchronize) must not repeat the comment.
+      - name: Pedir revisão manual (fora dos grupos ou major)
+        if: >-
+          github.event.action == 'opened' &&
+          !(steps.meta.outputs.dependency-group == 'nuget-minor-and-patch' ||
+            (steps.meta.outputs.dependency-group == 'actions' &&
+             steps.meta.outputs.update-type != 'version-update:semver-major'))
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+        run: |
+          set -euo pipefail
+          gh pr comment "$PR_URL" --body "Update fora dos grupos automáticos (provavelmente major) — requer revisão manual, não mescla automaticamente."
+          echo "Sem auto-merge (update-type: ${UPDATE_TYPE:-desconhecido})."
