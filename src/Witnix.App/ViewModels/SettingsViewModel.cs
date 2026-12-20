@@ -162,6 +162,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string TokensUrl => HuggingFaceAccess.TokensUrl;
     public string SignUpUrl => HuggingFaceAccess.SignUpUrl;
 
+    /// A new issue for AI-generated content that is wrong or inappropriate.
+    public string ReportUrl => ReportProblem.Url(ReportProblem.CurrentVersion);
+
     // --- voice profiles and system status, read when their page opens ---
 
     public ObservableCollection<VoiceProfileRow> Profiles { get; } = [];

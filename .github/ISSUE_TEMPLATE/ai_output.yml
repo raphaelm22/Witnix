@@ -1,0 +1,22 @@
+name: Report AI-generated content
+description: Text produced by an AI model that is wrong, offensive or inappropriate
+labels: [ai-content]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not paste real recordings, transcripts or personal data. Describe the problem or quote only the few words that show it."
+  - type: textarea
+    attributes:
+      label: What was inappropriate or wrong?
+      description: Where you saw it (transcript, notes, or text an AI tool added through MCP) and why it is a problem.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Witnix version
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: AI tool, if the text came from one
+      placeholder: Claude, GitHub Copilot, Cursor…

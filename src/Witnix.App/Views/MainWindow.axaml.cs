@@ -869,6 +869,10 @@ public sealed partial class MainWindow : Window
     }
 
     /// Notes get "[mm:ss] " of where the meeting is, or the time of day without audio.
+    /// Opens a new issue for text an AI model produced that is wrong or inappropriate.
+    async void OnReportProblem(object? sender, RoutedEventArgs e) =>
+        await Launcher.LaunchUriAsync(new Uri(ReportProblem.Url(ReportProblem.CurrentVersion)));
+
     void OnInsertTime(object? sender, RoutedEventArgs e)
     {
         if (EditNotes() is not { } box || Vm is not { } vm) return;

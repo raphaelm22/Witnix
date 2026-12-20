@@ -1403,6 +1403,10 @@
                                   <Setter Property="Background" Value="{DynamicResource Hairline}" />
                                 </Style>
                               </StackPanel.Styles>
+                              <Button x:Name="NotesReport" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
+                                      Click="OnReportProblem" ToolTip.Tip="{l:T report.tip}">
+                                <v:IconView Data="{StaticResource Icon.alert-circle}" FillData="{StaticResource Icon.alert-circle.Fill}" Width="14" Height="14" />
+                              </Button>
                               <Button x:Name="NotesInsertTime" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
                                       Click="OnInsertTime" ToolTip.Tip="{l:T notes.insert_time.tip}">
                                 <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
