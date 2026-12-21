@@ -180,6 +180,13 @@
                 <TextBlock Classes="hint" Text="{l:T settings.close_to_tray.hint}" />
               </StackPanel>
             </Border>
+            <Border Classes="setting" IsVisible="{Binding CanStartAtLogin}">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.start_at_login.title}" />
+                <CheckBox IsChecked="{Binding StartsAtLogin}" Content="{l:T settings.start_at_login}" />
+                <TextBlock Classes="hint" Text="{l:T settings.start_at_login.hint}" />
+              </StackPanel>
+            </Border>
           </StackPanel>
 
           <!-- recordings -->

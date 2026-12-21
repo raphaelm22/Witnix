@@ -179,6 +179,45 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// development build or before the Host connects; the page then shows only the version.
     public UpdateViewModel? Updates { get; init; }
 
+    // --- starting at sign-in: written to the system at once, not to the settings file ---
+
+    /// Null where the app cannot start at sign-in (a development build, the Store build): the
+    /// box is not shown.
+    public IStartAtLogin? StartAtLogin
+    {
+        get => startAtLogin;
+        init
+        {
+            startAtLogin = value;
+            startsAtLogin = value?.IsOn == true;
+        }
+    }
+
+    readonly IStartAtLogin? startAtLogin;
+    bool startsAtLogin;
+
+    public bool CanStartAtLogin => startAtLogin is not null;
+
+    /// The box: the system says whether it is on (the user can turn it off there too).
+    public bool StartsAtLogin
+    {
+        get => startsAtLogin;
+        set
+        {
+            if (!SetProperty(ref startsAtLogin, value) || startAtLogin is null) return;
+            try
+            {
+                startAtLogin.Set(value);
+            }
+            catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+            {
+                AppLog.Write("start at sign-in not changed: " + e.Message);
+                startsAtLogin = startAtLogin.IsOn;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     /// AI tools that can read the recordings (MCP).
     public McpIntegrationViewModel Mcp { get; }
 

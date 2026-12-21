@@ -18,6 +18,9 @@ sealed class Updates(bool beta) : IUpdater
     public string? CurrentVersion => Native.AppPackage.IsPackaged ? PackagedVersion
         : manager.IsInstalled ? manager.CurrentVersion?.ToString() : null;
 
+    /// Installed by Velopack: not a development build, nor the Store's.
+    public bool IsVelopackInstall => !Native.AppPackage.IsPackaged && manager.IsInstalled;
+
     // the Store build is not a Velopack install: its version is the app's own
     static string? PackagedVersion => typeof(Updates).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : null;
 
