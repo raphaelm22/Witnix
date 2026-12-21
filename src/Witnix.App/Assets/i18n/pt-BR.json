@@ -464,7 +464,6 @@
   "report.title": "Reportar um problema",
   "report.hint": "Texto escrito por um modelo de IA (uma transcrição, ou notas que uma ferramenta de IA adicionou) que está errado ou inadequado? Conte para nós no GitHub. Nada das suas reuniões é enviado: você escreve o que quiser.",
   "report.open": "Reportar um problema",
-  "report.tip": "Reportar texto gerado por IA errado ou inadequado",
   "folder.none": "Sem pasta",
   "folder.move": "Mover para…",
   "folder.move.tip": "Mover para outra pasta",
