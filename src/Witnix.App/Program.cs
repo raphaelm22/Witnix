@@ -10,7 +10,11 @@ static class Program
     {
         // must run first: install, update and uninstall hooks exit here; uninstalling also takes
         // the app out of what starts at sign-in
-        VelopackApp.Build().OnBeforeUninstallFastCallback(_ => RemoveStartAtLogin()).Run();
+        var velopack = VelopackApp.Build();
+#if !MACOS
+        velopack.OnBeforeUninstallFastCallback(_ => RemoveStartAtLogin()); // a Windows-only hook
+#endif
+        velopack.Run();
         if (!SingleInstance.Claim()) return; // the running one shows its window
         AppLog.Hook();
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
