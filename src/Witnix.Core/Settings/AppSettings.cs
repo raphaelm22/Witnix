@@ -171,6 +171,9 @@ public sealed class UiSettings
     /// stable release that follows a beta is newer than it, so a beta install moves on by itself.
     public bool BetaUpdates { get; set; }
 
+    /// Show the small bar with the recording's controls while Witnix is minimized or in the tray.
+    public bool FloatingBar { get; set; } = true;
+
     /// Leave Witnix out of screen sharing and captures, the user's own screenshots included.
     public bool HideFromCapture { get; set; }
 
