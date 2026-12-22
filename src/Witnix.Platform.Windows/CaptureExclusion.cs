@@ -36,7 +36,12 @@ public sealed unsafe partial class CaptureExclusion(bool? supported = null, Func
             else done = Refused("the new windows cannot be watched");
         }
         else if (!on) Unhook();
-        foreach (var window in OwnWindows())
+        var windows = new List<nint>();
+        var list = GCHandle.Alloc(windows);
+        // not a FindWindowEx walk: that one ends early, in silence, if a window closes under it
+        if (!EnumWindows(&Collect, GCHandle.ToIntPtr(list))) done = Refused("the windows could not be listed");
+        list.Free();
+        foreach (var window in windows)
             done &= Apply(window);
         return done;
     }
@@ -69,15 +74,12 @@ public sealed unsafe partial class CaptureExclusion(bool? supported = null, Func
         return false;
     }
 
-    static List<nint> OwnWindows()
+    [UnmanagedCallersOnly]
+    static int Collect(nint window, nint list)
     {
-        var found = new List<nint>();
-        for (var window = FindWindowEx(0, 0, null, null); window != 0; window = FindWindowEx(0, window, null, null))
-        {
-            GetWindowThreadProcessId(window, out var process);
-            if (process == Environment.ProcessId) found.Add(window);
-        }
-        return found;
+        GetWindowThreadProcessId(window, out var process);
+        if (process == Environment.ProcessId) ((List<nint>)GCHandle.FromIntPtr(list).Target!).Add(window);
+        return 1; // go on
     }
 
     [UnmanagedCallersOnly]
@@ -92,7 +94,7 @@ public sealed unsafe partial class CaptureExclusion(bool? supported = null, Func
     [LibraryImport("user32.dll")] private static partial nint SetWinEventHook(uint min, uint max, nint module,
         delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void> callback, uint process, uint thread, uint flags);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWinEvent(nint hook);
-    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)] private static partial nint FindWindowEx(nint parent, nint after, string? className, string? name);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint list);
     [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint window, out int process);
     [LibraryImport("user32.dll")] private static partial nint GetAncestor(nint window, uint flags);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsWindowVisible(nint window);

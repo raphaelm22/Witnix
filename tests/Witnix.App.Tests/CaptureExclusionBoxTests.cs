@@ -49,6 +49,25 @@ public sealed class CaptureExclusionBoxTests
     });
 
     [Fact]
+    public Task What_was_read_is_applied_but_a_save_that_ends_late_is_not() => Ui(async () =>
+    {
+        var system = new FakeExclusion();
+        var before = Program.CaptureExclusion;
+        Program.CaptureExclusion = system;
+        try
+        {
+            MainViewModel.ApplyLook(new AppSettings { Ui = { HideFromCapture = true } });
+            Assert.Equal([true], system.Calls);
+
+            // sent before the box was ticked, answered after: it must not show the windows again
+            var vm = new MainViewModel(new FakeHost(Path.GetTempPath()), a => a(), new FakePlayer());
+            await vm.SaveSettingsAsync(new AppSettings());
+            Assert.Equal([true], system.Calls);
+        }
+        finally { Program.CaptureExclusion = before; }
+    });
+
+    [Fact]
     public Task A_refusal_by_Windows_is_said() => Ui(() =>
     {
         var system = new FakeExclusion { Refuses = true };

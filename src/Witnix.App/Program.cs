@@ -43,7 +43,7 @@ static class Program
 
     /// What leaves the app's windows out of screen sharing and captures; set as the app starts
     /// (null in tests, and on macOS, where no such protection is reliable).
-    public static Core.Settings.ICaptureExclusion? CaptureExclusion { get; private set; }
+    public static Core.Settings.ICaptureExclusion? CaptureExclusion { get; internal set; }
 
     /// Before the first window: from here on, none is shown without what the settings say.
     public static void EnableCaptureExclusion()

@@ -32,6 +32,8 @@ Continuam visíveis, por serem desenhados pelo Windows e não pelo Witnix:
 - o ícone na bandeja e a sua dica, que durante a gravação mostra o nome da reunião;
 - o botão do Witnix na barra de tarefas (ícone e título).
 
+Menus, listas suspensas e dicas ainda podem sair numa captura feita nos primeiros milissegundos depois de abrirem (medido: até 10 ms), porque o Windows avisa o gancho depois de mostrá-los. As janelas já nascem ocultas.
+
 A conferir no teste manual: o seletor de pasta das configurações (janela do sistema no processo do Witnix, coberta pelo mesmo gancho).
 
 ## Acceptance

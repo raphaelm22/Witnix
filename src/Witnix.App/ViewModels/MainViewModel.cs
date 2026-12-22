@@ -1193,7 +1193,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (!await TrySaveSettingsAsync(updated)) return;
         var folderChanged = updated.Output.Directory != settings.Output.Directory;
         settings = updated;
-        ApplyLook(updated);
+        // not ApplyLook: captures follow the box as it is ticked, and this save may be older than it
+        ApplyThemeAndLanguage(updated);
         if (folderChanged) await ReloadRecordingsAsync();
     }
 
@@ -1212,10 +1213,15 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    /// Theme, language and what captures see, from the settings.
+    /// Theme, language and what captures see, from the settings as read.
     public static void ApplyLook(AppSettings s)
     {
         Program.CaptureExclusion?.Set(s.Ui.HideFromCapture);
+        ApplyThemeAndLanguage(s);
+    }
+
+    static void ApplyThemeAndLanguage(AppSettings s)
+    {
         Themes.Apply(s.Ui.Theme);
         if (!string.Equals(Tr.Instance.Language, ResolvedLanguage(s.Ui.Language), StringComparison.OrdinalIgnoreCase)) Tr.Instance.Use(s.Ui.Language);
     }
