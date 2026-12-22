@@ -180,13 +180,15 @@ public sealed class RecordingCapture : IAsyncDisposable
 
     /// Stops every track (each step guarded, so one failing device never costs the others),
     /// mixes two microphones into mic_audio.wav and everything into combined_audio.wav.
-    /// Returns {"mic"|"system"|"combined": path} for the files that exist.
-    public async Task<Dictionary<string, string>> StopAsync()
+    /// Returns {"mic"|"system"|"combined": path} for the files that exist. `cut`: how much of the
+    /// end is left out of every track (what was captured after the meeting was over).
+    public async Task<Dictionary<string, string>> StopAsync(TimeSpan cut = default)
     {
         foreach (var t in Tracks.ToList())
         {
             try { await t.DisposeAsync(); } catch (Exception) { }
         }
+        if (cut > TimeSpan.Zero) Cut(cut);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var mic = Path.Combine(directory, MicFile);
         if (mics.Count == 2)
@@ -201,6 +203,15 @@ public sealed class RecordingCapture : IAsyncDisposable
         var combined = Path.Combine(directory, CombinedFile);
         if (WavMixer.Mix(files.Values.ToList(), combined, WavMixer.Normalize.Always)) files["combined"] = combined;
         return files;
+    }
+
+    // the tracks end together, so the same moment is as far from the end of the longest one
+    void Cut(TimeSpan cut)
+    {
+        var tracks = Tracks.Where(t => File.Exists(t.Writer.Path)).ToList();
+        if (tracks.Count == 0) return;
+        var keep = tracks.Max(t => t.Writer.FramesWritten) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
+        foreach (var t in tracks) ChunkWriter.Truncate(t.Writer.Path, keep);
     }
 
     async ValueTask AbortAsync()

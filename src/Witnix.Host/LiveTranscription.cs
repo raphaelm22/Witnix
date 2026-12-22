@@ -18,6 +18,7 @@ sealed class LiveTranscription
     readonly List<TranscriptSegment> segments = [];
     long doneUntil;
     float peak;
+    double? cutAt;
 
     public string RecordingDirectory { get; }
     public Task Running { get; }
@@ -32,7 +33,19 @@ sealed class LiveTranscription
     /// Segments transcribed so far, and the sample up to which they cover the recording.
     public (IReadOnlyList<TranscriptSegment> Segments, long DoneUntil) Result
     {
-        get { lock (segments) return (segments.ToList(), doneUntil); }
+        get
+        {
+            lock (segments)
+                return cutAt is { } at
+                    ? (segments.Where(s => s.Start < offset + at).ToList(), Math.Min(doneUntil, (long)(at * AudioFile.SpeechRate)))
+                    : (segments.ToList(), doneUntil);
+        }
+    }
+
+    /// The tracks were cut to `seconds` at Stop: what was transcribed past that is left out.
+    public void CutAt(double seconds)
+    {
+        lock (segments) cutAt = seconds;
     }
 
     /// Where a run stopped, for the next one to carry on from.

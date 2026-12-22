@@ -160,6 +160,7 @@ sealed partial class HostCore
             if (Settings.Audio.MicMuteOnStart) session.SetMicMuted(true);
             if (session.IsContinuation) NotifyRecordingChanged(session.Folder.Directory);
             autoStarted = false;
+            meetingGoneAt = null;
             meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
             Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0 });
@@ -212,9 +213,10 @@ sealed partial class HostCore
     /// Stops the recording and deletes it, asked for by the user: nothing is kept or queued.
     public async Task DiscardRecordingAsync() => await StopRecordingAsync(discard: true);
 
-    public Task<string?> StopRecordingAsync() => StopRecordingAsync(discard: false);
+    // an automatic recording stopped by hand after its call is over ends where the call did
+    public Task<string?> StopRecordingAsync() => StopRecordingAsync(discard: false, cutAfterMeeting: autoStarted);
 
-    async Task<string?> StopRecordingAsync(bool discard)
+    async Task<string?> StopRecordingAsync(bool discard, bool cutAfterMeeting = false)
     {
         await recordingGate.WaitAsync();
         try
@@ -229,7 +231,9 @@ sealed partial class HostCore
             var kept = false;
             try
             {
-                kept = await current.StopAsync(discard ? int.MaxValue : Settings.General.MinRecordingLength);
+                var keep = cutAfterMeeting && !discard ? meetingGoneAt : null;
+                if (keep is { } seconds) liveRun?.CutAt(seconds);
+                kept = await current.StopAsync(discard ? int.MaxValue : Settings.General.MinRecordingLength, keep);
             }
             catch (Exception e) when (current.IsContinuation && e is IOException or UnauthorizedAccessException)
             {
@@ -246,6 +250,7 @@ sealed partial class HostCore
                 if (kept) NameAfterMeeting(current.Folder);
                 Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0 });
                 meetingWatcher = null;
+                meetingGoneAt = null;
             }
             if (!kept)
             {
@@ -276,6 +281,8 @@ sealed partial class HostCore
 
     public static readonly TimeSpan MeetingEndCountdown = TimeSpan.FromSeconds(60);
     MeetingEndWatcher? meetingWatcher;
+    // what had been recorded when the meeting was last seen to be gone: the recording is cut there
+    double? meetingGoneAt;
 
     /// Polled every 2 s while recording. Func: the apps in a meeting now (MeetingPresence.InProgress:
     /// on the microphone, or a Teams meeting window open). A recording that started by itself
@@ -287,22 +294,27 @@ sealed partial class HostCore
         if (s.Recording != RecordingStatus.Recording || !(Settings.General.MeetingEndPrompt || autoStop))
         {
             meetingWatcher = null;
+            meetingGoneAt = null;
             return;
         }
         if (s.MeetingEnd is { } prompt)
         {
-            if (DateTime.UtcNow >= prompt.DeadlineUtc) await StopRecordingAsync(); // nobody answered
+            if (appsInMeeting().Count > 0) meetingGoneAt = null; // joined again: nothing to cut
+            if (DateTime.UtcNow >= prompt.DeadlineUtc) await StopAtMeetingEndAsync(); // nobody answered
             return;
         }
         var grace = TimeSpan.FromSeconds(Math.Clamp(Settings.General.MeetingEndDelay, GeneralSettings.MinMeetingEndDelay, GeneralSettings.MaxMeetingEndDelay));
         meetingWatcher ??= new MeetingEndWatcher(grace);
         meetingWatcher.Grace = grace;
-        if (meetingWatcher.Update(appsInMeeting(), DateTime.UtcNow) is { } ended)
+        var apps = appsInMeeting();
+        if (apps.Count > 0) meetingGoneAt = null;
+        else if (meetingWatcher.Armed) meetingGoneAt ??= session?.Recorded(DateTime.UtcNow);
+        if (meetingWatcher.Update(apps, DateTime.UtcNow) is { } ended)
         {
             if (autoStop)
             {
                 HostLog.Write($"meeting ended in {string.Join(", ", ended)}: automatic recording stopped");
-                await StopRecordingAsync();
+                await StopAtMeetingEndAsync();
             }
             else Update(st => st with { MeetingEnd = new MeetingEndPrompt(ended, DateTime.UtcNow + MeetingEndCountdown) });
         }
@@ -456,8 +468,11 @@ sealed partial class HostCore
     public async Task AnswerMeetingEndAsync(bool keepRecording)
     {
         Update(s => s with { MeetingEnd = null });
-        if (!keepRecording) await StopRecordingAsync();
+        if (keepRecording) meetingGoneAt = null;
+        else await StopAtMeetingEndAsync();
     }
+
+    Task StopAtMeetingEndAsync() => StopRecordingAsync(discard: false, cutAfterMeeting: true);
 
     /// Queued or being transcribed.
     bool IsProcessing(string dir) =>

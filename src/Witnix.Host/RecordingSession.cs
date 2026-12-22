@@ -230,12 +230,18 @@ sealed class RecordingSession : IAsyncDisposable
     public void SetMicGain(float gain) => capture.SetMicGain(gain);
 
     /// Stops and mixes. Returns false (and deletes the folder) when the recording is shorter
-    /// than minSeconds, as the Python app discards short recordings.
-    public async Task<bool> StopAsync(int minSeconds)
+    /// than minSeconds, as the Python app discards short recordings. keepSeconds: what of the
+    /// recorded time to keep, the rest (after the meeting was over) is cut from the end.
+    public async Task<bool> StopAsync(int minSeconds, double? keepSeconds = null)
     {
         await levelTimer.DisposeAsync();
-        var files = await capture.StopAsync();
-        var duration = Recorded(DateTime.UtcNow);
+        var cut = keepSeconds is { } keep ? Math.Max(0, Recorded(DateTime.UtcNow) - keep) : 0;
+        var files = await capture.StopAsync(TimeSpan.FromSeconds(cut));
+        var duration = cut > 0 ? keepSeconds!.Value : Recorded(DateTime.UtcNow);
+        var stoppedAt = DateTime.Now - TimeSpan.FromSeconds(cut);
+        // a stretch resumed after the cut has nothing left in the audio
+        var kept = stretches.Where((s, i) => i == 0 || s.Offset < duration).ToList();
+        if (cut > 0) HostLog.Write($"{Folder.Name}: {cut:0} s after the meeting ended left out");
         if (partDirectory is not null)
         {
             if ((minSeconds > 0 && duration < minSeconds) || files.Count == 0)
@@ -245,7 +251,7 @@ sealed class RecordingSession : IAsyncDisposable
                 return false;
             }
             RecordingMetadata? saved = null;
-            await Task.Run(() => FinishPart(Folder, partDirectory, files, DateTime.Now, m => (saved = m).SplitLastPart(stretches), metadata));
+            await Task.Run(() => FinishPart(Folder, partDirectory, files, stoppedAt, m => (saved = m).SplitLastPart(kept), metadata));
             HostLog.Write($"recording continued and stopped: {Folder.Name}, part {saved!.Parts.Count} {duration:0} s, {saved.Duration:0} s in all");
             return true;
         }
@@ -256,8 +262,8 @@ sealed class RecordingSession : IAsyncDisposable
         }
         RecordingStore.Update(Folder, m =>
         {
-            m.Stop(DateTime.Now, duration, files);
-            m.SplitLastPart(stretches);
+            m.Stop(stoppedAt, duration, files);
+            m.SplitLastPart(kept);
         }, metadata);
         HostLog.Write($"recording stopped: {Folder.Name}, {duration:0} s; " + string.Join(", ", files.Select(f => $"{f.Key} {new FileInfo(f.Value).Length / 1024} KB")));
         return true;
