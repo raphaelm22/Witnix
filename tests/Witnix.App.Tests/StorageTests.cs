@@ -216,6 +216,12 @@ public sealed class StorageTests : IDisposable
         player.End();
 
         Assert.False(vm.Selected.Player.IsPlaying);
+
+        await vm.DeleteAsync([vm.Recordings.Single()]); // the list's own Delete, nothing goes either
+        vm.Selected.Player.PlayPauseCommand.Execute(null);
+        player.End();
+
+        Assert.False(vm.Selected.Player.IsPlaying);
     });
 
     [Fact]

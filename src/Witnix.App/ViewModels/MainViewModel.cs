@@ -1073,6 +1073,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             Error = Tr.Format("error.delete", e.Message);
             return null;
         }
+        finally
+        {
+            Selected?.Player.Attach(); // a recording that stayed plays as before
+        }
     }
 
     /// folders.json as last read, and the recordings folder it was read from.
