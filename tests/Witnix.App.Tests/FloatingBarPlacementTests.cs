@@ -6,10 +6,11 @@ namespace Witnix.App.Tests;
 /// Where the floating bar comes back to: two monitors, with different scales.
 public class FloatingBarPlacementTests
 {
-    static readonly (PixelRect Area, double Scaling)[] Screens =
+    // the taskbar takes the bottom 40 pixels of each
+    static readonly (PixelRect Bounds, PixelRect Area, double Scaling)[] Screens =
     [
-        (new(0, 0, 1920, 1040), 1),
-        (new(1920, 0, 2560, 1400), 1.5),
+        (new(0, 0, 1920, 1080), new(0, 0, 1920, 1040), 1),
+        (new(1920, 0, 2560, 1440), new(1920, 0, 2560, 1400), 1.5),
     ];
     static readonly Size Bar = new(300, 50);
 
@@ -18,6 +19,7 @@ public class FloatingBarPlacementTests
     [InlineData(2000, 100, 2000, 100)] // on the second screen
     [InlineData(1700, 1010, 1620, 990)] // partly off: pushed back in
     [InlineData(4200, 1350, 4030, 1325)] // 450x75 pixels on the 150% screen
+    [InlineData(100, 1040, 100, 990)] // dropped over the taskbar
     public void A_saved_position_is_kept_on_its_screen(int x, int y, int atX, int atY) =>
         Assert.Equal(new PixelPoint(atX, atY), NoticePlacement.Restore(Screens, new PixelPoint(x, y), Bar));
 

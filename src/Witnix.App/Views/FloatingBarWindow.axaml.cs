@@ -17,6 +17,7 @@ public sealed partial class FloatingBarWindow : Window
     readonly Action? open, hide;
     // while dragged: where in the bar the pointer holds it
     Point? heldAt;
+    PixelPoint grabbedFrom;
 
     public FloatingBarWindow() => InitializeComponent();
 
@@ -68,7 +69,7 @@ public sealed partial class FloatingBarWindow : Window
         if (vm is null || heldAt is not null) return;
         var size = Bounds.Width > 0 ? Bounds.Size : DesiredSize;
         var ui = vm.Ui;
-        var screens = Screens.All.Select(s => (s.WorkingArea, s.Scaling)).ToList();
+        var screens = Screens.All.Select(s => (s.Bounds, s.WorkingArea, s.Scaling)).ToList();
         if (ui is { FloatingBarX: { } x, FloatingBarY: { } y } && NoticePlacement.Restore(screens, new PixelPoint(x, y), size) is { } saved)
             Position = saved;
         else if (NoticePlacement.ScreenFor(Screens.All, Screens.Primary, ui.NoticeScreen, meetingAt) is { } screen)
@@ -80,6 +81,7 @@ public sealed partial class FloatingBarWindow : Window
     {
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         heldAt = e.GetPosition(this);
+        grabbedFrom = Position;
         e.Pointer.Capture(Grip);
     }
 
@@ -92,6 +94,7 @@ public sealed partial class FloatingBarWindow : Window
     {
         if (heldAt is null) return;
         heldAt = null;
+        if (Position == grabbedFrom) return; // a click: the bar stays wherever it is placed
         _ = vm?.SaveFloatingBarPositionAsync(Position.X, Position.Y);
     }
 
