@@ -1011,6 +1011,8 @@ sealed partial class HostCore
         var queued = Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
         if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
         Queue.Complete(dir);
+        CancelPrompt(dir);
+        DismissPromptAsk(dir);
         var gone = false;
         try { gone = delete(); }
         finally

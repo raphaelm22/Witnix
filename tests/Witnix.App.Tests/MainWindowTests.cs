@@ -9,6 +9,7 @@ using Witnix.App.Theming;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Contracts;
+using Witnix.Core.Ai;
 using Witnix.Core.Recordings;
 using Witnix.Core.Settings;
 
@@ -130,6 +131,13 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
     public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
     public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
+    public IReadOnlyList<AiToolInfo> AiTools = [new("claude-code", "Claude Code")];
+    public PromptResult TestAnswer = new("Resultado");
+    public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default) => Task.FromResult(AiTools);
+    public Task RunPromptAsync(string d, AiPrompt p, CancellationToken ct = default) { Calls.Add($"prompt {p.Id} {Path.GetFileName(d)}"); return Task.CompletedTask; }
+    public Task CancelPromptAsync(string d, CancellationToken ct = default) { Calls.Add("prompt-cancel " + Path.GetFileName(d)); return Task.CompletedTask; }
+    public Task DismissPromptAskAsync(string d, CancellationToken ct = default) { Calls.Add("prompt-dismiss " + Path.GetFileName(d)); return Task.CompletedTask; }
+    public Task<PromptResult> TestPromptAsync(AiPrompt p, string toolId, CancellationToken ct = default) { Calls.Add($"prompt-test {p.Id} {toolId}"); return Task.FromResult(TestAnswer); }
     public long MeetingWindow { get; set; }
     public Task<long> GetMeetingWindowAsync(CancellationToken ct = default) => Task.FromResult(MeetingWindow);
     public Task<string?> GetSelfSpeakerAsync(string d, CancellationToken ct = default) => Task.FromResult(Self);

@@ -42,9 +42,11 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             try
             {
                 HostLog.Write($"job started: {Path.GetFileName(dir)}");
+                var meetingEnd = HostCore.BringsNewText(new RecordingFolder(dir));
                 var note = await RunJobWithRetryAsync(dir, job.Token);
                 HostLog.Write($"job done: {Path.GetFileName(dir)}" + (note is null ? "" : "; " + note));
                 core.SetError(note is null ? null : $"{Path.GetFileName(dir)}: {note}");
+                if (meetingEnd) AfterMeeting(dir);
             }
             catch (OperationCanceledException) when (!stop.IsCancellationRequested)
             {
@@ -70,6 +72,19 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             }
         }
         worker.Progress -= OnProgress;
+    }
+
+    // the job is done whatever happens to the prompt after it
+    void AfterMeeting(string dir)
+    {
+        try
+        {
+            core.MeetingTranscribed(dir);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"the prompt was not run on {Path.GetFileName(dir)}: {e.Message}");
+        }
     }
 
     /// Cancel = kill: OpenVINO cannot stop in the middle of a batch.

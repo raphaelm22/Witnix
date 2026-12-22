@@ -1,3 +1,4 @@
+using Witnix.Core.Ai;
 using Witnix.Core.Search;
 using Witnix.Core.Settings;
 
@@ -63,6 +64,24 @@ public partial interface IHostApi
     /// Adds text at the end of a recording's notes, under a heading with the title, the author
     /// (an AI agent, through the MCP server) and the time. What is there is never changed.
     Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct = default);
+
+    /// The AI tools installed here that can run a prompt.
+    Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default);
+
+    /// Runs the prompt on the recording with the chosen AI tool and adds the result to its
+    /// notes. Returns once it is queued: HostState.PromptRuns says how it goes. Also answers the
+    /// question about that recording (PromptAsks).
+    Task RunPromptAsync(string recordingDirectory, AiPrompt prompt, CancellationToken ct = default);
+
+    /// Stops the recording's prompt, or forgets its error.
+    Task CancelPromptAsync(string recordingDirectory, CancellationToken ct = default);
+
+    /// "Not now" to the question about the recording: nothing runs.
+    Task DismissPromptAskAsync(string recordingDirectory, CancellationToken ct = default);
+
+    /// Runs the prompt on the newest transcribed recording and returns the result: its notes are
+    /// not written.
+    Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct = default);
 
     /// The window of the meeting to take a picture of: Teams' call window, else Zoom's meeting
     /// window; 0 when there is none. It is looked up here because the app (NativeAOT) cannot use
@@ -213,7 +232,26 @@ public sealed record HostState(
     AudioEndpoint? RecordingMic = null,
     AudioEndpoint? RecordingOutput = null,
     DateTime? PausedAtUtc = null,
-    double PausedSeconds = 0);
+    double PausedSeconds = 0,
+    IReadOnlyList<PromptRun>? PromptRuns = null,
+    IReadOnlyList<string>? PromptAsks = null);
+
+/// A prompt running (or waiting its turn) on a recording: Error null. Or one that failed:
+/// Error is one of PromptErrors, Detail what the tool said.
+public sealed record PromptRun(string RecordingDirectory, string PromptName, string? Error = null, string? Detail = null);
+
+public sealed record AiToolInfo(string Id, string Name);
+
+public sealed record PromptResult(string? Text, string? Error = null, string? Detail = null);
+
+public static class PromptErrors
+{
+    public const string NoTool = "no_tool";
+    public const string NoTranscript = "no_transcript";
+    public const string Failed = "failed";
+    public const string Timeout = "timeout";
+    public const string Empty = "empty";
+}
 
 /// The meeting apps released the microphone: the UI asks whether to stop, and the Host stops on
 /// its own at DeadlineUtc (people usually forget, which is why the question comes up).

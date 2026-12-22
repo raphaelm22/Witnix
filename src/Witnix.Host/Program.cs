@@ -120,4 +120,5 @@ var meetingCheck = Task.Run(async () =>
 
 await Ipc.ServeAsync<IHostApi>(Ipc.HostPipeName(), () => new HostService(core), exit.Token);
 await jobs;
+await core.PromptsDone(); // the exit stops what is running
 return 0;
