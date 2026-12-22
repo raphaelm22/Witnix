@@ -345,6 +345,23 @@ sealed class FakeSettingsStore : ISettingsStore
         return Task.CompletedTask;
     }
 
+    public List<StorageRecording> Storage = [];
+    public int StorageReads;
+    public DeleteResult Deletion = new([], []);
+
+    public Task<IReadOnlyList<StorageRecording>> ListStorageAsync()
+    {
+        StorageReads++;
+        return Task.FromResult<IReadOnlyList<StorageRecording>>(Storage.ToList());
+    }
+
+    public Task<DeleteResult> DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood)
+    {
+        if (DeleteFails is { } e) return Task.FromException<DeleteResult>(e);
+        Calls.Add($"storage {(audioOnly ? "audio" : "all")} {string.Join(",", directories.Select(Path.GetFileName))}{(forGood ? " for good" : "")}");
+        return Task.FromResult(forGood ? new DeleteResult([], []) : Deletion);
+    }
+
     public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync() => Task.FromResult<IReadOnlyList<StatusCheck>>(
         [new("check.mic", CheckLevel.Ok, "check.value", ["Microfone USB"]), new("check.gpu", CheckLevel.Warning, "check.gpu.none", [])]);
 }
@@ -1662,7 +1679,7 @@ public class MainWindowTests : IDisposable
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal([OperatingSystem.IsMacOS() ? "Igual ao macOS" : "Igual ao Windows", "Dracula", "Hero"], vm.Themes.Select(t => t.Label));
-        Assert.Equal(["Aparência", "Gravações", "Transcrição", "Falantes", "Perfis de voz", "IA (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
+        Assert.Equal(["Aparência", "Gravações", "Armazenamento", "Transcrição", "Falantes", "Perfis de voz", "IA (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
         Assert.Equal(["appearance"], VisiblePages(window));
         Assert.Equal("Witnix 0.6.0", vm.VersionText);
         Screenshot(window, "settings-appearance");

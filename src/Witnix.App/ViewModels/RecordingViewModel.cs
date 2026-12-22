@@ -152,6 +152,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     [ObservableProperty] public partial string Details { get; set; } = "";
     [ObservableProperty] public partial bool HasTranscript { get; set; }
     [ObservableProperty] public partial bool IsOpen { get; set; }
+    [ObservableProperty] public partial string AudioDeletedText { get; set; } = "";
     [ObservableProperty] public partial string EmptyMessage { get; set; } = "";
     [ObservableProperty] public partial SegmentViewModel? Playing { get; set; }
     [ObservableProperty] public partial string Notes { get; set; } = "";
@@ -347,11 +348,16 @@ public sealed partial class RecordingViewModel : ObservableObject
         DefaultName = MeetingName ?? RecordingItem.DefaultTitle(started);
         IsOpen = meta?.IsOpen == true;
         // being recorded when opened, or continued since: now there is (more) audio to play
-        if (AudioOf(meta) is { } audio && (audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten))
+        // or it was deleted, and the player goes
+        var audio = AudioOf(meta);
+        if (audio is not null ? audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten
+            : Player.AudioPath is { } gone && !File.Exists(gone))
         {
             Player.Detach();
             Player = NewPlayer(meta);
         }
+        AudioDeletedText = audio is null && meta is { IsOpen: false, AudioDeletedAt: { } deleted }
+            ? Tr.Format("player.audio_deleted", deleted.ToString("d", Tr.Culture)) : "";
         Parts = meta?.Parts ?? [];
         PartPending = meta is { IsContinuing: true } or { TranscribeFrom: not null };
         if (metaRead) CanBeContinued = Folder.CanBeContinued();

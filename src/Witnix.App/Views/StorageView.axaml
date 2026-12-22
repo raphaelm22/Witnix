@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Witnix.App.ViewModels"
+             xmlns:l="using:Witnix.App.Localization"
+             x:Class="Witnix.App.Views.StorageView"
+             x:DataType="vm:StorageViewModel">
+  <StackPanel Spacing="12">
+    <TextBlock Classes="name" Text="{Binding TotalText}" TextWrapping="Wrap" />
+    <TextBlock Classes="hint" Text="{l:T storage.hint}" />
+
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+      <ComboBox ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" MinWidth="200" />
+      <Button Grid.Column="2" Classes="subtle" Content="{l:T storage.select_recommended}" Command="{Binding SelectRecommendedCommand}" />
+    </Grid>
+
+    <ItemsControl ItemsSource="{Binding Rows}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:StorageRow">
+          <Border Classes="row">
+            <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+              <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="16">
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Border Grid.Column="1" IsVisible="{Binding Recommended}" Background="{DynamicResource AccentSoft}" CornerRadius="8" Padding="8,2" VerticalAlignment="Center">
+                  <TextBlock Text="{l:T storage.recommended}" FontSize="11" Foreground="{DynamicResource Accent}" />
+                </Border>
+                <TextBlock Grid.Column="2" Text="{Binding DateText}" Classes="muted" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding SizeText}" Classes="mono" MinWidth="72" TextAlignment="Right" VerticalAlignment="Center" />
+              </Grid>
+            </CheckBox>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <TextBlock Classes="hint" Text="{Binding SelectionText}" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Classes="primary" Content="{l:T storage.delete_audio}" Command="{Binding DeleteAudioCommand}" />
+      <Button Classes="subtle" Content="{l:T storage.delete_meetings}" Command="{Binding DeleteMeetingsCommand}" Foreground="{DynamicResource Danger}" />
+    </StackPanel>
+    <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" />
+  </StackPanel>
+</UserControl>

@@ -239,7 +239,7 @@ public sealed partial class SetupViewModel : ObservableObject
         ProgressText = Tr.Format("setup.models.progress", FormatSize(done), FormatSize(Math.Max(done, missingBytes)));
     });
 
-    static string FormatSize(long bytes) => bytes >= 1_000_000_000
+    internal static string FormatSize(long bytes) => bytes >= 1_000_000_000
         ? (bytes / 1e9).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " GB"
         : (bytes / 1e6).ToString("0", System.Globalization.CultureInfo.CurrentCulture) + " MB";
 }

@@ -1067,6 +1067,10 @@
 
                 <v:RecordingHeaderView />
 
+                <!-- where the player was, once the audio was deleted -->
+                <TextBlock Grid.Row="1" Text="{Binding AudioDeletedText}" Classes="muted" Margin="0,8,0,0"
+                           IsVisible="{Binding AudioDeletedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
                 <!-- player: the whole recording, from any point, faster or slower -->
                 <Border Grid.Row="1" Classes="panel" Margin="0,8,0,0" Padding="8,6" DataContext="{Binding Player}" x:DataType="vm:PlayerViewModel"
                         IsVisible="{Binding HasAudio}">

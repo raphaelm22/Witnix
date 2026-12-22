@@ -1041,16 +1041,21 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     public Task DeletePermanentlyAsync(IReadOnlyList<RecordingItem> items) => RunDeleteAsync(items, host.DeletePermanentlyAsync);
 
-    async Task<DeleteResult?> RunDeleteAsync(IReadOnlyList<RecordingItem> items,
-        Func<IReadOnlyList<string>, CancellationToken, Task<DeleteResult>> delete)
+    /// The player keeps the audio file open; Windows will not delete a file in use. The open
+    /// recording is left as it is when it is not one of these.
+    void LetGoOf(IEnumerable<string> directories)
     {
-        // the player keeps the audio file open; Windows will not delete a folder with a file in use.
-        // The open recording is left as it is when it is not one of these
-        if (Selected is { } open && items.Any(i => string.Equals(i.Directory, open.Folder.Directory, StringComparison.OrdinalIgnoreCase)))
+        if (Selected is { } open && directories.Contains(open.Folder.Directory, StringComparer.OrdinalIgnoreCase))
         {
             open.Detach();
             player?.Release();
         }
+    }
+
+    async Task<DeleteResult?> RunDeleteAsync(IReadOnlyList<RecordingItem> items,
+        Func<IReadOnlyList<string>, CancellationToken, Task<DeleteResult>> delete)
+    {
+        LetGoOf(items.Select(i => i.Directory));
         try
         {
             var result = await delete(items.Select(i => i.Directory).ToList(), default);
@@ -1171,7 +1176,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [RelayCommand]
     async Task ReprocessAsync()
     {
-        if (SelectedItem is { } item) await host.EnqueueAsync(item.Directory);
+        if (SelectedItem is not { } item) return;
+        var folder = new RecordingFolder(item.Directory);
+        if (folder.ReadMetadata()?.AudioDeletedAt is not null && RecordingStorage.AudioFiles(folder).Count == 0)
+        {
+            Error = Tr.Get("error.audio_deleted");
+            return;
+        }
+        await host.EnqueueAsync(item.Directory);
     }
 
     [RelayCommand]
@@ -1183,6 +1195,30 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public async Task<AppSettings> GetSettingsAsync() => settings = await host.GetSettingsAsync();
 
     AppSettings ISettingsStore.Current => settings;
+
+    async Task<IReadOnlyList<StorageRecording>> ISettingsStore.ListStorageAsync()
+    {
+        var state = await host.GetStateAsync();
+        var busy = state.QueuedJobs.Append(state.RecordingDirectory).Append(state.CurrentJob?.RecordingDirectory)
+            .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var root = settings.Output.Directory;
+        var uses = await Task.Run(() => RecordingStorage.Scan(root));
+        var titles = Recordings.ToDictionary(r => r.Directory, r => r.Title, StringComparer.OrdinalIgnoreCase);
+        return uses.Select(u => new StorageRecording(u, titles.GetValueOrDefault(u.Directory) ?? RecordingItem.DefaultTitle(u.Started),
+            busy.Contains(u.Directory))).ToList();
+    }
+
+    Task<DeleteResult> ISettingsStore.DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood)
+    {
+        LetGoOf(directories);
+        return (audioOnly, forGood) switch
+        {
+            (true, false) => host.DeleteAudioAsync(directories),
+            (true, true) => host.DeleteAudioPermanentlyAsync(directories),
+            (false, false) => host.DeleteRecordingsAsync(directories),
+            _ => host.DeletePermanentlyAsync(directories),
+        };
+    }
 
     Task ISettingsStore.SaveAsync(AppSettings updated) => SaveSettingsAsync(updated);
     Task ISettingsStore.SaveTokenAsync(string? token) => host.SetHuggingFaceTokenAsync(token);

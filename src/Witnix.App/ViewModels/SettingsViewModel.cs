@@ -20,6 +20,13 @@ public interface ISettingsStore
     Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync();
     Task DeleteVoiceProfileAsync(string name);
     Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync();
+
+    /// Every recording with what it takes on disk.
+    Task<IReadOnlyList<StorageRecording>> ListStorageAsync();
+
+    /// Deletes the recordings, or only their audio: to the Recycle Bin, or for good once the
+    /// user said so to what cannot go there.
+    Task<DeleteResult> DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood);
 }
 
 /// The settings window, like VS Code's: categories on the left, a search on top, and every change
@@ -77,7 +84,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// The left column. Keys match the pages' tags in the window.
     public IReadOnlyList<SettingsCategory> Categories { get; } =
     [
-        new("appearance", "appearance"), new("recordings", "mic"), new("transcription", "transcribe"), new("speakers", "speakers"),
+        new("appearance", "appearance"), new("recordings", "mic"), new("storage", "folder"), new("transcription", "transcribe"), new("speakers", "speakers"),
         new("voices", "voice-profile"), new("ai", "ai"), new("system", "system"),
     ];
 
@@ -221,6 +228,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// AI tools that can read the recordings (MCP).
     public McpIntegrationViewModel Mcp { get; }
 
+    public StorageViewModel Storage { get; }
+
     public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null,
         IReadOnlyList<string>? screens = null)
     {
@@ -229,6 +238,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotScreens = [new(Tr.Get("settings.screenshot.window"), UiSettings.ScreenshotWindow), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
         original = settings;
         this.store = store;
+        Storage = new StorageViewModel(store);
         Mcp = mcp ?? McpIntegrationViewModel.ForCurrentUser();
         VersionText = version is null ? Tr.Get("settings.version.dev") : Tr.Format("settings.version", version);
         Category = Categories[0];
@@ -445,6 +455,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         switch (key)
         {
+            case "storage":
+                await Storage.LoadAsync();
+                break;
             case "speakers" when HasToken && !tokenAsked:
                 tokenAsked = true;
                 await CheckAsync(null);
