@@ -46,11 +46,14 @@ public class FloatingBarTests : IDisposable
         return new(window, vm, host, bar);
     }
 
+    static readonly DateTime Now = new(2026, 12, 22, 13, 0, 0, DateTimeKind.Utc);
+
     void Record(Scene s, string name = "recording_20261222_100000")
     {
+        s.Vm.UtcNow = () => Now;
         var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, name)).FullName);
         rec.WriteMetadata(RecordingMetadata.Start(rec, new DateTime(2026, 12, 22, 10, 0, 0)));
-        s.Host.Raise(s.Host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = rec.Directory, RecordingStartedUtc = DateTime.UtcNow.AddSeconds(-75) });
+        s.Host.Raise(s.Host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = rec.Directory, RecordingStartedUtc = Now.AddSeconds(-75) });
         Run();
     }
 
@@ -226,11 +229,94 @@ public class FloatingBarTests : IDisposable
         Assert.Equal(Tr.Get("warning.mic_stalled"), name);
 
         s.Host.Raise(s.Host.State with { MicStalled = false, SystemAudioSilent = false });
+        Run();
         s.Vm.MicMuted = true; // muted in the main window: nothing is heard either
         Run();
         Assert.True(Alert("MicAlert"));
         Assert.False(Alert("SystemAlert"));
         Assert.Equal(Tr.Get("bar.mic.muted"), AutomationProperties.GetName(s.Bar.Bar!.FindControl<Control>("MicAlert")!));
+    });
+
+    [Fact]
+    public Task The_microphone_is_muted_only_when_the_Host_says_so() => Ui(async () =>
+    {
+        var s = await OpenAsync();
+        Minimize(s);
+        Record(s);
+        s.Vm.MicMuted = true;
+        Assert.Equal("mute True", s.Host.Calls[^1]);
+        s.Host.Raise(s.Host.State with { MicMuted = true });
+        Stop(s);
+        s.Host.State = s.Host.State with { MicMuted = false };
+        Record(s, "recording_20261222_110000");
+        Assert.False(s.Vm.MicMuted);
+        Assert.False(s.Vm.MicAlert);
+
+        s.Host.Calls.Clear();
+        s.Host.Raise(s.Host.State with { MicMuted = true }); // muted from the start by the settings
+        Run();
+        Assert.True(s.Vm.MicMuted);
+        Assert.True(s.Bar.Bar!.FindControl<Control>("MicAlert")!.IsEffectivelyVisible);
+        Assert.DoesNotContain(s.Host.Calls, c => c.StartsWith("mute", StringComparison.Ordinal));
+    });
+
+    [Theory]
+    [InlineData(-1)] // the meeting's window, which falls back to what is on screen
+    [InlineData(0)] // a whole screen
+    public Task The_bar_is_off_the_screen_while_the_picture_is_taken(int screen) => Ui(async () =>
+    {
+        var s = await OpenAsync(a => a.Ui.ScreenshotScreen = screen);
+        s.Host.MeetingWindow = 5;
+        Minimize(s);
+        Record(s);
+        var bar = s.Bar.Bar!;
+        var visible = bar.IsVisible;
+        bar.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Visual.IsVisibleProperty) visible = bar.IsVisible;
+        };
+        bool? during = null;
+        s.Vm.ScreenBounds = _ => (0, 0, 2, 2);
+        s.Vm.Capture = (_, _) =>
+        {
+            during = visible;
+            return new Native.ScreenCapture.Shot(2, 2, new byte[16]);
+        };
+        await s.Vm.ScreenshotAsync();
+        Run();
+        Assert.False(during);
+        Assert.True(bar.IsVisible);
+        Assert.True(s.Vm.ScreenshotSaved);
+        Assert.True(bar.FindControl<IconView>("ShotDone")!.IsVisible);
+        Assert.False(bar.FindControl<IconView>("ShotFailed")!.IsVisible);
+        Assert.StartsWith("add notes ![](screenshots/", s.Host.Calls[^1]);
+    });
+
+    [Fact]
+    public Task A_bar_opened_during_a_picture_waits_for_it() => Ui(async () =>
+    {
+        var s = await OpenAsync();
+        Record(s);
+        var restore = await s.Vm.ClearScreen!();
+        Minimize(s);
+        Assert.False(s.Bar.Bar!.IsVisible);
+        restore();
+        Run();
+        Assert.True(s.Bar.Bar!.IsVisible);
+    });
+
+    [Fact]
+    public Task A_click_that_does_not_move_it_saves_no_position() => Ui(async () =>
+    {
+        var s = await OpenAsync();
+        Minimize(s);
+        Record(s);
+        var bar = s.Bar.Bar!;
+        var grip = new Point(12, bar.Bounds.Height / 2);
+        bar.MouseDown(grip, MouseButton.Left, RawInputModifiers.None);
+        bar.MouseUp(grip, MouseButton.Left, RawInputModifiers.None);
+        Run();
+        Assert.Null(s.Host.Settings.Ui.FloatingBarX);
     });
 
     [Fact]
@@ -262,7 +348,7 @@ public class FloatingBarTests : IDisposable
     });
 
     [Fact]
-    public Task The_screenshot_leaves_the_bar_out_and_is_confirmed() => Ui(async () =>
+    public Task A_screenshot_that_fails_brings_the_bar_back_and_says_so() => Ui(async () =>
     {
         var s = await OpenAsync(a => a.Ui.ScreenshotScreen = 0);
         Minimize(s);
@@ -295,10 +381,6 @@ public class FloatingBarTests : IDisposable
         Assert.True(Shown("ShotFailed"));
         Assert.False(Shown("ShotDone"));
 
-        s.Vm.ScreenshotSaved = true;
-        Run();
-        Assert.True(Shown("ShotDone"));
-        Assert.False(Shown("ShotFailed"));
     });
 
     [Fact]

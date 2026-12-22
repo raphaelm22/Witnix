@@ -577,6 +577,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         var wasRecordingDir = lastState?.RecordingDirectory;
         var wasAutoStartedBy = lastState?.AutoStartedBy;
         lastState = s;
+        applyingMute = true; // the Host's own word: not to be sent back to it
+        MicMuted = s.MicMuted;
+        applyingMute = false;
         MeetingName = s.MeetingName;
         if (s.AutoStartedBy is { } app && app != wasAutoStartedBy) AutoRecordingStarted?.Invoke(app, s.MeetingName);
         IsRecording = s.Recording != RecordingStatus.Idle;
@@ -807,10 +810,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     }
 
     /// The time recorded: since the start, less the pauses (it stands still while paused).
+    /// Tests stop the clock.
+    internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
     void ShowElapsed()
     {
         if (recordingStartedUtc is not { } t) return;
-        var now = DateTime.UtcNow;
+        var now = UtcNow();
         var e = now - t - TimeSpan.FromSeconds(lastState?.PausedSeconds ?? 0) - (lastState?.PausedAtUtc is { } p ? now - p : TimeSpan.Zero);
         if (e < TimeSpan.Zero) e = TimeSpan.Zero;
         recorded = e;
@@ -898,6 +904,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// The pixels of the screen at this position in the system's list (set by the window).
     public Func<int, (int X, int Y, int Width, int Height)?>? ScreenBounds { get; set; }
 
+    /// The pixels of a screen region, or else of a window; tests replace it.
+    internal Func<(int X, int Y, int Width, int Height)?, nint, Native.ScreenCapture.Shot?> Capture { get; set; } = (region, window) =>
+        window != 0 ? Native.ScreenCapture.CaptureWindow(window)
+        : region is { } r ? Native.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null;
+
     /// A picture of the screen the user is on, saved in the recording's folder and shown in its
     /// notes (an entry under "Screenshot"). Only while a recording is in progress.
     [RelayCommand]
@@ -912,16 +923,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             // the meeting's window is found by the Host (UI Automation does not work in this NativeAOT process)
             var window = screen >= 0 ? 0 : await host.GetMeetingWindowAsync();
             if (screen < 0 && window == 0) throw new NoMeetingWindowException();
-            // a whole screen has whatever of Witnix is on it; a window's picture only that window
-            var restore = screen >= 0 && ClearScreen is { } clear ? await clear() : null;
+            // a window's picture too: one that cannot draw itself is taken from what is on screen
+            var restore = ClearScreen is { } clear ? await clear() : null;
             string name;
             try
             {
                 name = await Task.Run(() =>
                 {
-                    var shot = screen >= 0
-                        ? region is { } r ? Native.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null
-                        : Native.ScreenCapture.CaptureWindow((nint)window);
+                    var shot = Capture(region, (nint)window);
                     return Screenshots.Save(dir, shot ?? throw new InvalidOperationException("The picture could not be taken."));
                 });
             }
@@ -1006,9 +1015,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
+    bool applyingMute;
+
     partial void OnMicMutedChanged(bool value)
     {
-        _ = host.SetMicMutedAsync(value);
+        if (!applyingMute) _ = host.SetMicMutedAsync(value);
         NotifyAlerts();
     }
 

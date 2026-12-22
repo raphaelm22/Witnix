@@ -91,18 +91,20 @@ public sealed class FloatingBarController
             Hide();
         };
         Bar = bar;
-        bar.Show();
+        if (pictures == 0) bar.Show(); // else when the picture is done
     }
 
     async Task<Action> ClearScreenAsync()
     {
-        if (Bar is not { } bar) return () => { };
-        pictures++;
-        bar.Hide();
-        await Task.Delay(150); // the compositor takes a moment to take it off the screen
+        pictures++; // counted with no bar too: one may open before the picture is done
+        if (Bar is { } bar)
+        {
+            bar.Hide();
+            await Task.Delay(150); // the compositor takes a moment to take it off the screen
+        }
         return () =>
         {
-            if (--pictures == 0 && Bar == bar) bar.Show();
+            if (--pictures == 0) Bar?.Show();
         };
     }
 }
