@@ -21,10 +21,31 @@ public class NotesExportTests
     {
         var html = Copy("## Decisões\n- **um**\n\nlinha\noutra").Html;
 
-        Assert.Contains("<h1>Retro</h1>", html);
-        Assert.Contains("<h2>Decisões</h2>", html);
+        Assert.Contains("<h1 style=\"font-size:18pt\">Retro</h1>", html);
+        Assert.Contains("<h2 style=\"font-size:15pt\">Decisões</h2>", html);
         Assert.Contains("<li><strong>um</strong></li>", html);
         Assert.Contains("linha<br />\noutra", html);
+    }
+
+    // Word reads <del> as a tracked deletion: accepting the changes would erase the text
+    [Fact]
+    public void Struck_text_is_not_a_tracked_deletion()
+    {
+        var html = Copy("um ~~riscado~~").Html;
+
+        Assert.Contains("<s>riscado</s>", html);
+        Assert.DoesNotContain("<del", html);
+    }
+
+    // pasted HTML has no stylesheet: what sets quotes and code apart goes on the elements
+    [Fact]
+    public void Quotes_and_code_look_like_quotes_and_code()
+    {
+        var html = Copy("> dito\n\nuse `x`\n\n```sh\nls\n```").Html;
+
+        Assert.Contains("<blockquote style=\"margin-left:12pt;", html);
+        Assert.Contains("<code style=\"font-family:Consolas,monospace\">x</code>", html);
+        Assert.Contains("<pre style=\"font-family:Consolas,monospace;", html);
     }
 
     [Fact]
@@ -54,7 +75,7 @@ public class NotesExportTests
     {
         var copy = Copy("```\n![x](y.png)\n<b>\n```");
 
-        Assert.Contains("<pre><code>![x](y.png)\n&lt;b&gt;\n</code></pre>", copy.Html);
+        Assert.Contains("![x](y.png)\n&lt;b&gt;\n</code></pre>", copy.Html);
         Assert.Contains("```\n![x](y.png)\n<b>\n```", copy.Markdown);
     }
 
@@ -99,7 +120,7 @@ public class NotesExportTests
     {
         var html = NotesExport.Create("A <b> & c", ["Participantes: <i>"], "<script>x</script>").Html;
 
-        Assert.Contains("<h1>A &lt;b&gt; &amp; c</h1>", html);
+        Assert.Contains(">A &lt;b&gt; &amp; c</h1>", html);
         Assert.Contains("Participantes: &lt;i&gt;", html);
         Assert.DoesNotContain("<script>", html);
     }

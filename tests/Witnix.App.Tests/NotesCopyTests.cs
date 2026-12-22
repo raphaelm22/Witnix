@@ -84,7 +84,7 @@ public class NotesCopyTests : IDisposable
         var (text, html) = await CopyAsync(window);
 
         Assert.Equal("# Retro da Sprint\n\nsexta-feira, 23 de outubro de 2026 · 10:00 · 30 min\n\nParticipantes: João + 2 não identificados\n\n## Ações\n- **um**\n", text);
-        Assert.Contains("<h2>Ações</h2>", html);
+        Assert.Contains(">Ações</h2>", html);
         Assert.Contains("Participantes: João + 2 não identificados", html);
         Assert.Equal("Notas copiadas", vm.MoveNotice);
         window.Close();

@@ -38,10 +38,27 @@ public static partial class NotesExport
             task.ReplaceBy(new LiteralInline(task.Checked ? "☑" : "☐"));
         var html = new StringBuilder("<h1>").Append(Encode(title)).Append("</h1>\n");
         if (header.Count > 0) html.Append("<p>").AppendJoin("<br />\n", header.Select(Encode)).Append("</p>\n");
-        // pasted tables have no borders unless the HTML itself says so
-        html.Append(document.ToHtml(Pipeline)
-            .Replace("<table>", "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\" style=\"border-collapse:collapse\">", StringComparison.Ordinal));
-        return new NotesCopy(markdown, html.ToString());
+        html.Append(document.ToHtml(Pipeline));
+        return new NotesCopy(markdown, Styled(html.ToString()));
+    }
+
+    /// Pasted HTML has no stylesheet: without these, tables have no borders and titles, quotes and
+    /// code look like any text. Safe as text replacement: the notes' own "<" arrives escaped.
+    static string Styled(string html)
+    {
+        const string mono = "font-family:Consolas,monospace";
+        return new StringBuilder(html)
+            .Replace("<h1>", "<h1 style=\"font-size:18pt\">")
+            .Replace("<h2>", "<h2 style=\"font-size:15pt\">")
+            .Replace("<h3>", "<h3 style=\"font-size:13pt\">")
+            .Replace("<table>", "<table border=\"1\" cellspacing=\"0\" cellpadding=\"4\" style=\"border-collapse:collapse\">")
+            .Replace("<blockquote>", "<blockquote style=\"margin-left:12pt;padding-left:8pt;border-left:3px solid #999999;color:#555555\">")
+            .Replace("<pre>", "<pre style=\"" + mono + ";background:#f2f2f2;padding:6pt\">")
+            .Replace("<code>", "<code style=\"" + mono + "\">")
+            .Replace("<code class=", "<code style=\"" + mono + "\" class=")
+            // Word takes <del> for a tracked change
+            .Replace("<del>", "<s>").Replace("</del>", "</s>")
+            .ToString();
     }
 
     // only the characters that are markup: accented letters stay as they are
