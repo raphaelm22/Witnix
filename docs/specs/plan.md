@@ -64,7 +64,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 22 | Copiar notas formatadas | 6 | — | 23 | witnix | | P | integrate | 2 | | 22-copiar-notas.md |
 | 23 | Ocultar o Witnix no compartilhamento de tela | 6 | — | 22 | witnix | | P | integrate | 1 | | 23-ocultar-no-compartilhamento.md |
 | 24 | Liberar espaço: apagar o áudio ou a reunião | 8 | — | — | witnix | | M | todo | 0 | | 24-liberar-espaco.md |
-| 25 | Barra flutuante de gravação | 7 | 23 | — | witnix | | M | todo | 0 | | 25-barra-flutuante.md |
+| 25 | Barra flutuante de gravação | 7 | 23 | — | witnix | | M | integrate | 2 | | 25-barra-flutuante.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -131,3 +131,6 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-22 item 22, loop 2: premissa falsa no loop 1 ("apagar o bloco que só tem imagem"): o bloco do Markdig alcança a tabela logo abaixo; agora só se apagam as imagens. 3a revisão sem achado alto ou médio; 877 testes ok; NativeAOT publicado. Adiados (baixa): imagem na borda de um negrito, marcador dentro de citação, texto recuado após item só com imagem, "---" logo após item só com imagem vira título, notas só com imagens copiam só o cabeçalho. Falta colar no Teams, Word, Outlook e Bloco de Notas, e no macOS.
 - 2026-12-22 item 22: colagem conferida pelo usuário no Word ("Manter formatação original" mantém tudo; "Mesclar formatação" descarta tamanhos e cores). Teams, Outlook, Bloco de Notas e macOS sem teste; o usuário pediu o PR assim mesmo, sem definir fonte.
 - 2026-12-22 item 23 (base 18dd7a9): revisão achou um save atrasado que reexibia as janelas e uma listagem de janelas que podia parar no meio; corrigidos, 854 testes ok. Falta integrar e testar no Teams e no Zoom. Menus e dicas podem aparecer por até 10 ms (registrado na spec).
+- 2026-12-22 item 25 iniciado fora da ordem das ondas, a pedido do usuário, na branch feat/25-barra-flutuante (worktree), empilhada na do item 23 (PR #78 aberto); base 008dbf1.
+- 2026-12-22 item 25, loop 1: a revisão achou alerta de microfone mudo errado, barra piscando antes do aviso da gravação automática e barra podendo sair na captura de janela.
+- 2026-12-22 item 25, loop 2: estados do Host publicados em ordem; barra solta fora da tela volta para dentro; contrato IPC 19 (o 18 é do item 24). 892 testes, 0 falhas. Adiados: clique no mudo pode ser desfeito por um estado em voo; parar pela barra não mostra o erro nem "descartada: curta demais"; alerta de áudio do sistema só quando nada chegou; no macOS clicar na barra ativa o app. Falta integrar e validar no app.
