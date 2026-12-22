@@ -340,6 +340,11 @@ sealed class FakeSettingsStore : ISettingsStore
 
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => Task.FromResult<IReadOnlyList<VoiceProfileInfo>>(Profiles.ToList());
 
+    public IReadOnlyList<AiToolInfo> Tools = [new("claude-code", "Claude Code")];
+    public PromptResult TestAnswer = new("Resultado");
+    public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync() => Task.FromResult(Tools);
+    public Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct) { Calls.Add($"test {prompt.Id} {toolId}"); return Task.FromResult(TestAnswer); }
+
     public Exception? DeleteFails;
 
     public Task DeleteVoiceProfileAsync(string name)
@@ -1667,7 +1672,7 @@ public class MainWindowTests : IDisposable
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal([OperatingSystem.IsMacOS() ? "Igual ao macOS" : "Igual ao Windows", "Dracula", "Hero"], vm.Themes.Select(t => t.Label));
-        Assert.Equal(["Aparência", "Gravações", "Transcrição", "Falantes", "Perfis de voz", "IA (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
+        Assert.Equal(["Aparência", "Gravações", "Transcrição", "Falantes", "Perfis de voz", "IA", "Sistema"], vm.Categories.Select(c => c.Label));
         Assert.Equal(["appearance"], VisiblePages(window));
         Assert.Equal("Witnix 0.6.0", vm.VersionText);
         Screenshot(window, "settings-appearance");

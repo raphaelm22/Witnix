@@ -196,6 +196,25 @@ public sealed partial class MainWindow : Window
     }
 
     MeetingEndWindow? meetingEndWindow;
+    PromptAskWindow? promptAskWindow;
+
+    void ShowPromptAsk(MainViewModel vm)
+    {
+        if (promptAskWindow is { } open)
+        {
+            promptAskWindow = null;
+            // gone from the Host (answered elsewhere): closing it must not answer
+            if (open.DataContext is PromptAskViewModel old) old.Answered = true;
+            open.Close();
+        }
+        if (vm.PromptAsk is not { } ask) return;
+        var window = promptAskWindow = new PromptAskWindow(ask, ((ISettingsStore)vm).Current.Ui);
+        window.Closed += (_, _) =>
+        {
+            if (promptAskWindow == window) promptAskWindow = null;
+        };
+        window.Show();
+    }
 
     void Watch(MainViewModel vm)
     {
@@ -219,6 +238,10 @@ public sealed partial class MainWindow : Window
                 break;
             case nameof(MainViewModel.MeetingEnd) when vm.MeetingEnd is null:
                 meetingEndWindow?.Close();
+                break;
+            // "Run a prompt?" also with the window in the tray
+            case nameof(MainViewModel.PromptAsk):
+                ShowPromptAsk(vm);
                 break;
             case nameof(MainViewModel.SidebarCollapsed):
                 FitPanels();
