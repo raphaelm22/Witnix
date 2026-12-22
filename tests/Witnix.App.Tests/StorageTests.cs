@@ -206,6 +206,48 @@ public sealed class StorageTests : IDisposable
     });
 
     [Fact]
+    public Task A_recording_with_part_of_its_audio_deleted_is_not_played_nor_continued() => Ui(async () =>
+    {
+        var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, "recording_20261023_100000")).FullName);
+        var meta = RecordingMetadata.Start(rec, new DateTime(2026, 10, 23, 10, 0, 0));
+        string[] tracks = ["combined", "mic"];
+        meta.Stop(new DateTime(2026, 10, 23, 11, 0, 0), 60, tracks.ToDictionary(t => t, t => rec.PathOf(t + "_audio.wav")));
+        rec.WriteMetadata(meta);
+        foreach (var t in tracks) File.WriteAllBytes(rec.PathOf(t + "_audio.wav"), new byte[100]);
+        var host = new FakeHost(root);
+        var vm = new MainViewModel(host, a => Dispatcher.UIThread.Post(a), new FakePlayer());
+        await vm.LoadAsync();
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.Selected!.Player.HasAudio);
+        Assert.True(vm.Selected.CanContinue);
+
+        File.Delete(rec.PathOf("mic_audio.wav"));
+        var after = rec.ReadMetadata()!;
+        after.AudioDeletedAt = new DateTime(2026, 12, 22, 9, 0, 0);
+        rec.WriteMetadata(after);
+        host.RaiseChanged(rec.Directory);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.Selected!.Player.HasAudio);
+        Assert.False(vm.Selected.CanContinue);
+        Assert.Equal("Áudio apagado em 22/12/2026", vm.Selected.AudioDeletedText);
+        var calls = host.Calls.Count;
+        await vm.ReprocessCommand.ExecuteAsync(null);
+        Assert.Equal(calls, host.Calls.Count);
+
+        File.WriteAllBytes(rec.PathOf("mic_audio.wav"), new byte[100]); // restored
+        host.RaiseChanged(rec.Directory);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(vm.Selected!.Player.HasAudio);
+        Assert.True(vm.Selected.CanContinue);
+        Assert.Equal("", vm.Selected.AudioDeletedText);
+        window.Close();
+    });
+
+    [Fact]
     public Task The_main_window_lists_the_library_and_the_open_recording_says_its_audio_is_gone() => Ui(async () =>
     {
         var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, "recording_20261023_100000")).FullName);

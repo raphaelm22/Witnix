@@ -33,7 +33,12 @@ sealed partial class HostCore
         if (folder.LoadMetadata() is not { } metadata) throw new IOException("its metadata.json is missing or damaged");
         if (metadata.IsOpen || IsProcessing(dir)) throw new IOException("its audio is still needed: it is being recorded or transcribed");
 
-        var files = RecordingStorage.AudioFiles(folder);
+        // the whole meeting's track goes last: stopping halfway never leaves one side passing for it
+        var combined = Path.GetFileName(metadata.AudioFiles.GetValueOrDefault("combined"));
+        var files = RecordingStorage.AudioFiles(folder)
+            .OrderBy(f => Path.GetFileName(f) is var name
+                && (name.StartsWith("combined_audio.", StringComparison.OrdinalIgnoreCase) || string.Equals(name, combined, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
         if (files.Count == 0) return true;
         if (!canRemove(files)) return false;
         Retrying(() => EnsureNotHeld(files)); // all of them or none

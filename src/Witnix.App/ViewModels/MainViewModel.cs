@@ -1177,8 +1177,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     async Task ReprocessAsync()
     {
         if (SelectedItem is not { } item) return;
-        var folder = new RecordingFolder(item.Directory);
-        if (folder.ReadMetadata()?.AudioDeletedAt is not null && RecordingStorage.AudioFiles(folder).Count == 0)
+        if (new RecordingFolder(item.Directory).AudioDeleted())
         {
             Error = Tr.Get("error.audio_deleted");
             return;

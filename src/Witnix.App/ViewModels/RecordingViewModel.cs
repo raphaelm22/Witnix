@@ -297,8 +297,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// Tags used on any recording, for the "+ tag" box to suggest.
     public IReadOnlyList<string> KnownTags => knownTags();
 
+    // with only some tracks of deleted audio left, they are not played as the meeting
     string? AudioOf(RecordingMetadata? meta) =>
-        meta?.IsOpen == true ? null : Folder.AudioPath("combined") ?? Folder.AudioPath("mic") ?? Folder.AudioPath("system");
+        meta?.IsOpen == true || (meta?.AudioDeletedAt is not null && Folder.AudioDeleted()) ? null : Folder.AudioPath("combined") ?? Folder.AudioPath("mic") ?? Folder.AudioPath("system");
 
     PlayerViewModel NewPlayer(RecordingMetadata? meta)
     {
@@ -351,7 +352,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         // or it was deleted, and the player goes
         var audio = AudioOf(meta);
         if (audio is not null ? audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten
-            : Player.AudioPath is { } gone && !File.Exists(gone))
+            : Player.AudioPath is { } gone && (meta?.AudioDeletedAt is not null || !File.Exists(gone)))
         {
             Player.Detach();
             Player = NewPlayer(meta);

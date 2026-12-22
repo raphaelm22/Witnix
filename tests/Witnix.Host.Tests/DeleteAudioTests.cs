@@ -33,13 +33,18 @@ public sealed class DeleteAudioTests : IDisposable
     {
         public readonly HashSet<string> Unfit = [], Refused = [], Failing = [];
         public long Moved;
+        public Action<string>? OnRecycle;
 
         static string Key(string path) => Path.GetFileName(Path.GetDirectoryName(path)!) + "/" + Path.GetFileName(path);
 
-        public bool CanRecycle(string path) => !Unfit.Contains(Key(path));
+        public bool CanRecycle(string path)
+        {
+            return !Unfit.Contains(Key(path));
+        }
 
         public bool Recycle(string path)
         {
+            OnRecycle?.Invoke(path);
             if (Failing.Contains(Key(path))) throw new IOException("in use");
             if (Refused.Contains(Key(path))) return false;
             Moved += new FileInfo(path).Length;
@@ -133,16 +138,46 @@ public sealed class DeleteAudioTests : IDisposable
     public void A_failure_halfway_keeps_the_mark_and_running_again_finishes()
     {
         var dir = Recording("a");
-        var order = RecordingStorage.AudioFiles(new RecordingFolder(dir)).Select(f => Path.GetFileName(f)).ToList();
-        bin.Failing.Add("recording_a/" + order[1]);
+        bin.Failing.Add("recording_a/system_audio.wav");
 
         Assert.Single(core.DeleteAudio([dir]).Errors);
         Assert.NotNull(DeletedAt(dir));
-        Assert.False(File.Exists(Path.Combine(dir, order[0])));
+        Assert.False(File.Exists(Path.Combine(dir, "mic_audio.wav")));
 
         bin.Failing.Clear();
         Assert.Empty(core.DeleteAudio([dir]).Errors);
         Assert.Equal(Kept, Files(dir));
+    }
+
+    [Fact]
+    public async Task Audio_partly_deleted_is_not_transcribed_nor_continued_until_restored()
+    {
+        var dir = Recording("a");
+        var transcript = File.ReadAllText(Path.Combine(dir, "transcript.json"));
+        string? first = null;
+        bin.OnRecycle = path =>
+        {
+            first ??= path;
+            if (path != first) throw new IOException("in use");
+        };
+        core.CaptureSources = () => throw new NotSupportedException("capture reached");
+
+        Assert.Single(core.DeleteAudio([dir]).Errors);
+
+        Assert.True(File.Exists(Path.Combine(dir, "combined_audio.wav"))); // the whole meeting's track goes last
+        Assert.Throws<InvalidOperationException>(() => core.Enqueue(dir));
+        Assert.Empty(core.Queue.Snapshot());
+        Assert.Equal(transcript, File.ReadAllText(Path.Combine(dir, "transcript.json")));
+        Assert.False(new RecordingFolder(dir).CanBeContinued());
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            core.StartRecordingAsync(new StartRecording(null, null, null, CaptureSystem: false, ContinueDirectory: dir)));
+
+        // restored from the bin
+        File.Move(Path.Combine(home, "bin", "recording_a", Path.GetFileName(first!)), first!);
+
+        Assert.True(new RecordingFolder(dir).CanBeContinued());
+        core.Enqueue(dir);
+        Assert.Equal([dir], core.Queue.Snapshot());
     }
 
     [Theory]

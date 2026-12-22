@@ -89,10 +89,17 @@ public sealed class RecordingFolder(string directory)
     /// Python app library).
     public bool CanBeContinued(bool retry = false)
     {
-        if (ReadMetadata(retry) is not { IsOpen: false }) return false;
+        if (ReadMetadata(retry) is not { IsOpen: false } || AudioDeleted(retry)) return false;
         var tracks = new[] { "combined", "mic", "system" }.Select(t => AudioPath(t, retry)).OfType<string>().ToList();
         return tracks.Count > 0 && tracks.All(t => t.EndsWith(".wav", StringComparison.OrdinalIgnoreCase));
     }
+
+    /// The user deleted the audio and some track of it is still gone, so what is left is not the
+    /// whole meeting. No longer once the files are back from the Recycle Bin.
+    public bool AudioDeleted(bool retry = false) =>
+        ReadMetadata(retry) is { AudioDeletedAt: not null } metadata
+        && (metadata.AudioFiles.Values.Any(stored => !File.Exists(stored) && !File.Exists(PathOf(Path.GetFileName(stored))))
+            || new[] { "combined", "mic", "system" }.All(t => AudioPath(t, retry) is null));
 
     public string? AudioPath(string track, bool retry = false)
     {

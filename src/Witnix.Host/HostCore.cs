@@ -541,6 +541,9 @@ sealed partial class HostCore
 
     public void Enqueue(string dir)
     {
+        // it would replace the transcript of the whole meeting with that of what is left
+        if (new RecordingFolder(dir).AudioDeleted(retry: true))
+            throw new InvalidOperationException("The recording's audio was deleted: restore it from the Recycle Bin to transcribe it again.");
         Queue.Enqueue(dir);
         Update(s => s);
     }
