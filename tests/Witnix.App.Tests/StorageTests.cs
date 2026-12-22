@@ -63,8 +63,8 @@ public sealed class StorageTests : IDisposable
     {
         var (vm, _) = await LoadAsync(Store());
 
-        Assert.Contains("9,0 GB", vm.TotalText);
-        Assert.Contains("8,0 GB", vm.TotalText);
+        Assert.Contains(9.0.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " GB", vm.TotalText);
+        Assert.Contains(8.0.ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + " GB", vm.TotalText);
         Assert.Equal(["big", "working", "raw", "old", "silent"], Titles(vm));
         vm.Sort = vm.Sorts[1];
         Assert.Equal(["silent", "old", "raw", "working", "big"], Titles(vm));
