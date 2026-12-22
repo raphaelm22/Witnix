@@ -239,6 +239,15 @@ public class FloatingBarTests : IDisposable
         var s = await OpenAsync();
         Minimize(s);
         Record(s);
+        if (Environment.GetEnvironmentVariable("WITNIX_SCREENSHOTS") is { } shots)
+        {
+            s.Host.Raise(s.Host.State with { PausedAtUtc = DateTime.UtcNow, MicStalled = true });
+            Run();
+            using var frame = s.Bar.Bar!.CaptureRenderedFrame()!;
+#pragma warning disable CS0618 // as in MainWindowTests
+            frame.Save(Path.Combine(shots, "floating-bar.png"));
+#pragma warning restore CS0618
+        }
         var buttons = s.Bar.Bar!.GetVisualDescendants().OfType<Button>().ToList();
         Assert.Equal(6, buttons.Count);
         foreach (var b in buttons)
@@ -313,5 +322,28 @@ public class FloatingBarTests : IDisposable
         Run();
         Minimize(s);
         Assert.Equal(left, s.Bar.Bar!.Position);
+    });
+
+    [Fact]
+    public Task Settings_have_it_in_a_block_of_its_own_under_Recordings() => Ui(async () =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var settings = new SettingsViewModel(new AppSettings(), hasToken: true);
+        Assert.True(settings.FloatingBar);
+        var window = new SettingsWindow(settings);
+        window.Show();
+        Run();
+        var box = window.FindControl<CheckBox>("FloatingBarBox")!;
+        Assert.Equal("Mostrar a barra flutuante ao gravar com o app minimizado", box.Content);
+        var page = Avalonia.LogicalTree.LogicalExtensions.GetLogicalAncestors(box).OfType<StackPanel>().First(p => p.Classes.Contains("page"));
+        Assert.Equal("recordings", page.Tag);
+        var block = Avalonia.LogicalTree.LogicalExtensions.GetLogicalAncestors(box).OfType<Border>().First(b => b.Classes.Contains("setting"));
+        Assert.Single(Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(block).OfType<CheckBox>());
+
+        box.IsChecked = false;
+        Assert.False(settings.Result().Ui.FloatingBar);
+        Assert.False(new SettingsViewModel(settings.Result(), hasToken: true).FloatingBar);
+        window.Close();
+        await Task.CompletedTask;
     });
 }
