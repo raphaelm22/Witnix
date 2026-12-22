@@ -34,7 +34,9 @@ public sealed class DeleteAudioTests : IDisposable
         public readonly HashSet<string> Unfit = [], Refused = [], Failing = [];
         public long Moved;
         public Action<string>? OnCanRecycle, OnRecycle;
+#if !MACOS
         public long? Quota;
+#endif
 
         static string Key(string path) => Path.GetFileName(Path.GetDirectoryName(path)!) + "/" + Path.GetFileName(path);
 
