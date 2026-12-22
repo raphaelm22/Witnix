@@ -301,6 +301,20 @@ public sealed class DeleteAudioTests : IDisposable
         Assert.Equal(before, Files(dir));
     }
 
+    [Fact]
+    public async Task A_meeting_whose_audio_was_deleted_is_still_found_by_search()
+    {
+        var dir = Recording("a");
+        var transcript = Transcript.Create("pt", 10);
+        transcript.Add(0, 1, "o orçamento fecha na sexta", "SPEAKER_00");
+        new RecordingFolder(dir).WriteTranscript(transcript);
+
+        core.DeleteAudio([dir]);
+
+        var hit = Assert.Single(await core.SearchAsync("orçamento", semantic: false, TestContext.Current.CancellationToken));
+        Assert.Equal(dir, hit.RecordingDirectory);
+    }
+
 #if !MACOS
     // each file counts as its length plus 1 MB of margin
     [Theory]
