@@ -9,11 +9,17 @@ readonly record struct BinLimit(long MaxBytes, bool NukeOnDelete);
 sealed partial class WindowsRecycleBin(Func<string, BinLimit?>? limitOf = null) : IRecycleBin
 {
     // the shell does not tell beforehand about an item over the bin's quota: it just deletes it
-    public bool CanRecycle(string path) =>
-        (limitOf ?? LimitOf)(path) is { NukeOnDelete: false } limit
+    public bool CanRecycle(IReadOnlyList<string> paths, ref long batch)
+    {
+        if ((limitOf ?? LimitOf)(paths[0]) is not { NukeOnDelete: false } limit) return false;
         // on disk it takes more than the files' lengths, and past the quota it is gone: keep a margin
-        && (File.Exists(path) ? [new FileInfo(path)] : new DirectoryInfo(path).EnumerateFiles("*", SearchOption.AllDirectories))
-            .Sum(f => f.Length + PerFile) <= limit.MaxBytes / 100 * 95;
+        var total = batch + paths.Sum(path =>
+            (File.Exists(path) ? [new FileInfo(path)] : new DirectoryInfo(path).EnumerateFiles("*", SearchOption.AllDirectories))
+                .Sum(f => f.Length + PerFile));
+        if (total > limit.MaxBytes / 100 * 95) return false;
+        batch = total;
+        return true;
+    }
 
     const long PerFile = 1 << 20;
 

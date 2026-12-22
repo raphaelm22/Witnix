@@ -1182,7 +1182,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             Error = Tr.Get("error.audio_deleted");
             return;
         }
-        await host.EnqueueAsync(item.Directory);
+        try
+        {
+            await host.EnqueueAsync(item.Directory);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Error = e.Message; // the Host refuses while the audio is being deleted
+        }
     }
 
     [RelayCommand]

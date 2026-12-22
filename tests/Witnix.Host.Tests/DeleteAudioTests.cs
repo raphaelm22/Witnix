@@ -33,13 +33,18 @@ public sealed class DeleteAudioTests : IDisposable
     {
         public readonly HashSet<string> Unfit = [], Refused = [], Failing = [];
         public long Moved;
-        public Action<string>? OnRecycle;
+        public Action<string>? OnCanRecycle, OnRecycle;
+        public long? Quota;
 
         static string Key(string path) => Path.GetFileName(Path.GetDirectoryName(path)!) + "/" + Path.GetFileName(path);
 
-        public bool CanRecycle(string path)
+        public bool CanRecycle(IReadOnlyList<string> paths, ref long batch)
         {
-            return !Unfit.Contains(Key(path));
+            foreach (var path in paths) OnCanRecycle?.Invoke(path);
+#if !MACOS
+            if (Quota is { } quota) return new WindowsRecycleBin(_ => new BinLimit(quota, false)).CanRecycle(paths, ref batch);
+#endif
+            return !paths.Any(p => Unfit.Contains(Key(p)));
         }
 
         public bool Recycle(string path)
@@ -202,6 +207,38 @@ public sealed class DeleteAudioTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(home, "bin")));
     }
 
+    [Fact]
+    public async Task While_its_audio_is_being_deleted_a_recording_is_not_queued_nor_continued()
+    {
+        var dir = Recording("a");
+        core.CaptureSources = () => throw new NotSupportedException("capture reached");
+        Exception? queued = null;
+        Task? continued = null;
+        bin.OnRecycle = _ =>
+        {
+            queued ??= Record.Exception(() => core.Enqueue(dir));
+            continued ??= core.StartRecordingAsync(new StartRecording(null, null, null, CaptureSystem: false, ContinueDirectory: dir));
+        };
+
+        Assert.Empty(core.DeleteAudio([dir]).Errors);
+
+        Assert.Contains("being deleted", Assert.IsType<InvalidOperationException>(queued).Message);
+        Assert.Contains("being deleted", (await Assert.ThrowsAsync<InvalidOperationException>(() => continued!)).Message);
+        Assert.Empty(core.Queue.Snapshot());
+    }
+
+    [Fact]
+    public void Busy_since_it_was_looked_at_keeps_all_its_audio()
+    {
+        var dir = Recording("a");
+        bin.OnCanRecycle = _ => core.Queue.Enqueue(dir);
+
+        Assert.Single(core.DeleteAudio([dir]).Errors);
+
+        Assert.Equal(Everything, Files(dir));
+        Assert.Null(DeletedAt(dir));
+    }
+
     [Theory]
     [InlineData("queued")]
     [InlineData("open")]
@@ -244,6 +281,24 @@ public sealed class DeleteAudioTests : IDisposable
     }
 
 #if !MACOS
+    // each file counts as its length plus 1 MB of margin
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tracks_that_fit_alone_but_not_together_wait_for_the_confirmation(bool wholeMeeting)
+    {
+        var (a, b) = (Recording("a"), Recording("b"));
+        bin.Quota = 3L << 20; // any two tracks, not three
+        Assert.Equal([a], wholeMeeting ? core.Delete([a]).NeedsConfirmation : core.DeleteAudio([a]).NeedsConfirmation);
+        Assert.Equal(Everything, Files(a));
+
+        bin.Quota = (wholeMeeting ? 12L : 5L) << 20; // one of the two recordings, not both
+        var result = wholeMeeting ? core.Delete([a, b]) : core.DeleteAudio([a, b]);
+
+        Assert.Equal([b], result.NeedsConfirmation);
+        Assert.Equal(Everything, Files(b));
+    }
+
     [Fact]
     public void A_single_file_fits_the_bin_and_the_shell_takes_it()
     {
