@@ -1411,6 +1411,10 @@
                                       Click="OnInsertTime" ToolTip.Tip="{l:T notes.insert_time.tip}">
                                 <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
                               </Button>
+                              <Button x:Name="NotesCopy" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
+                                      Click="OnCopyNotes" IsEnabled="{Binding HasNotes}" ToolTip.Tip="{l:T notes.copy_formatted.tip}">
+                                <v:IconView Data="{StaticResource Icon.copy}" Width="14" Height="14" />
+                              </Button>
                               <!-- the two views, formatted or the text: shown once there are notes -->
                               <Border Classes="divider" IsVisible="{Binding HasNotes}" />
                               <Button x:Name="NotesFormatted" Classes="speed" Classes.active="{Binding !EditingNotes}" Width="28" Height="24" Padding="0"
