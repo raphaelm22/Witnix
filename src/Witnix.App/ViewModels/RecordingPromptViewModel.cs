@@ -72,12 +72,22 @@ public sealed partial class PromptAskViewModel : ObservableObject
     /// Answered: closing the window says nothing more.
     public bool Answered { get; set; }
 
+    /// Why running it was not accepted: the question stays.
+    [ObservableProperty] public partial string? Error { get; set; }
+
     [RelayCommand]
     async Task RunAsync()
     {
         if (Choices.FirstOrDefault(c => c.IsChosen) is not { } chosen) return;
-        Answered = true;
-        await host.RunPromptAsync(Directory, chosen.Prompt);
+        try
+        {
+            await host.RunPromptAsync(Directory, chosen.Prompt);
+            Answered = true;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Error = PromptTexts.Error(PromptErrors.Failed, e.Message);
+        }
     }
 
     [RelayCommand]

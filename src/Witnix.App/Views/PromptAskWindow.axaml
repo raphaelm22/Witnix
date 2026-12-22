@@ -30,6 +30,8 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </ScrollViewer>
+      <TextBlock x:Name="AskError" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
+                 TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Danger}" />
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
         <Button x:Name="NotNowButton" Classes="subtle" Content="{l:T ai.ask.not_now}" Click="OnClose" />
         <Button x:Name="RunButton" Classes="primary" Content="{l:T ai.ask.run}" Click="OnRun" />

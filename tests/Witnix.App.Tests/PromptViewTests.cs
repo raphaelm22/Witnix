@@ -223,6 +223,59 @@ public sealed class PromptViewTests : IDisposable
     });
 
     [Fact]
+    public Task A_run_that_fails_to_start_keeps_the_question_and_says_why() => Ui(async () =>
+    {
+        var (host, _, window, dir) = await OpenAsync();
+        host.PromptError = new IOException("sem host");
+        var shown = new List<PromptAskWindow>();
+        using var watching = Window.WindowOpenedEvent.AddClassHandler<PromptAskWindow>((w, _) => shown.Add(w));
+        host.Raise(Idle(asks: [dir]));
+        await SettleAsync();
+        var ask = AskWindow(shown)!;
+
+        ask.FindControl<Button>("RunButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await SettleAsync();
+
+        Assert.True(ask.IsVisible);
+        Assert.Equal("A ferramenta de IA falhou: sem host", ask.FindControl<TextBlock>("AskError")!.Text);
+        ask.Close();
+        window.Hide();
+    });
+
+    [Fact]
+    public Task A_question_the_host_takes_back_is_closed_without_answering() => Ui(async () =>
+    {
+        var (host, _, window, dir) = await OpenAsync();
+        var shown = new List<PromptAskWindow>();
+        using var watching = Window.WindowOpenedEvent.AddClassHandler<PromptAskWindow>((w, _) => shown.Add(w));
+        host.Raise(Idle(asks: [dir]));
+        await SettleAsync();
+        var ask = AskWindow(shown)!;
+
+        host.Raise(Idle());
+        await SettleAsync();
+
+        Assert.False(ask.IsVisible);
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("prompt", StringComparison.Ordinal));
+        window.Hide();
+    });
+
+    [Fact]
+    public Task Closing_the_settings_cancels_a_running_test() => Ui(async () =>
+    {
+        var store = new FakeSettingsStore { TestRunning = new() };
+        var (vm, window) = await OpenAiPageAsync(store);
+        var running = vm.Ai.TestCommand.ExecuteAsync(null);
+
+        window.Close();
+        await SettleAsync();
+
+        Assert.True(store.TestToken.IsCancellationRequested);
+        store.TestRunning.SetCanceled(TestContext.Current.CancellationToken);
+        await running;
+    });
+
+    [Fact]
     public Task The_header_shows_a_run_its_error_and_runs_it_again() => Ui(async () =>
     {
         var (host, vm, window, dir) = await OpenAsync();

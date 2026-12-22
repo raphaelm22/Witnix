@@ -134,7 +134,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public IReadOnlyList<AiToolInfo> AiTools = [new("claude-code", "Claude Code")];
     public PromptResult TestAnswer = new("Resultado");
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default) => Task.FromResult(AiTools);
-    public Task RunPromptAsync(string d, AiPrompt p, CancellationToken ct = default) { Calls.Add($"prompt {p.Id} {Path.GetFileName(d)}"); return Task.CompletedTask; }
+    public Exception? PromptError;
+    public Task RunPromptAsync(string d, AiPrompt p, CancellationToken ct = default) { Calls.Add($"prompt {p.Id} {Path.GetFileName(d)}"); return PromptError is { } e ? Task.FromException(e) : Task.CompletedTask; }
     public Task CancelPromptAsync(string d, CancellationToken ct = default) { Calls.Add("prompt-cancel " + Path.GetFileName(d)); return Task.CompletedTask; }
     public Task DismissPromptAskAsync(string d, CancellationToken ct = default) { Calls.Add("prompt-dismiss " + Path.GetFileName(d)); return Task.CompletedTask; }
     public Task<PromptResult> TestPromptAsync(AiPrompt p, string toolId, CancellationToken ct = default) { Calls.Add($"prompt-test {p.Id} {toolId}"); return Task.FromResult(TestAnswer); }
@@ -343,7 +344,14 @@ sealed class FakeSettingsStore : ISettingsStore
     public IReadOnlyList<AiToolInfo> Tools = [new("claude-code", "Claude Code")];
     public PromptResult TestAnswer = new("Resultado");
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync() => Task.FromResult(Tools);
-    public Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct) { Calls.Add($"test {prompt.Id} {toolId}"); return Task.FromResult(TestAnswer); }
+    public TaskCompletionSource<PromptResult>? TestRunning;
+    public CancellationToken TestToken;
+    public Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct)
+    {
+        Calls.Add($"test {prompt.Id} {toolId}");
+        TestToken = ct;
+        return TestRunning?.Task ?? Task.FromResult(TestAnswer);
+    }
 
     public Exception? DeleteFails;
 
