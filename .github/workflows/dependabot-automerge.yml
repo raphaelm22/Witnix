@@ -6,7 +6,9 @@
 # "actions" group (update-type = highest bump in the PR), never gets auto-merge;
 # it gets one fixed comment asking for a manual review.
 #
-# pull_request_target runs with a write token, so:
+# Trigger: pull_request, as GitHub blocks pull_request_target on public repositories by
+# default. A Dependabot run starts with a read-only token, which `permissions` below raises;
+# a fork's stays read-only. So:
 # - the job runs only when both the actor and the PR author are dependabot[bot];
 # - the PR code is never checked out or executed (no actions/checkout);
 # - no PR title or body is read; the shell gets only the PR URL and the
@@ -17,7 +19,7 @@
 name: dependabot-automerge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize]
 
 permissions:
