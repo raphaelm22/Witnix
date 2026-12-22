@@ -62,7 +62,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 20 | Arrastar e soltar pastas (F8.1) | 5 | 15,17 | 18 | witnix | | P | done | 0 | | 20-arrastar-pastas.md |
 | 21 | Prompts depois da reunião: vários, nunca, perguntar ou sempre | 9 | — | — | witnix | | G | todo | 0 | | 21-prompt-pos-reuniao.md |
 | 22 | Copiar notas formatadas | 6 | — | 23 | witnix | | P | integrate | 2 | | 22-copiar-notas.md |
-| 23 | Ocultar o Witnix no compartilhamento de tela | 6 | — | 22 | witnix | | P | todo | 0 | | 23-ocultar-no-compartilhamento.md |
+| 23 | Ocultar o Witnix no compartilhamento de tela | 6 | — | 22 | witnix | | P | integrate | 1 | | 23-ocultar-no-compartilhamento.md |
 | 24 | Liberar espaço: apagar o áudio ou a reunião | 8 | — | — | witnix | | M | todo | 0 | | 24-liberar-espaco.md |
 | 25 | Barra flutuante de gravação | 7 | 23 | — | witnix | | M | todo | 0 | | 25-barra-flutuante.md |
 
@@ -130,3 +130,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-22 item 22, loop 1: imagens sobravam em títulos, item de lista perdia o marcador, erro da área de transferência podia fechar o app.
 - 2026-12-22 item 22, loop 2: premissa falsa no loop 1 ("apagar o bloco que só tem imagem"): o bloco do Markdig alcança a tabela logo abaixo; agora só se apagam as imagens. 3a revisão sem achado alto ou médio; 877 testes ok; NativeAOT publicado. Adiados (baixa): imagem na borda de um negrito, marcador dentro de citação, texto recuado após item só com imagem, "---" logo após item só com imagem vira título, notas só com imagens copiam só o cabeçalho. Falta colar no Teams, Word, Outlook e Bloco de Notas, e no macOS.
 - 2026-12-22 item 22: colagem conferida pelo usuário no Word ("Manter formatação original" mantém tudo; "Mesclar formatação" descarta tamanhos e cores). Teams, Outlook, Bloco de Notas e macOS sem teste; o usuário pediu o PR assim mesmo, sem definir fonte.
+- 2026-12-22 item 23 (base 18dd7a9): revisão achou um save atrasado que reexibia as janelas e uma listagem de janelas que podia parar no meio; corrigidos, 854 testes ok. Falta integrar e testar no Teams e no Zoom. Menus e dicas podem aparecer por até 10 ms (registrado na spec).

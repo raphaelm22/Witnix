@@ -562,6 +562,7 @@ public sealed partial class MainWindow : Window
         {
             Updates = vm.Updates,
             StartAtLogin = Program.StartAtLogin(updates?.IsVelopackInstall == true),
+            CaptureExclusion = Program.CaptureExclusion,
         };
         // as the old title-bar panel did: opening looks again, unless a version is already waiting
         vm.Updates?.OnOpened();

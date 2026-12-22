@@ -41,5 +41,23 @@ static class Program
         velopackInstall ? Native.StartAtLogin.ForCurrentUser(Environment.ProcessPath!, App.TrayArgument) : null;
 #endif
 
+    /// What leaves the app's windows out of screen sharing and captures; set as the app starts
+    /// (null in tests, and on macOS, where no such protection is reliable).
+    public static Core.Settings.ICaptureExclusion? CaptureExclusion { get; internal set; }
+
+    /// Before the first window: from here on, none is shown without what the settings say.
+    public static void EnableCaptureExclusion()
+    {
+#if !MACOS
+        var exclusion = new Native.CaptureExclusion(log: AppLog.Write);
+        CaptureExclusion = exclusion;
+        // Avalonia's windows before they are on screen (popups and the system's: the hook's)
+        Avalonia.Controls.Window.WindowOpenedEvent.AddClassHandler<Avalonia.Controls.Window>((window, _) =>
+        {
+            if (window.TryGetPlatformHandle() is { } handle) exclusion.Cover(handle.Handle);
+        });
+#endif
+    }
+
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont();
 }
