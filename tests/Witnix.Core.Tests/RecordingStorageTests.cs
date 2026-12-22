@@ -13,7 +13,7 @@ public sealed class RecordingStorageTests : IDisposable
     {
         var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, "recording_" + name)).FullName);
         var meta = RecordingMetadata.Start(rec, started ?? Now.AddDays(-40));
-        if (stopped) meta.Stop(Now.AddDays(-40), 60, new Dictionary<string, string>());
+        if (stopped) meta.Stop(started ?? Now.AddDays(-40), 60, new Dictionary<string, string>());
         rec.WriteMetadata(meta);
         return rec;
     }
@@ -68,6 +68,42 @@ public sealed class RecordingStorageTests : IDisposable
         Assert.True(a.Transcribed && a.SpeakersIdentified && !a.Open);
         Assert.True(uses[1].Open);
         Assert.Empty(RecordingStorage.Scan(Path.Combine(root, "missing")));
+    }
+
+    [Theory]
+    [InlineData("You", null, false)]
+    [InlineData("Remote", null, false)]
+    [InlineData("Unknown", null, false)]
+    [InlineData("Remote", "  ", false)]
+    [InlineData("Remote", "Ana", true)]
+    [InlineData("SPEAKER_01", null, true)]
+    public void The_fallback_labels_identify_nobody_until_named(string label, string? name, bool identified)
+    {
+        var rec = Recording("a");
+        Put(rec, "mic_audio.wav", 10);
+        Transcribe(rec, label);
+        if (name is not null) rec.WriteSpeakerNames(new Dictionary<string, string> { [label] = name });
+
+        Assert.Equal(identified, Assert.Single(RecordingStorage.Scan(root)).SpeakersIdentified);
+    }
+
+    [Fact]
+    public void A_meetings_age_counts_from_when_its_last_part_stopped()
+    {
+        var rec = Recording("a", Now.AddDays(-90));
+        Put(rec, "mic_audio.wav", 10);
+        Transcribe(rec, "SPEAKER_00");
+        var meta = rec.ReadMetadata()!;
+        meta.BeginPart(Now.AddDays(-3), 60);
+        meta.EndPart(Now.AddDays(-2), 60, new Dictionary<string, string>());
+        meta.TranscribeFrom = null; // the new part has its text
+        rec.WriteMetadata(meta);
+
+        var use = Assert.Single(RecordingStorage.Scan(root));
+
+        Assert.False(use.Recommended(Now));
+        Assert.Equal(Now.AddDays(-90), use.Started);
+        Assert.True(use.Recommended(Now.AddDays(29)));
     }
 
     [Theory]

@@ -5,9 +5,12 @@ public sealed record RecordingUse(string Directory, DateTime Started, long Bytes
 {
     public const int MatureDays = 30;
 
+    /// When the last part stopped: a meeting continued lately is not an old one.
+    public DateTime Ended { get; init; } = Started;
+
     /// The transcript is mature: the audio is unlikely to be needed again.
     public bool Recommended(DateTime now) =>
-        AudioBytes > 0 && !Open && Transcribed && SpeakersIdentified && now - Started > TimeSpan.FromDays(MatureDays);
+        AudioBytes > 0 && !Open && Transcribed && SpeakersIdentified && now - Ended > TimeSpan.FromDays(MatureDays);
 }
 
 public static class RecordingStorage
@@ -46,7 +49,8 @@ public static class RecordingStorage
     {
         if (folder.ReadMetadata() is not { } meta) return null;
         var segments = folder.ReadTranscript()?.Segments;
-        return new RecordingUse(
+        var names = folder.ReadSpeakerNames();
+        var use = new RecordingUse(
             folder.Directory,
             meta.StartedAt ?? System.IO.Directory.GetCreationTime(folder.Directory),
             new DirectoryInfo(folder.Directory).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length),
@@ -54,6 +58,12 @@ public static class RecordingStorage
             meta.IsOpen,
             // a continued part still waiting for its text needs the audio
             segments is not null && meta.TranscribeFrom is null,
-            segments?.Any(s => s.Speaker.Length > 0) == true);
+            segments?.Any(s => Identifies(s.Speaker, names)) == true);
+        return use with { Ended = meta.StoppedAt ?? use.Started };
     }
+
+    /// "You" and "Remote" only say which track was heard, and "Unknown" nothing: they are someone
+    /// identified once the user names them.
+    static bool Identifies(string speaker, Dictionary<string, string> names) =>
+        speaker is not ("" or "You" or "Remote" or "Unknown") || !string.IsNullOrWhiteSpace(names.GetValueOrDefault(speaker));
 }
