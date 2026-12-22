@@ -20,6 +20,8 @@ sealed partial class HostCore
         public CancellationTokenSource Stop { get; } = stop;
         /// It has read the transcript: text that arrives now is not in it.
         public bool Read { get; set; }
+        /// Nobody clicked for it: it only goes ahead while the setting is still "Always".
+        public bool Automatic { get; set; }
     }
 
     readonly Lock promptsGate = new();
@@ -41,7 +43,7 @@ sealed partial class HostCore
         if (new RecordingFolder(dir).ReadTranscript(retry: true)?.Segments is not { Count: > 0 }) return;
         if (ai.When == AiWhen.Always)
         {
-            RunPrompt(dir, prompt, newText: true);
+            RunPrompt(dir, prompt, automatic: true);
             return;
         }
         lock (promptsGate)
@@ -49,18 +51,22 @@ sealed partial class HostCore
         PublishPrompts();
     }
 
-    public void RunPrompt(string dir, AiPrompt prompt) => RunPrompt(dir, prompt, newText: false);
+    public void RunPrompt(string dir, AiPrompt prompt) => RunPrompt(dir, prompt, automatic: false);
 
-    /// newText: the meeting's text just changed, so a run that already read it does not count.
-    void RunPrompt(string dir, AiPrompt prompt, bool newText)
+    /// An automatic run comes because the meeting's text just changed, so a run that already
+    /// read it does not count.
+    void RunPrompt(string dir, AiPrompt prompt, bool automatic)
     {
         lock (promptsGate)
         {
             promptAsks.RemoveAll(d => SameDir(d, dir));
-            if (!prompts.Any(p => SameDir(p.Run.RecordingDirectory, dir) && p.Run.Error is null && !(newText && p.Read)))
+            var same = prompts.FirstOrDefault(p => SameDir(p.Run.RecordingDirectory, dir) && p.Run.Error is null && !(automatic && p.Read));
+            // a click on a run that waits makes it the user's
+            if (same is not null) same.Automatic &= automatic;
+            else
             {
                 prompts.RemoveAll(p => SameDir(p.Run.RecordingDirectory, dir) && p.Run.Error is not null);
-                var work = new PromptWork(new PromptRun(dir, prompt.Name), CancellationTokenSource.CreateLinkedTokenSource(exit.Token));
+                var work = new PromptWork(new PromptRun(dir, prompt.Name), CancellationTokenSource.CreateLinkedTokenSource(exit.Token)) { Automatic = automatic };
                 prompts.Add(work);
                 var tool = Settings.Ai.Tool;
                 // waits for its turn from this thread on, so runs keep the order they were asked in
@@ -77,7 +83,8 @@ sealed partial class HostCore
         {
             foreach (var work in prompts.Where(p => SameDir(p.Run.RecordingDirectory, dir)).ToList())
             {
-                work.Stop.Cancel();
+                // a failed one has ended, and its source is disposed
+                if (work.Run.Error is null) work.Stop.Cancel();
                 prompts.Remove(work);
             }
         }
@@ -121,16 +128,21 @@ sealed partial class HostCore
         {
             await turn;
             mine = true;
-            lock (promptsGate) work.Read = true;
-            var (result, tool) = await ExecutePromptAsync(dir, prompt, toolId, work.Stop.Token);
+            bool dropped;
+            lock (promptsGate)
+            {
+                dropped = work.Automatic && Settings.Ai.When != AiWhen.Always;
+                work.Read = true;
+            }
+            var (result, tool) = dropped ? default : await ExecutePromptAsync(dir, prompt, toolId, work.Stop.Token);
             work.Stop.Token.ThrowIfCancellationRequested();
-            if (result.Text is null) failed = result;
-            else
+            if (!dropped && result!.Text is null) failed = result;
+            else if (!dropped)
             {
                 var notice = (Settings.Ui.Language ?? CultureInfo.CurrentUICulture.Name).StartsWith("pt", StringComparison.OrdinalIgnoreCase)
                     ? "[O resultado foi cortado: passou do limite das notas.]"
                     : "[The result was cut: it went past the notes' limit.]";
-                AddNotes(dir, prompt.Name, tool!, AiPrompts.Fit(result.Text, notice, MeetingNotes.MaxText));
+                AddNotes(dir, prompt.Name, tool!, AiPrompts.Fit(result!.Text!, notice, MeetingNotes.MaxText));
                 HostLog.Write($"prompt done: {Path.GetFileName(dir)}");
             }
         }
@@ -152,7 +164,8 @@ sealed partial class HostCore
             if (failed is null || !Directory.Exists(dir)) prompts.Remove(work);
             else
             {
-                HostLog.Write($"prompt failed on {Path.GetFileName(dir)}: {failed.Error} {failed.Detail}");
+                // the code only: the detail is what the tool said, which can quote the meeting
+                HostLog.Write($"prompt failed on {Path.GetFileName(dir)}: {failed.Error}");
                 work.Run = work.Run with { Error = failed.Error, Detail = failed.Detail };
             }
         }
@@ -180,7 +193,7 @@ sealed partial class HostCore
                 var said = (string.IsNullOrWhiteSpace(error) ? output : error).Trim();
                 return (new(null, PromptErrors.Failed, said.Length > 300 ? said[^300..] : said), null);
             }
-            return output.Trim() is { Length: > 0 } text ? (new(text), tool.Tool.Name) : (new(null, PromptErrors.Empty), null);
+            return AiPrompts.Output(output) is { Length: > 0 } text ? (new(text), tool.Tool.Name) : (new(null, PromptErrors.Empty), null);
         }
         catch (TimeoutException)
         {
@@ -206,8 +219,9 @@ sealed partial class HostCore
 
     /// Whether a job now is a meeting's end: the first transcript, a continued part, or a job
     /// that was cut short before the speakers. Transcribing a meeting again is not.
+    /// A transcript that is there but cannot be read is not a new meeting.
     internal static bool BringsNewText(RecordingFolder rec) =>
-        rec.ReadTranscript(retry: true) is not { } transcript
+        !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))
         || rec.LoadMetadata()?.TranscribeFrom is not null
-        || transcript.Segments.Any(s => s.Speaker.Length == 0);
+        || rec.ReadTranscript(retry: true)?.Segments.Any(s => s.Speaker.Length == 0) == true;
 }

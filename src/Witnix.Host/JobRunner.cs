@@ -19,6 +19,9 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     CancellationTokenSource? currentJob;
     string? currentDir;
 
+    /// Tests stand in for the Worker's job.
+    internal Func<string, CancellationToken, Task<string?>>? Job;
+
     public async Task RunAsync(CancellationToken stop)
     {
         worker.Progress += OnProgress;
@@ -43,7 +46,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             {
                 HostLog.Write($"job started: {Path.GetFileName(dir)}");
                 var meetingEnd = HostCore.BringsNewText(new RecordingFolder(dir));
-                var note = await RunJobWithRetryAsync(dir, job.Token);
+                var note = await (Job ?? RunJobWithRetryAsync)(dir, job.Token);
                 HostLog.Write($"job done: {Path.GetFileName(dir)}" + (note is null ? "" : "; " + note));
                 core.SetError(note is null ? null : $"{Path.GetFileName(dir)}: {note}");
                 if (meetingEnd) AfterMeeting(dir);

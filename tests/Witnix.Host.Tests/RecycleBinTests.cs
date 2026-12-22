@@ -29,7 +29,7 @@ public sealed class RecycleBinTests : IDisposable
         Directory.Delete(home, recursive: true);
     }
 
-    sealed class FakeBin(string into) : IRecycleBin
+    internal sealed class FakeBin(string into) : IRecycleBin
     {
         public readonly HashSet<string> Unfit = [], Refused = [], Failing = [];
         public bool CanRecycle(string dir) => !Unfit.Contains(dir);

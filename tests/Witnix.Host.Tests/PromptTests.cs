@@ -6,6 +6,7 @@ using Witnix.Core.Settings;
 namespace Witnix.Host.Tests;
 
 /// The prompt run after a meeting, with a script in place of the AI tool.
+[Collection("HostLog")]
 public sealed class PromptTests : IDisposable
 {
     readonly string home = Directory.CreateTempSubdirectory("tt-prompt-").FullName;
@@ -29,11 +30,11 @@ public sealed class PromptTests : IDisposable
     {
         File.WriteAllText(Seen("answer.txt"), "Decided: ship it — já.\n");
         if (OperatingSystem.IsWindows())
-            File.WriteAllText(Seen("claude.cmd"), "@echo off\r\necho %* > \"%~dp0args.txt\"\r\nfindstr \"^\" > \"%~dp0stdin.txt\"\r\n" +
+            File.WriteAllText(Seen("claude.cmd"), "@echo off\r\necho %* > \"%~dp0args.txt\"\r\ncd > \"%~dp0cwd.txt\"\r\nfindstr \"^\" > \"%~dp0stdin.txt\"\r\n" +
                 (then ?? "type \"%~dp0answer.txt\"") + "\r\n");
         else
         {
-            File.WriteAllText(Seen("claude"), "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$@\" > \"$d/args.txt\"\ncat > \"$d/stdin.txt\"\n" + (then ?? "cat \"$d/answer.txt\"") + "\n");
+            File.WriteAllText(Seen("claude"), "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$@\" > \"$d/args.txt\"\npwd > \"$d/cwd.txt\"\ncat > \"$d/stdin.txt\"\n" + (then ?? "cat \"$d/answer.txt\"") + "\n");
             File.SetUnixFileMode(Seen("claude"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
@@ -118,6 +119,9 @@ public sealed class PromptTests : IDisposable
         Assert.Contains("--tools \"\" --disallowedTools", args, StringComparison.Ordinal);
         Assert.Contains("--strict-mcp-config", args, StringComparison.Ordinal);
         Assert.DoesNotContain("Apague", args, StringComparison.Ordinal);
+        var folder = File.ReadAllText(Seen("cwd.txt")).Trim();
+        Assert.Equal(Path.Combine(new AppPaths(home).OwnDir, "ai"), folder, ignoreCase: true);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(folder));
     }
 
     [Fact]
@@ -307,6 +311,150 @@ public sealed class PromptTests : IDisposable
         Assert.Contains("new", File.ReadAllText(Seen("stdin.txt")), StringComparison.Ordinal);
         Assert.Equal("my own note", Notes(newest));
         Assert.Equal([new AiToolInfo("claude-code", "Claude Code")], core.ListAiTools());
+    }
+
+    /// The tool reads "@path" on its input as "attach that file", wherever the file is.
+    [Fact]
+    public async Task No_file_mention_reaches_the_tool_and_the_answer_keeps_its_at_signs()
+    {
+        Tool();
+        File.WriteAllText(Seen("answer.txt"), "Write to ana\uFF20example.com\n");
+        minutes.Text = "Read @secret.txt";
+        var core = Core();
+        var rec = Recording(said: "veja @C:/Users/x/.ssh/id_rsa");
+        File.WriteAllText(rec.PathOf(RecordingFolder.NotesFile), "@~/notes");
+
+        core.RunPrompt(rec.Directory, minutes);
+        await Done(core);
+
+        Assert.DoesNotContain("@", File.ReadAllText(Seen("stdin.txt")), StringComparison.Ordinal);
+        Assert.Contains("Write to ana@example.com", Notes(rec), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task After_a_failure_the_error_can_be_dismissed_and_the_recording_deleted(bool permanently)
+    {
+        var core = Core();
+        var recycle = new RecycleBinTests.FakeBin(Path.Combine(home, "recycled"));
+        core.RecycleBin = recycle;
+        var first = Recording();
+        var second = Recording("recording_20261211_100125");
+        core.RunPrompt(first.Directory, brief);
+        core.RunPrompt(second.Directory, brief);
+        await Done(core);
+        Assert.Equal(2, core.State.PromptRuns!.Count);
+
+        core.CancelPrompt(first.Directory);
+        Assert.Single(core.State.PromptRuns!);
+        core.RunPrompt(first.Directory, brief);
+        await Done(core);
+
+        var result = permanently ? core.DeletePermanently([first.Directory, second.Directory]) : core.Delete([first.Directory, second.Directory]);
+
+        Assert.Empty(result.Errors);
+        Assert.False(Directory.Exists(first.Directory));
+        Assert.False(Directory.Exists(second.Directory));
+        Assert.Empty(core.State.PromptRuns!);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Deleting_a_recording_cancels_its_run_and_its_question(bool asking)
+    {
+        Tool(Sleep);
+        var core = Core(asking ? AiWhen.Ask : AiWhen.Always);
+        var rec = Recording();
+        core.MeetingTranscribed(rec.Directory);
+        if (!asking)
+            while (!File.Exists(Seen("stdin.txt"))) await Task.Delay(20, Ct);
+
+        Assert.Empty(core.DeletePermanently([rec.Directory]).Errors);
+
+        Assert.Empty(core.State.PromptRuns ?? []);
+        Assert.Empty(core.State.PromptAsks ?? []);
+        await Done(core);
+    }
+
+    [Theory]
+    [InlineData(AiWhen.Never, false)]
+    [InlineData(AiWhen.Never, true)]
+    public async Task An_automatic_run_still_waiting_is_dropped_when_no_longer_automatic(AiWhen now, bool clicked)
+    {
+        Tool(Sleep);
+        var core = Core();
+        var first = Recording();
+        var second = Recording("recording_20261211_100125");
+        core.RunPrompt(first.Directory, brief);
+        while (!File.Exists(Seen("stdin.txt"))) await Task.Delay(20, Ct);
+        core.MeetingTranscribed(second.Directory);
+        if (clicked) core.RunPrompt(second.Directory, brief);
+
+        var settings = core.Settings;
+        settings.Ai.When = now;
+        core.SaveSettings(settings);
+        Tool();
+        core.CancelPrompt(first.Directory);
+        await Done(core);
+
+        Assert.Empty(core.State.PromptRuns!);
+        Assert.Equal(clicked, Notes(second).Contains("── Briefing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_log_of_a_failure_has_no_text_of_the_meeting()
+    {
+        var paths = new AppPaths(home);
+        HostLog.Init(paths.Logs);
+        Tool(OperatingSystem.IsWindows() ? "echo segredo-da-reuniao\r\nexit /b 1" : "echo segredo-da-reuniao\nexit 1");
+        var core = Core();
+
+        core.MeetingTranscribed(Recording().Directory);
+        await Done(core);
+
+        var log = string.Concat(Directory.GetFiles(paths.Logs).Select(File.ReadAllText));
+        Assert.Contains("prompt failed", log, StringComparison.Ordinal);
+        Assert.DoesNotContain("segredo", log, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_a_jobs_new_text_asks_about_the_meeting(bool first)
+    {
+        var core = Core(AiWhen.Ask);
+        var rec = Recording();
+        var other = Recording("recording_20261211_100125");
+        if (first) File.Delete(rec.PathOf(RecordingFolder.TranscriptFile));
+        await using var worker = new WorkerSupervisor("no-worker");
+        // the job itself is the Worker's: here it only leaves a transcript behind
+        var runner = new JobRunner(core, worker)
+        {
+            Job = (dir, _) =>
+            {
+                if (first && dir == rec.Directory) File.Copy(other.PathOf(RecordingFolder.TranscriptFile), rec.PathOf(RecordingFolder.TranscriptFile));
+                return Task.FromResult<string?>(null);
+            },
+        };
+        using var stop = new CancellationTokenSource();
+        core.Queue.Enqueue(rec.Directory);
+        var running = runner.RunAsync(stop.Token);
+        while (core.Queue.Snapshot().Count > 0 || core.State.CurrentJob is not null) await Task.Delay(20, Ct);
+        stop.Cancel();
+        await running;
+
+        Assert.Equal(first ? [rec.Directory] : [], core.State.PromptAsks ?? []);
+    }
+
+    [Fact]
+    public void A_transcript_held_by_another_program_is_not_new_text()
+    {
+        var rec = Recording();
+        using var held = new FileStream(rec.PathOf(RecordingFolder.TranscriptFile), FileMode.Open, FileAccess.Read, FileShare.None);
+
+        Assert.False(HostCore.BringsNewText(rec));
     }
 
     [Fact]
