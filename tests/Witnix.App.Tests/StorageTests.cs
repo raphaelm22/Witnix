@@ -136,7 +136,7 @@ public sealed class StorageTests : IDisposable
 
         Assert.Equal([audioOnly ? "storage audio old" : "storage all old,silent"], store.Calls);
         Assert.Contains(audioOnly ? "2 MB" : "4 MB", Assert.Single(asked));
-        Assert.Equal(reads + 1, store.StorageReads);
+        Assert.Equal(reads + 2, store.StorageReads); // before deleting, and after
         Assert.False(vm.HasError);
     });
 
@@ -158,6 +158,28 @@ public sealed class StorageTests : IDisposable
         Assert.DoesNotContain("raw", asked[1]);
         Assert.Equal(yes ? ["storage audio raw,old", "storage audio old for good"] : ["storage audio raw,old"], store.Calls);
         Assert.Contains("in use", vm.Error);
+    });
+
+    [Theory]
+    [InlineData(1)] // while the first question is open
+    [InlineData(2)] // while the permanent one is
+    public Task What_became_busy_while_asking_is_left_out_and_said(int question) => Ui(async () =>
+    {
+        var store = Store();
+        store.Deletion = new([Path.Combine("lib", "old"), Path.Combine("lib", "raw")], []);
+        var (vm, _) = await LoadAsync(store, n =>
+        {
+            if (n == question) store.Storage[store.Storage.FindIndex(r => r.Title == "old")] = Item("old", 90, 3_000_000, 2_000_000, busy: true);
+            return true;
+        });
+        Row(vm, "old").IsSelected = true;
+        Row(vm, "raw").IsSelected = true;
+
+        await vm.DeleteMeetingsCommand.ExecuteAsync(null);
+
+        Assert.Equal(question == 1 ? ["storage all raw", "storage all raw for good"] : ["storage all raw,old", "storage all raw for good"], store.Calls);
+        Assert.Contains("old", vm.Error);
+        Assert.Contains("gravada ou transcrita", vm.Error);
     });
 
     [Fact]

@@ -124,21 +124,41 @@ public sealed partial class StorageViewModel : ObservableObject
         if (!await Confirm(Tr.Get($"storage.confirm.{kind}.title"), message + "\n\n" + Listed(rows), Tr.Get("delete.confirm"))) return;
 
         Error = "";
+        var errors = new List<string>();
+        var busy = new List<StorageRow>();
         try
         {
-            var result = await store.DeleteStorageAsync(rows.Select(r => r.Directory).ToList(), audioOnly, forGood: false);
-            var errors = result.Errors.ToList();
-            var left = rows.Where(r => result.NeedsConfirmation.Contains(r.Directory, StringComparer.OrdinalIgnoreCase)).ToList();
-            if (left.Count > 0 && await Confirm(Tr.Get("delete.permanent.title"),
-                    Tr.Format($"storage.permanent.{kind}", left.Count) + "\n\n" + Listed(left), Tr.Get("delete.permanent.confirm")))
-                errors.AddRange((await store.DeleteStorageAsync(left.Select(r => r.Directory).ToList(), audioOnly, forGood: true)).Errors);
-            if (errors.Count > 0) Error = Tr.Format("error.delete", string.Join("; ", errors));
+            rows = await StillFreeAsync(rows, busy);
+            if (rows.Count > 0)
+            {
+                var result = await store.DeleteStorageAsync(rows.Select(r => r.Directory).ToList(), audioOnly, forGood: false);
+                errors.AddRange(result.Errors);
+                IReadOnlyList<StorageRow> left = rows.Where(r => result.NeedsConfirmation.Contains(r.Directory, StringComparer.OrdinalIgnoreCase)).ToList();
+                if (left.Count > 0 && await Confirm(Tr.Get("delete.permanent.title"),
+                        Tr.Format($"storage.permanent.{kind}", left.Count) + "\n\n" + Listed(left), Tr.Get("delete.permanent.confirm"))
+                    && (left = await StillFreeAsync(left, busy)).Count > 0)
+                    errors.AddRange((await store.DeleteStorageAsync(left.Select(r => r.Directory).ToList(), audioOnly, forGood: true)).Errors);
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            Error = Tr.Format("error.delete", e.Message);
+            errors.Add(e.Message);
         }
+        var said = new List<string>();
+        if (errors.Count > 0) said.Add(Tr.Format("error.delete", string.Join("; ", errors)));
+        if (busy.Count > 0) said.Add(Tr.Format("storage.skipped_busy", busy.Count, string.Join(", ", busy.Select(r => r.Title))));
+        Error = string.Join("\n", said);
         await LoadAsync(); // whatever happened, the list shows what is on disk
+    }
+
+    /// The rows that may still go: a recording can start, or a job be queued, while a question is
+    /// open. Those are set apart in `busy`.
+    async Task<IReadOnlyList<StorageRow>> StillFreeAsync(IReadOnlyList<StorageRow> rows, List<StorageRow> busy)
+    {
+        var taken = (await store!.ListStorageAsync()).Where(r => r.Busy || r.Use.Open)
+            .Select(r => r.Use.Directory).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        busy.AddRange(rows.Where(r => taken.Contains(r.Directory)));
+        return rows.Where(r => !taken.Contains(r.Directory)).ToList();
     }
 
     static string Listed(IReadOnlyList<StorageRow> rows) =>

@@ -645,6 +645,7 @@
   "storage.permanent.audio.mac": "The audio of {0} meeting(s) cannot go to the Trash (network drive). Delete it for good? This cannot be undone.",
   "storage.permanent.meeting": "{0} meeting(s) cannot go to the Recycle Bin (network or removable drive, or too big for it). Delete them for good? This cannot be undone.",
   "storage.permanent.meeting.mac": "{0} meeting(s) cannot go to the Trash (network drive). Delete them for good? This cannot be undone.",
+  "storage.skipped_busy": "Left out, as they are being recorded or transcribed now ({0}): {1}",
   "player.audio_deleted": "Audio deleted on {0}",
   "error.audio_deleted": "The audio of this meeting was deleted: it cannot be transcribed again."
 }

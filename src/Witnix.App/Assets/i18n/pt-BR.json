@@ -645,6 +645,7 @@
   "storage.permanent.audio.mac": "O áudio de {0} reunião(ões) não pode ir para o Lixo (unidade de rede). Excluir de vez? Não dá para desfazer.",
   "storage.permanent.meeting": "{0} reunião(ões) não podem ir para a Lixeira (unidade de rede ou removível, ou grandes demais para ela). Excluir de vez? Não dá para desfazer.",
   "storage.permanent.meeting.mac": "{0} reunião(ões) não podem ir para o Lixo (unidade de rede). Excluir de vez? Não dá para desfazer.",
+  "storage.skipped_busy": "Fora da exclusão, por estar sendo gravada ou transcrita agora ({0}): {1}",
   "player.audio_deleted": "Áudio apagado em {0}",
   "error.audio_deleted": "O áudio desta reunião foi apagado: não dá para transcrever de novo."
 }
