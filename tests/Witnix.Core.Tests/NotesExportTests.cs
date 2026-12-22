@@ -76,6 +76,14 @@ public class NotesExportTests
     [InlineData("~~![](shot.png)~~ y", " y")]
     [InlineData("── Captura de tela · a ──\n![](shot.png)\n── Captura de tela · b ──\n![](shot.png)\n\ndepois", "depois")]
     [InlineData("![x][r]\n\ndepois\n\n[r]: shot.png", "depois")]
+    // only the picture goes: never what was typed right under it
+    [InlineData("![](shot.png)\n| a | b |\n|---|---|\n| 1 | 2 |", "| a | b |\n|---|---|\n| 1 | 2 |")]
+    [InlineData("── Captura de tela · a ──\n![](shot.png)\n| a |\n|---|\n| 1 |", "| a |\n|---|\n| 1 |")]
+    [InlineData("![](shot.png)\n── decisão: comprar", "── decisão: comprar")]
+    [InlineData("── Captura de tela · a ──\n![](shot.png)\n── Resumo · b ──\n\n- ponto", "── Resumo · b ──\n\n- ponto")]
+    [InlineData("── my_file [x] *a* ──\n![](shot.png)\n\ndepois", "depois")]
+    // a sub-list keeps the item it hangs from
+    [InlineData("- um\n- ![](shot.png)\n  - sub\n- dois", "- um\n- \n  - sub\n- dois")]
     public void Pictures_are_left_out_without_a_broken_link(string notes, string expected)
     {
         var copy = Copy(notes);

@@ -61,16 +61,18 @@ public static partial class NotesExport
             any = true;
             foreach (var image in images)
                 if (image.Reference is { } reference) references.Add(reference);
-            // a screenshot is a heading over its picture: without it the heading says nothing
-            if (OnlyPictures(block.Inline!, heading: true)) Remove(block.Span);
-            else
-                foreach (var image in images)
-                {
-                    // a link or emphasis around nothing but the picture goes with it
-                    ContainerInline target = image;
-                    while (target.Parent is { Parent: not null } around && OnlyPictures(around, heading: false)) target = around;
-                    Remove(target.Span);
-                }
+            // the spans of the pictures, never of the block: what Markdig calls a paragraph may
+            // reach over a table typed right under it
+            foreach (var image in images)
+            {
+                // a link or emphasis around nothing but the picture goes with it
+                ContainerInline target = image;
+                while (target.Parent is { Parent: not null } around && OnlyPictures(around)) target = around;
+                Remove(target.Span);
+            }
+            // a "---" under a picture and its title made a heading of them: the line goes too
+            if (block is HeadingBlock { IsSetext: true } && OnlyPictures(block.Inline!, title: true))
+                Remove(new SourceSpan(notes.LastIndexOf('\n', block.Span.End) + 1, block.Span.End));
         }
         if (!any) return notes;
         foreach (var reference in references)
@@ -92,11 +94,16 @@ public static partial class NotesExport
         for (var i = 0; i < lines.Length; i++)
         {
             var rest = rests[i];
+            // a screenshot is a title over its picture: without it the title says nothing
+            if (lines[i].TrimStart().StartsWith("──", StringComparison.Ordinal) && i + 1 < lines.Length && OnlyHadPictures(i + 1))
+                dropped = true;
             // a line that held only pictures goes, with the blank line that would now be doubled
-            if (rest.Length < lines[i].Length && EmptyLine().IsMatch(rest))
+            else if (OnlyHadPictures(i))
             {
-                if (ListMarker().IsMatch(rest) && GoesOn(i, Indent(rest))) marker = rest.EndsWith(' ') ? rest : rest + " ";
-                else dropped = true;
+                var below = ListMarker().IsMatch(rest) ? Below(i, Indent(rest)) : null;
+                if (below is null) dropped = true;
+                else if (ListMarker().IsMatch(below)) kept.Add(rest); // the item its sub-list hangs from
+                else marker = rest.EndsWith(' ') ? rest : rest + " ";
             }
             else if (marker is not null)
             {
@@ -113,11 +120,13 @@ public static partial class NotesExport
         }
         return string.Join('\n', kept);
 
-        // the item says something else below its picture
-        bool GoesOn(int line, int indent)
+        bool OnlyHadPictures(int line) => rests[line].Length < lines[line].Length && EmptyLine().IsMatch(rests[line]);
+
+        // what else the item says below its picture
+        string? Below(int line, int indent)
         {
             var next = rests.Skip(line + 1).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r));
-            return next is not null && Indent(next) > indent && !ListMarker().IsMatch(next) && !EmptyLine().IsMatch(next);
+            return next is not null && Indent(next) > indent ? next : null;
         }
 
         static int Indent(string line) => line.Length - line.TrimStart().Length;
@@ -128,13 +137,14 @@ public static partial class NotesExport
         }
     }
 
-    static bool OnlyPictures(ContainerInline inline, bool heading)
+    // with "title", the ── lines of a screenshot count as part of the pictures
+    static bool OnlyPictures(ContainerInline inline, bool title = false)
     {
         for (var child = inline.FirstChild; child is not null; child = child.NextSibling)
         {
             if (child is LineBreakInline or LinkInline { IsImage: true }) continue;
-            if (heading && child is LiteralInline literal && literal.Content.ToString().StartsWith("──", StringComparison.Ordinal)) continue;
-            if (child is (LinkInline or EmphasisInline) && OnlyPictures((ContainerInline)child, heading: false)) continue;
+            if (title && child is LiteralInline literal && literal.Content.ToString().StartsWith("──", StringComparison.Ordinal)) continue;
+            if (child is (LinkInline or EmphasisInline) && OnlyPictures((ContainerInline)child)) continue;
             return false;
         }
         return true;
