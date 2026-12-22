@@ -1,0 +1,226 @@
+using Witnix.Contracts;
+using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
+
+namespace Witnix.Host.Tests;
+
+/// Deleting only the audio sends the tracks to the Recycle Bin (a fake here) and keeps the rest.
+public sealed class DeleteAudioTests : IDisposable
+{
+    readonly string home = Directory.CreateTempSubdirectory("witnix-teste-audio-").FullName;
+    readonly CancellationTokenSource exit = new();
+    readonly FakeBin bin;
+    readonly HostCore core;
+    readonly List<string> changed = [];
+
+    public DeleteAudioTests()
+    {
+        bin = new FakeBin(Path.Combine(home, "bin"));
+        core = new HostCore(new AppPaths(home), new MemorySecrets(), exit) { RecycleBin = bin };
+        core.SaveSettings(new AppSettings { Output = { Directory = Path.Combine(home, "recordings") } });
+        core.RecordingChanged += (_, d) => changed.Add(d);
+    }
+
+    public void Dispose()
+    {
+        exit.Cancel();
+        exit.Dispose();
+        Directory.Delete(home, recursive: true);
+    }
+
+    /// Keyed by "recording_a/mic_audio.wav".
+    sealed class FakeBin(string into) : IRecycleBin
+    {
+        public readonly HashSet<string> Unfit = [], Refused = [], Failing = [];
+        public long Moved;
+
+        static string Key(string path) => Path.GetFileName(Path.GetDirectoryName(path)!) + "/" + Path.GetFileName(path);
+
+        public bool CanRecycle(string path) => !Unfit.Contains(Key(path));
+
+        public bool Recycle(string path)
+        {
+            if (Failing.Contains(Key(path))) throw new IOException("in use");
+            if (Refused.Contains(Key(path))) return false;
+            Moved += new FileInfo(path).Length;
+            var to = Path.Combine(into, Key(path));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Move(path, to);
+            return true;
+        }
+    }
+
+    static readonly string[] Audio = ["combined_audio.wav", "mic_audio.wav", "system_audio.wav"];
+    static readonly string[] Kept = ["metadata.json", "notes.txt", "shot.png", "speaker_names.json", "transcript.json"];
+
+    string Recording(string name, bool stopped = true)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(home, "recordings", "recording_" + name)).FullName;
+        var rec = new RecordingFolder(dir);
+        var meta = RecordingMetadata.Start(rec, new DateTime(2026, 10, 12, 10, 0, 0));
+        if (stopped) meta.Stop(new DateTime(2026, 10, 12, 11, 0, 0), 3600, Audio.ToDictionary(f => f.Split('_')[0], rec.PathOf));
+        rec.WriteMetadata(meta);
+        foreach (var file in Audio.Concat(Kept[1..])) File.WriteAllText(rec.PathOf(file), file);
+        return dir;
+    }
+
+    static string[] Files(string dir) => Directory.GetFiles(dir).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToArray();
+    static DateTime? DeletedAt(string dir) => new RecordingFolder(dir).ReadMetadata()!.AudioDeletedAt;
+    static string[] Everything => [.. Audio.Concat(Kept).Order(StringComparer.Ordinal)];
+
+    [Fact]
+    public void Only_the_audio_goes_and_the_recording_says_when()
+    {
+        var dir = Recording("a");
+        var counted = RecordingStorage.Scan(Path.Combine(home, "recordings")).Single().AudioBytes;
+
+        var result = core.DeleteAudio([dir]);
+
+        Assert.Empty(result.Errors);
+        Assert.Empty(result.NeedsConfirmation);
+        Assert.Equal(Kept, Files(dir));
+        Assert.Equal(Audio, Files(Path.Combine(home, "bin", "recording_a")));
+        Assert.Equal(counted, bin.Moved);
+        Assert.InRange(DeletedAt(dir)!.Value, DateTime.Now.AddMinutes(-1), DateTime.Now);
+        Assert.Equal([dir], changed);
+    }
+
+    [Fact]
+    public void Deleting_again_changes_nothing()
+    {
+        var dir = Recording("a");
+        core.DeleteAudio([dir]);
+        var at = DeletedAt(dir);
+
+        var result = core.DeleteAudio([dir]);
+
+        Assert.Empty(result.Errors);
+        Assert.Empty(result.NeedsConfirmation);
+        Assert.Equal(at, DeletedAt(dir));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_held_file_leaves_the_recording_as_it_was_and_the_others_go_on(bool forGood)
+    {
+        var (a, b) = (Recording("a"), Recording("b"));
+        DeleteResult result;
+        using (new FileStream(Path.Combine(a, "system_audio.wav"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            result = forGood ? core.DeleteAudioPermanently([a, b]) : core.DeleteAudio([a, b]);
+
+        Assert.Contains("recording_a", Assert.Single(result.Errors));
+        Assert.Equal(Everything, Files(a));
+        Assert.Null(DeletedAt(a));
+        Assert.Equal(Kept, Files(b));
+    }
+
+    [Fact]
+    public void A_failure_before_anything_went_takes_the_mark_back()
+    {
+        var dir = Recording("a");
+        bin.Failing.Add("recording_a/combined_audio.wav");
+        bin.Failing.Add("recording_a/mic_audio.wav");
+        bin.Failing.Add("recording_a/system_audio.wav");
+
+        Assert.Single(core.DeleteAudio([dir]).Errors);
+
+        Assert.Equal(Everything, Files(dir));
+        Assert.Null(DeletedAt(dir));
+    }
+
+    [Fact]
+    public void A_failure_halfway_keeps_the_mark_and_running_again_finishes()
+    {
+        var dir = Recording("a");
+        var order = RecordingStorage.AudioFiles(new RecordingFolder(dir)).Select(f => Path.GetFileName(f)).ToList();
+        bin.Failing.Add("recording_a/" + order[1]);
+
+        Assert.Single(core.DeleteAudio([dir]).Errors);
+        Assert.NotNull(DeletedAt(dir));
+        Assert.False(File.Exists(Path.Combine(dir, order[0])));
+
+        bin.Failing.Clear();
+        Assert.Empty(core.DeleteAudio([dir]).Errors);
+        Assert.Equal(Kept, Files(dir));
+    }
+
+    [Theory]
+    [InlineData(true)] // known beforehand
+    [InlineData(false)] // the shell says so
+    public void What_cannot_be_recycled_waits_for_the_confirmation(bool beforehand)
+    {
+        var dir = Recording("a");
+        foreach (var f in Audio) (beforehand ? bin.Unfit : bin.Refused).Add("recording_a/" + f);
+
+        var result = core.DeleteAudio([dir]);
+
+        Assert.Equal([dir], result.NeedsConfirmation);
+        Assert.Empty(result.Errors);
+        Assert.Equal(Everything, Files(dir));
+        Assert.Null(DeletedAt(dir));
+
+        File.SetAttributes(Path.Combine(dir, "mic_audio.wav"), FileAttributes.ReadOnly);
+        Assert.Empty(core.DeleteAudioPermanently([dir]).Errors);
+        Assert.Equal(Kept, Files(dir));
+        Assert.NotNull(DeletedAt(dir));
+        Assert.False(Directory.Exists(Path.Combine(home, "bin")));
+    }
+
+    [Theory]
+    [InlineData("queued")]
+    [InlineData("open")]
+    [InlineData("no metadata")]
+    [InlineData("outside")]
+    public void What_still_needs_its_audio_is_refused(string what)
+    {
+        var dir = Recording("a", stopped: what != "open");
+        if (what == "queued") core.Queue.Enqueue(dir);
+        if (what == "no metadata") File.Delete(Path.Combine(dir, RecordingFolder.MetadataFile));
+        if (what == "outside")
+        {
+            var moved = Path.Combine(home, "recording_a");
+            Directory.Move(dir, moved);
+            dir = moved;
+        }
+
+        foreach (var result in new[] { core.DeleteAudio([dir]), core.DeleteAudioPermanently([dir]) })
+        {
+            Assert.Single(result.Errors);
+            Assert.Empty(result.NeedsConfirmation);
+        }
+
+        Assert.All(Audio, f => Assert.True(File.Exists(Path.Combine(dir, f))));
+    }
+
+    [Fact]
+    public async Task A_recording_without_audio_is_not_taken_for_a_crash_leftover()
+    {
+        var dir = Recording("a");
+        core.DeleteAudio([dir]);
+        var before = File.ReadAllText(Path.Combine(dir, RecordingFolder.MetadataFile));
+
+        await core.RecoverAsync();
+
+        Assert.Equal(before, File.ReadAllText(Path.Combine(dir, RecordingFolder.MetadataFile)));
+        Assert.Equal(Kept, Files(dir));
+        Assert.Empty(core.Queue.Snapshot());
+        Assert.False(new RecordingFolder(dir).CanBeContinued());
+    }
+
+#if !MACOS
+    [Fact]
+    public void A_single_file_fits_the_bin_and_the_shell_takes_it()
+    {
+        var file = Path.Combine(Recording("a"), "mic_audio.wav");
+        Assert.True(new WindowsRecycleBin(_ => new BinLimit(long.MaxValue, false)).CanRecycle(file));
+        Assert.False(new WindowsRecycleBin(_ => new BinLimit(1 << 20, false)).CanRecycle(file));
+        uint? seen = null;
+
+        Assert.False(WindowsRecycleBin.Shell(file, flags => { seen = flags; return false; }));
+
+        Assert.NotNull(seen);
+        Assert.True(File.Exists(file));
+    }
+#endif
+}

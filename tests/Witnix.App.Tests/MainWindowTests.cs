@@ -250,6 +250,9 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public DeleteResult Deletion = new([], []);
     public Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); Deleted.AddRange(d); return DeleteError is { } e ? Task.FromException<DeleteResult>(e) : Task.FromResult(Deletion); }
     public Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-permanently " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(new DeleteResult([], [])); }
+    public DeleteResult AudioDeletion = new([], []);
+    public Task<DeleteResult> DeleteAudioAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-audio " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(AudioDeletion); }
+    public Task<DeleteResult> DeleteAudioPermanentlyAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-audio-permanently " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(new DeleteResult([], [])); }
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);
     public Exception? SaveFails;
     public Task SaveSettingsAsync(AppSettings s, CancellationToken ct = default) { if (SaveFails is { } e) return Task.FromException(e); Settings = s; Calls.Add("settings"); return Task.CompletedTask; }

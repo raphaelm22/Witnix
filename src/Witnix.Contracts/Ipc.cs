@@ -11,7 +11,7 @@ public static class Ipc
 {
     /// Bumped on any breaking change to IHostApi or IWorkerApi. The three executables ship in
     /// one package, so a mismatch means a half-applied update: the connection is refused.
-    public const int ContractVersion = 17;
+    public const int ContractVersion = 18;
 
     /// The Host's pipe, one per Windows user (pipe names are machine-wide).
     /// On macOS it is a socket in the app's folder: a plain name would go to $TMPDIR, which an

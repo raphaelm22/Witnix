@@ -9,14 +9,15 @@ readonly record struct BinLimit(long MaxBytes, bool NukeOnDelete);
 sealed partial class WindowsRecycleBin(Func<string, BinLimit?>? limitOf = null) : IRecycleBin
 {
     // the shell does not tell beforehand about an item over the bin's quota: it just deletes it
-    public bool CanRecycle(string directory) =>
-        (limitOf ?? LimitOf)(directory) is { NukeOnDelete: false } limit
+    public bool CanRecycle(string path) =>
+        (limitOf ?? LimitOf)(path) is { NukeOnDelete: false } limit
         // on disk it takes more than the files' lengths, and past the quota it is gone: keep a margin
-        && new DirectoryInfo(directory).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length + PerFile) <= limit.MaxBytes / 100 * 95;
+        && (File.Exists(path) ? [new FileInfo(path)] : new DirectoryInfo(path).EnumerateFiles("*", SearchOption.AllDirectories))
+            .Sum(f => f.Length + PerFile) <= limit.MaxBytes / 100 * 95;
 
     const long PerFile = 1 << 20;
 
-    public bool Recycle(string directory) => Shell(directory, flags => (flags & RecycleIfPossible) != 0);
+    public bool Recycle(string path) => Shell(path, flags => (flags & RecycleIfPossible) != 0);
 
     /// The volume's Recycle Bin settings; null for a network drive or a volume that has none.
     internal static unsafe BinLimit? LimitOf(string directory)
@@ -41,15 +42,15 @@ sealed partial class WindowsRecycleBin(Func<string, BinLimit?>? limitOf = null) 
     // silent, no confirmation, no error window, warn before a permanent delete, recycle, stop at the first failure
     const uint Flags = 0x0004 | 0x0010 | 0x0400 | 0x4000 | 0x00080000 | 0x00100000;
 
-    /// Asks the shell to delete the folder; `allow` sees how it would (TRANSFER_SOURCE_FLAGS) and
+    /// Asks the shell to delete the folder or file; `allow` sees how it would (TRANSFER_SOURCE_FLAGS) and
     /// can refuse, which leaves everything as it was and returns false.
-    internal static bool Shell(string directory, Func<uint, bool> allow)
+    internal static bool Shell(string path, Func<uint, bool> allow)
     {
         Exception? failed = null;
         var recycled = false;
         var thread = new Thread(() => // the shell's file operations need a single-threaded apartment
         {
-            try { recycled = Delete(Path.GetFullPath(directory), allow); }
+            try { recycled = Delete(Path.GetFullPath(path), allow); }
             catch (Exception e) { failed = e; }
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -58,9 +59,9 @@ sealed partial class WindowsRecycleBin(Func<string, BinLimit?>? limitOf = null) 
         return failed is null ? recycled : throw new IOException(failed.Message, failed);
     }
 
-    static bool Delete(string directory, Func<uint, bool> allow)
+    static bool Delete(string path, Func<uint, bool> allow)
     {
-        Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(directory, 0, typeof(IShellItem).GUID, out var item));
+        Marshal.ThrowExceptionForHR(SHCreateItemFromParsingName(path, 0, typeof(IShellItem).GUID, out var item));
         Marshal.ThrowExceptionForHR(CoCreateInstance(new Guid("3ad05575-8857-4850-9277-11b85bdb8e09"), 0, 1, typeof(IFileOperation).GUID, out var operation));
         var sink = new Sink(allow);
         operation.SetOperationFlags(Flags);
@@ -70,7 +71,7 @@ sealed partial class WindowsRecycleBin(Func<string, BinLimit?>? limitOf = null) 
         operation.Unadvise(cookie);
         if (sink.Refused) return false;
         var hr = sink.Result is { } r && r < 0 ? r : performed;
-        if (hr < 0 || Directory.Exists(directory))
+        if (hr < 0 || Path.Exists(path))
             throw new IOException($"It could not be moved to the Recycle Bin; is a file open in another program? (0x{hr:X8})");
         return true;
     }

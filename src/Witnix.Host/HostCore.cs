@@ -965,7 +965,7 @@ sealed partial class HostCore
         // nothing goes while something holds a file: the recording stays whole
         WithJobStopped(dir, () =>
         {
-            if (Directory.Exists(dir)) Retrying(() => EnsureNotHeld(dir));
+            if (Directory.Exists(dir)) Retrying(() => EnsureNotHeld(Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)));
             DeleteFolder(dir);
             return true;
         });
@@ -1032,9 +1032,9 @@ sealed partial class HostCore
         }
     }
 
-    static bool EnsureNotHeld(string dir)
+    static bool EnsureNotHeld(IEnumerable<string> files)
     {
-        foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        foreach (var file in files)
             new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None).Dispose();
         return true;
     }
