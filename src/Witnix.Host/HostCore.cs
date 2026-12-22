@@ -96,11 +96,42 @@ sealed partial class HostCore
         get { lock (gate) return state; }
     }
 
+    // states reach the subscribers in the order they were made: an older one arriving last would
+    // undo what the newer one said (a mute, for one)
+    readonly Queue<HostState> unpublished = new();
+    bool publishing;
+
     void Update(Func<HostState, HostState> change)
     {
-        HostState now;
-        lock (gate) now = state = change(state) with { QueuedJobs = Queue.Snapshot() };
-        StateChanged?.Invoke(this, now);
+        lock (gate)
+        {
+            state = change(state) with { QueuedJobs = Queue.Snapshot() };
+            unpublished.Enqueue(state);
+            if (publishing) return; // whoever is publishing takes this one too
+            publishing = true;
+        }
+        var drained = false;
+        try
+        {
+            while (true)
+            {
+                HostState next;
+                lock (gate)
+                {
+                    if (!unpublished.TryDequeue(out next!))
+                    {
+                        publishing = false;
+                        drained = true;
+                        return;
+                    }
+                }
+                StateChanged?.Invoke(this, next);
+            }
+        }
+        finally
+        {
+            if (!drained) lock (gate) publishing = false; // a subscriber threw
+        }
     }
 
     public void SetJob(JobState? job) => Update(s => s with { CurrentJob = job });

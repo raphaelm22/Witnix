@@ -42,6 +42,17 @@ public sealed class RecordingStateTests : IDisposable
     }
 
     [Fact]
+    public void A_change_made_while_one_is_published_arrives_after_it()
+    {
+        // two subscribers: the first changes the state again while being told of a change
+        var seen = new List<string?>();
+        core.StateChanged += (_, s) => { if (s.LastError == "first") core.SetError("second"); };
+        core.StateChanged += (_, s) => seen.Add(s.LastError);
+        core.SetError("first");
+        Assert.Equal(["first", "second"], seen);
+    }
+
+    [Fact]
     public async Task A_recording_that_starts_muted_says_so()
     {
         var settings = core.Settings.Clone();

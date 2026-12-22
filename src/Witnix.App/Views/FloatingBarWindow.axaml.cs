@@ -18,6 +18,7 @@ public sealed partial class FloatingBarWindow : Window
     // while dragged: where in the bar the pointer holds it
     Point? heldAt;
     PixelPoint grabbedFrom;
+    bool dragged; // moved far enough not to be a click that slipped
 
     public FloatingBarWindow() => InitializeComponent();
 
@@ -82,12 +83,16 @@ public sealed partial class FloatingBarWindow : Window
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         heldAt = e.GetPosition(this);
         grabbedFrom = Position;
+        dragged = false;
         e.Pointer.Capture(Grip);
     }
 
     void OnDrag(object? sender, PointerEventArgs e)
     {
-        if (heldAt is { } held) Position += this.PointToScreen(e.GetPosition(this)) - this.PointToScreen(held);
+        if (heldAt is not { } held) return;
+        var at = e.GetPosition(this);
+        dragged |= Math.Abs(at.X - held.X) > 4 || Math.Abs(at.Y - held.Y) > 4;
+        if (dragged) Position += this.PointToScreen(at) - this.PointToScreen(held);
     }
 
     void Drop()
@@ -96,6 +101,7 @@ public sealed partial class FloatingBarWindow : Window
         heldAt = null;
         if (Position == grabbedFrom) return; // a click: the bar stays wherever it is placed
         _ = vm?.SaveFloatingBarPositionAsync(Position.X, Position.Y);
+        Place(); // dropped over the taskbar or past an edge: back inside now
     }
 
     void OnOpen(object? sender, RoutedEventArgs e) => open?.Invoke();

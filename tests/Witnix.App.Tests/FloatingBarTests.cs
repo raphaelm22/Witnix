@@ -320,6 +320,39 @@ public class FloatingBarTests : IDisposable
     });
 
     [Fact]
+    public Task A_click_that_slips_a_pixel_is_not_a_drag() => Ui(async () =>
+    {
+        var s = await OpenAsync();
+        Minimize(s);
+        Record(s);
+        var bar = s.Bar.Bar!;
+        var from = bar.Position;
+        var grip = new Point(12, bar.Bounds.Height / 2);
+        bar.MouseDown(grip, MouseButton.Left, RawInputModifiers.None);
+        bar.MouseMove(grip + new Point(1, 1), RawInputModifiers.LeftMouseButton);
+        bar.MouseUp(grip + new Point(1, 1), MouseButton.Left, RawInputModifiers.None);
+        Run();
+        Assert.Equal(from, bar.Position);
+        Assert.Null(s.Host.Settings.Ui.FloatingBarX);
+    });
+
+    [Fact]
+    public Task Dropped_past_the_edge_it_is_pushed_back_at_once() => Ui(async () =>
+    {
+        var s = await OpenAsync();
+        Minimize(s);
+        Record(s);
+        var bar = s.Bar.Bar!;
+        var area = bar.Screens.Primary!.WorkingArea;
+        var grip = new Point(12, bar.Bounds.Height / 2);
+        bar.MouseDown(grip, MouseButton.Left, RawInputModifiers.None);
+        bar.MouseMove(grip + new Point(area.Width, 0), RawInputModifiers.LeftMouseButton);
+        bar.MouseUp(grip + new Point(area.Width, 0), MouseButton.Left, RawInputModifiers.None);
+        Run();
+        Assert.True(bar.Position.X + bar.Bounds.Width <= area.Right, $"{bar.Position.X} + {bar.Bounds.Width} > {area.Right}");
+    });
+
+    [Fact]
     public Task Every_button_has_a_tip_and_a_name_and_hiding_is_not_an_X() => Ui(async () =>
     {
         var s = await OpenAsync();

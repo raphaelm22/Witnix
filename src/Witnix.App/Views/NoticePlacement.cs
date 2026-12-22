@@ -38,17 +38,23 @@ static class NoticePlacement
         return new PixelPoint(x, y);
     }
 
-    /// A place saved earlier, pushed inside the work area of the screen it is on (over the
-    /// taskbar too); null when it is on none (that monitor was disconnected). `size` is in device independent pixels.
+    /// A place saved earlier, pushed inside the work area of the screen that shows most of it (over the
+    /// taskbar too); null when none shows any of it (that monitor was disconnected). `size` is in device independent pixels.
     public static PixelPoint? Restore(IReadOnlyList<(PixelRect Bounds, PixelRect Area, double Scaling)> screens, PixelPoint saved, Size size)
     {
+        PixelPoint? place = null;
+        var most = 0.0;
         foreach (var (bounds, area, scaling) in screens)
         {
             var pixels = PixelSize.FromSize(size, scaling);
-            if (!bounds.Contains(new PixelPoint(saved.X + pixels.Width / 2, saved.Y + pixels.Height / 2))) continue;
-            return new PixelPoint(Math.Clamp(saved.X, area.X, Math.Max(area.X, area.Right - pixels.Width)),
+            var shown = bounds.Intersect(new PixelRect(saved, pixels));
+            // the share of the bar, not the pixels: a 150% screen draws it bigger
+            var covered = (double)shown.Width * shown.Height / ((double)pixels.Width * pixels.Height);
+            if (covered <= most) continue;
+            most = covered;
+            place = new PixelPoint(Math.Clamp(saved.X, area.X, Math.Max(area.X, area.Right - pixels.Width)),
                 Math.Clamp(saved.Y, area.Y, Math.Max(area.Y, area.Bottom - pixels.Height)));
         }
-        return null;
+        return place;
     }
 }

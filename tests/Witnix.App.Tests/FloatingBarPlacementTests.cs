@@ -18,6 +18,8 @@ public class FloatingBarPlacementTests
     [InlineData(100, 200, 100, 200)] // where it was left
     [InlineData(2000, 100, 2000, 100)] // on the second screen
     [InlineData(1700, 1010, 1620, 990)] // partly off: pushed back in
+    [InlineData(4400, 100, 4030, 100)] // mostly past the right edge
+    [InlineData(100, 1060, 100, 990)] // mostly below the bottom
     [InlineData(4200, 1350, 4030, 1325)] // 450x75 pixels on the 150% screen
     [InlineData(100, 1040, 100, 990)] // dropped over the taskbar
     public void A_saved_position_is_kept_on_its_screen(int x, int y, int atX, int atY) =>
