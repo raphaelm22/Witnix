@@ -64,6 +64,18 @@ public class NotesExportTests
     [InlineData("veja ![a tela](shot.png) aqui", "veja  aqui")]
     [InlineData("[![](shot.png)](https://example.org)\n\ndepois", "depois")]
     [InlineData("- um\n- ![](shot.png)\n- dois", "- um\n- dois")]
+    // a "---" typed right under a screenshot makes all of it a heading
+    [InlineData("antes\n\n── Captura de tela · Witnix ──\n![](shot.png)\n---\ndepois", "antes\n\ndepois")]
+    [InlineData("## Tela ![x](shot.png)\n\ndepois", "## Tela \n\ndepois")]
+    // the item stays one when it says something besides the picture
+    [InlineData("- ![x](shot.png)\n  legenda\n- b", "- legenda\n- b")]
+    [InlineData("- [ ] ![](shot.png)\n  revisar tela", "- [ ] revisar tela")]
+    [InlineData("1.  ![](shot.png)\n\n    legenda\n2.  b", "1.  legenda\n2.  b")]
+    [InlineData("**![x](shot.png)**\n\ndepois", "depois")]
+    [InlineData("*![](shot.png)*\n\ndepois", "depois")]
+    [InlineData("~~![](shot.png)~~ y", " y")]
+    [InlineData("── Captura de tela · a ──\n![](shot.png)\n── Captura de tela · b ──\n![](shot.png)\n\ndepois", "depois")]
+    [InlineData("![x][r]\n\ndepois\n\n[r]: shot.png", "depois")]
     public void Pictures_are_left_out_without_a_broken_link(string notes, string expected)
     {
         var copy = Copy(notes);

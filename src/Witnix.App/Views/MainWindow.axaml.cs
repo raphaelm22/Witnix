@@ -804,17 +804,24 @@ public sealed partial class MainWindow : Window
         else item.Set(DataFormat.CreateBytesPlatformFormat("public.html"), NotesExport.HtmlDocument(copy.Html));
         var data = new DataTransfer();
         data.Add(item);
-        // an async void handler: an exception here would end the app, and another program may
-        // hold the clipboard
+        // an async void handler: an exception here would end the app, and the clipboard fails in
+        // more than one way (another program holding it, access denied)
         try
         {
             await clipboard.SetDataAsync(data);
-            await clipboard.FlushAsync(); // still there after the app closes
         }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or TimeoutException or InvalidOperationException)
+        catch (Exception ex)
         {
             vm.Error = Tr.Format("error.copy_notes", ex.Message);
             return;
+        }
+        try
+        {
+            await clipboard.FlushAsync(); // still there after the app closes
+        }
+        catch (Exception)
+        {
+            // the notes are on the clipboard all the same, while the app runs
         }
         vm.NotesCopied();
     }

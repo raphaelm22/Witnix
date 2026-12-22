@@ -49,31 +49,62 @@ public static partial class NotesExport
 
     static string WithoutPictures(string notes)
     {
+        var document = Markdown.Parse(notes, Pipeline);
         var removed = new bool[notes.Length];
         var any = false;
-        foreach (var paragraph in Markdown.Parse(notes, Pipeline).Descendants<ParagraphBlock>())
+        var references = new HashSet<LinkReferenceDefinition>();
+        // paragraphs, headings and table cells: whatever holds text may hold a picture
+        foreach (var block in document.Descendants<LeafBlock>())
         {
-            var images = paragraph.Inline?.Descendants<LinkInline>().Where(l => l.IsImage).ToList();
+            var images = block.Inline?.Descendants<LinkInline>().Where(l => l.IsImage).ToList();
             if (images is not { Count: > 0 }) continue;
             any = true;
+            foreach (var image in images)
+                if (image.Reference is { } reference) references.Add(reference);
             // a screenshot is a heading over its picture: without it the heading says nothing
-            if (OnlyPictures(paragraph.Inline!, heading: true)) Remove(paragraph.Span);
+            if (OnlyPictures(block.Inline!, heading: true)) Remove(block.Span);
             else
                 foreach (var image in images)
-                    Remove(image.Parent is LinkInline { Parent: not null } link && OnlyPictures(link, heading: false) ? link.Span : image.Span);
+                {
+                    // a link or emphasis around nothing but the picture goes with it
+                    ContainerInline target = image;
+                    while (target.Parent is { Parent: not null } around && OnlyPictures(around, heading: false)) target = around;
+                    Remove(target.Span);
+                }
         }
         if (!any) return notes;
+        foreach (var reference in references)
+            if (!document.Descendants<LinkInline>().Any(l => !l.IsImage && l.Reference == reference)) Remove(reference.Span);
+
+        var lines = notes.Split('\n');
+        var rests = new string[lines.Length];
+        var at = 0;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var start = at;
+            rests[i] = new string(lines[i].Where((_, c) => !removed[start + c]).ToArray());
+            at += lines[i].Length + 1;
+        }
 
         var kept = new List<string>();
         var dropped = false;
-        var at = 0;
-        foreach (var line in notes.Split('\n'))
+        string? marker = null; // of a list item whose first line was only a picture
+        for (var i = 0; i < lines.Length; i++)
         {
-            var rest = new string(line.Where((_, i) => !removed[at + i]).ToArray());
-            var touched = rest.Length < line.Length;
-            at += line.Length + 1;
+            var rest = rests[i];
             // a line that held only pictures goes, with the blank line that would now be doubled
-            if (touched && EmptyLine().IsMatch(rest)) dropped = true;
+            if (rest.Length < lines[i].Length && EmptyLine().IsMatch(rest))
+            {
+                if (ListMarker().IsMatch(rest) && GoesOn(i, Indent(rest))) marker = rest.EndsWith(' ') ? rest : rest + " ";
+                else dropped = true;
+            }
+            else if (marker is not null)
+            {
+                if (string.IsNullOrWhiteSpace(rest)) continue;
+                kept.Add(marker + rest.TrimStart());
+                marker = null;
+                dropped = false;
+            }
             else if (!(dropped && rest.Length == 0 && (kept.Count == 0 || kept[^1].Length == 0)))
             {
                 kept.Add(rest);
@@ -81,6 +112,15 @@ public static partial class NotesExport
             }
         }
         return string.Join('\n', kept);
+
+        // the item says something else below its picture
+        bool GoesOn(int line, int indent)
+        {
+            var next = rests.Skip(line + 1).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r));
+            return next is not null && Indent(next) > indent && !ListMarker().IsMatch(next) && !EmptyLine().IsMatch(next);
+        }
+
+        static int Indent(string line) => line.Length - line.TrimStart().Length;
 
         void Remove(SourceSpan span)
         {
@@ -90,19 +130,22 @@ public static partial class NotesExport
 
     static bool OnlyPictures(ContainerInline inline, bool heading)
     {
-        var child = inline.FirstChild;
-        if (heading && child is LiteralInline literal && literal.Content.ToString().StartsWith("──", StringComparison.Ordinal))
-            child = child.NextSibling;
-        for (; child is not null; child = child.NextSibling)
-            if (child is not (LineBreakInline or LinkInline { IsImage: true })
-                && !(child is LinkInline link && OnlyPictures(link, heading: false)))
-                return false;
+        for (var child = inline.FirstChild; child is not null; child = child.NextSibling)
+        {
+            if (child is LineBreakInline or LinkInline { IsImage: true }) continue;
+            if (heading && child is LiteralInline literal && literal.Content.ToString().StartsWith("──", StringComparison.Ordinal)) continue;
+            if (child is (LinkInline or EmphasisInline) && OnlyPictures((ContainerInline)child, heading: false)) continue;
+            return false;
+        }
         return true;
     }
 
-    // nothing but what opens a quote, a list item or a task
+    // nothing but what opens a quote, a list item, a task
     [GeneratedRegex(@"^[\s>]*([-*+]|\d+[.)])?(\s*\[[ xX]\])?\s*$")]
     private static partial Regex EmptyLine();
+
+    [GeneratedRegex(@"^\s*([-*+]|\d+[.)])(\s|$)")]
+    private static partial Regex ListMarker();
 
     /// The speakers' names, each once, and how many have none.
     public static (IReadOnlyList<string> Names, int Unnamed) Participants(IEnumerable<string> speakerNames)
