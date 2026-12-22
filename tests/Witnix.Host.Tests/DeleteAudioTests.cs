@@ -280,6 +280,27 @@ public sealed class DeleteAudioTests : IDisposable
         Assert.False(new RecordingFolder(dir).CanBeContinued());
     }
 
+    [Theory]
+    [InlineData("mic_audio.wav")]
+    [InlineData("system_audio.wav")]
+    public async Task Without_both_sides_nobody_is_asked_who_me_is(string gone)
+    {
+        var dir = Recording("a");
+        var rec = new RecordingFolder(dir);
+        var transcript = Transcript.Create("pt", 10);
+        transcript.Add(0, 1, "oi", "SPEAKER_00");
+        rec.WriteTranscript(transcript);
+        File.Delete(rec.PathOf(gone));
+        var before = Files(dir);
+        // starting it would fail: there is no such program
+        await using var worker = new WorkerSupervisor(Path.Combine(home, "no-worker.exe"));
+        core.Worker = worker;
+
+        Assert.Null(await core.GetSelfSpeakerAsync(dir, TestContext.Current.CancellationToken));
+
+        Assert.Equal(before, Files(dir));
+    }
+
 #if !MACOS
     // each file counts as its length plus 1 MB of margin
     [Theory]

@@ -497,6 +497,8 @@ sealed partial class HostCore
         var rec = new RecordingFolder(dir);
         var (computed, speaker) = SelfSpeaker.Read(rec, retry: true);
         if (computed) return speaker;
+        // "me" is told apart by comparing the two sides; nothing is saved, as they may come back
+        if (rec.AudioPath("mic", retry: true) is null || rec.AudioPath("system", retry: true) is null) return null;
         if (Worker is null || rec.ReadTranscript(retry: true) is not { } transcript) return null;
         if (string.Equals(State.CurrentJob?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase)) return null; // its job will save it
         var segs = transcript.Segments;
