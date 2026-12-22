@@ -25,6 +25,15 @@ Quem compartilha a tela não mostra suas notas e transcrições aos outros.
 | Screenshot da reunião feito pelo Witnix | continua funcionando |
 | Menu da bandeja e menus suspensos | conferir; documentar o que continuar visível |
 
+## O que continua visível
+Conferido com o backend Win32 real: janelas, menus de contexto e submenus, listas suspensas, dicas e o menu da bandeja ficam ocultos.
+
+Continuam visíveis, por serem desenhados pelo Windows e não pelo Witnix:
+- o ícone na bandeja e a sua dica, que durante a gravação mostra o nome da reunião;
+- o botão do Witnix na barra de tarefas (ícone e título).
+
+A conferir no teste manual: o seletor de pasta das configurações (janela do sistema no processo do Witnix, coberta pelo mesmo gancho).
+
 ## Acceptance
 - Ligada, o Witnix não aparece para quem assiste ao compartilhamento no Teams e no Zoom.
 
