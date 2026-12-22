@@ -37,4 +37,18 @@ static class NoticePlacement
         var y = corner is NoticeCorner.TopLeft or NoticeCorner.TopRight ? area.Y + margin : area.Bottom - size.Height - margin;
         return new PixelPoint(x, y);
     }
+
+    /// A place saved earlier, pushed inside the screen it is on; null when it is on none (that
+    /// monitor was disconnected). `size` is in device independent pixels.
+    public static PixelPoint? Restore(IReadOnlyList<(PixelRect Area, double Scaling)> screens, PixelPoint saved, Size size)
+    {
+        foreach (var (area, scaling) in screens)
+        {
+            var pixels = PixelSize.FromSize(size, scaling);
+            if (!area.Contains(new PixelPoint(saved.X + pixels.Width / 2, saved.Y + pixels.Height / 2))) continue;
+            return new PixelPoint(Math.Clamp(saved.X, area.X, Math.Max(area.X, area.Right - pixels.Width)),
+                Math.Clamp(saved.Y, area.Y, Math.Max(area.Y, area.Bottom - pixels.Height)));
+        }
+        return null;
+    }
 }
