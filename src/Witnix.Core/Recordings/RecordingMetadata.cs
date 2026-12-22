@@ -66,6 +66,17 @@ public sealed class RecordingMetadata(JsonObject node)
     public double? Duration => Node["duration"] is JsonValue v && v.TryGetValue<double>(out var d) ? d : null;
     public bool Recovered => Node["recovered"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 
+    /// When the user deleted the audio, keeping the rest (null: never). Only this app writes it.
+    public DateTime? AudioDeletedAt
+    {
+        get => Date("audio_deleted_at");
+        set
+        {
+            if (value is { } at) Node["audio_deleted_at"] = Iso(at);
+            else Node.Remove("audio_deleted_at");
+        }
+    }
+
     /// Started (or continued) and never stopped: in progress, or interrupted by a crash.
     public bool IsOpen => StoppedAt is null || IsContinuing;
 
