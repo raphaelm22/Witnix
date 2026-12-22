@@ -187,6 +187,22 @@ public sealed class DeleteAudioTests : IDisposable
         Assert.Equal([dir], core.Queue.Snapshot());
     }
 
+    [Fact]
+    public void A_track_already_missing_before_the_deletion_does_not_block_a_restored_recording()
+    {
+        var dir = Recording("a");
+        File.Delete(Path.Combine(dir, "mic_audio.wav")); // removed by hand, long ago
+        Assert.Empty(core.DeleteAudio([dir]).Errors);
+        Assert.True(new RecordingFolder(dir).AudioDeleted());
+
+        foreach (var file in Directory.GetFiles(Path.Combine(home, "bin", "recording_a")))
+            File.Move(file, Path.Combine(dir, Path.GetFileName(file)));
+
+        Assert.False(new RecordingFolder(dir).AudioDeleted());
+        core.Enqueue(dir);
+        Assert.Equal([dir], core.Queue.Snapshot());
+    }
+
     [Theory]
     [InlineData(true)] // known beforehand
     [InlineData(false)] // the shell says so

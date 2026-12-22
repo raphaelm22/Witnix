@@ -16,7 +16,7 @@ public sealed record StorageRecording(RecordingUse Use, string Title, bool Busy)
 public sealed partial class StorageViewModel : ObservableObject
 {
     readonly ISettingsStore? store;
-    bool loading;
+    bool loading, loadAgain, deleting;
 
     public StorageViewModel(ISettingsStore? store)
     {
@@ -48,7 +48,12 @@ public sealed partial class StorageViewModel : ObservableObject
     /// Reads the library again; what was selected stays selected.
     public async Task LoadAsync()
     {
-        if (store is null || loading) return;
+        if (store is null) return;
+        if (loading)
+        {
+            loadAgain = true; // what is being read may be from before
+            return;
+        }
         loading = true;
         try
         {
@@ -71,6 +76,9 @@ public sealed partial class StorageViewModel : ObservableObject
         {
             loading = false;
         }
+        if (!loadAgain) return;
+        loadAgain = false;
+        await LoadAsync();
     }
 
     void Show(IReadOnlyList<StorageRow> rows)
@@ -104,8 +112,9 @@ public sealed partial class StorageViewModel : ObservableObject
         foreach (var row in Rows) row.IsSelected = row.Recommended;
     }
 
-    bool CanDeleteAudio => Selected.Any(r => r.Use.AudioBytes > 0);
-    bool CanDeleteMeetings => Selected.Count > 0;
+    // one deletion at a time, whichever button started it
+    bool CanDeleteAudio => !deleting && Selected.Any(r => r.Use.AudioBytes > 0);
+    bool CanDeleteMeetings => !deleting && Selected.Count > 0;
 
     [RelayCommand(CanExecute = nameof(CanDeleteAudio))]
     Task DeleteAudioAsync() => DeleteAsync(Selected.Where(r => r.Use.AudioBytes > 0).ToList(), audioOnly: true);
@@ -115,13 +124,28 @@ public sealed partial class StorageViewModel : ObservableObject
 
     async Task DeleteAsync(IReadOnlyList<StorageRow> rows, bool audioOnly)
     {
-        if (store is null || Confirm is null || rows.Count == 0) return;
+        if (store is null || Confirm is null || rows.Count == 0 || deleting) return;
+        deleting = true;
+        ShowSelection();
+        try
+        {
+            await AskAndDeleteAsync(rows, audioOnly);
+        }
+        finally
+        {
+            deleting = false;
+            ShowSelection();
+        }
+    }
+
+    async Task AskAndDeleteAsync(IReadOnlyList<StorageRow> rows, bool audioOnly)
+    {
         var size = Size(rows.Sum(r => audioOnly ? r.Use.AudioBytes : r.Use.Bytes));
         var kind = audioOnly ? "audio" : "meeting";
         var message = Tr.Format($"storage.confirm.{kind}", rows.Count, size);
         if (rows.Count(r => !r.Use.Transcribed) is > 0 and var untranscribed)
             message += "\n\n" + Tr.Format("storage.confirm.untranscribed", untranscribed);
-        if (!await Confirm(Tr.Get($"storage.confirm.{kind}.title"), message + "\n\n" + Listed(rows), Tr.Get("delete.confirm"))) return;
+        if (!await Confirm!(Tr.Get($"storage.confirm.{kind}.title"), message + "\n\n" + Listed(rows), Tr.Get("delete.confirm"))) return;
 
         Error = "";
         var errors = new List<string>();
@@ -131,7 +155,7 @@ public sealed partial class StorageViewModel : ObservableObject
             rows = await StillFreeAsync(rows, busy);
             if (rows.Count > 0)
             {
-                var result = await store.DeleteStorageAsync(rows.Select(r => r.Directory).ToList(), audioOnly, forGood: false);
+                var result = await store!.DeleteStorageAsync(rows.Select(r => r.Directory).ToList(), audioOnly, forGood: false);
                 errors.AddRange(result.Errors);
                 IReadOnlyList<StorageRow> left = rows.Where(r => result.NeedsConfirmation.Contains(r.Directory, StringComparer.OrdinalIgnoreCase)).ToList();
                 if (left.Count > 0 && await Confirm(Tr.Get("delete.permanent.title"),

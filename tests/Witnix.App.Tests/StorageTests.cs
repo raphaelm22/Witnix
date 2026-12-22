@@ -183,6 +183,42 @@ public sealed class StorageTests : IDisposable
     });
 
     [Fact]
+    public Task While_one_deletion_runs_the_other_cannot_start() => Ui(async () =>
+    {
+        var answer = new TaskCompletionSource<bool>();
+        var vm = new StorageViewModel(Store()) { Confirm = (_, _, _) => answer.Task };
+        await vm.LoadAsync();
+        Row(vm, "old").IsSelected = true;
+
+        var running = vm.DeleteAudioCommand.ExecuteAsync(null);
+
+        Assert.False(vm.DeleteMeetingsCommand.CanExecute(null));
+        answer.SetResult(false);
+        await running;
+        Assert.True(vm.DeleteMeetingsCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public Task A_recording_whose_audio_stayed_still_hears_the_player_end() => Ui(async () =>
+    {
+        var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, "recording_20261023_110000")).FullName);
+        var meta = RecordingMetadata.Start(rec, new DateTime(2026, 10, 23, 11, 0, 0));
+        meta.Stop(new DateTime(2026, 10, 23, 12, 0, 0), 60, new Dictionary<string, string> { ["mic"] = rec.PathOf("mic_audio.wav") });
+        rec.WriteMetadata(meta);
+        File.WriteAllBytes(rec.PathOf("mic_audio.wav"), new byte[100]);
+        var player = new FakePlayer();
+        var vm = new MainViewModel(new FakeHost(root), a => Dispatcher.UIThread.Post(a), player);
+        await vm.LoadAsync();
+
+        await ((ISettingsStore)vm).DeleteStorageAsync([rec.Directory], audioOnly: true, forGood: false); // nothing goes
+        vm.Selected!.Player.PlayPauseCommand.Execute(null);
+        Assert.True(vm.Selected.Player.IsPlaying);
+        player.End();
+
+        Assert.False(vm.Selected.Player.IsPlaying);
+    });
+
+    [Fact]
     public Task A_host_that_fails_is_said() => Ui(async () =>
     {
         var store = Store();
@@ -248,6 +284,7 @@ public sealed class StorageTests : IDisposable
         File.Delete(rec.PathOf("mic_audio.wav"));
         var after = rec.ReadMetadata()!;
         after.AudioDeletedAt = new DateTime(2026, 12, 22, 9, 0, 0);
+        after.AudioDeletedFiles = ["mic_audio.wav"];
         rec.WriteMetadata(after);
         host.RaiseChanged(rec.Directory);
         Dispatcher.UIThread.RunJobs();
@@ -260,7 +297,7 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(calls, host.Calls.Count);
 
         File.WriteAllBytes(rec.PathOf("mic_audio.wav"), new byte[100]); // restored
-        host.RaiseChanged(rec.Directory);
+        await vm.ReloadIfFoldersChangedAsync(); // the window comes to the front
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(vm.Selected!.Player.HasAudio);
@@ -304,6 +341,7 @@ public sealed class StorageTests : IDisposable
         File.Delete(rec.PathOf("mic_audio.wav"));
         var after = rec.ReadMetadata()!;
         after.AudioDeletedAt = new DateTime(2026, 12, 22, 9, 0, 0);
+        after.AudioDeletedFiles = ["mic_audio.wav"];
         rec.WriteMetadata(after);
         host.RaiseChanged(rec.Directory);
         Dispatcher.UIThread.RunJobs();

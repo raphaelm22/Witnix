@@ -94,12 +94,12 @@ public sealed class RecordingFolder(string directory)
         return tracks.Count > 0 && tracks.All(t => t.EndsWith(".wav", StringComparison.OrdinalIgnoreCase));
     }
 
-    /// The user deleted the audio and some track of it is still gone, so what is left is not the
-    /// whole meeting. No longer once the files are back from the Recycle Bin.
+    /// The user deleted the audio and some file of it is still gone, so what is left is not the
+    /// whole meeting. No longer once those files are back from the Recycle Bin: what was already
+    /// missing before the deletion does not count.
     public bool AudioDeleted(bool retry = false) =>
         ReadMetadata(retry) is { AudioDeletedAt: not null } metadata
-        && (metadata.AudioFiles.Values.Any(stored => !File.Exists(stored) && !File.Exists(PathOf(Path.GetFileName(stored))))
-            || new[] { "combined", "mic", "system" }.All(t => AudioPath(t, retry) is null));
+        && metadata.AudioDeletedFiles.Any(name => !File.Exists(PathOf(name)));
 
     public string? AudioPath(string track, bool retry = false)
     {

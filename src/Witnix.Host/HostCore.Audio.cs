@@ -85,8 +85,12 @@ sealed partial class HostCore
         RefuseIfNeeded(); // the checks above take a while
 
         // marked first: a crash halfway leaves a recording that says why audio is missing
-        var before = metadata.AudioDeletedAt;
-        RecordingStore.Update(folder, m => m.AudioDeletedAt = DateTime.Now);
+        var (before, gone) = (metadata.AudioDeletedAt, metadata.AudioDeletedFiles);
+        RecordingStore.Update(folder, m =>
+        {
+            m.AudioDeletedAt = DateTime.Now;
+            m.AudioDeletedFiles = gone.Union(files.Select(f => Path.GetFileName(f)), StringComparer.OrdinalIgnoreCase).ToList();
+        });
         var removed = 0;
         try
         {
@@ -98,7 +102,7 @@ sealed partial class HostCore
         }
         finally
         {
-            if (removed == 0) RecordingStore.Update(folder, m => m.AudioDeletedAt = before);
+            if (removed == 0) RecordingStore.Update(folder, m => (m.AudioDeletedAt, m.AudioDeletedFiles) = (before, gone));
         }
         HostLog.Write($"audio deleted: {folder.Name}");
         return true;

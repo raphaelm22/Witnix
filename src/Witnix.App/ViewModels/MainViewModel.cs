@@ -1027,6 +1027,12 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
                 return found.Any(d => !listed.Contains(d)) || listed.Any(d => !Directory.Exists(d));
             });
             if (changed) await ReloadRecordingsAsync();
+            // the folders are the same when only the audio came back
+            if (Selected is { AudioDeletedText.Length: > 0 } open && !open.Folder.AudioDeleted())
+            {
+                open.Reload();
+                UpdateCanContinue();
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a drive that went away
     }
@@ -1214,16 +1220,23 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             busy.Contains(u.Directory))).ToList();
     }
 
-    Task<DeleteResult> ISettingsStore.DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood)
+    async Task<DeleteResult> ISettingsStore.DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood)
     {
         LetGoOf(directories);
-        return (audioOnly, forGood) switch
+        try
         {
-            (true, false) => host.DeleteAudioAsync(directories),
-            (true, true) => host.DeleteAudioPermanentlyAsync(directories),
-            (false, false) => host.DeleteRecordingsAsync(directories),
-            _ => host.DeletePermanentlyAsync(directories),
-        };
+            return await ((audioOnly, forGood) switch
+            {
+                (true, false) => host.DeleteAudioAsync(directories),
+                (true, true) => host.DeleteAudioPermanentlyAsync(directories),
+                (false, false) => host.DeleteRecordingsAsync(directories),
+                _ => host.DeletePermanentlyAsync(directories),
+            });
+        }
+        finally
+        {
+            Selected?.Player.Attach(); // audio that stayed plays as before
+        }
     }
 
     Task ISettingsStore.SaveAsync(AppSettings updated) => SaveSettingsAsync(updated);
