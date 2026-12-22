@@ -39,6 +39,29 @@ public sealed class FolderTests : IDisposable
         public void Dispose() { }
     }
 
+    static readonly HashSet<string> InTeams = ["Microsoft Teams"];
+
+    [Theory]
+    [InlineData(false, 0.2, 0.7)] // left: the second after the call is cut from the second of audio
+    [InlineData(true, 0.95, 1.05)] // joined again: all of it stays
+    public async Task What_is_captured_after_the_meeting_is_over_is_left_out(bool joinedAgain, double min, double max)
+    {
+        await core.StartRecordingAsync(new StartRecording("mic", null, null, CaptureSystem: false));
+        var dir = core.State.RecordingDirectory!;
+        await core.CheckMeetingEndAsync(() => InTeams);
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        await core.CheckMeetingEndAsync(() => new HashSet<string>());
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        if (joinedAgain) await core.CheckMeetingEndAsync(() => InTeams);
+
+        await core.AnswerMeetingEndAsync(keepRecording: false);
+
+        var folder = new RecordingFolder(dir);
+        var seconds = WavJoiner.Frames(folder.AudioPath("combined", retry: true)) / (double)AudioFile.SpeechRate;
+        // the track is 1 s long, the clock ran about 0.6 s: the cut is taken from the end
+        Assert.InRange(seconds, min, max);
+    }
+
     string Root => Path.Combine(home, "recordings");
     string ListFile => Path.Combine(Root, FolderList.FileName);
     IEnumerable<string> Listed() => FolderList.TryRead(Root)!.Select(f => f.ToString());

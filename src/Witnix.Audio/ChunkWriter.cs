@@ -116,6 +116,22 @@ public sealed class ChunkWriter : IAsyncDisposable
         if (FramesWritten == 0 && prepadFrames == 0) File.Delete(Path);
     }
 
+    /// Cuts a finished track (one this class wrote) down to `keep` frames; shorter ones stay.
+    public static void Truncate(string path, long keep)
+    {
+        using var f = new FileStream(path, FileMode.Open, FileAccess.ReadWrite);
+        var data = Math.Max(0, keep) * 2;
+        if (f.Length <= HeaderSize + data) return;
+        f.SetLength(HeaderSize + data);
+        Span<byte> size = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(size, (uint)Math.Min(uint.MaxValue, 36 + data));
+        f.Position = 4;
+        f.Write(size);
+        BinaryPrimitives.WriteUInt32LittleEndian(size, (uint)Math.Min(uint.MaxValue, data));
+        f.Position = 40;
+        f.Write(size);
+    }
+
     /// Stops without keeping the file (used when a recording fails to start).
     public async Task AbortAsync()
     {

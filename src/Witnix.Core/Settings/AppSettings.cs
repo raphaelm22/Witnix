@@ -135,7 +135,7 @@ public sealed class GeneralSettings
     public List<string> AutoRecordApps { get; set; } = ["Microsoft Teams"];
     /// Seconds a meeting must have been over before its recording stops (or the meeting-end
     /// question shows): a moment off the microphone, a device change, is not the end.
-    public int MeetingEndDelay { get; set; } = 20;
+    public int MeetingEndDelay { get; set; } = 5;
     public const int MinMeetingEndDelay = 5, MaxMeetingEndDelay = 600;
     /// Name a recording after the Teams meeting it captured, read from the meeting window's title.
     /// Off by default.
