@@ -41,6 +41,7 @@ public sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Program.EnableCaptureExclusion();
         // theme and language before the first frame: read from the settings file (the Host
         // writes it; reading it here only saves a flash of the wrong theme)
         MainViewModel.ApplyLook(AppSettings.TryLoad(new AppPaths().Settings) ?? new AppSettings());

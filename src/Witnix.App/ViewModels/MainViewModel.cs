@@ -1212,9 +1212,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    /// Theme and language from the settings.
+    /// Theme, language and what captures see, from the settings.
     public static void ApplyLook(AppSettings s)
     {
+        Program.CaptureExclusion?.Set(s.Ui.HideFromCapture);
         Themes.Apply(s.Ui.Theme);
         if (!string.Equals(Tr.Instance.Language, ResolvedLanguage(s.Ui.Language), StringComparison.OrdinalIgnoreCase)) Tr.Instance.Use(s.Ui.Language);
     }
