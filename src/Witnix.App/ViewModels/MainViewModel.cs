@@ -1128,6 +1128,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
+    public void NotesCopied() => Notify(Tr.Get("notes.copied"));
+
     [RelayCommand]
     async Task UndoMoveAsync()
     {

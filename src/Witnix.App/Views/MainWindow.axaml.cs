@@ -8,6 +8,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Witnix.App.Localization;
 using Witnix.App.ViewModels;
+using Witnix.Core.Recordings;
 
 namespace Witnix.App.Views;
 
@@ -789,6 +790,40 @@ public sealed partial class MainWindow : Window
     internal async Task CopyPathAsync()
     {
         if (Vm?.Selected is { } rec && Clipboard is { } clipboard) await clipboard.SetTextAsync(rec.Folder.Directory);
+    }
+
+    /// Two versions of the same notes: HTML, pasted formatted (Teams, Word), and Markdown for
+    /// where only text goes. Each system names the HTML its own way, and takes it as UTF-8 bytes.
+    async void OnCopyNotes(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { Selected: { } rec } vm || Clipboard is not { } clipboard) return;
+        var copy = rec.CopyNotes();
+        var item = new DataTransferItem();
+        item.Set(DataFormat.Text, copy.Markdown.ReplaceLineEndings());
+        if (OperatingSystem.IsWindows()) item.Set(DataFormat.CreateBytesPlatformFormat("HTML Format"), NotesExport.WindowsHtml(copy.Html));
+        else item.Set(DataFormat.CreateBytesPlatformFormat("public.html"), NotesExport.HtmlDocument(copy.Html));
+        var data = new DataTransfer();
+        data.Add(item);
+        // an async void handler: an exception here would end the app, and the clipboard fails in
+        // more than one way (another program holding it, access denied)
+        try
+        {
+            await clipboard.SetDataAsync(data);
+        }
+        catch (Exception ex)
+        {
+            vm.Error = Tr.Format("error.copy_notes", ex.Message);
+            return;
+        }
+        try
+        {
+            await clipboard.FlushAsync(); // still there after the app closes
+        }
+        catch (Exception)
+        {
+            // the notes are on the clipboard all the same, while the app runs
+        }
+        vm.NotesCopied();
     }
 
     internal void OpenFolder()
