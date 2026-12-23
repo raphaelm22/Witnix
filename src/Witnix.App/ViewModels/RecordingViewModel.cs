@@ -21,6 +21,9 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     public RecordingFolder Folder { get; }
 
+    /// Running a prompt on this recording.
+    public RecordingPromptViewModel? Prompt { get; init; }
+
     /// Every segment, in order.
     public ObservableCollection<SegmentViewModel> Segments { get; } = [];
 

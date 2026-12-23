@@ -65,4 +65,8 @@ public sealed partial class RecordingHeaderView : UserControl
     {
         if (window is not null) await window.DeleteOpenAsync();
     }
+
+    void OnPromptsOpening(object? sender, EventArgs e) => (DataContext as ViewModels.RecordingViewModel)?.Prompt?.Refresh();
+
+    void OnPromptChosen(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => this.FindControl<Button>("PromptButton")?.Flyout?.Hide();
 }
