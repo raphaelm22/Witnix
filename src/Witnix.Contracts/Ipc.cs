@@ -60,6 +60,43 @@ public static class Ipc
         }
     }
 
+    /// The pipe of the Host that is running, or null when none is. That there is no pipe is only
+    /// known by waiting for one, so that wait is short; it goes on, up to half a second, only when
+    /// the Host's mutex says there is a Host: one that is starting, or busy with another client.
+    public static async Task<NamedPipeClientStream?> TryConnectToHostAsync(string pipeName, string mutexName, CancellationToken ct = default)
+    {
+        try
+        {
+            return await ConnectAsync(pipeName, TimeSpan.FromMilliseconds(50), ct);
+        }
+        catch (TimeoutException)
+        {
+            if (!MutexExists(mutexName)) return null;
+        }
+        try
+        {
+            return await ConnectAsync(pipeName, TimeSpan.FromMilliseconds(450), ct);
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    static bool MutexExists(string name)
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(name, out var mutex)) return false;
+            mutex.Dispose(); // not kept: a Host that starts must find itself the first
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true; // there, and not ours to open (a Host started as administrator)
+        }
+    }
+
     /// JSON-RPC over the stream, with System.Text.Json and header-delimited messages.
     // SystemTextJsonFormatter is flagged for trimming and NativeAOT as a whole; here every
     // contract type goes through the source-generated IpcJson context, and the UI's NativeAOT
