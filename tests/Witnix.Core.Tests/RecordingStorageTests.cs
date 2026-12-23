@@ -47,6 +47,19 @@ public sealed class RecordingStorageTests : IDisposable
     }
 
     [Fact]
+    public void Scan_says_the_folder_the_user_put_it_in()
+    {
+        var rec = Recording("a");
+        Assert.Null(Assert.Single(RecordingStorage.Scan(root)).Folder);
+
+        var meta = rec.ReadMetadata()!;
+        meta.Folder = FolderPath.Parse("Clientes/Acme");
+        rec.WriteMetadata(meta);
+
+        Assert.Equal("Clientes › Acme", Assert.Single(RecordingStorage.Scan(root)).Folder?.Display);
+    }
+
+    [Fact]
     public void Scan_adds_up_every_file_and_the_audio_apart()
     {
         var rec = Recording("a");

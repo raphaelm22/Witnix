@@ -11,13 +11,17 @@ public sealed partial class MainViewModel
     [ObservableProperty] public partial PromptAskViewModel? PromptAsk { get; set; }
 
     Task<IReadOnlyList<AiToolInfo>> ISettingsStore.ListAiToolsAsync() => host.ListAiToolsAsync();
-    Task<PromptResult> ISettingsStore.TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct) => host.TestPromptAsync(prompt, toolId, ct);
 
     IReadOnlyList<AiPrompt> RunnablePrompts() => AiPrompts.Runnable(PromptTexts.Of(settings.Ai));
 
-    RecordingPromptViewModel NewPromptView(string directory)
+    /// By recording, kept while the app runs: a prompt that ends while another meeting is open
+    /// still says so when its own is opened again.
+    readonly Dictionary<string, RecordingPromptViewModel> promptViews = new(StringComparer.OrdinalIgnoreCase);
+
+    RecordingPromptViewModel PromptViewOf(string directory)
     {
-        var view = new RecordingPromptViewModel(host, directory, RunnablePrompts);
+        if (promptViews.TryGetValue(directory, out var view)) return view;
+        view = promptViews[directory] = new RecordingPromptViewModel(host, directory, RunnablePrompts, () => UtcNow());
         view.Apply(RunOf(directory));
         return view;
     }
@@ -27,7 +31,8 @@ public sealed partial class MainViewModel
 
     void ApplyPrompts(HostState s)
     {
-        if (Selected is { Prompt: { } view } open) view.Apply(RunOf(open.Folder.Directory));
+        foreach (var run in s.PromptRuns ?? []) PromptViewOf(run.RecordingDirectory);
+        foreach (var (directory, view) in promptViews) view.Apply(RunOf(directory));
         var next = s.PromptAsks is [var first, ..] ? first : null;
         if (next == PromptAsk?.Directory) return;
         PromptAsk = next is null ? null : new PromptAskViewModel(host, next, MeetingTitleOf(next), RunnablePrompts(), settings.Ai.DefaultPrompt);

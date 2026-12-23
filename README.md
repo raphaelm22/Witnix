@@ -106,12 +106,12 @@ The app runs as three processes (UI, capture, inference), so a GPU driver hang c
 - **No telemetry, no Witnix account.** The app sends no usage data anywhere.
 - **Voice profiles are opt-in**, because voice embeddings are biometric data. You can manage and delete them in the settings.
 - **The Hugging Face token lives in the Windows Credential Manager**, not in a settings file.
-- **The prompt after a meeting sends text to your AI tool, only if you turn it on.** It is off by default. With it on (or when you click **Run prompt** or **Test**), the meeting's transcript and notes go to the AI tool chosen in **Settings > AI**, which sends them to its own service under your account and its terms. The tool runs with no tools and no MCP servers, so what is said in a meeting cannot make it do anything. Audio is never sent.
+- **The prompt after a meeting sends text to your AI tool, only if you turn it on.** It is off by default. With it on (or when you click **Run prompt**), the meeting's transcript and notes go to the AI tool chosen in **Settings > AI**, which sends them to its own service under your account and its terms. The tool runs with no tools and no MCP servers, so what is said in a meeting cannot make it do anything. Audio is never sent.
 - **The MCP server reads your recordings** (its only actions are adding to a meeting's notes when you ask, and turning on live transcription, after asking you) and runs locally, started by your AI tool. What the AI tool then does with the text it reads depends on that tool.
 
 ## A prompt after each meeting
 
-**Settings > AI** keeps your prompts (minutes, actions and owners, briefing, or your own) and says when one runs once a meeting is transcribed: **never** (the default), **ask**, or **always** with the default prompt. The result is added at the end of the meeting's notes, under a heading with the prompt's name, the tool and the time. **Run prompt** on a meeting runs one again, or runs one on an older meeting.
+**Settings > AI** keeps your prompts (minutes, actions and owners, briefing, or your own) and says when one runs once a meeting is transcribed: **never** (the default), **ask**, or **always** with the default prompt. The result is added at the end of the meeting's notes, under a heading with the prompt's name, the tool and the time. **Run prompt** on a meeting runs one again, or runs one on an older meeting. The meeting shows it running, for how long, and says when the result is in the notes or why it failed.
 
 The tool supported is **Claude Code**, installed and signed in. It is run with no tools and no MCP servers. Codex CLI and Gemini CLI are not offered: their documentation gives no way to guarantee that.
 
@@ -119,7 +119,7 @@ The tool supported is **Claude Code**, installed and signed in. It is run with n
 
 Witnix includes an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server, so AI tools can answer questions about your meetings, quote them and write minutes.
 
-- **One-click setup** from the settings for Claude Code and Claude Desktop, VS Code (GitHub Copilot), Cursor, Windsurf, Codex and Gemini CLI. Any other MCP client takes the copied configuration.
+- **One-click setup** from **Settings > Integrations (MCP)** for Claude Code and Claude Desktop, VS Code (GitHub Copilot), Cursor, Windsurf, Codex and Gemini CLI. Any other MCP client takes the copied configuration.
 - **Reads, and adds notes when asked.** The AI can list, search and read your recordings, including by your tags and folders (subfolders included). Its one change is adding to a meeting's notes when you ask (`add_notes`): after your own notes, under a heading with its name and the time, never changing what is there. Transcripts and audio are never changed.
 - **Live meetings.** While a meeting is being recorded, the AI can read it so far (`get_transcript('live')`) once live transcription is on; when it is off, the AI is told to ask you first and can turn it on for you (`start_live_transcription`).
 

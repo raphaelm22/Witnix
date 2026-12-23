@@ -84,7 +84,6 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     readonly string savedTool;
     bool keepPrompts;
     string defaultId;
-    CancellationTokenSource? test;
 
     public AiSettingsViewModel(AiSettings ai, ISettingsStore? store, Action changed)
     {
@@ -107,7 +106,6 @@ public sealed partial class AiSettingsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SentTo))]
-    [NotifyCanExecuteChangedFor(nameof(TestCommand))]
     public partial Choice<string>? Tool { get; set; }
 
     /// Looked for, and none found: the fields are off and the reason shows.
@@ -120,14 +118,10 @@ public sealed partial class AiSettingsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelected))]
-    [NotifyCanExecuteChangedFor(nameof(TestCommand), nameof(DeleteCommand), nameof(MakeDefaultCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteCommand), nameof(MakeDefaultCommand))]
     public partial PromptRow? Selected { get; set; }
 
     public bool HasSelected => Selected is not null;
-
-    [ObservableProperty] public partial string? TestResult { get; set; }
-    [ObservableProperty] public partial string? TestError { get; set; }
-    [ObservableProperty] public partial bool Testing { get; set; }
 
     bool loaded;
 
@@ -170,7 +164,6 @@ public sealed partial class AiSettingsViewModel : ObservableObject
     {
         keepPrompts = true;
         MarkDefault();
-        TestCommand.NotifyCanExecuteChanged();
         MakeDefaultCommand.NotifyCanExecuteChanged();
         changed();
     }
@@ -214,39 +207,6 @@ public sealed partial class AiSettingsViewModel : ObservableObject
         defaultId = row.Prompt.Id;
         Edited();
     }
-
-    bool CanTest => Selected is { HasText: true } && Tool is not null;
-
-    /// The selected prompt on the last meeting: shown here, not written to its notes.
-    [RelayCommand(CanExecute = nameof(CanTest))]
-    async Task TestAsync()
-    {
-        if (store is null || Selected is not { } row || Tool is not { } tool) return;
-        using var stop = test = new CancellationTokenSource();
-        Testing = true;
-        TestResult = TestError = null;
-        try
-        {
-            var result = await store.TestPromptAsync(row.Prompt, tool.Value, stop.Token);
-            if (result.Error is { } error) TestError = PromptTexts.Error(error, result.Detail);
-            else TestResult = result.Text;
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception e)
-        {
-            TestError = PromptTexts.Error(PromptErrors.Failed, e.Message);
-        }
-        finally
-        {
-            Testing = false;
-            test = null;
-        }
-    }
-
-    [RelayCommand]
-    public void CancelTest() => test?.Cancel();
 
     public void Apply(AiSettings ai)
     {

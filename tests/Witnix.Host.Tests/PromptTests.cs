@@ -241,6 +241,9 @@ public sealed class PromptTests : IDisposable
         core.RunPrompt(second.Directory, minutes);
         Assert.Equal([first.Directory, second.Directory], core.State.PromptRuns!.Select(r => r.RecordingDirectory));
         while (!File.Exists(Seen("stdin.txt"))) await Task.Delay(20, Ct);
+        // the one whose turn came says since when; the other waits
+        Assert.InRange(core.State.PromptRuns![0].StartedUtc!.Value, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow);
+        Assert.Null(core.State.PromptRuns[1].StartedUtc);
 
         Tool();
         core.CancelPrompt(first.Directory);
@@ -302,19 +305,10 @@ public sealed class PromptTests : IDisposable
     }
 
     [Fact]
-    public async Task A_test_runs_on_the_newest_recording_and_writes_nothing()
+    public void The_tools_found_are_listed_by_name()
     {
         Tool();
-        var core = Core(AiWhen.Never);
-        Recording(said: "old");
-        var newest = Recording("recording_20261211_100125", said: "new");
-
-        var result = await core.TestPromptAsync(minutes, "claude-code", Ct);
-
-        Assert.Equal("Decided: ship it — já.", result.Text);
-        Assert.Contains("new", File.ReadAllText(Seen("stdin.txt")), StringComparison.Ordinal);
-        Assert.Equal("my own note", Notes(newest));
-        Assert.Equal([new AiToolInfo("claude-code", "Claude Code")], core.ListAiTools());
+        Assert.Equal([new AiToolInfo("claude-code", "Claude Code")], Core(AiWhen.Never).ListAiTools());
     }
 
     /// The tool reads "@path" on its input as "attach that file", wherever the file is.

@@ -14,7 +14,6 @@ namespace Witnix.Contracts;
 [JsonSerializable(typeof(HostHello))]
 [JsonSerializable(typeof(HostState))]
 [JsonSerializable(typeof(AiPrompt))]
-[JsonSerializable(typeof(PromptResult))]
 [JsonSerializable(typeof(IReadOnlyList<AiToolInfo>))]
 [JsonSerializable(typeof(FolderChange))]
 [JsonSerializable(typeof(FolderTreeChange))]

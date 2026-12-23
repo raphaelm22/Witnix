@@ -991,6 +991,20 @@ public sealed partial class MainWindow : Window
         EditNotes(e.Offset, e.Offset)?.PutTheCaretAt(y ?? 0);
     }
 
+    /// The notes formatted, with the last block a prompt or an agent added at the top.
+    internal async Task ShowLastAddedNotesAsync()
+    {
+        if (Vm?.Selected is not { } rec) return;
+        if (rec.EditingNotes) await rec.SaveNotesCommand.ExecuteAsync(null);
+        rec.EditingNotes = false;
+        // once laid out: the notes may have been in the other tab
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (this.FindDescendant<MarkdownView>("NotesView") is not { Parent: ScrollViewer scroll, LastAdded: { } added } view) return;
+            if (Avalonia.VisualExtensions.TranslatePoint(added, default, view) is { } at) scroll.Offset = new Avalonia.Vector(0, at.Y);
+        }, DispatcherPriority.Background);
+    }
+
     /// The formatting bar over the notes as they are read acts on what is selected there, or at their end.
     void OnNotesEditRequested(object? sender, EventArgs e)
     {

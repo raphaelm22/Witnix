@@ -106,6 +106,9 @@ public sealed class MarkdownView : StackPanel
 
     readonly Dictionary<SelectableTextBlock, List<Piece>> pieces = [];
 
+    /// Where the last block an agent added starts.
+    public Control? LastAdded { get; private set; }
+
     /// The text blocks in reading order: what a selection runs through.
     readonly List<SelectableTextBlock> texts = [];
 
@@ -144,6 +147,7 @@ public sealed class MarkdownView : StackPanel
     void Render()
     {
         Children.Clear();
+        LastAdded = null;
         pieces.Clear();
         texts.Clear();
         anchor = caret = null;
@@ -334,6 +338,7 @@ public sealed class MarkdownView : StackPanel
     Control AgentTitle(string title, ParagraphBlock p)
     {
         var panel = new StackPanel { Spacing = 6, Margin = new Thickness(0, 6, 0, 0) };
+        LastAdded = panel;
         panel.Children.Add(Rule());
         var heading = Themed(new SelectableTextBlock { Text = title, FontSize = 11.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }, "TextMuted");
         Register(heading, [new Piece(0, title.Length, p.Span.Start, p.Inline!.FirstChild!.Span.End + 1, false, title)]);

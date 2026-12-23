@@ -91,8 +91,6 @@ sealed class HostService : IHostApi, IDisposable
         Run(() => core.RunPrompt(recordingDirectory, prompt));
     public Task CancelPromptAsync(string recordingDirectory, CancellationToken ct = default) => Run(() => core.CancelPrompt(recordingDirectory));
     public Task DismissPromptAskAsync(string recordingDirectory, CancellationToken ct = default) => Run(() => core.DismissPromptAsk(recordingDirectory));
-    public Task<PromptResult> TestPromptAsync(Core.Ai.AiPrompt prompt, string toolId, CancellationToken ct = default) =>
-        core.TestPromptAsync(prompt, toolId, ct);
 
     public Task<long> GetMeetingWindowAsync(CancellationToken ct = default) =>
         Task.Run(() => (long)Native.MeetingWindows.FindMeetingWindow(), ct);

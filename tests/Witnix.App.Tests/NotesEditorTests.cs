@@ -258,6 +258,29 @@ public class NotesEditorTests : IDisposable
         o.Window.Close();
     });
 
+    /// "See in the notes", of a prompt that ended while they were being written.
+    [Fact]
+    public Task Seeing_what_was_added_saves_what_is_being_written() => Ui(async () =>
+    {
+        const string block = "\n\n── Ata · Claude Code · 2026-12-08 11:40 ──\nTudo certo.";
+        var o = await OpenAsync("um dois");
+        o.Write("um", after: true);
+        o.Type(" e meio");
+        File.WriteAllText(o.Folder.PathOf(RecordingFolder.NotesFile), "um dois" + block);
+        o.Rec.Reload();
+        Run();
+
+        await o.Window.ShowLastAddedNotesAsync();
+        Run();
+
+        Assert.False(o.Rec.EditingNotes);
+        Assert.Equal(["um e meio dois" + block], o.Saved);
+        var read = o.View;
+        Assert.True(read.IsEffectivelyVisible);
+        Assert.NotNull(read.LastAdded);
+        o.Window.Close();
+    });
+
     [Fact]
     public Task Undoing_never_brings_the_notes_of_another_recording() => Ui(async () =>
     {
