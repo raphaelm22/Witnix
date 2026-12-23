@@ -1067,6 +1067,10 @@
 
                 <v:RecordingHeaderView />
 
+                <!-- where the player was, once the audio was deleted -->
+                <TextBlock Grid.Row="1" Text="{Binding AudioDeletedText}" Classes="muted" Margin="0,8,0,0"
+                           IsVisible="{Binding AudioDeletedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
                 <!-- player: the whole recording, from any point, faster or slower -->
                 <Border Grid.Row="1" Classes="panel" Margin="0,8,0,0" Padding="8,6" DataContext="{Binding Player}" x:DataType="vm:PlayerViewModel"
                         IsVisible="{Binding HasAudio}">
@@ -1410,6 +1414,10 @@
                               <Button x:Name="NotesInsertTime" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
                                       Click="OnInsertTime" ToolTip.Tip="{l:T notes.insert_time.tip}">
                                 <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
+                              </Button>
+                              <Button x:Name="NotesCopy" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
+                                      Click="OnCopyNotes" IsEnabled="{Binding HasNotes}" ToolTip.Tip="{l:T notes.copy_formatted.tip}">
+                                <v:IconView Data="{StaticResource Icon.copy}" Width="14" Height="14" />
                               </Button>
                               <!-- the two views, formatted or the text: shown once there are notes -->
                               <Border Classes="divider" IsVisible="{Binding HasNotes}" />

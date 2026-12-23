@@ -162,6 +162,25 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.Contains("tags: Produto, 1-on-1", Text(await Call("get_recording", new() { ["recording_id"] = planning.Id })));
     }
 
+    [Fact]
+    public async Task A_meeting_whose_audio_was_deleted_is_still_served_with_its_text_and_notes()
+    {
+        var rec = Recording(new DateTime(2026, 10, 20, 9, 0, 0), "Planejamento", (0, "SPEAKER_00", "o orçamento fecha na sexta"));
+        File.WriteAllText(rec.PathOf(RecordingFolder.NotesFile), "trazer números");
+        // as the Host leaves it: the metadata still names tracks that are gone
+        var meta = rec.ReadMetadata()!;
+        meta.Stop(meta.StoppedAt!.Value, 5, new Dictionary<string, string> { ["combined"] = rec.PathOf("combined_audio.wav") });
+        meta.AudioDeletedAt = new DateTime(2026, 12, 22);
+        rec.WriteMetadata(meta);
+        await ConnectAsync();
+
+        Assert.Contains("Planejamento", Text(await Call("list_recordings", [])));
+        Assert.Contains("orçamento", Text(await Call("search_recordings", new() { ["query"] = "orçamento" })));
+        Assert.Contains("o orçamento fecha na sexta", Text(await Call("get_transcript", new() { ["recording_id"] = rec.Id })));
+        Assert.Contains("trazer números", Text(await Call("get_transcript", new() { ["recording_id"] = rec.Id })));
+        Assert.Contains(rec.Directory, Text(await Call("get_recording", new() { ["recording_id"] = rec.Id })));
+    }
+
     static void Put(RecordingFolder rec, System.Text.Json.Nodes.JsonNode folder)
     {
         var meta = rec.ReadMetadata()!;

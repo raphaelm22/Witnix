@@ -68,7 +68,7 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 
 **Reviewing meetings**
 - A player for the whole recording: the waveform to click anywhere in, 15 s back and forward, 1x to 2x without the voices going higher, and the line being heard highlighted. Any line plays from there.
-- Transcript editing, find and replace, undo; a filter for words or one person's turns; notes beside the conversation; export to TXT.
+- Transcript editing, find and replace, undo; a filter for words or one person's turns; notes beside the conversation; copy the notes, formatted and with a header, to paste into Teams, Outlook, Word or a Markdown editor; export to TXT.
 - Your own tags on recordings, to list one kind of meeting from the sidebar (and from the MCP server).
 - Times written in the notes (mm:ss) become buttons that play the meeting from there.
 - Search across recordings (Ctrl+K), by text or by meaning, in titles, speech, notes and tags, grouped by meeting.

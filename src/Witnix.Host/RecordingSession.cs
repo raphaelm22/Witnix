@@ -89,6 +89,7 @@ sealed class RecordingSession : IAsyncDisposable
             folder = new RecordingFolder(continued);
             metadata = folder.LoadMetadata() ?? throw new InvalidOperationException("The recording to continue has no metadata.");
             if (metadata.IsOpen) throw new InvalidOperationException("The recording to continue is still being recorded.");
+            if (folder.AudioDeleted(retry: true)) throw new InvalidOperationException("The recording's audio was deleted: restore it from the Recycle Bin to continue it.");
             if (!folder.CanBeContinued(retry: true)) throw new InvalidOperationException("Only a recording with WAV audio can be continued.");
             WavJoiner.DeleteLeftovers(folder.Directory);
             partDir = PartDirectory(folder, metadata.Parts.Count + 1);

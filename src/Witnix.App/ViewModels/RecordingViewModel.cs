@@ -155,6 +155,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     [ObservableProperty] public partial string Details { get; set; } = "";
     [ObservableProperty] public partial bool HasTranscript { get; set; }
     [ObservableProperty] public partial bool IsOpen { get; set; }
+    [ObservableProperty] public partial string AudioDeletedText { get; set; } = "";
     [ObservableProperty] public partial string EmptyMessage { get; set; } = "";
     [ObservableProperty] public partial SegmentViewModel? Playing { get; set; }
     [ObservableProperty] public partial string Notes { get; set; } = "";
@@ -299,8 +300,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// Tags used on any recording, for the "+ tag" box to suggest.
     public IReadOnlyList<string> KnownTags => knownTags();
 
+    // with only some tracks of deleted audio left, they are not played as the meeting
     string? AudioOf(RecordingMetadata? meta) =>
-        meta?.IsOpen == true ? null : Folder.AudioPath("combined") ?? Folder.AudioPath("mic") ?? Folder.AudioPath("system");
+        meta?.IsOpen == true || (meta?.AudioDeletedAt is not null && Folder.AudioDeleted()) ? null : Folder.AudioPath("combined") ?? Folder.AudioPath("mic") ?? Folder.AudioPath("system");
 
     PlayerViewModel NewPlayer(RecordingMetadata? meta)
     {
@@ -350,11 +352,16 @@ public sealed partial class RecordingViewModel : ObservableObject
         DefaultName = MeetingName ?? RecordingItem.DefaultTitle(started);
         IsOpen = meta?.IsOpen == true;
         // being recorded when opened, or continued since: now there is (more) audio to play
-        if (AudioOf(meta) is { } audio && (audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten))
+        // or it was deleted, and the player goes
+        var audio = AudioOf(meta);
+        if (audio is not null ? audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten
+            : Player.AudioPath is { } gone && (meta?.AudioDeletedAt is not null || !File.Exists(gone)))
         {
             Player.Detach();
             Player = NewPlayer(meta);
         }
+        AudioDeletedText = audio is null && meta is { IsOpen: false, AudioDeletedAt: { } deleted }
+            ? Tr.Format("player.audio_deleted", deleted.ToString("d", Tr.Culture)) : "";
         Parts = meta?.Parts ?? [];
         PartPending = meta is { IsContinuing: true } or { TranscribeFrom: not null };
         if (metaRead) CanBeContinued = Folder.CanBeContinued();
@@ -827,6 +834,20 @@ public sealed partial class RecordingViewModel : ObservableObject
     }
 
     string ReplaceIn(string text) => text.Replace(FindText, ReplaceText, StringComparison.CurrentCultureIgnoreCase);
+
+    /// The notes as "Copy notes" puts them elsewhere: under the meeting's title, when it started,
+    /// how long its audio is and who spoke.
+    public NotesCopy CopyNotes()
+    {
+        var when = started.ToString(Tr.Get("recording.date_format"), Tr.Culture);
+        if (!IsOpen && meta?.Duration is { } seconds) when += " · " + RecordingItem.FormatDuration(seconds);
+        List<string> header = [when];
+        var (names, unnamed) = NotesExport.Participants(Speakers.Where(s => s.CanBeNamed).Select(s => s.Name));
+        if (names.Count > 0)
+            header.Add(Tr.Format("notes.participants", string.Join(", ", names))
+                       + (unnamed > 0 ? " " + Tr.Plural("notes.unidentified", unnamed) : ""));
+        return NotesExport.Create(Name.Trim().Length > 0 ? Name.Trim() : DefaultName, header, Notes);
+    }
 
     /// The transcript as the Python app exports TXT: "[start -> end] [speaker] text".
     public string ExportText() => Folder.ReadTranscript() is { } t ? t.ToText(Folder.ReadSpeakerNames()) : "";

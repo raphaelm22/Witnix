@@ -144,6 +144,7 @@ sealed partial class HostCore
             if (session is not null) throw new InvalidOperationException("Already recording.");
             if (request.ContinueDirectory is { } continued && IsProcessing(continued))
                 throw new InvalidOperationException("The recording is being transcribed: it can be continued when that ends.");
+            if (request.ContinueDirectory is { } marked) RefuseWhileAudioGoes(marked);
             Directory.CreateDirectory(Settings.Output.Directory);
             try
             {
@@ -496,6 +497,8 @@ sealed partial class HostCore
         var rec = new RecordingFolder(dir);
         var (computed, speaker) = SelfSpeaker.Read(rec, retry: true);
         if (computed) return speaker;
+        // "me" is told apart by comparing the two sides; nothing is saved, as they may come back
+        if (rec.AudioPath("mic", retry: true) is null || rec.AudioPath("system", retry: true) is null) return null;
         if (Worker is null || rec.ReadTranscript(retry: true) is not { } transcript) return null;
         if (string.Equals(State.CurrentJob?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase)) return null; // its job will save it
         var segs = transcript.Segments;
@@ -541,7 +544,14 @@ sealed partial class HostCore
 
     public void Enqueue(string dir)
     {
-        Queue.Enqueue(dir);
+        lock (deletingAudio)
+        {
+            RefuseWhileAudioGoes(dir);
+            // it would replace the transcript of the whole meeting with that of what is left
+            if (new RecordingFolder(dir).AudioDeleted(retry: true))
+                throw new InvalidOperationException("The recording's audio was deleted: restore it from the Recycle Bin to transcribe it again.");
+            Queue.Enqueue(dir);
+        }
         Update(s => s);
     }
 
@@ -947,9 +957,10 @@ sealed partial class HostCore
     public DeleteResult Delete(IReadOnlyList<string> dirs)
     {
         var ask = new List<string>();
+        long going = 0; // past the bin's quota together, Windows would purge without a word
         var result = DeleteEach(dirs, dir =>
         {
-            if (Directory.Exists(dir) && !RecycleBin.CanRecycle(dir)) { ask.Add(dir); return; }
+            if (Directory.Exists(dir) && !RecycleBin.CanRecycle([dir], ref going)) { ask.Add(dir); return; }
             var gone = !Directory.Exists(dir);
             if (gone) Queue.Complete(dir);
             else WithJobStopped(dir, () => gone = Retrying(() => RecordingStore.Exclusive(() => RecycleBin.Recycle(dir))));
@@ -965,7 +976,7 @@ sealed partial class HostCore
         // nothing goes while something holds a file: the recording stays whole
         WithJobStopped(dir, () =>
         {
-            if (Directory.Exists(dir)) Retrying(() => EnsureNotHeld(dir));
+            if (Directory.Exists(dir)) Retrying(() => EnsureNotHeld(Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)));
             DeleteFolder(dir);
             return true;
         });
@@ -1034,9 +1045,9 @@ sealed partial class HostCore
         }
     }
 
-    static bool EnsureNotHeld(string dir)
+    static bool EnsureNotHeld(IEnumerable<string> files)
     {
-        foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        foreach (var file in files)
             new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None).Dispose();
         return true;
     }

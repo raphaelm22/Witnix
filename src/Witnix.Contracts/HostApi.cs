@@ -145,6 +145,14 @@ public partial interface IHostApi
     /// Deletes for good. Only after the user said yes to exactly that.
     Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
 
+    /// Sends only the mic, system and combined tracks of each recording to the Recycle Bin: the
+    /// transcript, notes, screenshots and names stay. As DeleteRecordingsAsync, one that cannot go
+    /// there is left as it is and returned in NeedsConfirmation. Refused while its audio is needed.
+    Task<DeleteResult> DeleteAudioAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
+
+    /// Deletes the audio for good. Only after the user said yes to exactly that.
+    Task<DeleteResult> DeleteAudioPermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
+
     Task<AppSettings> GetSettingsAsync(CancellationToken ct = default);
 
     Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default);

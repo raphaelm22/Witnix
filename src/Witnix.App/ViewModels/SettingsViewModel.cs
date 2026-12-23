@@ -23,6 +23,13 @@ public interface ISettingsStore
     Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync();
     Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync();
     Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct);
+
+    /// Every recording with what it takes on disk.
+    Task<IReadOnlyList<StorageRecording>> ListStorageAsync();
+
+    /// Deletes the recordings, or only their audio: to the Recycle Bin, or for good once the
+    /// user said so to what cannot go there.
+    Task<DeleteResult> DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood);
 }
 
 /// The settings window, like VS Code's: categories on the left, a search on top, and every change
@@ -80,7 +87,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// The left column. Keys match the pages' tags in the window.
     public IReadOnlyList<SettingsCategory> Categories { get; } =
     [
-        new("appearance", "appearance"), new("recordings", "mic"), new("transcription", "transcribe"), new("speakers", "speakers"),
+        new("appearance", "appearance"), new("recordings", "mic"), new("storage", "folder"), new("transcription", "transcribe"), new("speakers", "speakers"),
         new("voices", "voice-profile"), new("ai", "ai"), new("system", "system"),
     ];
 
@@ -122,7 +129,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [
         nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
-        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
+        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray), nameof(HideFromCapture),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
         nameof(NameFromMeeting),
     ];
@@ -221,11 +228,47 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    // --- leaving Witnix out of screen sharing and captures ---
+
+    /// Null where there is no way to do it (macOS): the box is not shown.
+    public ICaptureExclusion? CaptureExclusion
+    {
+        get => captureExclusion;
+        init
+        {
+            captureExclusion = value;
+            loading = true; // what was saved, not a change of it
+            HideFromCapture = value?.IsSupported == true && original.Ui.HideFromCapture;
+            loading = false;
+            // on already: asked again, to know whether the system does it
+            if (HideFromCapture) CaptureExclusionFailed = !value!.Set(true);
+        }
+    }
+
+    readonly ICaptureExclusion? captureExclusion;
+
+    public bool CanHideFromCapture => captureExclusion is not null;
+
+    /// False on an older Windows: the box is disabled and says why.
+    public bool HideFromCaptureSupported => captureExclusion?.IsSupported == true;
+
+    [ObservableProperty] public partial bool HideFromCapture { get; set; }
+
+    /// The system did not do it: Witnix may still be seen.
+    [ObservableProperty] public partial bool CaptureExclusionFailed { get; set; }
+
+    // at once, as the theme
+    partial void OnHideFromCaptureChanged(bool value)
+    {
+        if (!loading) CaptureExclusionFailed = captureExclusion?.Set(value) == false;
+    }
+
     /// AI tools that can read the recordings (MCP).
     public McpIntegrationViewModel Mcp { get; }
 
     /// The prompt run after a meeting.
     public AiSettingsViewModel Ai { get; }
+    public StorageViewModel Storage { get; }
 
     public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null,
         IReadOnlyList<string>? screens = null)
@@ -235,6 +278,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotScreens = [new(Tr.Get("settings.screenshot.window"), UiSettings.ScreenshotWindow), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
         original = settings;
         this.store = store;
+        Storage = new StorageViewModel(store);
         Mcp = mcp ?? McpIntegrationViewModel.ForCurrentUser();
         VersionText = version is null ? Tr.Get("settings.version.dev") : Tr.Format("settings.version", version);
         Category = Categories[0];
@@ -364,6 +408,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.General.NameFromMeeting = NameFromMeeting;
         s.General.CloseToTray = CloseToTray;
         Ai.Apply(s.Ai);
+        if (HideFromCaptureSupported) s.Ui.HideFromCapture = HideFromCapture;
         return s;
     }
 
@@ -455,6 +500,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             case "ai":
                 await Ai.LoadToolsAsync();
+                break;
+            case "storage":
+                await Storage.LoadAsync();
                 break;
             case "speakers" when HasToken && !tokenAsked:
                 tokenAsked = true;

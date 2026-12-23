@@ -180,12 +180,29 @@
                 <TextBlock Classes="hint" Text="{l:T settings.close_to_tray.hint}" />
               </StackPanel>
             </Border>
-            <Border Classes="setting" IsVisible="{Binding CanStartAtLogin}">
+            <Border Classes="setting" Classes.unavailable="{Binding !CanHideFromCapture}">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.hide_from_capture.title}" />
+                <CheckBox Name="HideFromCaptureBox" IsChecked="{Binding HideFromCapture}" IsEnabled="{Binding HideFromCaptureSupported}" Content="{l:T settings.hide_from_capture}" />
+                <TextBlock Classes="hint" Text="{l:T settings.hide_from_capture.hint}" />
+                <TextBlock Classes="hint" Text="{l:T settings.hide_from_capture.unsupported}" IsVisible="{Binding !HideFromCaptureSupported}" />
+                <TextBlock Classes="hint" Text="{l:T settings.hide_from_capture.failed}" Foreground="{DynamicResource Caution}" IsVisible="{Binding CaptureExclusionFailed}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting" Classes.unavailable="{Binding !CanStartAtLogin}">
               <StackPanel>
                 <TextBlock Classes="name" Text="{l:T settings.start_at_login.title}" />
                 <CheckBox IsChecked="{Binding StartsAtLogin}" Content="{l:T settings.start_at_login}" />
                 <TextBlock Classes="hint" Text="{l:T settings.start_at_login.hint}" />
               </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- storage -->
+          <StackPanel Classes="page" Tag="storage">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.storage}" />
+            <Border Classes="setting" Tag="disk space audio delete disco espaço áudio apagar">
+              <v:StorageView DataContext="{Binding Storage}" />
             </Border>
           </StackPanel>
 

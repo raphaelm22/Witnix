@@ -135,6 +135,12 @@ sealed class HostService : IHostApi, IDisposable
     public Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
         Task.Run(() => core.DeletePermanently(recordingDirectories), ct);
 
+    public Task<DeleteResult> DeleteAudioAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
+        Task.Run(() => core.DeleteAudio(recordingDirectories), ct);
+
+    public Task<DeleteResult> DeleteAudioPermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
+        Task.Run(() => core.DeleteAudioPermanently(recordingDirectories), ct);
+
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(core.Settings);
     public Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default) => Run(() => core.SaveSettings(settings));
     public Task<bool> HasHuggingFaceTokenAsync(CancellationToken ct = default) => Task.FromResult(core.HuggingFaceToken is not null);

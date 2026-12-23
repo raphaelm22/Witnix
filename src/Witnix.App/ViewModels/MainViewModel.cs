@@ -1029,6 +1029,12 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
                 return found.Any(d => !listed.Contains(d)) || listed.Any(d => !Directory.Exists(d));
             });
             if (changed) await ReloadRecordingsAsync();
+            // the folders are the same when only the audio came back
+            if (Selected is { AudioDeletedText.Length: > 0 } open && !open.Folder.AudioDeleted())
+            {
+                open.Reload();
+                UpdateCanContinue();
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a drive that went away
     }
@@ -1043,16 +1049,21 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     public Task DeletePermanentlyAsync(IReadOnlyList<RecordingItem> items) => RunDeleteAsync(items, host.DeletePermanentlyAsync);
 
-    async Task<DeleteResult?> RunDeleteAsync(IReadOnlyList<RecordingItem> items,
-        Func<IReadOnlyList<string>, CancellationToken, Task<DeleteResult>> delete)
+    /// The player keeps the audio file open; Windows will not delete a file in use. The open
+    /// recording is left as it is when it is not one of these.
+    void LetGoOf(IEnumerable<string> directories)
     {
-        // the player keeps the audio file open; Windows will not delete a folder with a file in use.
-        // The open recording is left as it is when it is not one of these
-        if (Selected is { } open && items.Any(i => string.Equals(i.Directory, open.Folder.Directory, StringComparison.OrdinalIgnoreCase)))
+        if (Selected is { } open && directories.Contains(open.Folder.Directory, StringComparer.OrdinalIgnoreCase))
         {
             open.Detach();
             player?.Release();
         }
+    }
+
+    async Task<DeleteResult?> RunDeleteAsync(IReadOnlyList<RecordingItem> items,
+        Func<IReadOnlyList<string>, CancellationToken, Task<DeleteResult>> delete)
+    {
+        LetGoOf(items.Select(i => i.Directory));
         try
         {
             var result = await delete(items.Select(i => i.Directory).ToList(), default);
@@ -1063,6 +1074,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             Error = Tr.Format("error.delete", e.Message);
             return null;
+        }
+        finally
+        {
+            Selected?.Player.Attach(); // a recording that stayed plays as before
         }
     }
 
@@ -1130,6 +1145,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
+    public void NotesCopied() => Notify(Tr.Get("notes.copied"));
+
     [RelayCommand]
     async Task UndoMoveAsync()
     {
@@ -1173,7 +1190,20 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [RelayCommand]
     async Task ReprocessAsync()
     {
-        if (SelectedItem is { } item) await host.EnqueueAsync(item.Directory);
+        if (SelectedItem is not { } item) return;
+        if (new RecordingFolder(item.Directory).AudioDeleted())
+        {
+            Error = Tr.Get("error.audio_deleted");
+            return;
+        }
+        try
+        {
+            await host.EnqueueAsync(item.Directory);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Error = e.Message; // the Host refuses while the audio is being deleted
+        }
     }
 
     [RelayCommand]
@@ -1186,6 +1216,37 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     AppSettings ISettingsStore.Current => settings;
 
+    async Task<IReadOnlyList<StorageRecording>> ISettingsStore.ListStorageAsync()
+    {
+        var state = await host.GetStateAsync();
+        var busy = state.QueuedJobs.Append(state.RecordingDirectory).Append(state.CurrentJob?.RecordingDirectory)
+            .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var root = settings.Output.Directory;
+        var uses = await Task.Run(() => RecordingStorage.Scan(root));
+        var titles = Recordings.ToDictionary(r => r.Directory, r => r.Title, StringComparer.OrdinalIgnoreCase);
+        return uses.Select(u => new StorageRecording(u, titles.GetValueOrDefault(u.Directory) ?? RecordingItem.DefaultTitle(u.Started),
+            busy.Contains(u.Directory))).ToList();
+    }
+
+    async Task<DeleteResult> ISettingsStore.DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood)
+    {
+        LetGoOf(directories);
+        try
+        {
+            return await ((audioOnly, forGood) switch
+            {
+                (true, false) => host.DeleteAudioAsync(directories),
+                (true, true) => host.DeleteAudioPermanentlyAsync(directories),
+                (false, false) => host.DeleteRecordingsAsync(directories),
+                _ => host.DeletePermanentlyAsync(directories),
+            });
+        }
+        finally
+        {
+            Selected?.Player.Attach(); // audio that stayed plays as before
+        }
+    }
+
     Task ISettingsStore.SaveAsync(AppSettings updated) => SaveSettingsAsync(updated);
     Task ISettingsStore.SaveTokenAsync(string? token) => host.SetHuggingFaceTokenAsync(token);
     Task<TokenCheck> ISettingsStore.CheckTokenAsync(string? token) => host.CheckHuggingFaceTokenAsync(token);
@@ -1195,7 +1256,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (!await TrySaveSettingsAsync(updated)) return;
         var folderChanged = updated.Output.Directory != settings.Output.Directory;
         settings = updated;
-        ApplyLook(updated);
+        // not ApplyLook: captures follow the box as it is ticked, and this save may be older than it
+        ApplyThemeAndLanguage(updated);
         if (folderChanged) await ReloadRecordingsAsync();
     }
 
@@ -1214,8 +1276,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    /// Theme and language from the settings.
+    /// Theme, language and what captures see, from the settings as read.
     public static void ApplyLook(AppSettings s)
+    {
+        Program.CaptureExclusion?.Set(s.Ui.HideFromCapture);
+        ApplyThemeAndLanguage(s);
+    }
+
+    static void ApplyThemeAndLanguage(AppSettings s)
     {
         Themes.Apply(s.Ui.Theme);
         if (!string.Equals(Tr.Instance.Language, ResolvedLanguage(s.Ui.Language), StringComparison.OrdinalIgnoreCase)) Tr.Instance.Use(s.Ui.Language);

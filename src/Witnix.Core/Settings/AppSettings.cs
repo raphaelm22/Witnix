@@ -172,6 +172,9 @@ public sealed class UiSettings
     /// stable release that follows a beta is newer than it, so a beta install moves on by itself.
     public bool BetaUpdates { get; set; }
 
+    /// Leave Witnix out of screen sharing and captures, the user's own screenshots included.
+    public bool HideFromCapture { get; set; }
+
     /// The first-run guide was finished or skipped (it does not open again by itself).
     public bool SetupDone { get; set; }
 

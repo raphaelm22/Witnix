@@ -32,7 +32,7 @@ public sealed class RecycleBinTests : IDisposable
     internal sealed class FakeBin(string into) : IRecycleBin
     {
         public readonly HashSet<string> Unfit = [], Refused = [], Failing = [];
-        public bool CanRecycle(string dir) => !Unfit.Contains(dir);
+        public bool CanRecycle(IReadOnlyList<string> paths, ref long batch) => !paths.Any(Unfit.Contains);
         public bool Recycle(string dir)
         {
             if (Failing.Contains(dir)) throw new IOException("in use");
