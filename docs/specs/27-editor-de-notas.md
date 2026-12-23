@@ -91,10 +91,12 @@ Provado em 2026-12-23, num app de teste em NativeAOT (Windows, Avalonia 12.2.2, 
 - Listas, tarefas, títulos, citação, linha e link são aplicados por `NotesFormat`, sobre o texto. O Mavalonia lançava exceção ao mudar listas dentro de listas; dele ficam negrito, itálico, riscado e código.
 - O estado dos botões vem de `RenderedEditor.Has`, que é interno: lido com `UnsafeAccessor`. Conferir ao trocar o pacote.
 - Durante a edição um clique simples no link ou na hora já abre ou toca, como na leitura.
-- Diferenças visíveis entre ler e editar, por serem dois componentes: entrelinha um pouco menor ao editar, e marcador ao lado da caixinha da tarefa. Somem na etapa 2.
+- Ler e editar são dois componentes, e na primeira versão o texto mudava ao clicar: linhas mais juntas, negrito mais grosso, listas mais para a direita e, em notas longas, mais de 100 px de diferença no fim do texto. Agora `MarkdownView` desenha com as medidas do Mavalonia (as constantes no início da classe), que não tem opção de entrelinha. `The_text_stays_where_it_is_when_the_editor_opens` compara a posição de cada palavra nas duas telas: rodar ao trocar o pacote.
+- Continuam diferentes, até a etapa 2: imagens (só na leitura), o marcador ao lado da caixinha da tarefa (só na edição) e o título do que um agente acrescentou, que na leitura é menor mas ocupa o mesmo espaço.
 - O `Witnix.exe` foi de 39 MB para 54 MB. Sem aviso IL novo.
 - Conferido em 2026-12-23 no exe NativeAOT, em perfil isolado: a barra abre o editor, cria a tarefa e o arquivo é salvo ao fechar, com o resto igual byte a byte. A variante de Mac compila.
 - Falta conferir à mão: tecla morta, emoji, colar do Word e do Teams, Narrador, e tudo no macOS.
 
 ## Decisions log
+- 2026-12-23: a edição parecia mudar a fonte. Decisão do usuário: corrigir com a versão disponível do Mavalonia, sem mudar o nosso fork. A leitura passou a ter as medidas da edição, com as linhas mais juntas que antes.
 - 2026-12-23: o usuário decidiu não esperar o autor do Mavalonia. Pacote do nosso fork, com tarefas, e a leitura atual mantida até haver imagens no editor.
