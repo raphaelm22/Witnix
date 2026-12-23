@@ -848,21 +848,35 @@ public sealed partial class MainWindow : Window
     }
 
     /// Two versions of the same notes: HTML, pasted formatted (Teams, Word), and Markdown for
-    /// where only text goes. Each system names the HTML its own way, and takes it as UTF-8 bytes.
-    async void OnCopyNotes(object? sender, RoutedEventArgs e)
+    /// where only text goes.
+    async void OnCopyNotes(object? sender, RoutedEventArgs e) => await CopyNotesAsync(c => c.Markdown, formatted: true);
+
+    async void OnCopyNotesText(object? sender, RoutedEventArgs e) => await CopyNotesAsync(c => c.Text);
+
+    async void OnCopyNotesMarkdown(object? sender, RoutedEventArgs e) => await CopyNotesAsync(c => c.Markdown);
+
+    /// The tests put here one that fails.
+    internal IClipboard? NotesClipboard { get; set; }
+
+    /// Only the text goes when not `formatted`: with the HTML there, Word and Teams would take it.
+    /// Each system names the HTML its own way, and takes it as UTF-8 bytes.
+    async Task CopyNotesAsync(Func<NotesCopy, string> text, bool formatted = false)
     {
-        if (Vm is not { Selected: { } rec } vm || Clipboard is not { } clipboard) return;
-        var copy = rec.CopyNotes();
-        var item = new DataTransferItem();
-        item.Set(DataFormat.Text, copy.Markdown.ReplaceLineEndings());
-        if (OperatingSystem.IsWindows()) item.Set(DataFormat.CreateBytesPlatformFormat("HTML Format"), NotesExport.WindowsHtml(copy.Html));
-        else item.Set(DataFormat.CreateBytesPlatformFormat("public.html"), NotesExport.HtmlDocument(copy.Html));
-        var data = new DataTransfer();
-        data.Add(item);
+        if (Vm is not { Selected: { } rec } vm || (NotesClipboard ?? Clipboard) is not { } clipboard) return;
         // an async void handler: an exception here would end the app, and the clipboard fails in
         // more than one way (another program holding it, access denied)
         try
         {
+            var copy = rec.CopyNotes();
+            var item = new DataTransferItem();
+            item.Set(DataFormat.Text, text(copy).ReplaceLineEndings());
+            if (formatted)
+            {
+                if (OperatingSystem.IsWindows()) item.Set(DataFormat.CreateBytesPlatformFormat("HTML Format"), NotesExport.WindowsHtml(copy.Html));
+                else item.Set(DataFormat.CreateBytesPlatformFormat("public.html"), NotesExport.HtmlDocument(copy.Html));
+            }
+            var data = new DataTransfer();
+            data.Add(item);
             await clipboard.SetDataAsync(data);
         }
         catch (Exception ex)

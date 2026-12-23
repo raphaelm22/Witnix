@@ -1,4 +1,7 @@
+using System.Reflection;
 using System.Text;
+using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -10,6 +13,7 @@ using Witnix.App.Localization;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
 
 namespace Witnix.App.Tests;
 
@@ -126,4 +130,157 @@ public class NotesCopyTests : IDisposable
         Assert.True(CopyButton(window).IsEffectivelyEnabled);
         window.Close();
     });
+
+    const string Written = "## Ações\n- [ ] **um**\n- [x] dois";
+
+    static Button MoreButton(Window window) => window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "NotesCopyMore");
+
+    static async Task<(string Text, bool Html)> ClipboardAsync(MainWindow window)
+    {
+        var data = await window.Clipboard!.TryGetDataAsync();
+        var html = await data!.TryGetValueAsync(DataFormat.CreateBytesPlatformFormat(OperatingSystem.IsWindows() ? "HTML Format" : "public.html"));
+        return ((await data!.TryGetValueAsync(DataFormat.Text))!.ReplaceLineEndings("\n"), html is not null);
+    }
+
+    [Theory]
+    [InlineData(0, true, "# Retro da Sprint\n\nsexta-feira, 23 de outubro de 2026 · 10:00 · 30 min\n\n## Ações\n- [ ] **um**\n- [x] dois\n")]
+    [InlineData(1, false, "Retro da Sprint\nsexta-feira, 23 de outubro de 2026 · 10:00 · 30 min\n\nAções\n☐ um\n☑ dois\n")]
+    [InlineData(2, false, "# Retro da Sprint\n\nsexta-feira, 23 de outubro de 2026 · 10:00 · 30 min\n\n## Ações\n- [ ] **um**\n- [x] dois\n")]
+    public Task The_arrow_copies_formatted_without_formatting_or_as_markdown(int option, bool html, string expected) => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync(Written);
+        var items = ((MenuFlyout)MoreButton(window).Flyout!).Items.OfType<MenuItem>().ToList();
+        Assert.Equal(3, items.Count);
+
+        items[option].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Settle();
+
+        Assert.Equal((expected, html), await ClipboardAsync(window));
+        Assert.Equal("Notas copiadas", vm.MoveNotice);
+        window.Close();
+    });
+
+    [Fact]
+    public Task The_arrow_opens_and_chooses_with_the_keyboard() => Ui(async () =>
+    {
+        var (window, _) = await OpenAsync(Written);
+        var more = MoreButton(window);
+        Assert.True(more.Focus(NavigationMethod.Tab));
+
+        Press(window, PhysicalKey.Enter);
+        Assert.True(more.Flyout!.IsOpen);
+        var items = ((MenuFlyout)more.Flyout).Items.OfType<MenuItem>().ToList();
+        Assert.Equal([true, false, false], items.Select(i => i.IsSelected)); // opens on the first
+        Press(window, PhysicalKey.ArrowDown);
+        Assert.Equal([false, true, false], items.Select(i => i.IsSelected));
+        Press(window, PhysicalKey.Enter);
+
+        Assert.False(more.Flyout.IsOpen);
+        Assert.True(more.IsFocused); // back where it was
+        var (text, html) = await ClipboardAsync(window);
+        Assert.StartsWith("Retro da Sprint\n", text);
+        Assert.False(html);
+        window.Close();
+
+        // to whichever window has the focus: the menu may be one of its own
+        static void Press(MainWindow window, PhysicalKey key)
+        {
+            var target = TopLevel.GetTopLevel((Visual?)window.FocusManager?.GetFocusedElement()) ?? window;
+            target.KeyPressQwerty(key, RawInputModifiers.None);
+            target.KeyReleaseQwerty(key, RawInputModifiers.None);
+            Settle();
+        }
+    });
+
+    [Fact]
+    public Task The_arrow_is_off_while_there_are_no_notes() => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync("");
+        Assert.False(MoreButton(window).IsEffectivelyEnabled);
+
+        vm.Selected!.Notes = "algo";
+        Settle();
+        Assert.True(MoreButton(window).IsEffectivelyEnabled);
+        window.Close();
+    });
+
+    /// The arrow made the toolbar wider: at the notes' own width the title is whole, at the least
+    /// one every button is still inside the panel.
+    [Theory]
+    [InlineData("pt-BR")]
+    [InlineData("en")]
+    public Task The_title_and_the_toolbar_fit_in_a_narrow_panel(string language) => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync(Written, language: language);
+        var title = window.FindDescendant<TextBlock>("NotesTitle")!;
+        var expand = window.FindDescendant<Button>("NotesExpand")!;
+        var panel = expand.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("panel"));
+
+        foreach (var saved in new[] { true, false })
+        {
+            if (!saved) vm.Selected!.Notes += "x";
+            Assert.Equal(saved, vm.Selected!.NotesSaved);
+            foreach (var width in new[] { UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth, 383, 384, 460 })
+            {
+                vm.Selected!.NotesPanelWidth = width;
+                Settle();
+                Assert.True(expand.TranslatePoint(new Point(expand.Bounds.Width, 0), panel)!.Value.X <= width, $"{width}: the last button is outside");
+                if (width == UiSettings.MinNotesWidth) continue;
+                var whole = new TextBlock { Text = title.Text, FontSize = title.FontSize, FontWeight = title.FontWeight, FontFamily = title.FontFamily, LetterSpacing = title.LetterSpacing };
+                whole.Measure(Size.Infinity);
+                Assert.True(title.Bounds.Width >= whole.DesiredSize.Width, $"{width}: the title has {title.Bounds.Width} of {whole.DesiredSize.Width}");
+            }
+        }
+        window.Close();
+    });
+
+    [Fact]
+    public Task Saved_or_not_is_a_sign_in_a_narrow_panel_and_words_in_a_wide_one() => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync(Written);
+        var rec = vm.Selected!;
+        var words = window.FindDescendant<Panel>("NotesStateWords")!;
+        string? Shown() => words.IsEffectivelyVisible ? words.Children.OfType<TextBlock>().Single(t => t.IsVisible).Text : null;
+        // what a screen reader says, the words shown or not
+        string? Said() => new[] { "NotesSavedSign", "NotesUnsavedSign" }.Select(n => window.FindDescendant<Control>(n)!).Where(c => c.IsEffectivelyVisible)
+            .Select(ControlAutomationPeer.CreatePeerForElement).Single(p => p.IsContentElement()).GetName();
+
+        Assert.Equal((null, "Salvas"), (Shown(), Said())); // at the panel's own width
+        rec.NotesPanelWidth = 384;
+        Settle();
+        Assert.Equal(("Salvas", "Salvas"), (Shown(), Said()));
+        rec.Notes += "x";
+        Settle();
+        Assert.Equal(("Não salvas", "Não salvas"), (Shown(), Said()));
+        rec.NotesPanelWidth = UiSettings.DefaultNotesWidth;
+        Settle();
+        Assert.Equal((null, "Não salvas"), (Shown(), Said()));
+        rec.NotesExpanded = true; // the whole view: there is room
+        Settle();
+        Assert.Equal(("Não salvas", "Não salvas"), (Shown(), Said()));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public Task A_clipboard_that_fails_says_why_and_not_that_the_notes_were_copied(int option) => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync(Written);
+        window.NotesClipboard = DispatchProxy.Create<IClipboard, HeldClipboard>();
+
+        ((MenuFlyout)MoreButton(window).Flyout!).Items.OfType<MenuItem>().ElementAt(option).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Settle();
+
+        Assert.Equal(Tr.Format("error.copy_notes", "held"), vm.Error);
+        Assert.NotEqual("Notas copiadas", vm.MoveNotice);
+        window.Close();
+    });
+
+    /// Another program holds the clipboard.
+    public class HeldClipboard : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => throw new InvalidOperationException("held");
+    }
 }

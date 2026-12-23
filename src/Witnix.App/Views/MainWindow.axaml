@@ -1374,14 +1374,27 @@
                     <Border Grid.Column="{Binding NotesColumn}" Grid.ColumnSpan="{Binding NotesColumnSpan}" Classes="panel" Width="{Binding NotesWidth}" Margin="{Binding NotesMargin}" Padding="16,12,16,12"
                             IsVisible="{Binding ShowNotes}" VerticalAlignment="Stretch">
                       <Grid RowDefinitions="Auto,*">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" MinHeight="28" Margin="0,0,0,8">
-                          <TextBlock Text="{l:T notes.title}" Classes="section" VerticalAlignment="Center" />
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" MinHeight="28" Margin="0,0,0,8">
+                          <TextBlock x:Name="NotesTitle" Text="{l:T notes.title}" Classes="section" VerticalAlignment="Center" />
                           <!-- saved, or changes saved when the box is left -->
                           <StackPanel Grid.Column="1" x:Name="NotesState" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Background="Transparent"
-                                      IsVisible="{Binding ShowNotesState}" ToolTip.Tip="{l:T notes.saved_on_leave}">
-                            <v:IconView Data="{StaticResource Icon.check}" Width="12" Height="12" Foreground="{DynamicResource TextFaint}" IsVisible="{Binding NotesSaved}" />
-                            <TextBlock Text="{l:T notes.saved}" Classes="faint" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding NotesSaved}" />
-                            <TextBlock Text="{l:T notes.unsaved}" Classes="faint" FontSize="11" VerticalAlignment="Center" IsVisible="{Binding !NotesSaved}" />
+                                      IsVisible="{Binding ShowNotesState}">
+                            <ToolTip.Tip>
+                              <StackPanel>
+                                <TextBlock Text="{l:T notes.saved}" IsVisible="{Binding NotesSaved}" />
+                                <TextBlock Text="{l:T notes.unsaved}" IsVisible="{Binding !NotesSaved}" />
+                                <TextBlock Text="{l:T notes.saved_on_leave}" />
+                              </StackPanel>
+                            </ToolTip.Tip>
+                            <v:IconView Data="{StaticResource Icon.check}" Width="12" Height="12" Foreground="{DynamicResource TextFaint}" IsVisible="{Binding NotesSaved}"
+                                        x:Name="NotesSavedSign" AutomationProperties.AccessibilityView="Content" AutomationProperties.Name="{l:T notes.saved}" />
+                            <Ellipse Width="6" Height="6" Margin="3,0" Fill="{DynamicResource TextFaint}" VerticalAlignment="Center" IsVisible="{Binding !NotesSaved}"
+                                     x:Name="NotesUnsavedSign" AutomationProperties.AccessibilityView="Content" AutomationProperties.Name="{l:T notes.unsaved}" />
+                            <!-- a screen reader has the sign's name: not the same words twice -->
+                            <Panel x:Name="NotesStateWords" VerticalAlignment="Center" IsVisible="{Binding NotesStateInWords}">
+                              <TextBlock Text="{l:T notes.saved}" Classes="faint" FontSize="11" IsVisible="{Binding NotesSaved}" AutomationProperties.AccessibilityView="Raw" />
+                              <TextBlock Text="{l:T notes.unsaved}" Classes="faint" FontSize="11" IsVisible="{Binding !NotesSaved}" AutomationProperties.AccessibilityView="Raw" />
+                            </Panel>
                           </StackPanel>
                           <!-- the toolbar: one bar of icon buttons, each named in its tooltip -->
                           <Border Grid.Column="2" x:Name="NotesToolbar" Background="{DynamicResource Surface}" CornerRadius="8" Padding="2" VerticalAlignment="Center">
@@ -1403,10 +1416,24 @@
                                       Click="OnInsertTime" ToolTip.Tip="{l:T notes.insert_time.tip}">
                                 <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
                               </Button>
-                              <Button x:Name="NotesCopy" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
-                                      Click="OnCopyNotes" IsEnabled="{Binding HasNotes}" ToolTip.Tip="{l:T notes.copy_formatted.tip}">
-                                <v:IconView Data="{StaticResource Icon.copy}" Width="14" Height="14" />
-                              </Button>
+                              <!-- the button copies formatted; the arrow beside it, that or the other two ways -->
+                              <StackPanel Orientation="Horizontal">
+                                <Button x:Name="NotesCopy" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
+                                        Click="OnCopyNotes" IsEnabled="{Binding HasNotes}" ToolTip.Tip="{l:T notes.copy_formatted.tip}">
+                                  <v:IconView Data="{StaticResource Icon.copy}" Width="14" Height="14" />
+                                </Button>
+                                <Button x:Name="NotesCopyMore" Classes="speed" Width="16" Height="24" Padding="0" HorizontalContentAlignment="Center"
+                                        IsEnabled="{Binding HasNotes}" ToolTip.Tip="{l:T notes.copy_more.tip}" AutomationProperties.Name="{l:T notes.copy_more.tip}">
+                                  <v:IconView Data="{StaticResource Icon.chevron-down}" Width="10" Height="10" />
+                                  <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                      <MenuItem Header="{l:T notes.copy_as.formatted}" Click="OnCopyNotes" />
+                                      <MenuItem Header="{l:T notes.copy_as.text}" Click="OnCopyNotesText" />
+                                      <MenuItem Header="{l:T notes.copy_as.markdown}" Click="OnCopyNotesMarkdown" />
+                                    </MenuFlyout>
+                                  </Button.Flyout>
+                                </Button>
+                              </StackPanel>
                               <!-- the two views, formatted or the text: shown once there are notes -->
                               <Border Classes="divider" IsVisible="{Binding HasNotes}" />
                               <Button x:Name="NotesFormatted" Classes="speed" Classes.active="{Binding !EditingNotes}" Width="28" Height="24" Padding="0"
