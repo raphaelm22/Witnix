@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -35,6 +36,10 @@ public sealed partial class SettingsWindow : Window
             SearchBox.Focus();
         };
         Closing += async (_, _) => await vm.FlushAsync();
+        // what a screen reader says of a theme: its card has no text of its own as content
+        ThemeList.ContainerPrepared += (_, e) => AutomationProperties.SetName(e.Container, vm.Themes[e.Index].Label + ", " + vm.Themes[e.Index].About);
+        // little room: a wide control goes under its text
+        PageList.SizeChanged += (_, e) => PageList.Classes.Set("narrow", e.NewSize.Width < 600);
     }
 
     IEnumerable<StackPanel> PageSections =>
@@ -55,12 +60,17 @@ public sealed partial class SettingsWindow : Window
         {
             var key = page.Tag as string ?? "";
             var shown = false;
-            foreach (var setting in page.Children.OfType<Border>().Where(b => b.Classes.Contains("setting")))
+            foreach (var group in page.Children.OfType<StackPanel>()) group.IsVisible = false;
+            foreach (var setting in page.GetLogicalDescendants().OfType<Border>().Where(b => b.Classes.Contains("setting")))
             {
                 // "unavailable": not on this system or build. A class, as IsVisible is written here
                 setting.IsVisible = !setting.Classes.Contains("unavailable")
                     && (query.Length == 0 || TranscriptSearch.Fold(TextOf(setting)).Contains(query, StringComparison.Ordinal));
                 shown |= setting.IsVisible;
+                // a line of a panel: the group shows with its first one, which has no rule over it
+                if (setting.GetLogicalAncestors().OfType<StackPanel>().FirstOrDefault(p => p.Classes.Contains("group")) is not { } its) continue;
+                setting.Classes.Set("first", setting.IsVisible && !its.IsVisible);
+                its.IsVisible |= setting.IsVisible;
             }
             Show(page, query.Length == 0 ? key == vm.Category.Key && !storage : shown, animate: query.Length == 0);
             any |= page.IsVisible;
