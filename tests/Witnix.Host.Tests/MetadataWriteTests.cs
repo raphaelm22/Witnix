@@ -282,7 +282,7 @@ public sealed class MetadataWriteTests : IDisposable
         transcript.Add(0, 2, "bom dia");
         rec.WriteTranscript(transcript);
         var holder = new FileStream(rec.PathOf(RecordingFolder.TranscriptFile), FileMode.Open, FileAccess.Read, FileShare.None);
-        var release = Task.Delay(150, TestContext.Current.CancellationToken).ContinueWith(_ => holder.Dispose(), TaskScheduler.Default);
+        var release = Later.Run(150, holder.Dispose);
 
         core.EditSegment(rec.Directory, 0, "boa tarde");
 
@@ -338,7 +338,7 @@ public sealed class MetadataWriteTests : IDisposable
         var rec = Stopped();
         // as a reader that does not share delete holds it: the swap is refused while open
         var reader = new FileStream(rec.PathOf(RecordingFolder.MetadataFile), FileMode.Open, FileAccess.Read, FileShare.Read);
-        var release = Task.Delay(150, TestContext.Current.CancellationToken).ContinueWith(_ => reader.Dispose(), TaskScheduler.Default);
+        var release = Later.Run(150, reader.Dispose);
 
         core.Rename(rec.Directory, "typed name");
 

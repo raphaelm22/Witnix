@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using Witnix.Contracts;
 
 namespace Witnix.Host.Tests;
@@ -32,12 +33,19 @@ public sealed class HostConnectTests
     {
         using var mutex = new Mutex(false, mutexName);
         var connecting = Ipc.TryConnectToHostAsync(pipe, mutexName, TestContext.Current.CancellationToken);
-        await Task.Delay(150, TestContext.Current.CancellationToken); // past the short wait
-        await using var server = Ipc.CreateServerStream(pipe);
-        var accepted = server.WaitForConnectionAsync(TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+        NamedPipeServerStream? server = null;
+        Task? accepted = null;
+        var listening = Later.Run(150, () => // past the short wait
+        {
+            server = Ipc.CreateServerStream(pipe);
+            accepted = server.WaitForConnectionAsync(ct);
+        });
         await using var stream = await connecting;
+        await listening;
+        await using var held = server;
         Assert.NotNull(stream);
-        await accepted;
+        await accepted!;
     }
 
     [Fact]
