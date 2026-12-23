@@ -958,6 +958,210 @@
           "d": "M9 6h7a2 2 0 0 1 2 2v7"
         }
       ]
+    },
+    {
+      "name": "storage",
+      "label": "Storage",
+      "group": "settings",
+      "tags": [
+        "disk",
+        "space",
+        "drive"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 3.5,
+          "y": 4.5,
+          "width": 17,
+          "height": 6.5,
+          "rx": 2
+        },
+        {
+          "type": "rect",
+          "x": 3.5,
+          "y": 13,
+          "width": 17,
+          "height": 6.5,
+          "rx": 2
+        },
+        {
+          "type": "circle",
+          "cx": 7.25,
+          "cy": 7.75,
+          "r": 1,
+          "paint": "fill"
+        },
+        {
+          "type": "circle",
+          "cx": 7.25,
+          "cy": 16.25,
+          "r": 1,
+          "paint": "fill"
+        },
+        {
+          "type": "path",
+          "d": "M13.5 7.75h3.5"
+        },
+        {
+          "type": "path",
+          "d": "M13.5 16.25h3.5"
+        }
+      ]
+    },
+    {
+      "name": "connect",
+      "label": "Connected tools",
+      "group": "settings",
+      "tags": [
+        "mcp",
+        "plug",
+        "integration"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M7 8.5h10v3.5a5 5 0 0 1-10 0Z"
+        },
+        {
+          "type": "path",
+          "d": "M9.5 8.5V4"
+        },
+        {
+          "type": "path",
+          "d": "M14.5 8.5V4"
+        },
+        {
+          "type": "path",
+          "d": "M12 17v3.5"
+        }
+      ]
+    },
+    {
+      "name": "running",
+      "label": "Running",
+      "group": "status",
+      "tags": [
+        "progress",
+        "spinner",
+        "working"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M12 3.75a8.25 8.25 0 1 1-8.25 8.25"
+        }
+      ]
+    },
+    {
+      "name": "audio-remove",
+      "label": "Delete the audio",
+      "group": "actions",
+      "tags": [
+        "sound",
+        "free space"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4 10v4"
+        },
+        {
+          "type": "path",
+          "d": "M7.5 6.5v11"
+        },
+        {
+          "type": "path",
+          "d": "M11 9v6"
+        },
+        {
+          "type": "path",
+          "d": "M14.5 5v6"
+        },
+        {
+          "type": "path",
+          "d": "M18 8.5v2.5"
+        },
+        {
+          "type": "path",
+          "d": "M15 15l5 5"
+        },
+        {
+          "type": "path",
+          "d": "M20 15l-5 5"
+        }
+      ]
+    },
+    {
+      "name": "star",
+      "label": "Default",
+      "group": "status",
+      "tags": [
+        "favorite",
+        "preferred"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M12.00 3.85L14.29 9.59L20.46 10.00L15.71 13.96L17.23 19.95L12.00 16.65L6.77 19.95L8.29 13.96L3.54 10.00L9.71 9.59Z"
+        }
+      ]
+    },
+    {
+      "name": "sent-out",
+      "label": "Sent to a service",
+      "group": "status",
+      "tags": [
+        "cloud",
+        "upload",
+        "network"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M7.5 17.5h-.5a4 4 0 0 1-.75-7.93 5.9 5.9 0 0 1 11.4-1.05A4.6 4.6 0 0 1 17 17.5h-.5"
+        },
+        {
+          "type": "path",
+          "d": "M12 20.5v-7.5"
+        },
+        {
+          "type": "path",
+          "d": "M9 15.75l3-3 3 3"
+        }
+      ]
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "group": "transcript",
+      "tags": [
+        "document",
+        "text",
+        "minutes"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 5,
+          "y": 3,
+          "width": 14,
+          "height": 18,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M8.5 8h7"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 12h7"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 16h4"
+        }
+      ]
     }
   ]
 }
