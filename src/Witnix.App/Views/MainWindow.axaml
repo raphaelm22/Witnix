@@ -1446,7 +1446,7 @@
                         <!-- read: with its pictures; a click writes there (a drag selects), on a time it plays from it. The scroll bar is at the
                              box's right edge, beside the text, not over it; expanded, the text is a
                              column of a readable width in the middle (the editor's ColumnWidth) -->
-                        <ScrollViewer Grid.Row="2" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" Margin="0,0,-12,0" Padding="0,4,12,0">
+                        <ScrollViewer Grid.Row="2" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False" Margin="0,0,-12,0" Padding="0,4,12,0">
                           <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" BaseDirectory="{Binding Folder.Directory}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
                                           FindTimes="{Binding NoteTimesIn}" PlayTime="{Binding PlayNoteTimeCommand}"
                                           MaxWidth="{Binding NotesMaxWidth}" />

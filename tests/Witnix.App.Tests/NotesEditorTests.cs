@@ -116,6 +116,14 @@ public class NotesEditorTests : IDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// What appears slides into its place: for what looks at where things are.
+    static async Task SettleAsync()
+    {
+        Run();
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Run();
+    }
+
     async Task<Opened> OpenAsync(string notes, bool audio = false, string language = "pt-BR", double width = 1240)
     {
         var folder = Make("recording_20261023_100000", notes, audio);
@@ -128,6 +136,131 @@ public class NotesEditorTests : IDisposable
         window.Show();
         Run();
         return new Opened(window, vm, host, folder, player);
+    }
+
+    /// Every kind of block the two views draw; each word with a number is there once.
+    const string EveryBlock = """
+        # Title1 of the meeting2
+        First3 paragraph, long enough to go to a second line in the narrow panel4, with **bold5 words6** and *italic7* and ~~struck8~~ and `code9` in it, and then some10.
+        A line11 break and a [link12 of a few words13](https://example.com) and then14 https://example.com/a/long/address15 and more16.
+
+        ## Smaller17
+        - item18 with **bold19** in it
+        - item20 long enough to go to a second line in the narrow panel, as some do21
+          - inner22
+            - deeper23
+              - deepest24
+        - last25
+
+          its second paragraph26
+
+        1. one27
+        2. two28
+
+        - [ ] task29 long enough to go to a second line in the narrow panel, as some do30
+        - [x] done31
+
+        ### Third32
+        > quoted33 words
+        >
+        > and more34
+
+        ```
+        block35 of code
+        second36
+        ```
+
+        ---
+
+        | name37 | value38 |
+        |---|---|
+        | row39 | with a **long40** text that takes more than a line of the cell41 |
+        | row42 | x43 |
+
+        #### Fourth44
+        Before45 what was added.
+
+        ── Summary · Claude Code · 2026-12-08 11:40 ──
+        added46 by it
+        ## Added47
+        - added48
+
+        ── Prompt · me ──
+        short49
+
+        The end50.
+        """;
+
+    /// The two views are two controls: were they not alike, a click in the notes would seem to change the font.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_text_stays_where_it_is_when_the_editor_opens(bool expanded) => Ui(async () =>
+    {
+        var o = await OpenAsync(EveryBlock.ReplaceLineEndings("\n"));
+        if (expanded) o.Rec.ToggleNotesExpandedCommand.Execute(null);
+        await SettleAsync();
+        var words = System.Text.RegularExpressions.Regex.Matches(o.Rec.Notes, @"[A-Za-z]+(\d\d?)\b").Select(m => m.Value).Where(w => w.Length > 2).ToList();
+        var read = words.ToDictionary(w => w, w => ReadAt(o, w));
+        Screenshot(o.Window, $"notes-every-block-{expanded}-read");
+        o.ClickAt(read["First3"]!.Value);
+        Assert.True(o.Rec.EditingNotes);
+        Screenshot(o.Window, $"notes-every-block-{expanded}-write");
+
+        var moved = (from w in words
+                     let off = o.PointAt(o.Rec.Notes.IndexOf(w, StringComparison.Ordinal)) - new Point(1, 0) - read[w]
+                     where off is not { } d || Math.Abs(d.X) > 0.5 || Math.Abs(d.Y) > 0.5
+                     select $"{w}: {off?.X:0.0}, {off?.Y:0.0}").ToList();
+        Assert.True(moved.Count == 0, string.Join('\n', moved));
+        o.Window.Close();
+    });
+
+    /// Links and code are part of the text that is read: a link opens, code is typed in where it was clicked.
+    [Fact]
+    public Task Links_and_code_are_read_as_text() => Ui(async () =>
+    {
+        var o = await OpenAsync("um [site **oficial**](https://example.com/a) dois `var x = 1` tres [nota](outra.md)\n\n<https://example.com/b>\n\n| a | |\n|---|---|\n| | |\n| celula |");
+        await SettleAsync();
+        List<Uri> opened = [];
+        o.View.OpenLink = uri => { opened.Add(uri); return Task.FromResult(true); };
+        var block = o.View.GetVisualDescendants().OfType<SelectableTextBlock>().First();
+        Assert.Equal("um site oficial dois var x = 1 tres nota", block.Inlines!.Text);
+
+        Point On(string word) => ReadAt(o, word)!.Value + new Point(3, 0);
+        o.Window.MouseMove(On("oficial"));
+        Run();
+        Assert.Equal("https://example.com/a", ToolTip.GetTip(block));
+        o.ClickAt(On("oficial"));
+        o.ClickAt(On("example.com/b"));
+        Assert.Equal(["https://example.com/a", "https://example.com/b"], opened.Select(u => u.ToString()));
+        Assert.False(o.Rec.EditingNotes);
+
+        // a drag over them selects their words
+        o.Window.MouseDown(On("um") - new Point(3, 0), MouseButton.Left);
+        o.Window.MouseMove(On("dois"));
+        o.Window.MouseMove(On("tres") - new Point(3, 0));
+        o.Window.MouseUp(On("tres") - new Point(3, 0), MouseButton.Left);
+        Run();
+        Assert.Equal("um site oficial dois var x = 1 ", o.View.SelectedText());
+        Assert.Equal((0, o.Rec.Notes.IndexOf("tres", StringComparison.Ordinal)), o.View.SelectedRange());
+
+        o.ClickAt(On("nota")); // it leads to nothing that opens
+        Assert.True(o.Rec.EditingNotes);
+        o.Rec.EditingNotes = false;
+        Run();
+        o.ClickAt(ReadAt(o, "x = 1")!.Value + new Point(1, 0));
+        Assert.Equal(o.Rec.Notes.IndexOf("x = 1", StringComparison.Ordinal), o.Editor.SelectionStart);
+        Assert.Equal(2, opened.Count);
+        o.Window.Close();
+    });
+
+    /// Where a word of the notes is read: its left, in the middle of its line.
+    static Point? ReadAt(Opened o, string word)
+    {
+        var block = o.View.GetVisualDescendants().OfType<SelectableTextBlock>().FirstOrDefault(t => (t.Inlines?.Count > 0 ? t.Inlines.Text : t.Text)?.Contains(word) == true);
+        if (block is null) return null;
+        var r = block.TextLayout.HitTestTextPosition((block.Inlines?.Count > 0 ? block.Inlines.Text : block.Text)!.IndexOf(word, StringComparison.Ordinal));
+        return block.TranslatePoint(new Point(r.X + block.Padding.Left, r.Center.Y + block.Padding.Top), o.Window)!.Value;
     }
 
     /// AC1, AC6: only the formatted text is seen while writing, and Ctrl+B is bold there.
@@ -610,6 +743,7 @@ public class NotesEditorTests : IDisposable
     public Task The_line_clicked_stays_where_it_was() => Ui(async () =>
     {
         var o = await OpenAsync(string.Join("\n\n", Enumerable.Range(1, 80).Select(i => $"## Título {i}\nlinha {i} do texto")));
+        await SettleAsync();
         var scroll = o.View.FindAncestorOfType<ScrollViewer>()!;
         scroll.Offset = new Vector(0, scroll.Extent.Height / 2);
         Run();
@@ -620,7 +754,7 @@ public class NotesEditorTests : IDisposable
         o.ClickAt(at);
 
         Assert.True(o.InTheText);
-        Assert.InRange(o.PointAt(o.Editor.SelectionStart).Y, at.Y - 3, at.Y + 3);
+        Assert.InRange(o.PointAt(o.Editor.SelectionStart).Y, at.Y - 1, at.Y + 1);
         o.Window.Close();
     });
 }
