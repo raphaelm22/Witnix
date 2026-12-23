@@ -327,9 +327,7 @@ public sealed class MarkdownView : StackPanel
     static string? AgentHeading(ParagraphBlock p)
     {
         if (p.Inline?.FirstChild is not LiteralInline { NextSibling: null or LineBreakInline } literal) return null; // the heading is its own line
-        var line = literal.Content.ToString().Trim();
-        return line.Length > 4 && line.StartsWith("──", StringComparison.Ordinal) && line.EndsWith("──", StringComparison.Ordinal)
-            ? line.Trim('─', ' ') : null;
+        return MeetingNotes.TitleIn(literal.Content.ToString());
     }
 
     /// The title over a rule, then the rest of the paragraph (the block's first lines).
