@@ -250,6 +250,9 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public DeleteResult Deletion = new([], []);
     public Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); Deleted.AddRange(d); return DeleteError is { } e ? Task.FromException<DeleteResult>(e) : Task.FromResult(Deletion); }
     public Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-permanently " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(new DeleteResult([], [])); }
+    public DeleteResult AudioDeletion = new([], []);
+    public Task<DeleteResult> DeleteAudioAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-audio " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(AudioDeletion); }
+    public Task<DeleteResult> DeleteAudioPermanentlyAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-audio-permanently " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(new DeleteResult([], [])); }
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);
     public Exception? SaveFails;
     public Task SaveSettingsAsync(AppSettings s, CancellationToken ct = default) { if (SaveFails is { } e) return Task.FromException(e); Settings = s; Calls.Add("settings"); return Task.CompletedTask; }
@@ -340,6 +343,23 @@ sealed class FakeSettingsStore : ISettingsStore
         Profiles.RemoveAll(p => p.Name == name);
         Calls.Add("delete " + name);
         return Task.CompletedTask;
+    }
+
+    public List<StorageRecording> Storage = [];
+    public int StorageReads;
+    public DeleteResult Deletion = new([], []);
+
+    public Task<IReadOnlyList<StorageRecording>> ListStorageAsync()
+    {
+        StorageReads++;
+        return Task.FromResult<IReadOnlyList<StorageRecording>>(Storage.ToList());
+    }
+
+    public Task<DeleteResult> DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood)
+    {
+        if (DeleteFails is { } e) return Task.FromException<DeleteResult>(e);
+        Calls.Add($"storage {(audioOnly ? "audio" : "all")} {string.Join(",", directories.Select(Path.GetFileName))}{(forGood ? " for good" : "")}");
+        return Task.FromResult(forGood ? new DeleteResult([], []) : Deletion);
     }
 
     public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync() => Task.FromResult<IReadOnlyList<StatusCheck>>(
@@ -1659,7 +1679,7 @@ public class MainWindowTests : IDisposable
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal([OperatingSystem.IsMacOS() ? "Igual ao macOS" : "Igual ao Windows", "Dracula", "Hero"], vm.Themes.Select(t => t.Label));
-        Assert.Equal(["Aparência", "Gravações", "Transcrição", "Falantes", "Perfis de voz", "IA (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
+        Assert.Equal(["Aparência", "Gravações", "Armazenamento", "Transcrição", "Falantes", "Perfis de voz", "IA (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
         Assert.Equal(["appearance"], VisiblePages(window));
         Assert.Equal("Witnix 0.6.0", vm.VersionText);
         Screenshot(window, "settings-appearance");

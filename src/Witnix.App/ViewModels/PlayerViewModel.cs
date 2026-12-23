@@ -177,6 +177,14 @@ public sealed partial class PlayerViewModel : ObservableObject
         owner.ShowPlaying(-1, playing: false);
     }
 
+    /// Takes the output back after a Detach that turned out not to be needed.
+    public void Attach()
+    {
+        if (player is null) return;
+        player.Ended -= OnEnded;
+        player.Ended += OnEnded;
+    }
+
     /// Another recording takes over the output.
     public void Detach()
     {

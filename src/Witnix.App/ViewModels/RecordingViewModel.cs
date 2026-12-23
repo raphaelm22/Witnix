@@ -151,6 +151,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     [ObservableProperty] public partial string Details { get; set; } = "";
     [ObservableProperty] public partial bool HasTranscript { get; set; }
     [ObservableProperty] public partial bool IsOpen { get; set; }
+    [ObservableProperty] public partial string AudioDeletedText { get; set; } = "";
     [ObservableProperty] public partial string EmptyMessage { get; set; } = "";
     [ObservableProperty] public partial SegmentViewModel? Playing { get; set; }
     [ObservableProperty] public partial string Notes { get; set; } = "";
@@ -315,8 +316,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// Tags used on any recording, for the "+ tag" box to suggest.
     public IReadOnlyList<string> KnownTags => knownTags();
 
+    // with only some tracks of deleted audio left, they are not played as the meeting
     string? AudioOf(RecordingMetadata? meta) =>
-        meta?.IsOpen == true ? null : Folder.AudioPath("combined") ?? Folder.AudioPath("mic") ?? Folder.AudioPath("system");
+        meta?.IsOpen == true || (meta?.AudioDeletedAt is not null && Folder.AudioDeleted()) ? null : Folder.AudioPath("combined") ?? Folder.AudioPath("mic") ?? Folder.AudioPath("system");
 
     PlayerViewModel NewPlayer(RecordingMetadata? meta)
     {
@@ -366,11 +368,16 @@ public sealed partial class RecordingViewModel : ObservableObject
         DefaultName = MeetingName ?? RecordingItem.DefaultTitle(started);
         IsOpen = meta?.IsOpen == true;
         // being recorded when opened, or continued since: now there is (more) audio to play
-        if (AudioOf(meta) is { } audio && (audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten))
+        // or it was deleted, and the player goes
+        var audio = AudioOf(meta);
+        if (audio is not null ? audio != Player.AudioPath || File.GetLastWriteTimeUtc(audio) != Player.AudioWritten
+            : Player.AudioPath is { } gone && (meta?.AudioDeletedAt is not null || !File.Exists(gone)))
         {
             Player.Detach();
             Player = NewPlayer(meta);
         }
+        AudioDeletedText = audio is null && meta is { IsOpen: false, AudioDeletedAt: { } deleted }
+            ? Tr.Format("player.audio_deleted", deleted.ToString("d", Tr.Culture)) : "";
         SetNoteTimes(); // the clock times may be others
         Parts = meta?.Parts ?? [];
         PartPending = meta is { IsContinuing: true } or { TranscribeFrom: not null };

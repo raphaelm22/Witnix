@@ -66,6 +66,30 @@ public sealed class RecordingMetadata(JsonObject node)
     public double? Duration => Node["duration"] is JsonValue v && v.TryGetValue<double>(out var d) ? d : null;
     public bool Recovered => Node["recovered"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 
+    /// When the user deleted the audio, keeping the rest (null: never). Only this app writes it.
+    public DateTime? AudioDeletedAt
+    {
+        get => Date("audio_deleted_at");
+        set
+        {
+            if (value is { } at) Node["audio_deleted_at"] = Iso(at);
+            else Node.Remove("audio_deleted_at");
+        }
+    }
+
+    /// The names of the files that deletion removes: with all of them back, nothing is missing.
+    public IReadOnlyList<string> AudioDeletedFiles
+    {
+        get => Node["audio_deleted_files"] is JsonArray a
+            ? a.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var name) ? name : null).OfType<string>().ToList()
+            : [];
+        set
+        {
+            if (value.Count > 0) Node["audio_deleted_files"] = new JsonArray(value.Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
+            else Node.Remove("audio_deleted_files");
+        }
+    }
+
     /// Started (or continued) and never stopped: in progress, or interrupted by a crash.
     public bool IsOpen => StoppedAt is null || IsContinuing;
 

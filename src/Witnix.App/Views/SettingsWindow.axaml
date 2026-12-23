@@ -198,6 +198,14 @@
             </Border>
           </StackPanel>
 
+          <!-- storage -->
+          <StackPanel Classes="page" Tag="storage">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.storage}" />
+            <Border Classes="setting" Tag="disk space audio delete disco espaço áudio apagar">
+              <v:StorageView DataContext="{Binding Storage}" />
+            </Border>
+          </StackPanel>
+
           <!-- recordings -->
           <StackPanel Classes="page" Tag="recordings">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.recordings}" />
