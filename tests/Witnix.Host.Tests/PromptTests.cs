@@ -34,7 +34,9 @@ public sealed class PromptTests : IDisposable
                 (then ?? "type \"%~dp0answer.txt\"") + "\r\n");
         else
         {
-            File.WriteAllText(Seen("claude"), "#!/bin/sh\nd=$(dirname \"$0\")\necho \"$@\" > \"$d/args.txt\"\npwd > \"$d/cwd.txt\"\ncat > \"$d/stdin.txt\"\n" + (then ?? "cat \"$d/answer.txt\"") + "\n");
+            File.WriteAllText(Seen("claude"), "#!/bin/sh\nd=$(dirname \"$0\")\n" +
+                // an empty argument is written as "", as cmd's %* shows it: echo would lose it
+                "for a; do [ -z \"$a\" ] && a='\"\"'; printf '%s ' \"$a\"; done > \"$d/args.txt\"\npwd > \"$d/cwd.txt\"\ncat > \"$d/stdin.txt\"\n" + (then ?? "cat \"$d/answer.txt\"") + "\n");
             File.SetUnixFileMode(Seen("claude"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
