@@ -61,6 +61,11 @@ public sealed partial class RecordingHeaderView : UserControl
         if (window is not null) await window.ReprocessAsync();
     }
 
+    async void OnReportProblem(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.ReportProblemAsync();
+    }
+
     async void OnDelete(object? sender, RoutedEventArgs e)
     {
         if (window is not null) await window.DeleteOpenAsync();
