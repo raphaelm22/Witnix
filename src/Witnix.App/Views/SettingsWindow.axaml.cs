@@ -34,11 +34,7 @@ public sealed partial class SettingsWindow : Window
             ShowPages();
             SearchBox.Focus();
         };
-        Closing += async (_, _) =>
-        {
-            vm.Ai.CancelTest();
-            await vm.FlushAsync();
-        };
+        Closing += async (_, _) => await vm.FlushAsync();
     }
 
     IEnumerable<StackPanel> PageSections =>
@@ -49,7 +45,12 @@ public sealed partial class SettingsWindow : Window
     {
         if (Vm is not { } vm) return;
         var query = TranscriptSearch.Fold(vm.Search.Trim());
-        var any = false;
+        // storage is a page of its own, where only the list scrolls; a search finds the way to it
+        var storage = query.Length == 0 && vm.Category.Key == "storage";
+        Show(StoragePage, storage, animate: true);
+        Pages.IsVisible = !storage;
+        if (storage) _ = vm.OpenedAsync("storage");
+        var any = storage;
         foreach (var page in PageSections)
         {
             var key = page.Tag as string ?? "";
@@ -61,12 +62,27 @@ public sealed partial class SettingsWindow : Window
                     && (query.Length == 0 || TranscriptSearch.Fold(TextOf(setting)).Contains(query, StringComparison.Ordinal));
                 shown |= setting.IsVisible;
             }
-            page.IsVisible = query.Length == 0 ? key == vm.Category.Key : shown;
+            Show(page, query.Length == 0 ? key == vm.Category.Key && !storage : shown, animate: query.Length == 0);
             any |= page.IsVisible;
-            if (page.IsVisible) _ = vm.OpenedAsync(key);
+            if (page.IsVisible && key != "storage") _ = vm.OpenedAsync(key);
         }
         NothingFound.IsVisible = !any;
         Pages.ScrollToHome();
+
+        // a page rises as its category is chosen; not at every letter of a search
+        static void Show(Control page, bool on, bool animate)
+        {
+            if (page.IsVisible == on) return;
+            page.Classes.Set("enter", on && animate);
+            page.IsVisible = on;
+        }
+    }
+
+    void OnOpenStorage(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        vm.Category = vm.Categories.Single(c => c.Key == "storage");
+        vm.Search = "";
     }
 
     /// What a setting says (titles, hints, options) plus its Tag's extra words, for the search.
@@ -126,7 +142,9 @@ public sealed partial class SettingsWindow : Window
     {
         if (Vm is not { } vm || Clipboard is not { } clipboard) return;
         await clipboard.SetTextAsync(vm.Mcp.GenericConfig);
-        vm.Mcp.Message = Tr.Get("mcp.copied");
+        vm.Mcp.Copied = true;
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        vm.Mcp.Copied = false;
     }
 }
 

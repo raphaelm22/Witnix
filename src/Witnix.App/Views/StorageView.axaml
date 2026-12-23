@@ -2,41 +2,235 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Witnix.App.ViewModels"
              xmlns:l="using:Witnix.App.Localization"
+             xmlns:v="using:Witnix.App.Views"
              x:Class="Witnix.App.Views.StorageView"
              x:DataType="vm:StorageViewModel">
-  <StackPanel Spacing="12">
-    <TextBlock Classes="name" Text="{Binding TotalText}" TextWrapping="Wrap" />
-    <TextBlock Classes="hint" Text="{l:T storage.hint}" />
+  <!-- only the list scrolls: what is selected, and the buttons that delete it, stay in sight -->
+  <UserControl.Styles>
+    <!-- a box to tick that is a whole row: the box, then what it is about -->
+    <Style Selector="CheckBox.pick">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Row" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <Border.Transitions>
+              <Transitions><BrushTransition Property="Background" Duration="0:0:0.12" /></Transitions>
+            </Border.Transitions>
+            <Grid ColumnDefinitions="Auto,*">
+              <Border Name="Box" Width="20" Height="20" CornerRadius="4" BorderThickness="1.5" BorderBrush="{DynamicResource FieldLine}" Background="{DynamicResource ClearAccent}" VerticalAlignment="Center">
+                <Border.Transitions>
+                  <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.12" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+                  </Transitions>
+                </Border.Transitions>
+                <Panel>
+                  <v:IconView Name="Tick" Data="{StaticResource Icon.check}" Width="14" Height="14" StrokeThickness="2.75" Foreground="{DynamicResource OnAccent}" Opacity="0" RenderTransform="scale(0.5)">
+                    <v:IconView.Transitions>
+                      <Transitions>
+                        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+                        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="BackEaseOut" />
+                      </Transitions>
+                    </v:IconView.Transitions>
+                  </v:IconView>
+                  <Border Name="Some" Width="8" Height="2" CornerRadius="1" Background="{DynamicResource OnAccent}" Opacity="0" />
+                </Panel>
+              </Border>
+              <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                VerticalAlignment="Center" HorizontalAlignment="Stretch" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.pick:pointerover /template/ Border#Box">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="CheckBox.pick:checked /template/ Border#Box, CheckBox.pick:indeterminate /template/ Border#Box">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="CheckBox.pick:checked /template/ v|IconView#Tick">
+      <Setter Property="Opacity" Value="1" />
+      <Setter Property="RenderTransform" Value="scale(1)" />
+    </Style>
+    <Style Selector="CheckBox.pick:indeterminate /template/ Border#Some">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="CheckBox.pick:disabled /template/ Border#Box">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
 
-    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-      <ComboBox ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" MinWidth="200" />
+    <Style Selector="CheckBox.meeting">
+      <Setter Property="Height" Value="56" />
+      <Setter Property="Padding" Value="16,0" />
+    </Style>
+    <Style Selector="CheckBox.meeting:pointerover">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+    </Style>
+    <Style Selector="CheckBox.meeting:checked">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
+    </Style>
+    <Style Selector="CheckBox.meeting TextBlock.what">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <Style Selector="CheckBox.meeting:disabled TextBlock.what">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <!-- the faint text is not readable enough on the selection's color -->
+    <Style Selector="CheckBox.meeting:checked TextBlock.faint, CheckBox.meeting:checked TextBlock.mono">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+
+    <Style Selector="Border.pill.caution">
+      <Setter Property="Background" Value="{DynamicResource CautionSoft}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource Caution}" />
+    </Style>
+    <Style Selector="Border.pill.caution TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource Caution}" />
+    </Style>
+
+    <!-- deleting everything is the way back from which there is less: red, but quieter than the first -->
+    <Style Selector="Button.subtle.everything">
+      <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+    </Style>
+    <Style Selector="Button.subtle.everything:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.subtle.everything:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+      <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Danger}" />
+    </Style>
+
+    <Style Selector="StackPanel.actions">
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <!-- a narrow window: the buttons take a line of their own -->
+    <Style Selector="v|StorageView.narrow StackPanel.actions">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Margin" Value="32,12,0,0" />
+    </Style>
+    <!-- a short one: the room goes to the list -->
+    <Style Selector="v|StorageView.short TextBlock.hint">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+    <TextBlock Classes="title" Text="{l:T settings.cat.storage}" />
+
+    <StackPanel Grid.Row="1" Margin="0,16,0,0" Spacing="8">
+      <TextBlock Classes="name" Text="{Binding TotalText}" TextWrapping="Wrap" />
+      <!-- how much of it is audio: what can go and leave the text -->
+      <ProgressBar Height="6" MinHeight="6" Maximum="100" Value="{Binding AudioShare}" Foreground="{DynamicResource Accent}" Background="{DynamicResource WaveRest}"
+                   AutomationProperties.Name="{Binding TotalText}" />
+      <TextBlock Classes="hint" Text="{l:T storage.hint}" />
+    </StackPanel>
+
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,16,0,0">
+      <ComboBox ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" MinWidth="184" Height="36" FontSize="13" VerticalAlignment="Center" />
       <Button Grid.Column="2" Classes="subtle" Content="{l:T storage.select_recommended}" Command="{Binding SelectRecommendedCommand}" />
     </Grid>
 
-    <ItemsControl ItemsSource="{Binding Rows}">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="vm:StorageRow">
-          <Border Classes="row">
-            <CheckBox IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-              <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="16">
-                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <Border Grid.Column="1" IsVisible="{Binding Recommended}" Background="{DynamicResource AccentSoft}" CornerRadius="8" Padding="8,2" VerticalAlignment="Center">
-                  <TextBlock Text="{l:T storage.recommended}" FontSize="11" Foreground="{DynamicResource Accent}" />
-                </Border>
-                <TextBlock Grid.Column="2" Text="{Binding DateText}" Classes="muted" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="{Binding SizeText}" Classes="mono" MinWidth="72" TextAlignment="Right" VerticalAlignment="Center" />
-              </Grid>
-            </CheckBox>
-          </Border>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
+    <Border Grid.Row="3" x:Name="StorageError" Classes="notice" Classes.enter="{Binding HasError}" Margin="0,12,0,0" IsVisible="{Binding HasError}"
+            Background="{DynamicResource DangerSoft}" BorderBrush="{DynamicResource Danger}">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Danger}" VerticalAlignment="Top" Margin="0,2,0,0" />
+        <ScrollViewer Grid.Column="1" MaxHeight="80">
+          <TextBlock Text="{Binding Error}" FontSize="13" TextWrapping="Wrap" />
+        </ScrollViewer>
+      </Grid>
+    </Border>
 
-    <TextBlock Classes="hint" Text="{Binding SelectionText}" />
-    <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button Classes="primary" Content="{l:T storage.delete_audio}" Command="{Binding DeleteAudioCommand}" />
-      <Button Classes="subtle" Content="{l:T storage.delete_meetings}" Command="{Binding DeleteMeetingsCommand}" Foreground="{DynamicResource Danger}" />
-    </StackPanel>
-    <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" />
-  </StackPanel>
+    <Border Grid.Row="4" Classes="panel" Margin="0,12,0,0" ClipToBounds="True">
+      <Grid RowDefinitions="Auto,*">
+        <!-- what is selected, what it frees, and deleting it -->
+        <Border x:Name="SelectionBar" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" CornerRadius="9,9,0,0" Padding="16,12">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" MinHeight="36">
+              <CheckBox x:Name="SelectAll" Classes="pick" IsChecked="{Binding AllSelected}" IsEnabled="{Binding !Deleting}" VerticalAlignment="Center"
+                        ToolTip.Tip="{l:T storage.select_all}" AutomationProperties.Name="{l:T storage.select_all}" />
+              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding !Deleting}" AutomationProperties.LiveSetting="Polite">
+                <TextBlock x:Name="SelectionTitle" Text="{Binding SelectionTitle}" FontSize="13" FontWeight="SemiBold" />
+                <TextBlock x:Name="SelectionText" Text="{Binding SelectionText}" Classes="muted" TextWrapping="Wrap" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding Deleting}">
+                <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Deleting}" Foreground="{DynamicResource Accent}" />
+                <TextBlock Text="{l:T storage.deleting}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Classes="actions" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button x:Name="DeleteAudio" Classes="primary" Padding="12,8" Command="{Binding DeleteAudioCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <v:IconView Data="{StaticResource Icon.audio-remove}" />
+                  <TextBlock Text="{l:T storage.delete_audio}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="DeleteMeetings" Classes="subtle everything" Command="{Binding DeleteMeetingsCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <v:IconView Data="{StaticResource Icon.trash}" />
+                  <TextBlock Text="{l:T storage.delete_meetings}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" x:Name="ListScroll" HorizontalScrollBarVisibility="Disabled">
+          <ItemsControl x:Name="List" ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:StorageRow">
+                <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1">
+                  <CheckBox Classes="pick meeting" IsChecked="{Binding IsSelected}" IsEnabled="{Binding CanSelect}" Click="OnRowClick" AutomationProperties.Name="{Binding Title}">
+                    <Grid ColumnDefinitions="*,Auto,72" ColumnSpacing="12" Margin="12,0,0,0">
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="what" Text="{Binding Title}" />
+                        <Grid ColumnDefinitions="Auto,Auto,*">
+                          <TextBlock Classes="faint" Text="{Binding DateText}" />
+                          <v:IconView Grid.Column="1" Data="{StaticResource Icon.folder}" Width="12" Height="12" Margin="12,0,4,0" Foreground="{DynamicResource TextFaint}" IsVisible="{Binding HasFolder}" />
+                          <TextBlock Grid.Column="2" Classes="faint folder" Text="{Binding FolderText}" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasFolder}" ToolTip.Tip="{Binding FolderText}" />
+                        </Grid>
+                      </StackPanel>
+                      <Panel Grid.Column="1" VerticalAlignment="Center">
+                        <Border Classes="pill accent" IsVisible="{Binding Recommended}" ToolTip.Tip="{l:T storage.recommended.tip}">
+                          <TextBlock Text="{l:T storage.recommended}" />
+                        </Border>
+                        <Border Classes="pill caution" IsVisible="{Binding Untranscribed}" ToolTip.Tip="{l:T storage.no_transcript.tip}">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="12" Height="12" />
+                            <TextBlock Text="{l:T storage.no_transcript}" />
+                          </StackPanel>
+                        </Border>
+                        <Border Classes="pill" IsVisible="{Binding InUse}" ToolTip.Tip="{l:T storage.busy.tip}" ToolTip.ShowOnDisabled="True">
+                          <TextBlock Text="{l:T storage.busy}" />
+                        </Border>
+                      </Panel>
+                      <TextBlock Grid.Column="2" Classes="mono" Text="{Binding SizeText}" FontSize="13" TextAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                  </CheckBox>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Measuring}">
+          <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Measuring}" Foreground="{DynamicResource Accent}" />
+          <TextBlock Text="{l:T storage.measuring}" Classes="muted" FontSize="13" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Grid.Row="1" Text="{l:T storage.empty}" Classes="muted" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Empty}" />
+      </Grid>
+    </Border>
+  </Grid>
 </UserControl>

@@ -37,6 +37,20 @@
       <Setter Property="LineHeight" Value="20" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- the label of a field, over it -->
+    <Style Selector="TextBlock.field">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <!-- rows on a panel: a hairline between them, none after the last -->
+    <Style Selector="ItemsControl.lined > ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="ItemsControl.lined > ContentPresenter:nth-child(1)">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
     <Style Selector="ComboBox.value, NumericUpDown.value">
       <Setter Property="Width" Value="320" />
       <Setter Property="HorizontalAlignment" Value="Left" />
@@ -124,6 +138,14 @@
       <Setter Property="Padding" Value="12,8" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
+    <Style Selector="Border.notice.good">
+      <Setter Property="Background" Value="{DynamicResource GoodSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Good}" />
+    </Style>
+    <Style Selector="Border.notice.bad">
+      <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Danger}" />
+    </Style>
   </Window.Styles>
 
   <Grid RowDefinitions="Auto,*">
@@ -154,7 +176,10 @@
       </Border>
 
       <ScrollViewer Grid.Column="1" x:Name="Pages">
-        <StackPanel x:Name="PageList" Margin="24,32,32,32" MaxWidth="760" HorizontalAlignment="Left">
+        <!-- every page has the same width, whatever is in it -->
+        <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="816" /></Grid.ColumnDefinitions>
+        <StackPanel x:Name="PageList" Margin="24,32,32,32">
           <TextBlock x:Name="NothingFound" Text="{l:T settings.search.none}" Classes="muted fadein" FontSize="14" Margin="16,8,0,0" IsVisible="False" />
 
           <!-- appearance -->
@@ -201,8 +226,13 @@
           <!-- storage -->
           <StackPanel Classes="page" Tag="storage">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.storage}" />
-            <Border Classes="setting" Tag="disk space audio delete disco espaço áudio apagar">
-              <v:StorageView DataContext="{Binding Storage}" />
+            <!-- what a search finds; the page itself is StoragePage, below -->
+            <Border Classes="setting" Tag="disk space audio delete free recycle bin disco espaço áudio apagar liberar lixeira armazenamento storage">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T storage.title}" />
+                <TextBlock Classes="hint" Text="{l:T storage.hint}" />
+                <Button Classes="subtle" Content="{l:T storage.open}" Click="OnOpenStorage" Margin="0,4,0,0" />
+              </StackPanel>
             </Border>
           </StackPanel>
 
@@ -440,81 +470,180 @@
             </Border>
           </StackPanel>
 
-          <!-- AI: the prompt after a meeting, then the tools that read the recordings (MCP) -->
+          <!-- AI: what runs after a meeting, and the prompts -->
           <StackPanel Classes="page" Tag="ai">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.ai}" />
             <Border Classes="setting" Tag="ia ai prompt ata briefing claude reunião meeting">
-              <StackPanel Spacing="8" DataContext="{Binding Ai}" x:DataType="vm:AiSettingsViewModel">
+              <StackPanel DataContext="{Binding Ai}" x:DataType="vm:AiSettingsViewModel">
                 <TextBlock Classes="name" Text="{l:T ai.after.title}" />
                 <TextBlock Classes="hint" Text="{l:T ai.after.hint}" />
-                <TextBlock Classes="hint" Text="{l:T ai.no_tool}" IsVisible="{Binding NoTool}" Foreground="{DynamicResource Caution}" />
-                <StackPanel Spacing="8" IsEnabled="{Binding HasTool}">
-                  <TextBlock Text="{l:T ai.when}" FontSize="13" />
-                  <ComboBox x:Name="AiWhenBox" Classes="value" ItemsSource="{Binding Whens}" SelectedItem="{Binding When}" />
-                  <TextBlock Text="{l:T ai.tool}" FontSize="13" />
-                  <ComboBox x:Name="AiToolBox" Classes="value" ItemsSource="{Binding Tools}" SelectedItem="{Binding Tool}" />
-                  <TextBlock x:Name="AiSentTo" Classes="hint" Text="{Binding SentTo}" />
-
-                  <TextBlock Text="{l:T ai.prompts}" FontSize="13" Margin="0,8,0,0" />
-                  <ListBox x:Name="PromptList" ItemsSource="{Binding Prompts}" SelectedItem="{Binding Selected}" Width="480" MaxHeight="180" HorizontalAlignment="Left">
-                    <ListBox.ItemTemplate>
-                      <DataTemplate x:DataType="vm:PromptRow">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <TextBlock Text="{Binding Label}" />
-                          <TextBlock Text="{l:T ai.default}" Classes="hint" IsVisible="{Binding IsDefault}" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </ListBox.ItemTemplate>
-                  </ListBox>
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="subtle" Content="{l:T ai.new}" Command="{Binding NewCommand}" />
-                    <Button Classes="subtle" Content="{l:T ai.make_default}" Command="{Binding MakeDefaultCommand}" />
-                    <Button Classes="subtle" Content="{l:T ai.delete}" Command="{Binding DeleteCommand}" />
+                <Border Classes="notice" Classes.enter="{Binding NoTool}" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}" Margin="0,4,0,0" IsVisible="{Binding NoTool}">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Caution}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <TextBlock Grid.Column="1" Text="{l:T ai.no_tool}" FontSize="13" LineHeight="20" TextWrapping="Wrap" />
+                  </Grid>
+                </Border>
+                <WrapPanel ItemSpacing="16" LineSpacing="12" Margin="0,8,0,0" IsEnabled="{Binding HasTool}">
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="AiWhenLabel" Classes="field" Text="{l:T ai.when}" />
+                    <ComboBox x:Name="AiWhenBox" Width="280" ItemsSource="{Binding Whens}" SelectedItem="{Binding When}" AutomationProperties.LabeledBy="{Binding #AiWhenLabel}" />
                   </StackPanel>
-                  <StackPanel Spacing="8" IsVisible="{Binding HasSelected}" Width="480" HorizontalAlignment="Left">
-                    <TextBox x:Name="PromptName" Text="{Binding Selected.Name, FallbackValue=''}" PlaceholderText="{l:T ai.name}" />
-                    <TextBlock Text="{Binding Selected.NameError}" Classes="hint" Foreground="{DynamicResource Danger}"
-                               IsVisible="{Binding Selected.NameError, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
-                    <TextBox x:Name="PromptText" Text="{Binding Selected.Text, FallbackValue=''}" PlaceholderText="{l:T ai.text}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" MaxHeight="220" />
+                  <StackPanel Spacing="4">
+                    <TextBlock x:Name="AiToolLabel" Classes="field" Text="{l:T ai.tool}" />
+                    <ComboBox x:Name="AiToolBox" Width="240" ItemsSource="{Binding Tools}" SelectedItem="{Binding Tool}" AutomationProperties.LabeledBy="{Binding #AiToolLabel}" />
                   </StackPanel>
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="subtle" Content="{l:T ai.test}" Command="{Binding TestCommand}" />
-                    <Button Classes="subtle" Content="{l:T common.cancel}" Command="{Binding CancelTestCommand}" IsVisible="{Binding Testing}" />
-                    <TextBlock Text="{l:T ai.testing}" Classes="hint" IsVisible="{Binding Testing}" VerticalAlignment="Center" />
-                  </StackPanel>
-                  <TextBlock Text="{Binding TestError}" Classes="hint" Foreground="{DynamicResource Danger}" IsVisible="{Binding TestError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                  <TextBox x:Name="TestResult" Text="{Binding TestResult, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Width="480" MaxHeight="240"
-                           HorizontalAlignment="Left" IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                </StackPanel>
+                </WrapPanel>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,4,0,0" IsVisible="{Binding HasTool}">
+                  <v:IconView Data="{StaticResource Icon.sent-out}" Foreground="{DynamicResource TextMuted}" />
+                  <TextBlock Grid.Column="1" x:Name="AiSentTo" Classes="hint" Text="{Binding SentTo}" />
+                </Grid>
               </StackPanel>
             </Border>
-            <Border Classes="setting" Tag="mcp claude copilot cursor">
-              <StackPanel Spacing="8" DataContext="{Binding Mcp}" x:DataType="vm:McpIntegrationViewModel">
+            <Border Classes="setting" Tag="ia ai prompt ata minutes briefing">
+              <StackPanel DataContext="{Binding Ai}" x:DataType="vm:AiSettingsViewModel">
+                <TextBlock Classes="name" Text="{l:T ai.prompts}" />
+                <TextBlock Classes="hint" Text="{l:T ai.prompts.hint}" />
+                <!-- the list on the left, the chosen one on the right -->
+                <Border Classes="panel" Margin="0,8,0,0" IsEnabled="{Binding HasTool}">
+                  <Grid MinHeight="304">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="168" /><ColumnDefinition Width="7*" /></Grid.ColumnDefinitions>
+                    <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0" Padding="8">
+                      <Grid RowDefinitions="*,Auto" RowSpacing="8">
+                        <ListBox x:Name="PromptList" Classes="plain cats" ItemsSource="{Binding Prompts}" SelectedItem="{Binding Selected}" MaxHeight="280" VerticalAlignment="Top">
+                          <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PromptRow">
+                              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Classes="label" Text="{Binding Label}" ToolTip.Tip="{Binding Label}" FontSize="13" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <v:IconView Grid.Column="1" Data="{StaticResource Icon.star}" FillData="{StaticResource Icon.star}" Width="14" Height="14" Foreground="{DynamicResource Accent}"
+                                            IsVisible="{Binding IsDefault}" ToolTip.Tip="{l:T ai.default}" AutomationProperties.Name="{l:T ai.default}" />
+                              </Grid>
+                            </DataTemplate>
+                          </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Button Grid.Row="1" x:Name="PromptNew" Classes="ghost" Height="36" Padding="12,0" HorizontalAlignment="Stretch" Command="{Binding NewCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <v:IconView Data="{StaticResource Icon.plus}" />
+                            <TextBlock Text="{l:T ai.new}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </Border>
+
+                    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="16" Margin="16" IsVisible="{Binding HasSelected}">
+                      <StackPanel Spacing="4">
+                        <TextBlock x:Name="PromptNameLabel" Classes="field" Text="{l:T ai.name}" />
+                        <TextBox x:Name="PromptName" Text="{Binding Selected.Name, FallbackValue=''}" FontSize="13" AutomationProperties.LabeledBy="{Binding #PromptNameLabel}" />
+                        <TextBlock x:Name="PromptNameError" Text="{Binding Selected.NameError}" FontSize="12" Foreground="{DynamicResource Danger}" TextWrapping="Wrap"
+                                   IsVisible="{Binding Selected.NameError, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                      </StackPanel>
+                      <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="4">
+                        <TextBlock x:Name="PromptTextLabel" Classes="field" Text="{l:T ai.text.label}" />
+                        <TextBox Grid.Row="1" x:Name="PromptText" Text="{Binding Selected.Text, FallbackValue=''}" PlaceholderText="{l:T ai.text}" AcceptsReturn="True" TextWrapping="Wrap"
+                                 FontSize="13" LineHeight="20" MinHeight="120" MaxHeight="280" VerticalContentAlignment="Top" AutomationProperties.LabeledBy="{Binding #PromptTextLabel}" />
+                      </Grid>
+                      <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" MinHeight="36">
+                        <Button x:Name="PromptMakeDefault" Classes="subtle" Command="{Binding MakeDefaultCommand}" IsVisible="{Binding !Selected.IsDefault, FallbackValue=False}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <v:IconView Data="{StaticResource Icon.star}" />
+                            <TextBlock Text="{l:T ai.make_default}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Selected.IsDefault, FallbackValue=False}">
+                          <v:IconView Data="{StaticResource Icon.star}" FillData="{StaticResource Icon.star}" Foreground="{DynamicResource Accent}" />
+                          <TextBlock Text="{l:T ai.is_default}" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Grid.Column="2" x:Name="PromptDelete" Classes="ghost discard" Height="36" Padding="8,0" Command="{Binding DeleteCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <v:IconView Data="{StaticResource Icon.trash}" />
+                            <TextBlock Text="{l:T ai.delete}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </Grid>
+                    <TextBlock Grid.Column="1" Text="{l:T ai.prompts.empty}" Classes="muted" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16"
+                               TextWrapping="Wrap" IsVisible="{Binding !HasSelected}" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- integrations: the AI tools that read the recordings (MCP) -->
+          <StackPanel Classes="page" Tag="mcp">
+            <TextBlock Classes="pagetitle" Text="{l:T settings.cat.mcp}" />
+            <Border Classes="setting" Tag="mcp ia ai claude copilot cursor integração integration">
+              <StackPanel DataContext="{Binding Mcp}" x:DataType="vm:McpIntegrationViewModel">
                 <TextBlock Classes="name" Text="{l:T settings.section.ai}" />
                 <TextBlock Classes="hint" Text="{l:T settings.ai.hint}" />
-                <TextBlock Classes="hint" Text="{l:T mcp.unavailable}" IsVisible="{Binding !Available}" Foreground="{DynamicResource Caution}" />
-                <ItemsControl ItemsSource="{Binding Clients}" MaxWidth="560" HorizontalAlignment="Stretch">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:McpClientViewModel">
-                      <Border Classes="row"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <StackPanel VerticalAlignment="Center" Spacing="2">
-                          <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" />
-                          <TextBlock Text="{Binding StatusText}" Classes="hint" />
-                        </StackPanel>
-                        <Button Grid.Column="1" Classes="subtle" MinWidth="96" HorizontalContentAlignment="Center"
-                                Content="{Binding ActionText}" Command="{Binding ActCommand}" IsVisible="{Binding CanAct}" VerticalAlignment="Center" />
-                      </Grid></Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="{Binding Message}" Classes="hint" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="{DynamicResource Text}" />
+                <Border Classes="notice" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}" Margin="0,4,0,0" IsVisible="{Binding !Available}">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Caution}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <TextBlock Grid.Column="1" Text="{l:T mcp.unavailable}" FontSize="13" LineHeight="20" TextWrapping="Wrap" />
+                  </Grid>
+                </Border>
+                <Border Classes="panel" Margin="0,8,0,0" ClipToBounds="True">
+                  <ItemsControl Classes="lined" ItemsSource="{Binding Clients}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:McpClientViewModel">
+                        <Border Padding="16,12" MinHeight="60">
+                          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                            <Border Classes="tile" Classes.good="{Binding IsInstalled}" Classes.caution="{Binding IsOutdated}">
+                              <Panel>
+                                <v:IconView Data="{StaticResource Icon.connect}" Width="18" Height="18" IsVisible="{Binding !IsInstalled}" />
+                                <v:IconView Data="{StaticResource Icon.check}" Width="18" Height="18" IsVisible="{Binding IsInstalled}" />
+                              </Panel>
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                              <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding StatusText}" Classes="muted" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Classes="subtle" MinWidth="96" HorizontalContentAlignment="Center"
+                                    Content="{Binding ActionText}" Command="{Binding ActCommand}" IsVisible="{Binding CanAct}" VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+                <Border x:Name="McpMessage" Classes="notice good" Classes.bad="{Binding Failed}" Classes.enter="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Panel VerticalAlignment="Top" Margin="0,2,0,0">
+                      <v:IconView Data="{StaticResource Icon.check}" Foreground="{DynamicResource Good}" IsVisible="{Binding !Failed}" />
+                      <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Danger}" IsVisible="{Binding Failed}" />
+                    </Panel>
+                    <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="13" LineHeight="20" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </Border>
+            <Border Classes="setting" Tag="mcp privacidade privacy permissão permission">
+              <StackPanel>
+                <TextBlock Classes="name" Text="{l:T mcp.can.title}" />
+                <StackPanel Spacing="8" Margin="0,4,0,0">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12"><v:IconView Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,2,0,0" Data="{StaticResource Icon.eye}" /><TextBlock Grid.Column="1" Classes="hint" Text="{l:T mcp.can.read}" /></Grid>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12"><v:IconView Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,2,0,0" Data="{StaticResource Icon.notes}" /><TextBlock Grid.Column="1" Classes="hint" Text="{l:T mcp.can.notes}" /></Grid>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12"><v:IconView Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,2,0,0" Data="{StaticResource Icon.transcribe}" /><TextBlock Grid.Column="1" Classes="hint" Text="{l:T mcp.can.live}" /></Grid>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12"><v:IconView Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,2,0,0" Data="{StaticResource Icon.sent-out}" /><TextBlock Grid.Column="1" Classes="hint" Text="{l:T mcp.can.sent}" /></Grid>
+                </StackPanel>
               </StackPanel>
             </Border>
             <Border Classes="setting" Tag="mcp json">
               <StackPanel>
                 <TextBlock Classes="name" Text="{l:T mcp.copy.title}" />
                 <TextBlock Classes="hint" Text="{l:T mcp.copy.hint}" />
-                <Button Classes="subtle" Content="{l:T mcp.copy}" Click="OnCopyMcpConfig" IsEnabled="{Binding Mcp.Available}" />
+                <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+                  <Button Classes="subtle" Click="OnCopyMcpConfig" IsEnabled="{Binding Mcp.Available}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <v:IconView Data="{StaticResource Icon.copy}" />
+                      <TextBlock Text="{l:T mcp.copy}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Classes.fadein="{Binding Mcp.Copied}" IsVisible="{Binding Mcp.Copied}">
+                    <v:IconView Data="{StaticResource Icon.check}" Foreground="{DynamicResource Good}" />
+                    <TextBlock Text="{l:T mcp.copied}" FontSize="13" Foreground="{DynamicResource Good}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                  </StackPanel>
+                </StackPanel>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -589,7 +718,14 @@
             </Border>
           </StackPanel>
         </StackPanel>
+        </Grid>
       </ScrollViewer>
+
+      <!-- storage: fills the window's height, and only its list scrolls. As wide as the other pages -->
+      <Grid Grid.Column="1" x:Name="StoragePage" Margin="40,32,48,32" IsVisible="False">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="728" /></Grid.ColumnDefinitions>
+        <v:StorageView DataContext="{Binding Storage}" />
+      </Grid>
     </Grid>
   </Grid>
 </Window>

@@ -24,6 +24,9 @@ sealed partial class HostCore
         public bool Automatic { get; set; }
     }
 
+    /// Text, or the Error (PromptErrors) with what the tool said.
+    sealed record PromptResult(string? Text, string? Error = null, string? Detail = null);
+
     readonly Lock promptsGate = new();
     readonly SemaphoreSlim promptTurn = new(1, 1);
     readonly List<PromptWork> prompts = [];
@@ -103,22 +106,6 @@ sealed partial class HostCore
         lock (promptsGate) return Task.WhenAll(promptTasks);
     }
 
-    public async Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct)
-    {
-        var newest = TranscribedRecordings().OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
-        if (newest is null) return new(null, PromptErrors.NoTranscript);
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, exit.Token);
-        await promptTurn.WaitAsync(stop.Token);
-        try
-        {
-            return (await ExecutePromptAsync(newest, prompt, toolId, stop.Token)).Result;
-        }
-        finally
-        {
-            promptTurn.Release();
-        }
-    }
-
     async Task RunPromptAsync(PromptWork work, AiPrompt prompt, string toolId, Task turn)
     {
         var dir = work.Run.RecordingDirectory;
@@ -133,7 +120,10 @@ sealed partial class HostCore
             {
                 dropped = work.Automatic && Settings.Ai.When != AiWhen.Always;
                 work.Read = true;
+                if (!dropped) work.Run = work.Run with { StartedUtc = DateTime.UtcNow };
             }
+            // before the transcript is read: whoever asked for it sees it start
+            if (!dropped) PublishPrompts();
             var (result, tool) = dropped ? default : await ExecutePromptAsync(dir, prompt, toolId, work.Stop.Token);
             work.Stop.Token.ThrowIfCancellationRequested();
             if (!dropped && result!.Text is null) failed = result;

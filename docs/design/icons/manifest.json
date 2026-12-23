@@ -395,6 +395,81 @@
         "restore"
       ],
       "component": "WindowRestoreIcon"
+    },
+    {
+      "name": "storage",
+      "label": "Storage",
+      "group": "settings",
+      "tags": [
+        "disk",
+        "space",
+        "drive"
+      ],
+      "component": "StorageIcon"
+    },
+    {
+      "name": "connect",
+      "label": "Connected tools",
+      "group": "settings",
+      "tags": [
+        "mcp",
+        "plug",
+        "integration"
+      ],
+      "component": "ConnectIcon"
+    },
+    {
+      "name": "running",
+      "label": "Running",
+      "group": "status",
+      "tags": [
+        "progress",
+        "spinner",
+        "working"
+      ],
+      "component": "RunningIcon"
+    },
+    {
+      "name": "audio-remove",
+      "label": "Delete the audio",
+      "group": "actions",
+      "tags": [
+        "sound",
+        "free space"
+      ],
+      "component": "AudioRemoveIcon"
+    },
+    {
+      "name": "star",
+      "label": "Default",
+      "group": "status",
+      "tags": [
+        "favorite",
+        "preferred"
+      ],
+      "component": "StarIcon"
+    },
+    {
+      "name": "sent-out",
+      "label": "Sent to a service",
+      "group": "status",
+      "tags": [
+        "cloud",
+        "upload",
+        "network"
+      ],
+      "component": "SentOutIcon"
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "group": "transcript",
+      "tags": [
+        "document",
+        "text",
+        "minutes"
+      ],
+      "component": "NotesIcon"
     }
   ]
 }

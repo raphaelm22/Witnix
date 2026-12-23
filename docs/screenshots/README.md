@@ -32,7 +32,7 @@ Today's meetings are placed a few hours before the time you run the generator, s
 | `recording-live.png` | A recording in progress: timer, waveform, mic and system levels, "Transcribe now" |
 | `recording-live-text.png` | A recording in progress with live transcription on, text arriving |
 | `meeting-end.png` | The "Did the meeting end?" prompt with its countdown |
-| `settings-mcp.png` | Settings > AI (MCP): one-click install for the AI tools found on the computer |
+| `settings-mcp.png` | Settings > Integrations (MCP): one-click install for the AI tools found on the computer |
 | `settings-mcp-pt-BR.png` | The same in Portuguese (Brazil) |
 | `settings-transcription.png` | Settings > Transcription |
 | `settings-appearance.png` | Settings > Appearance |

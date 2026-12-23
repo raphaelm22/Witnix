@@ -1,4 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Witnix.App.Localization;
@@ -89,8 +93,8 @@ public sealed class StorageTests : IDisposable
         Row(vm, "raw").IsSelected = true;
         Row(vm, "working").IsSelected = true; // not selectable
         Assert.False(Row(vm, "working").IsSelected);
-        Assert.Contains("6 MB", vm.SelectionText); // 2 + 4 of audio
-        Assert.Contains("8 MB", vm.SelectionText); // 3 + 5 of everything
+        Assert.Equal("2 reuniões selecionadas", vm.SelectionTitle);
+        Assert.Equal("Libera 6\u00a0MB só com o áudio, ou 8\u00a0MB com tudo.", vm.SelectionText); // 2 + 4 of audio, 3 + 5 of everything
         Assert.True(vm.DeleteAudioCommand.CanExecute(null));
 
         await vm.LoadAsync();
@@ -100,6 +104,137 @@ public sealed class StorageTests : IDisposable
         Row(vm, "silent").IsSelected = true; // no audio: only the whole meeting
         Assert.False(vm.DeleteAudioCommand.CanExecute(null));
         Assert.True(vm.DeleteMeetingsCommand.CanExecute(null));
+    });
+
+    static string[] Chosen(StorageViewModel vm) => vm.Rows.Where(r => r.IsSelected).Select(r => r.Title).ToArray();
+
+    /// As the view does: the box changes, then the row is said to be touched.
+    static void Click(StorageViewModel vm, string title, bool shift = false)
+    {
+        var row = Row(vm, title);
+        row.IsSelected = !row.IsSelected;
+        vm.Touched(row, shift);
+    }
+
+    [Fact]
+    public Task Shift_takes_every_row_from_the_last_one_touched_in_the_order_shown() => Ui(async () =>
+    {
+        var (vm, _) = await LoadAsync(Store()); // big, working (in use), raw, old, silent
+
+        Click(vm, "raw", shift: true); // nothing touched before: only this one
+        Assert.Equal(["raw"], Chosen(vm));
+        Click(vm, "raw");
+
+        Click(vm, "big");
+        Click(vm, "old", shift: true);
+        Assert.Equal(["big", "raw", "old"], Chosen(vm)); // not the one in use
+        Assert.Equal("3 reuniões selecionadas", vm.SelectionTitle);
+
+        Click(vm, "raw", shift: true); // back from "old": unticked, as the one clicked
+        Assert.Equal(["big"], Chosen(vm));
+
+        await vm.LoadAsync(); // the rows are new; where the range starts is not lost
+        vm.Sort = vm.Sorts[1]; // silent, old, raw, working, big
+        Click(vm, "silent", shift: true);
+        Assert.Equal(["silent", "old", "raw", "big"], Chosen(vm));
+    });
+
+    [Fact]
+    public Task The_box_over_the_list_takes_all_that_can_go_or_none() => Ui(async () =>
+    {
+        var (vm, _) = await LoadAsync(Store());
+        Assert.False(vm.AllSelected);
+
+        Row(vm, "old").IsSelected = true;
+        Assert.Null(vm.AllSelected);
+        vm.AllSelected = true;
+        Assert.Equal(["big", "raw", "old", "silent"], Chosen(vm));
+        Assert.True(vm.AllSelected);
+        vm.AllSelected = false;
+        Assert.Empty(Chosen(vm));
+        Assert.Equal("Nada selecionado", vm.SelectionTitle);
+    });
+
+    [Fact]
+    public Task A_row_says_its_folder_and_warns_when_it_has_no_transcript() => Ui(async () =>
+    {
+        var store = Store();
+        var old = store.Storage[0];
+        store.Storage[0] = old with { Use = old.Use with { Folder = FolderPath.Parse("Clientes/Acme") } };
+        var (vm, _) = await LoadAsync(store);
+
+        Assert.Equal("Clientes › Acme", Row(vm, "old").FolderText);
+        Assert.False(Row(vm, "raw").HasFolder);
+        Assert.Equal(["raw"], vm.Rows.Where(r => r.Untranscribed).Select(r => r.Title));
+        Assert.Equal(["working"], vm.Rows.Where(r => r.InUse).Select(r => r.Title));
+        // one state at a time
+        Assert.All(vm.Rows, r => Assert.True((r.Recommended ? 1 : 0) + (r.Untranscribed ? 1 : 0) + (r.InUse ? 1 : 0) <= 1));
+    });
+
+    [Fact]
+    public Task Only_the_list_scrolls_and_the_buttons_are_over_it() => Ui(async () =>
+    {
+        var store = new FakeSettingsStore { Storage = [.. Enumerable.Range(0, 60).Select(i => Item("m" + i, 90, (100 - i) * 1_000_000, 1_000_000))] };
+        var vm = new SettingsViewModel(new AppSettings(), hasToken: false, store: store);
+        var window = new SettingsWindow(vm);
+        window.Show();
+        vm.Category = vm.Categories.Single(c => c.Key == "storage");
+        Settle();
+        var view = window.GetVisualDescendants().OfType<StorageView>().Single();
+        var list = view.FindControl<ScrollViewer>("ListScroll")!;
+        double Top(Control c) => c.TranslatePoint(default, window)!.Value.Y;
+
+        Assert.False(window.FindControl<ScrollViewer>("Pages")!.IsVisible);
+        Assert.True(list.Extent.Height > list.Viewport.Height);
+        foreach (var name in new[] { "DeleteAudio", "DeleteMeetings" }) Assert.True(Top(view.FindControl<Button>(name)!) < Top(list));
+        Assert.True(Top(view.FindControl<TextBlock>("SelectionText")!) < Top(list));
+        Assert.True(Top(list) + list.Bounds.Height <= window.ClientSize.Height);
+        Assert.True(view.GetVisualDescendants().OfType<CheckBox>().Count() < 40); // only the rows in sight are made
+
+        // with the pointer: a click, then Shift and another
+        CheckBox Box(string title) => view.GetVisualDescendants().OfType<CheckBox>().Single(b => b.DataContext is StorageRow r && r.Title == title);
+        ClickOn(Box("m1"));
+        ClickOn(Box("m4"), RawInputModifiers.Shift);
+        Assert.Equal(["m1", "m2", "m3", "m4"], Chosen(vm.Storage));
+
+        // and with the keyboard: down one, Shift and Space
+        Box("m4").Focus();
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        Settle();
+        window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        Settle();
+        Assert.True(Box("m6").IsFocused);
+        window.KeyPress(Key.Space, RawInputModifiers.Shift, PhysicalKey.Space, " ");
+        window.KeyRelease(Key.Space, RawInputModifiers.Shift, PhysicalKey.Space, " ");
+        Settle();
+        Assert.Equal(["m1", "m2", "m3", "m4", "m5", "m6"], Chosen(vm.Storage));
+
+        // a search shows the way to the page instead of the page
+        vm.Search = "lixeira";
+        Settle();
+        Assert.False(view.IsEffectivelyVisible);
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == "Abrir Armazenamento" && b.IsEffectivelyVisible).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Settle();
+        Assert.Equal("", vm.Search);
+        Assert.True(view.IsEffectivelyVisible);
+        window.Close();
+        return;
+
+        void ClickOn(Control control, RawInputModifiers keys = RawInputModifiers.None)
+        {
+            var at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(at, keys);
+            window.MouseDown(at, MouseButton.Left, keys);
+            window.MouseUp(at, MouseButton.Left, keys);
+            Settle();
+        }
+
+        static void Settle()
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
     });
 
     [Fact]

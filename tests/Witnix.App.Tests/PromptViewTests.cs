@@ -1,4 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -130,22 +133,6 @@ public sealed class PromptViewTests : IDisposable
         Assert.Equal(4, store.Current.Ai.Prompts!.Count);
     });
 
-    [Fact]
-    public Task A_test_shows_the_result_of_the_selected_prompt() => Ui(async () =>
-    {
-        var store = new FakeSettingsStore();
-        var (vm, window) = await OpenAiPageAsync(store);
-
-        await vm.Ai.TestCommand.ExecuteAsync(null);
-
-        Assert.Equal("Resultado", vm.Ai.TestResult);
-        Assert.Equal(["test minutes claude-code"], store.Calls);
-        store.TestAnswer = new(null, PromptErrors.Timeout);
-        await vm.Ai.TestCommand.ExecuteAsync(null);
-        Assert.Equal("A ferramenta de IA demorou demais e foi interrompida.", vm.Ai.TestError);
-        window.Close();
-    });
-
     string Meeting()
     {
         var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, "recording_20261023_100000")).FullName);
@@ -261,21 +248,6 @@ public sealed class PromptViewTests : IDisposable
     });
 
     [Fact]
-    public Task Closing_the_settings_cancels_a_running_test() => Ui(async () =>
-    {
-        var store = new FakeSettingsStore { TestRunning = new() };
-        var (vm, window) = await OpenAiPageAsync(store);
-        var running = vm.Ai.TestCommand.ExecuteAsync(null);
-
-        window.Close();
-        await SettleAsync();
-
-        Assert.True(store.TestToken.IsCancellationRequested);
-        store.TestRunning.SetCanceled(TestContext.Current.CancellationToken);
-        await running;
-    });
-
-    [Fact]
     public Task The_header_shows_a_run_its_error_and_runs_it_again() => Ui(async () =>
     {
         var (host, vm, window, dir) = await OpenAsync();
@@ -283,7 +255,7 @@ public sealed class PromptViewTests : IDisposable
         await SettleAsync();
         var header = window.GetVisualDescendants().OfType<RecordingHeaderView>().Single();
 
-        host.Raise(Idle(runs: [new(dir, "Ata")]));
+        host.Raise(Idle(runs: [new(dir, "Ata", StartedUtc: DateTime.UtcNow)]));
         await SettleAsync();
         Assert.Equal("Executando “Ata”…", header.FindControl<TextBlock>("PromptStatus")!.Text);
         Assert.False(header.FindControl<Button>("PromptButton")!.IsEffectivelyEnabled);
@@ -301,4 +273,166 @@ public sealed class PromptViewTests : IDisposable
             host.Calls.Where(c => c.StartsWith("prompt", StringComparison.Ordinal)));
         window.Hide();
     });
+
+    /// With the pointer, as people do it: closing the list must not lose the choice.
+    [Fact]
+    public Task A_click_on_a_prompt_of_the_list_runs_it() => Ui(async () =>
+    {
+        var (host, vm, window, _) = await OpenAsync();
+        vm.SelectedItem = vm.Recordings.Single();
+        await SettleAsync();
+        var button = window.GetVisualDescendants().OfType<RecordingHeaderView>().Single().FindControl<Button>("PromptButton")!;
+        ClickOn(button);
+        await SettleAsync();
+        var list = (Control)((Flyout)button.Flyout!).Content!;
+        var option = list.GetVisualDescendants().OfType<Button>().First(b => b.IsEffectivelyVisible);
+
+        ClickOn(option);
+        await SettleAsync();
+
+        Assert.Equal(["prompt a recording_20261023_100000"], host.Calls.Where(c => c.StartsWith("prompt", StringComparison.Ordinal)));
+        Assert.False(button.Flyout.IsOpen);
+        window.Hide();
+    });
+
+    async Task<(FakeHost Host, MainViewModel Vm, MainWindow Window, RecordingHeaderView Header, RecordingPromptViewModel Prompt, string Dir)> OpenMeetingAsync()
+    {
+        var (host, vm, window, dir) = await OpenAsync();
+        vm.SelectedItem = vm.Recordings.Single();
+        await SettleAsync();
+        return (host, vm, window, window.GetVisualDescendants().OfType<RecordingHeaderView>().Single(), vm.Selected!.Prompt!, dir);
+    }
+
+    static async Task ChooseAsync(RecordingPromptViewModel prompt, int option = 0)
+    {
+        prompt.Refresh();
+        await prompt.Options[option].RunCommand.ExecuteAsync(null);
+        await SettleAsync();
+    }
+
+    [Fact]
+    public Task A_run_is_shown_from_the_click_to_the_notes() => Ui(async () =>
+    {
+        var (host, vm, window, header, prompt, dir) = await OpenMeetingAsync();
+        var panel = header.FindControl<Border>("PromptPanel")!;
+        Assert.False(panel.IsVisible);
+
+        await ChooseAsync(prompt);
+        Assert.True(panel.IsVisible); // the Host has said nothing yet
+        Assert.Equal("Executando “Ata”…", header.FindControl<TextBlock>("PromptStatus")!.Text);
+        host.Raise(Idle()); // a state from before the click
+        await SettleAsync();
+        Assert.True(prompt.Running);
+
+        host.Raise(Idle(runs: [new(dir, "Ata")]));
+        await SettleAsync();
+        Assert.Equal("“Ata” está na fila…", header.FindControl<TextBlock>("PromptStatus")!.Text);
+        Assert.Equal("", prompt.Elapsed);
+
+        var started = new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
+        vm.UtcNow = () => started.AddSeconds(65);
+        host.Raise(Idle(runs: [new(dir, "Ata", StartedUtc: started)]));
+        await SettleAsync();
+        Assert.Equal("Executando “Ata”…", header.FindControl<TextBlock>("PromptStatus")!.Text);
+        Assert.Equal("1:05", header.FindControl<TextBlock>("PromptElapsed")!.Text);
+        vm.UtcNow = () => started.AddSeconds(66);
+        vm.Tick();
+        Assert.Equal("1:06", prompt.Elapsed);
+
+        File.WriteAllText(Path.Combine(dir, RecordingFolder.NotesFile), MeetingNotes.Block("Ata", "Claude Code", started, "Decidido."));
+        host.RaiseChanged(dir);
+        host.Raise(Idle());
+        await SettleAsync();
+        Assert.False(prompt.Running);
+        Assert.Equal("“Ata” pronto", header.FindControl<TextBlock>("PromptDone")!.Text);
+        Assert.Contains("Decidido.", vm.Selected!.Notes, StringComparison.Ordinal);
+
+        header.FindControl<Button>("PromptShow")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await SettleAsync();
+        Assert.True(vm.Selected.NotesTab);
+        Assert.False(panel.IsVisible);
+        Assert.NotNull(window.GetVisualDescendants().OfType<MarkdownView>().Single(v => v.Name == "NotesView").LastAdded);
+        window.Hide();
+    });
+
+    [Fact]
+    public Task A_cancelled_run_does_not_say_it_is_ready() => Ui(async () =>
+    {
+        var (host, _, window, header, prompt, dir) = await OpenMeetingAsync();
+        host.Raise(Idle(runs: [new(dir, "Ata", StartedUtc: DateTime.UtcNow)]));
+        await SettleAsync();
+
+        header.FindControl<Button>("PromptCancel")!.Command!.Execute(null);
+        host.Raise(Idle(runs: [new(dir, "Ata", StartedUtc: DateTime.UtcNow)])); // on its way before the cancel
+        host.Raise(Idle());
+        await SettleAsync();
+
+        Assert.False(prompt.Showing);
+
+        host.Raise(Idle(runs: [new(dir, "Ata", StartedUtc: DateTime.UtcNow)]));
+        host.Raise(Idle());
+        await SettleAsync();
+        Assert.True(prompt.Done); // the next one does
+        window.Hide();
+    });
+
+    [Fact]
+    public Task A_run_the_host_refuses_is_said_and_can_be_tried_again_or_dismissed() => Ui(async () =>
+    {
+        var (host, _, window, header, prompt, dir) = await OpenMeetingAsync();
+        host.PromptError = new IOException("sem host");
+
+        await ChooseAsync(prompt);
+        Assert.False(prompt.Running);
+        Assert.Equal("“Ata” não deu certo", prompt.ErrorTitle);
+        Assert.Equal("A ferramenta de IA falhou: sem host", header.FindControl<TextBlock>("PromptError")!.Text);
+        host.Raise(Idle()); // the Host knows nothing of it: it stays until read
+        await SettleAsync();
+        Assert.True(prompt.Failed);
+
+        host.PromptError = null;
+        await prompt.RetryCommand.ExecuteAsync(null);
+        Assert.True(prompt.Running);
+        Assert.False(prompt.Failed);
+        Assert.Equal(2, host.Calls.Count(c => c == "prompt a " + Path.GetFileName(dir)));
+
+        host.Raise(Idle(runs: [new(dir, "Ata", PromptErrors.Timeout)]));
+        await SettleAsync();
+        await prompt.DismissCommand.ExecuteAsync(null);
+        Assert.False(prompt.Showing);
+        Assert.Equal("prompt-cancel " + Path.GetFileName(dir), host.Calls[^1]); // the Host forgets it too
+        window.Hide();
+    });
+
+    [Fact]
+    public Task A_run_that_ends_while_another_meeting_is_open_is_said_on_its_own() => Ui(async () =>
+    {
+        var (host, vm, window, _, prompt, dir) = await OpenMeetingAsync();
+        var item = vm.SelectedItem;
+        host.Raise(Idle(runs: [new(dir, "Ata", StartedUtc: DateTime.UtcNow)]));
+        await SettleAsync();
+
+        vm.SelectedItem = null;
+        host.Raise(Idle());
+        await SettleAsync();
+        vm.SelectedItem = item;
+        await SettleAsync();
+
+        Assert.Same(prompt, vm.Selected!.Prompt);
+        Assert.Equal("“Ata” pronto", prompt.DoneTitle);
+        window.Hide();
+    });
+
+    static void ClickOn(Control control)
+    {
+        var top = TopLevel.GetTopLevel(control)!;
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+        var at = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), top)!.Value;
+        top.MouseMove(at);
+        top.MouseDown(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        top.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
 }

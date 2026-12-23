@@ -8,6 +8,9 @@ public sealed record RecordingUse(string Directory, DateTime Started, long Bytes
     /// When the last part stopped: a meeting continued lately is not an old one.
     public DateTime Ended { get; init; } = Started;
 
+    /// The user's folder it is in; null in none.
+    public FolderPath? Folder { get; init; }
+
     /// The transcript is mature: the audio is unlikely to be needed again.
     public bool Recommended(DateTime now) =>
         AudioBytes > 0 && !Open && Transcribed && SpeakersIdentified && now - Ended > TimeSpan.FromDays(MatureDays);
@@ -59,7 +62,7 @@ public static class RecordingStorage
             // a continued part still waiting for its text needs the audio
             segments is not null && meta.TranscribeFrom is null,
             segments?.Any(s => Identifies(s.Speaker, names)) == true);
-        return use with { Ended = meta.StoppedAt ?? use.Started };
+        return use with { Ended = meta.StoppedAt ?? use.Started, Folder = meta.Folder };
     }
 
     /// "You" and "Remote" only say which track was heard, and "Unknown" nothing: they are someone

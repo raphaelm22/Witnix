@@ -132,13 +132,11 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
     public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
     public IReadOnlyList<AiToolInfo> AiTools = [new("claude-code", "Claude Code")];
-    public PromptResult TestAnswer = new("Resultado");
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default) => Task.FromResult(AiTools);
     public Exception? PromptError;
     public Task RunPromptAsync(string d, AiPrompt p, CancellationToken ct = default) { Calls.Add($"prompt {p.Id} {Path.GetFileName(d)}"); return PromptError is { } e ? Task.FromException(e) : Task.CompletedTask; }
     public Task CancelPromptAsync(string d, CancellationToken ct = default) { Calls.Add("prompt-cancel " + Path.GetFileName(d)); return Task.CompletedTask; }
     public Task DismissPromptAskAsync(string d, CancellationToken ct = default) { Calls.Add("prompt-dismiss " + Path.GetFileName(d)); return Task.CompletedTask; }
-    public Task<PromptResult> TestPromptAsync(AiPrompt p, string toolId, CancellationToken ct = default) { Calls.Add($"prompt-test {p.Id} {toolId}"); return Task.FromResult(TestAnswer); }
     public long MeetingWindow { get; set; }
     public Task<long> GetMeetingWindowAsync(CancellationToken ct = default) => Task.FromResult(MeetingWindow);
     public Task<string?> GetSelfSpeakerAsync(string d, CancellationToken ct = default) => Task.FromResult(Self);
@@ -345,16 +343,7 @@ sealed class FakeSettingsStore : ISettingsStore
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => Task.FromResult<IReadOnlyList<VoiceProfileInfo>>(Profiles.ToList());
 
     public IReadOnlyList<AiToolInfo> Tools = [new("claude-code", "Claude Code")];
-    public PromptResult TestAnswer = new("Resultado");
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync() => Task.FromResult(Tools);
-    public TaskCompletionSource<PromptResult>? TestRunning;
-    public CancellationToken TestToken;
-    public Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct)
-    {
-        Calls.Add($"test {prompt.Id} {toolId}");
-        TestToken = ct;
-        return TestRunning?.Task ?? Task.FromResult(TestAnswer);
-    }
 
     public Exception? DeleteFails;
 
@@ -1700,7 +1689,7 @@ public class MainWindowTests : IDisposable
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal([OperatingSystem.IsMacOS() ? "Igual ao macOS" : "Igual ao Windows", "Dracula", "Hero"], vm.Themes.Select(t => t.Label));
-        Assert.Equal(["Aparência", "Gravações", "Armazenamento", "Transcrição", "Falantes", "Perfis de voz", "IA", "Sistema"], vm.Categories.Select(c => c.Label));
+        Assert.Equal(["Aparência", "Gravações", "Armazenamento", "Transcrição", "Falantes", "Perfis de voz", "IA", "Integrações (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
         Assert.Equal(["appearance"], VisiblePages(window));
         Assert.Equal("Witnix 0.6.0", vm.VersionText);
         Screenshot(window, "settings-appearance");
@@ -1897,7 +1886,7 @@ public class MainWindowTests : IDisposable
         var settings = new SettingsViewModel(new AppSettings(), hasToken: false, mcp);
         var window = new SettingsWindow(settings);
         window.Show();
-        settings.Category = settings.Categories.Single(c => c.Key == "ai");
+        settings.Category = settings.Categories.Single(c => c.Key == "mcp");
 
         var cursor = mcp.Clients.Single(c => c.Name == "Cursor");
         Assert.Equal("Não instalado", cursor.StatusText);
@@ -1911,7 +1900,7 @@ public class MainWindowTests : IDisposable
         mcp.Clients.Single(c => c.Name == "Claude Code").ActCommand.Execute(null);
 
         Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<ScrollViewer>().First().ScrollToEnd();
-        Screenshot(window, "settings-ai");
+        Screenshot(window, "settings-mcp");
 
         cursor.ActCommand.Execute(null);
         Assert.Equal("Não instalado", cursor.StatusText);
