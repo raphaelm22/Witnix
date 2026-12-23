@@ -3,7 +3,7 @@ title: Repaginada do layout do Witnix
 source: docs/specs/redesign/ (brief.md, fatias-e-aceite.md, tecnico.md, prototipo.dc.html)
 arch: ""
 status: active
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 Protótipo aprovado: https://claude.ai/artifact/TFSf2EhPLVossbPhTsPYZz (cópia em `redesign/prototipo.dc.html`).
@@ -65,6 +65,8 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 23 | Ocultar o Witnix no compartilhamento de tela | 6 | — | 22 | witnix | | P | integrate | 1 | | 23-ocultar-no-compartilhamento.md |
 | 24 | Liberar espaço: apagar o áudio ou a reunião | 8 | — | — | witnix | | M | integrate | 2 | | 24-liberar-espaco.md |
 | 25 | Barra flutuante de gravação | 7 | 23 | — | witnix | | M | integrate | 2 | | 25-barra-flutuante.md |
+| 26 | Copiar notas: formatado, sem formatação ou como Markdown | 10 | 22 | — | witnix | | P | spec | 0 | | 26-opcoes-de-copia.md |
+| 27 | Escrever e formatar as notas sem ver Markdown, com barra de formatação | 11 | 26 e Mavalonia com tarefas e imagens | — | witnix | | G | spec | 0 | | 27-editor-de-notas.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -137,3 +139,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-22 item 24 iniciado fora da ordem das ondas, a pedido do usuário, na branch feat/24-liberar-espaco (worktree); base 18dd7a9.
 - 2026-12-22 item 24, loop 1: a revisão achou que uma exclusão pela metade deixava "Transcrever de novo" sobrescrever a transcrição completa com só o microfone; a cota da Lixeira era conferida por arquivo, não pelo conjunto.
 - 2026-12-22 item 24, loop 2: metadata novo `audio_deleted_files` para a restauração pela Lixeira valer mesmo com faixa que já faltava antes; achados corrigidos, 896 testes, 0 falhas. Falta integrar e validar no app (envio real à Lixeira não testado).
+- 2026-12-23 itens 26 e 27 criados a pedido do usuário, com protótipo da Íris (`notas/prototipo.html`). Decisões dele: notas sempre formatadas, sem texto cru; copiar sem formatação e como Markdown; Ctrl+B é negrito com o foco nas notas. Componente: Mavalonia, à espera de tarefas e imagens no editor (issue mlidbom/Mavalonia#1).
