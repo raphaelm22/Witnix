@@ -1348,7 +1348,7 @@ public class MainWindowTests : IDisposable
         Screenshot(window, "notes-expanded-wide");
         rec.EditingNotes = true;
         Dispatcher.UIThread.RunJobs();
-        var editor = window.FindDescendant<TextBox>("NotesBox")!.GetVisualDescendants().OfType<ScrollViewer>().First();
+        var editor = window.FindDescendant<NotesEditor>("NotesEditor")!.GetVisualDescendants().OfType<ScrollViewer>().First();
         Assert.InRange(panel.Bounds.Width - editor.TranslatePoint(new Point(editor.Bounds.Width, 0), panel)!.Value.X, 0, 6); // editing too
         Screenshot(window, "notes-expanded-wide-edit");
         rec.EditingNotes = false;
@@ -1371,21 +1371,11 @@ public class MainWindowTests : IDisposable
         Assert.True(rec.ShowConversation && rec.ShowNotes);
         Assert.Equal(1, rec.NotesColumn);
 
-        // the switch: the text, then formatted again; both stay to choose from
         rec.EditingNotes = false;
-        var text = window.FindDescendant<Button>("NotesText")!;
-        var formatted = window.FindDescendant<Button>("NotesFormatted")!;
-        text.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.EditingNotes && rec.ShowNotesEditor && text.IsEffectivelyVisible && formatted.IsEffectivelyVisible && text.Classes.Contains("active"));
-        formatted.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.ShowNotesView && !rec.EditingNotes && formatted.Classes.Contains("active"));
-
         // a click in the formatted notes types where it was: in bold, in a list, on a second line
         rec.Notes = "Intro\n\n- **Ana** liga para o cliente\n\nlinha um\nlinha dois e *mais*";
         Dispatcher.UIThread.RunJobs();
-        var box = window.FindDescendant<TextBox>("NotesBox")!;
+        var box = window.FindDescendant<NotesEditor>("NotesEditor")!;
         foreach (var (shown, word) in new[] { ("Ana liga para o cliente", "para"), ("Ana liga para o cliente", "Ana"), ("linha um", "dois"), ("linha um", "mais") })
         {
             rec.EditingNotes = false;
@@ -1399,7 +1389,7 @@ public class MainWindowTests : IDisposable
             window.MouseUp(point, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
             Assert.True(rec.EditingNotes, word);
-            Assert.Equal(rec.Notes.IndexOf(word, StringComparison.Ordinal), box.CaretIndex);
+            Assert.Equal((rec.Notes.IndexOf(word, StringComparison.Ordinal), 0), (box.SelectionStart, box.SelectionEnd - box.SelectionStart));
         }
 
         // the formatted notes select as one text: a drag from beside the last line up to the
@@ -1427,7 +1417,7 @@ public class MainWindowTests : IDisposable
         window.MouseUp(beside, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
         Assert.True(rec.EditingNotes);
-        Assert.Equal("Intro".Length, box.CaretIndex); // the end of that line, not of the notes
+        Assert.Equal("Intro".Length, box.SelectionStart); // the end of that line, not of the notes
         rec.EditingNotes = false;
         Dispatcher.UIThread.RunJobs();
         md = window.FindDescendant<MarkdownView>("NotesView")!;
@@ -1436,11 +1426,10 @@ public class MainWindowTests : IDisposable
         Assert.Equal(all, md.SelectedText());
 
         rec.Notes = " ";
-        Assert.True(rec.ShowNotesEditor && !rec.HasNotes); // nothing to read: the box, to write in
+        Assert.True(rec.ShowNotesEditor && !rec.HasNotes); // nothing to read: the editor, to write in
         Dispatcher.UIThread.RunJobs();
-        Assert.False(text.IsEffectivelyVisible);
-        window.FindDescendant<TextBox>("NotesBox")!.Focus();
-        rec.Notes = "- a"; // typing there stays in the box
+        box.FocusText();
+        rec.Notes = "- a"; // writing there stays in the editor
         Assert.True(rec.ShowNotesEditor);
         window.Close();
     });

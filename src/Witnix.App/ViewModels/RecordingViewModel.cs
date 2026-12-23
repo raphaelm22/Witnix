@@ -108,7 +108,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     public int NotesColumnSpan => NotesExpanded ? 2 : 1;
     public string NotesExpandTip => Tr.Get(NotesExpanded ? "notes.collapse.tip" : "notes.expand.tip");
 
-    /// The notes are shown as Markdown; they are edited as text when asked (and when empty).
+    /// The notes are read with their pictures; a click writes in them (and when empty).
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowNotesView), nameof(ShowNotesEditor))]
     public partial bool EditingNotes { get; set; }
@@ -882,9 +882,10 @@ public sealed partial class RecordingViewModel : ObservableObject
     string ReplaceIn(string text) => text.Replace(FindText, ReplaceText, StringComparison.CurrentCultureIgnoreCase);
 
     /// The notes as "Copy notes" puts them elsewhere: under the meeting's title, when it started,
-    /// how long its audio is and who spoke.
-    public NotesCopy CopyNotes()
+    /// how long its audio is and who spoke; or a piece of them, alone.
+    public NotesCopy CopyNotes(string? piece = null)
     {
+        if (piece is not null) return NotesExport.Create(piece);
         var when = started.ToString(Tr.Get("recording.date_format"), Tr.Culture);
         if (!IsOpen && meta?.Duration is { } seconds) when += " · " + RecordingItem.FormatDuration(seconds);
         List<string> header = [when];

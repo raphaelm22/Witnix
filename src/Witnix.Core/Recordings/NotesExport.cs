@@ -27,17 +27,27 @@ public static partial class NotesExport
 
     /// The meeting's title and header lines (when, who), then the notes without their pictures:
     /// the files stay with the recording, a link to them would be broken where it is pasted.
-    public static NotesCopy Create(string title, IReadOnlyList<string> header, string notes)
+    public static NotesCopy Create(string title, IReadOnlyList<string> header, string notes) => Make(title, header, notes);
+
+    /// A piece of the notes, as Markdown: alone, for the middle of another text.
+    public static NotesCopy Create(string piece)
+    {
+        var copy = Make("", [], piece);
+        return copy with { Markdown = copy.Markdown.TrimEnd('\n'), Text = copy.Text.TrimEnd('\n') };
+    }
+
+    static NotesCopy Make(string title, IReadOnlyList<string> header, string notes)
     {
         var body = WithoutPictures(notes.ReplaceLineEndings("\n")).Trim('\n').TrimEnd();
-        var markdown = string.Join("\n\n", ((string[])["# " + title, .. header, body]).Where(s => s.Length > 0)) + "\n";
+        var markdown = string.Join("\n\n", ((string[])[title.Length > 0 ? "# " + title : "", .. header, body]).Where(s => s.Length > 0)) + "\n";
 
         var document = Markdown.Parse(body, Pipeline);
-        var text = string.Join("\n\n", ((string[])[string.Join('\n', [title, .. header]), NotesPlainText.Of(body, Pipeline)]).Where(s => s.Length > 0)) + "\n";
+        var text = string.Join("\n\n", ((string[])[string.Join('\n', ((string[])[title, .. header]).Where(s => s.Length > 0)), NotesPlainText.Of(body, Pipeline)]).Where(s => s.Length > 0)) + "\n";
         // Word and Teams drop form controls: the boxes go as characters
         foreach (var task in document.Descendants<TaskList>().ToList())
             task.ReplaceBy(new LiteralInline(task.Checked ? "☑" : "☐"));
-        var html = new StringBuilder("<h1>").Append(Encode(title)).Append("</h1>\n");
+        var html = new StringBuilder();
+        if (title.Length > 0) html.Append("<h1>").Append(Encode(title)).Append("</h1>\n");
         if (header.Count > 0) html.Append("<p>").AppendJoin("<br />\n", header.Select(Encode)).Append("</p>\n");
         html.Append(document.ToHtml(Pipeline));
         return new NotesCopy(markdown, Styled(html.ToString()), text);

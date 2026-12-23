@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Witnix.App.Localization"
+             xmlns:v="using:Witnix.App.Views"
+             x:Class="Witnix.App.Views.NotesFormatBar"
+             Height="28">
+  <UserControl.Styles>
+    <Style Selector="Button.tool, ToggleButton.tool">
+      <Setter Property="Width" Value="26" />
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <!-- lit once there is a caret in the notes for it to act on -->
+    <Style Selector="StackPanel.live Button.tool, StackPanel.live ToggleButton.tool">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="Button.tool:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.tool:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.tool:pressed /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.tool:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="Button.tool.on, ToggleButton.tool:checked">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="ToggleButton.tool:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.tool:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.tool:checked:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.tool.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.tool:disabled, ToggleButton.tool:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="Button.tool:disabled /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.tool:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="Border.divider">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{DynamicResource HairlineStrong}" />
+    </Style>
+  </UserControl.Styles>
+  <!-- the buttons, and what does not fit, are made from one list of tools in the code -->
+  <StackPanel x:Name="Bar" Orientation="Horizontal" Background="Transparent" HorizontalAlignment="Left"
+              AutomationProperties.ControlTypeOverride="ToolBar" AutomationProperties.Name="{l:T notes.format}">
+    <Button x:Name="NotesStyle" Classes="tool" Width="80" Padding="7,0,4,0" HorizontalContentAlignment="Stretch" ToolTip.Tip="{l:T notes.format.style.tip}">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="StyleName" Text="{l:T notes.format.text}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <v:IconView Grid.Column="1" Data="{StaticResource Icon.chevron-down}" Width="12" Height="12" />
+      </Grid>
+    </Button>
+  </StackPanel>
+</UserControl>

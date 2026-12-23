@@ -437,6 +437,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (value is not null && collapsed.Count > 0 && !FoldersView) post(RebuildEntries);
         // the same recording (the list was reloaded): the open view keeps what is being typed
         if (value is not null && Selected is { } open && string.Equals(open.Folder.Directory, value.Directory, StringComparison.OrdinalIgnoreCase)) return;
+        // chosen without the focus leaving the notes (a key, a link to a recording): they are saved all the same
+        Selected?.SaveNotesCommand.Execute(null);
         Selected?.Detach();
         Selected = value is null ? null : new RecordingViewModel(host, value.Directory, player, () => knownNames, () => TagFilters.Select(t => t.Name).ToList())
         {
