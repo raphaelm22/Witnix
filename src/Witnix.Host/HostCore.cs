@@ -96,11 +96,42 @@ sealed partial class HostCore
         get { lock (gate) return state; }
     }
 
+    // states reach the subscribers in the order they were made: an older one arriving last would
+    // undo what the newer one said (a mute, for one)
+    readonly Queue<HostState> unpublished = new();
+    bool publishing;
+
     void Update(Func<HostState, HostState> change)
     {
-        HostState now;
-        lock (gate) now = state = change(state) with { QueuedJobs = Queue.Snapshot() };
-        StateChanged?.Invoke(this, now);
+        lock (gate)
+        {
+            state = change(state) with { QueuedJobs = Queue.Snapshot() };
+            unpublished.Enqueue(state);
+            if (publishing) return; // whoever is publishing takes this one too
+            publishing = true;
+        }
+        var drained = false;
+        try
+        {
+            while (true)
+            {
+                HostState next;
+                lock (gate)
+                {
+                    if (!unpublished.TryDequeue(out next!))
+                    {
+                        publishing = false;
+                        drained = true;
+                        return;
+                    }
+                }
+                StateChanged?.Invoke(this, next);
+            }
+        }
+        finally
+        {
+            if (!drained) lock (gate) publishing = false; // a subscriber threw
+        }
     }
 
     public void SetJob(JobState? job) => Update(s => s with { CurrentJob = job });
@@ -135,8 +166,9 @@ sealed partial class HostCore
 
     public async Task StartRecordingAsync(StartRecording request) => await StartRecordingAsync(request, meetingApp: null);
 
-    /// meetingApp: see RecordingSession.Start.
-    async Task StartRecordingAsync(StartRecording request, string? meetingApp)
+    /// meetingApp: see RecordingSession.Start; set when its meeting started the recording.
+    /// meetingName: reads the meeting's name, for the first state to have it.
+    async Task StartRecordingAsync(StartRecording request, string? meetingApp, Func<string?>? meetingName = null)
     {
         await recordingGate.WaitAsync();
         try
@@ -164,7 +196,8 @@ sealed partial class HostCore
             meetingGoneAt = null;
             meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0 });
+            var name = meetingName?.Invoke();
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart });
         }
         finally
         {
@@ -249,7 +282,7 @@ sealed partial class HostCore
                 // named before the app hears of the stop: its title does not go back to the date
                 // for a moment (the app shows the meeting's name until then)
                 if (kept) NameAfterMeeting(current.Folder);
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0 });
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false });
                 meetingWatcher = null;
                 meetingGoneAt = null;
             }
@@ -416,7 +449,7 @@ sealed partial class HostCore
     /// Starts the app in the tray, its window hidden; set by Program (tests leave it null).
     public Action? OpenUiInTray { get; set; }
 
-    async Task AutoStartAsync(string app, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows)
+    internal async Task AutoStartAsync(string app, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows)
     {
         // in the tray, not the window: in a screen share, the window would show the recordings
         if (UiRunning?.Invoke() == false && OpenUiInTray is { } openUi)
@@ -426,12 +459,16 @@ sealed partial class HostCore
         }
         try
         {
-            await StartRecordingAsync(AutoRecordRequest(app), app);
+            // said in the recording's first state: the app must not take it for one started by hand
+            await StartRecordingAsync(AutoRecordRequest(app), app, () =>
+            {
+                if (!Settings.General.NameFromMeeting) return null;
+                meetingTitle?.Sample(teamsWindows, callWindows);
+                return meetingTitle?.Best;
+            });
             autoStarted = true;
             meetingSwitch = app == MeetingPresence.Teams && MeetingSwitchWatcher.CallWindow(teamsWindows) is { } call
                 ? new MeetingSwitchWatcher(call.Handle, MeetingSwitchWatcher.DefaultHold, call.Title) : null;
-            if (Settings.General.NameFromMeeting) meetingTitle?.Sample(teamsWindows, callWindows);
-            Update(st => st with { AutoStartedBy = app, MeetingName = Settings.General.NameFromMeeting ? meetingTitle?.Best : null });
             HostLog.Write($"meeting started in {app}: recording automatically");
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
@@ -509,7 +546,12 @@ sealed partial class HostCore
         return self;
     }
 
-    public void SetMicMuted(bool muted) => session?.SetMicMuted(muted);
+    public void SetMicMuted(bool muted)
+    {
+        if (session is not { } s) return;
+        s.SetMicMuted(muted);
+        Update(st => st with { MicMuted = muted });
+    }
 
     /// Pauses or resumes the recording. A meeting that ends while paused stops it as usual.
     public async Task SetPausedAsync(bool paused)

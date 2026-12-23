@@ -123,13 +123,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool NameFromMeeting { get; set; }
     List<string> autoRecordApps = [];
     [ObservableProperty] public partial bool CloseToTray { get; set; }
+    [ObservableProperty] public partial bool FloatingBar { get; set; }
 
     // what changes the saved settings (the folder is saved when its box is left, not per key)
     static readonly HashSet<string> Saved =
     [
         nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
-        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray), nameof(HideFromCapture),
+        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray), nameof(FloatingBar), nameof(HideFromCapture),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
         nameof(NameFromMeeting),
     ];
@@ -309,6 +310,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         AutoRecordSlack = autoRecordApps.Contains(Slack);
         NameFromMeeting = settings.General.NameFromMeeting;
         CloseToTray = settings.General.CloseToTray;
+        FloatingBar = settings.Ui.FloatingBar;
         HasToken = hasToken;
         Ai = new AiSettingsViewModel(settings.Ai, store, SaveSoon);
         loading = false;
@@ -408,6 +410,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.General.NameFromMeeting = NameFromMeeting;
         s.General.CloseToTray = CloseToTray;
         Ai.Apply(s.Ai);
+        s.Ui.FloatingBar = FloatingBar;
         if (HideFromCaptureSupported) s.Ui.HideFromCapture = HideFromCapture;
         return s;
     }

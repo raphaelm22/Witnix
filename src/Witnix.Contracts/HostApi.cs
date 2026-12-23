@@ -224,6 +224,7 @@ public static class JobStages
 /// started by hand. MeetingName: the meeting's name as read so far (NameFromMeeting).
 /// PausedAtUtc: when the recording was paused, null while it records; PausedSeconds: the time
 /// paused before that (the time recorded is now - RecordingStartedUtc - both).
+/// MicMuted: the microphone of the recording in progress is muted.
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -241,6 +242,7 @@ public sealed record HostState(
     AudioEndpoint? RecordingOutput = null,
     DateTime? PausedAtUtc = null,
     double PausedSeconds = 0,
+    bool MicMuted = false,
     IReadOnlyList<PromptRun>? PromptRuns = null,
     IReadOnlyList<string>? PromptAsks = null);
 
