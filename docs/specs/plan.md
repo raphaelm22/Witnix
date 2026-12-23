@@ -60,7 +60,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | done | 1 | | 18-acabamento.md |
 | 19 | Arquivo preso não é arquivo corrompido: não apagar perfis de voz nem configurações | 1 | — | 2,3,4,5 | witnix | | P | done | 0 | | 19-arquivo-preso-perfis-de-voz.md |
 | 20 | Arrastar e soltar pastas (F8.1) | 5 | 15,17 | 18 | witnix | | P | done | 0 | | 20-arrastar-pastas.md |
-| 21 | Prompts depois da reunião: vários, nunca, perguntar ou sempre | 9 | — | — | witnix | | G | todo | 0 | | 21-prompt-pos-reuniao.md |
+| 21 | Prompts depois da reunião: vários, nunca, perguntar ou sempre | 9 | — | — | witnix | | G | integrate | 1 | | 21-prompt-pos-reuniao.md |
 | 22 | Copiar notas formatadas | 6 | — | 23 | witnix | | P | integrate | 2 | | 22-copiar-notas.md |
 | 23 | Ocultar o Witnix no compartilhamento de tela | 6 | — | 22 | witnix | | P | integrate | 1 | | 23-ocultar-no-compartilhamento.md |
 | 24 | Liberar espaço: apagar o áudio ou a reunião | 8 | — | — | witnix | | M | integrate | 2 | | 24-liberar-espaco.md |
@@ -137,3 +137,7 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-22 item 24 iniciado fora da ordem das ondas, a pedido do usuário, na branch feat/24-liberar-espaco (worktree); base 18dd7a9.
 - 2026-12-22 item 24, loop 1: a revisão achou que uma exclusão pela metade deixava "Transcrever de novo" sobrescrever a transcrição completa com só o microfone; a cota da Lixeira era conferida por arquivo, não pelo conjunto.
 - 2026-12-22 item 24, loop 2: metadata novo `audio_deleted_files` para a restauração pela Lixeira valer mesmo com faixa que já faltava antes; achados corrigidos, 896 testes, 0 falhas. Falta integrar e validar no app (envio real à Lixeira não testado).
+- 2026-12-22 item 21 iniciado no worktree `.claude/worktrees/21-prompt-pos-reuniao`, branch `feat/21-prompt-pos-reuniao`, baseline 18dd7a9 (main + specs 21-25; os PRs 77-79 e o item 25 ainda não estão integrados).
+- 2026-12-22 item 21, loop 1: depois de um prompt com erro, fechar o erro ou excluir a gravação lançava exceção; "Nunca" não parava execuções já na fila; disparo e cancelamento sem teste efetivo.
+- 2026-12-22 item 21 passou na 2a revisão (892 testes, 867 ok, 25 ignorados, 0 falhas). Só o Claude Code entra na lista; Codex e Gemini CLI não garantem zero ferramentas. O `claude -p` lia `@arquivo` vindo do stdin mesmo com `--tools ""`: o `@` é trocado na entrada e restaurado na saída (reconferir ao atualizar a CLI). Retranscrever não dispara o prompt (a confirmar).
+- 2026-12-22 item 21, adiados (baixos): de "Sempre" para "Perguntar", a execução que esperava na fila é descartada sem perguntar; detalhe do erro pode mostrar `＠`; `＠` original no texto volta como `@`; esperas sem limite de tempo em PromptTests; sem teste para o aviso ao encerrar o app. Fora do item: a suíte App.Tests chega a 8,5 GB de memória (já na base).

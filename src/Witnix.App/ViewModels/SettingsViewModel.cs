@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Witnix.App.Localization;
 using Witnix.Contracts;
+using Witnix.Core.Ai;
 using Witnix.Core.Settings;
 
 namespace Witnix.App.ViewModels;
@@ -20,6 +21,8 @@ public interface ISettingsStore
     Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync();
     Task DeleteVoiceProfileAsync(string name);
     Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync();
+    Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync();
+    Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct);
 
     /// Every recording with what it takes on disk.
     Task<IReadOnlyList<StorageRecording>> ListStorageAsync();
@@ -264,6 +267,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// AI tools that can read the recordings (MCP).
     public McpIntegrationViewModel Mcp { get; }
 
+    /// The prompt run after a meeting.
+    public AiSettingsViewModel Ai { get; }
     public StorageViewModel Storage { get; }
 
     public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null,
@@ -307,6 +312,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         CloseToTray = settings.General.CloseToTray;
         FloatingBar = settings.Ui.FloatingBar;
         HasToken = hasToken;
+        Ai = new AiSettingsViewModel(settings.Ai, store, SaveSoon);
         loading = false;
     }
 
@@ -403,6 +409,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ];
         s.General.NameFromMeeting = NameFromMeeting;
         s.General.CloseToTray = CloseToTray;
+        Ai.Apply(s.Ai);
         s.Ui.FloatingBar = FloatingBar;
         if (HideFromCaptureSupported) s.Ui.HideFromCapture = HideFromCapture;
         return s;
@@ -494,6 +501,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         switch (key)
         {
+            case "ai":
+                await Ai.LoadToolsAsync();
+                break;
             case "storage":
                 await Storage.LoadAsync();
                 break;

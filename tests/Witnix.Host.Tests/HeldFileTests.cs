@@ -5,6 +5,7 @@ using Witnix.Core.VoiceProfiles;
 namespace Witnix.Host.Tests;
 
 /// Voice profiles or settings held by another program: nothing is lost and nothing else fails.
+[Collection("HostLog")]
 public sealed class HeldFileTests : IDisposable
 {
     readonly string home = Directory.CreateTempSubdirectory("tt-held-").FullName;

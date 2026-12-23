@@ -15,6 +15,7 @@ public sealed class AppSettings
     public DiarizationSettings Diarization { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
     public UiSettings Ui { get; set; } = new();
+    public Ai.AiSettings Ai { get; set; } = new();
 
     /// Where the settings were imported from, if they were.
     public string? ImportedFrom { get; set; }

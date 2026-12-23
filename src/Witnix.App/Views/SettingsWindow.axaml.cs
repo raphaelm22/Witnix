@@ -34,7 +34,11 @@ public sealed partial class SettingsWindow : Window
             ShowPages();
             SearchBox.Focus();
         };
-        Closing += async (_, _) => await vm.FlushAsync();
+        Closing += async (_, _) =>
+        {
+            vm.Ai.CancelTest();
+            await vm.FlushAsync();
+        };
     }
 
     IEnumerable<StackPanel> PageSections =>

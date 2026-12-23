@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Witnix.Core.Ai;
 using Witnix.Core.Search;
 using Witnix.Core.Settings;
 
@@ -12,6 +13,9 @@ namespace Witnix.Contracts;
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
 [JsonSerializable(typeof(HostHello))]
 [JsonSerializable(typeof(HostState))]
+[JsonSerializable(typeof(AiPrompt))]
+[JsonSerializable(typeof(PromptResult))]
+[JsonSerializable(typeof(IReadOnlyList<AiToolInfo>))]
 [JsonSerializable(typeof(FolderChange))]
 [JsonSerializable(typeof(FolderTreeChange))]
 [JsonSerializable(typeof(FolderUndo))]

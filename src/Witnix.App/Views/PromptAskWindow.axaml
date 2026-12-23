@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Witnix.App.ViewModels"
+        xmlns:l="using:Witnix.App.Localization"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Views.PromptAskWindow"
+        x:DataType="vm:PromptAskViewModel"
+        Title="Witnix" Width="380" SizeToContent="Height" CanResize="False"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        WindowDecorations="None" WindowStartupLocation="Manual">
+  <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="1">
+    <StackPanel Classes="enter" Margin="20,16" Spacing="14">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <v:IconView FillData="{StaticResource Icon.ai.Fill}" Width="20" Height="20" Foreground="{DynamicResource Accent}" />
+          <TextBlock Text="{l:T ai.ask.title}" Classes="title" FontSize="15" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button x:Name="CloseButton" Grid.Column="1" Classes="ghost icononly" VerticalAlignment="Top" Margin="0,-6,-10,0"
+                Click="OnClose" ToolTip.Tip="{l:T auto_record.close}">
+          <v:IconView Data="{StaticResource Icon.x}" Width="14" Height="14" />
+        </Button>
+      </Grid>
+      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Classes="muted" FontSize="13" LineHeight="20" />
+      <ScrollViewer MaxHeight="240">
+        <ItemsControl ItemsSource="{Binding Choices}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:PromptChoice">
+              <RadioButton GroupName="prompt" Content="{Binding Name}" IsChecked="{Binding IsChosen}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <TextBlock x:Name="AskError" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
+                 TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Danger}" />
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+        <Button x:Name="NotNowButton" Classes="subtle" Content="{l:T ai.ask.not_now}" Click="OnClose" />
+        <Button x:Name="RunButton" Classes="primary" Content="{l:T ai.ask.run}" Click="OnRun" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

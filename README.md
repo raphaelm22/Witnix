@@ -28,6 +28,7 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Privacy: your meetings stay on your PC](#privacy-your-meetings-stay-on-your-pc)
+- [A prompt after each meeting](#a-prompt-after-each-meeting)
 - [Use your meetings with Claude, Copilot and Cursor (MCP)](#use-your-meetings-with-claude-copilot-and-cursor-mcp)
 - [Comparison with TalkTrack](#comparison-with-talktrack)
 - [Measured performance](#measured-performance)
@@ -105,7 +106,14 @@ The app runs as three processes (UI, capture, inference), so a GPU driver hang c
 - **No telemetry, no Witnix account.** The app sends no usage data anywhere.
 - **Voice profiles are opt-in**, because voice embeddings are biometric data. You can manage and delete them in the settings.
 - **The Hugging Face token lives in the Windows Credential Manager**, not in a settings file.
+- **The prompt after a meeting sends text to your AI tool, only if you turn it on.** It is off by default. With it on (or when you click **Run prompt** or **Test**), the meeting's transcript and notes go to the AI tool chosen in **Settings > AI**, which sends them to its own service under your account and its terms. The tool runs with no tools and no MCP servers, so what is said in a meeting cannot make it do anything. Audio is never sent.
 - **The MCP server reads your recordings** (its only actions are adding to a meeting's notes when you ask, and turning on live transcription, after asking you) and runs locally, started by your AI tool. What the AI tool then does with the text it reads depends on that tool.
+
+## A prompt after each meeting
+
+**Settings > AI** keeps your prompts (minutes, actions and owners, briefing, or your own) and says when one runs once a meeting is transcribed: **never** (the default), **ask**, or **always** with the default prompt. The result is added at the end of the meeting's notes, under a heading with the prompt's name, the tool and the time. **Run prompt** on a meeting runs one again, or runs one on an older meeting.
+
+The tool supported is **Claude Code**, installed and signed in. It is run with no tools and no MCP servers. Codex CLI and Gemini CLI are not offered: their documentation gives no way to guarantee that.
 
 ## Use your meetings with Claude, Copilot and Cursor (MCP)
 
@@ -180,7 +188,7 @@ A build that is not signed with a Developer ID is refused when it is first opene
 Transcription, speaker diarization, search and the MCP server all run on your PC. An internet connection is needed to download the models the first time (and, for full speaker diarization, to use your Hugging Face token) and to check for updates.
 
 **Does it upload my audio or transcripts?**
-No. Recordings and transcripts are files in your recordings folder, processed locally. The only downloads are models, runtimes and updates (see [Privacy](#privacy-your-meetings-stay-on-your-pc)). If you connect an AI tool through MCP, that tool reads the transcripts you let it read.
+No. Recordings and transcripts are files in your recordings folder, processed locally. The only downloads are models, runtimes and updates (see [Privacy](#privacy-your-meetings-stay-on-your-pc)). If you connect an AI tool through MCP, that tool reads the transcripts you let it read; if you turn on the [prompt after a meeting](#a-prompt-after-each-meeting), its transcript and notes go to your AI tool.
 
 **Does it work with Microsoft Teams, Zoom and Google Meet?**
 Witnix records the microphone and the system audio, so it does not depend on the meeting app and needs no bot in the call. It has been used with real Teams meetings (the measurements above); Zoom, Google Meet and other call apps go through the same system-audio capture and are expected to work, but have not been tested. Per-app capture (Windows 11) records only the apps you choose; for Teams and Zoom, recording the system audio is the reliable choice.

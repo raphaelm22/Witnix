@@ -444,6 +444,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             Wide = Wide,
             NotesPanelWidth = NotesWidth,
             MeetingName = MeetingNameOf(value.Directory),
+            Prompt = NewPromptView(value.Directory),
         };
         AttachLive();
         UpdateCanContinue();
@@ -625,6 +626,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         MeetingEnd = s.MeetingEnd;
         UpdateMeetingEndText();
         ShowJob(s);
+        ApplyPrompts(s);
         UpdateQueueStatus();
         // its files changed as the recording stopped; and what was held is tried again
         if (s.RecordingDirectory is null && wasRecordingDir is not null) OnRecordingChanged(wasRecordingDir);
