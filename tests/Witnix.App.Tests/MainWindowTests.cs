@@ -1719,6 +1719,116 @@ public class MainWindowTests : IDisposable
         window.Close();
     });
 
+    static SettingsWindow OpenSettings(SettingsViewModel vm, string category)
+    {
+        var window = new SettingsWindow(vm);
+        window.Show();
+        vm.Category = vm.Categories.Single(c => c.Key == category);
+        Dispatcher.UIThread.RunJobs();
+        return window;
+    }
+
+    static void ClickAt(Window window, Control control, double x, double y)
+    {
+        var at = Avalonia.VisualExtensions.TranslatePoint(control, new Point(x, y), window)!.Value;
+        window.MouseMove(at);
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public Task A_setting_is_turned_on_by_its_whole_row() => Ui(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var vm = new SettingsViewModel(new AppSettings(), hasToken: true, NoAiTools());
+        var window = OpenSettings(vm, "recordings");
+        var box = window.FindControl<CheckBox>("FloatingBarBox")!;
+        Assert.True(vm.FloatingBar);
+        box.BringIntoView();
+        Dispatcher.UIThread.RunJobs();
+
+        ClickAt(window, box, 40, box.Bounds.Height / 2); // on the text, far from the switch
+        Assert.False(vm.FloatingBar);
+        ClickAt(window, box, box.Bounds.Width - 30, box.Bounds.Height / 2);
+        Assert.True(vm.FloatingBar);
+
+        box.Focus();
+        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.FloatingBar);
+
+        // a switch has no text of its own as content: each says its name
+        Assert.All(Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window).OfType<CheckBox>().Where(c => c.Classes.Contains("switch")),
+            c => Assert.False(string.IsNullOrEmpty(Avalonia.Automation.AutomationProperties.GetName(c))));
+        window.Close();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_theme_is_picked_by_its_miniature_with_the_pointer_or_the_arrows() => Ui(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var vm = new SettingsViewModel(new AppSettings { Ui = { Theme = ThemeChoice.Dracula } }, hasToken: true, NoAiTools());
+        var window = OpenSettings(vm, "appearance");
+        var list = window.FindControl<ListBox>("ThemeList")!;
+        var cards = Enumerable.Range(0, 3).Select(i => list.ContainerFromIndex(i)!).ToList();
+        Assert.Equal("Hero, Claro", Avalonia.Automation.AutomationProperties.GetName(cards[2]));
+        Assert.Single(cards.Select(c => c.Bounds.Width).Distinct());
+        Assert.True(cards[2].Bounds.Right <= list.Bounds.Width);
+
+        ClickAt(window, cards[2], 40, 40);
+        Assert.Equal(ThemeChoice.Hero, vm.Theme.Value);
+        Assert.Equal(Themes.Hero, Avalonia.Application.Current!.RequestedThemeVariant);
+
+        window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(ThemeChoice.Dracula, vm.Theme.Value);
+        window.Close();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_search_leaves_no_empty_group_and_no_rule_over_the_first_line() => Ui(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var vm = new SettingsViewModel(new AppSettings(), hasToken: true, NoAiTools());
+        var window = OpenSettings(vm, "recordings");
+        List<StackPanel> Groups() => Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window).OfType<StackPanel>().Where(p => p.Classes.Contains("group") && p.IsEffectivelyVisible).ToList();
+        List<Border> Lines(StackPanel group) => Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(group).OfType<Border>().Where(b => b.Classes.Contains("line") && b.IsVisible).ToList();
+        Assert.Equal(4, Groups().Count);
+
+        foreach (var query in new[] { "", "aviso", "teams" })
+        {
+            vm.Search = query;
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotEmpty(Groups());
+            Assert.All(Groups(), g => Assert.Equal([0, .. Lines(g).Skip(1).Select(_ => 1)], Lines(g).Select(l => (int)l.BorderThickness.Top)));
+        }
+
+        vm.Search = "tempo do aviso";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(Lines(Assert.Single(Groups())));
+        window.Close();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Voice_recognition_says_why_it_cannot_be_turned_on() => Ui(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var vm = new SettingsViewModel(new AppSettings { Diarization = { Enabled = false } }, hasToken: true, NoAiTools());
+        var window = OpenSettings(vm, "voices");
+        var why = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TextBlock>().Single(t => t.Text == "Ligue antes a identificação de falantes.");
+        Assert.True(why.IsVisible);
+        vm.DiarizationEnabled = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(why.IsVisible);
+        window.Close();
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task The_token_step_by_step_shows_until_a_working_token_is_saved() => Ui(async () =>
     {

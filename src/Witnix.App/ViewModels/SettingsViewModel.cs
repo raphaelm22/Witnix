@@ -65,9 +65,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<Choice<string?>> UiLanguages { get; } =
         [new(Tr.Get("settings.ui_language.system"), null), .. Tr.Instance.Available.Select(l => new Choice<string?>(l.Name, l.Code))];
 
-    public IReadOnlyList<Choice<ThemeChoice>> Themes { get; } =
+    public IReadOnlyList<ThemeOption> Themes { get; } =
     [
-        new(Tr.Get("settings.theme.system"), ThemeChoice.System), new("Dracula", ThemeChoice.Dracula), new("Hero", ThemeChoice.Hero),
+        new(Tr.Get("settings.theme.system"), Tr.Get("settings.theme.system.about"), ThemeChoice.System),
+        new("Dracula", Tr.Get("settings.theme.dark"), ThemeChoice.Dracula), new("Hero", Tr.Get("settings.theme.light"), ThemeChoice.Hero),
     ];
 
     /// Where the "recording started" notice appears: the meeting's screen, or one of the screens.
@@ -100,7 +101,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial Choice<ComputeDevice> Device { get; set; }
     [ObservableProperty] public partial Choice<string> WhisperModel { get; set; }
     [ObservableProperty] public partial Choice<string?> UiLanguage { get; set; }
-    [ObservableProperty] public partial Choice<ThemeChoice> Theme { get; set; }
+    [ObservableProperty] public partial ThemeOption Theme { get; set; }
     [ObservableProperty] public partial Choice<int> NoticeScreen { get; set; }
     [ObservableProperty] public partial Choice<int> ScreenshotScreen { get; set; }
     [ObservableProperty] public partial Choice<Core.Settings.NoticeCorner> NoticeCorner { get; set; }
@@ -316,7 +317,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     // the theme shows at once
-    partial void OnThemeChanged(Choice<ThemeChoice> value) => Theming.Themes.Apply(value.Value);
+    partial void OnThemeChanged(ThemeOption value) => Theming.Themes.Apply(value.Value);
 
     // An English-only model transcribes English only: choosing one sets the language to
     // English, and choosing another language goes to the multilingual model of the same size.
@@ -610,8 +611,13 @@ public sealed class StatusRow(StatusCheck check)
     string IconName => check.Level switch { CheckLevel.Ok => "check", CheckLevel.Warning => "alert-triangle", _ => "x-circle" };
     public Avalonia.Media.Geometry? Icon => Theming.Themes.Icon(IconName);
     public Avalonia.Media.Geometry? IconFill => Theming.Themes.Icon(IconName + ".Fill");
-    public Avalonia.Media.IBrush Color => Theming.Themes.Brush(check.Level switch { CheckLevel.Ok => "Good", CheckLevel.Warning => "Caution", _ => "Danger" });
+    public bool IsOk => check.Level == CheckLevel.Ok;
+    public bool IsWarning => check.Level == CheckLevel.Warning;
+    public bool IsError => !IsOk && !IsWarning;
 }
+
+/// A theme to pick: its name, what it is like, and (in the window) a miniature of the app in it.
+public sealed record ThemeOption(string Label, string About, ThemeChoice Value);
 
 public sealed record Choice<T>(string Label, T Value)
 {

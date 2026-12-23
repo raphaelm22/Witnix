@@ -449,7 +449,7 @@ public class FloatingBarTests : IDisposable
         window.Show();
         Run();
         var box = window.FindControl<CheckBox>("FloatingBarBox")!;
-        Assert.Equal("Mostrar a barra flutuante ao gravar com o app minimizado", box.Content);
+        Assert.Equal("Mostrar a barra flutuante ao gravar com o app minimizado", Avalonia.Automation.AutomationProperties.GetName(box));
         var page = Avalonia.LogicalTree.LogicalExtensions.GetLogicalAncestors(box).OfType<StackPanel>().First(p => p.Classes.Contains("page"));
         Assert.Equal("recordings", page.Tag);
         var block = Avalonia.LogicalTree.LogicalExtensions.GetLogicalAncestors(box).OfType<Border>().First(b => b.Classes.Contains("setting"));

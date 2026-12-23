@@ -819,7 +819,7 @@
           <ToggleButton Classes="ghost" HorizontalAlignment="Right" Margin="0,0,4,0" Padding="8,4" Height="28" IsChecked="{Binding SemanticSearch}"
                         ToolTip.Tip="{l:T search.by_meaning.tip}" x:Name="ByMeaning" AutomationProperties.Name="{l:T search.by_meaning}" chrome:WindowDecorationProperties.ElementRole="User">
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <v:IconView Data="{StaticResource Icon.semantic-search}" FillData="{StaticResource Icon.semantic-search.Fill}" Width="14" Height="14" />
+              <v:IconView Data="{StaticResource Icon.semantic-search}" FillData="{StaticResource Icon.semantic-search.Fill}" />
               <TextBlock x:Name="ByMeaningText" Text="{l:T search.by_meaning}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
           </ToggleButton>
