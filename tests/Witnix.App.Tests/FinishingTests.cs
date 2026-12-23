@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -177,25 +178,80 @@ public class FinishingTests : IDisposable
         window.Close();
     });
 
-    static List<Button> Stamps(Window window) =>
-        [.. Named<ItemsControl>(window, "NoteStamps").GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)];
+    /// The times shown as links in the formatted notes: the text in the accent color.
+    static List<string?> Times(Window window)
+    {
+        var view = Named<MarkdownView>(window, "NotesView");
+        Assert.True(view.TryFindResource("Accent", view.ActualThemeVariant, out var accent));
+        return [.. view.GetVisualDescendants().OfType<SelectableTextBlock>().SelectMany(t => t.Inlines ?? []).OfType<Run>()
+            .Where(r => Equals(r.Foreground, accent)).Select(r => r.Text)];
+    }
+
+    /// The middle of a piece of the formatted notes.
+    static Point On(Window window, string text)
+    {
+        var block = Named<MarkdownView>(window, "NotesView").GetVisualDescendants().OfType<SelectableTextBlock>().First(t => t.Inlines?.Text?.Contains(text) == true);
+        var r = block.TextLayout.HitTestTextRange(block.Inlines!.Text!.IndexOf(text, StringComparison.Ordinal), text.Length).First();
+        return block.TranslatePoint(r.Center, window)!.Value;
+    }
+
+    static void ClickAt(Window window, Point at)
+    {
+        window.MouseMove(at);
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Run();
+    }
 
     [Fact]
     public Task The_times_in_the_notes_play_from_there() => Ui(async () =>
     {
-        Make(1, "Um", "[02:30] preço\nvoltar em 12:00\n99:00 não existe", audio: true);
+        Make(1, "Um", "[02:30] preço\n- voltar em **12:00**, e 02:30\n\n99:00 não existe", audio: true);
         var (window, vm, _, player) = await OpenAsync();
+        var rec = vm.Selected!;
 
-        var stamps = Stamps(window);
-        Assert.Equal(["02:30", "12:00"], stamps.Select(b => b.Content));
-        Click(window, stamps[1]);
+        Assert.Equal(["02:30", "02:30"], Times(window)); // 12:00 is inside the bold
+        ClickAt(window, On(window, "12:00"));
 
         Assert.Equal(720, player.Position);
-        Assert.True(vm.Selected!.Player.IsPlaying);
+        Assert.True(rec.Player.IsPlaying);
+        Assert.False(rec.EditingNotes);
 
-        vm.Selected.Notes += "\n05:00";
+        ClickAt(window, On(window, "preço"));
+        Assert.True(rec.EditingNotes); // beside a time a click types, as before
+        Assert.Equal(720, player.Position);
+        rec.EditingNotes = false;
         Run();
-        Assert.Equal(["02:30", "12:00", "05:00"], Stamps(window).Select(b => b.Content));
+
+        ClickAt(window, On(window, "99:00"));
+        Assert.True(rec.EditingNotes); // past the end: only text
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_time_in_the_notes_selects_as_text_and_shows_a_hand() => Ui(async () =>
+    {
+        Make(1, "Um", "[02:30]-[12:00] preço", audio: true);
+        var (window, vm, _, _) = await OpenAsync();
+        var view = Named<MarkdownView>(window, "NotesView");
+        var block = view.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+
+        window.MouseMove(On(window, "02:30"));
+        Run();
+        Assert.NotNull(ToolTip.GetTip(block));
+        Assert.True(block.IsSet(InputElement.CursorProperty));
+        window.MouseMove(On(window, "preço"));
+        Run();
+        Assert.Null(ToolTip.GetTip(block));
+
+        window.MouseDown(On(window, "02:30"), MouseButton.Left);
+        window.MouseMove(On(window, "preço"));
+        window.MouseUp(On(window, "preço"), MouseButton.Left);
+        Run();
+        Assert.Contains("]-[12:00] ", view.SelectedText());
+        Assert.False(vm.Selected!.Player.IsPlaying); // a drag selects, it does not play
+        view.SelectAll();
+        Assert.Equal("[02:30]-[12:00] preço", view.SelectedText());
         window.Close();
     });
 
@@ -205,24 +261,26 @@ public class FinishingTests : IDisposable
         Make(1, "Um", "[02:30] preço");
         var (window, _, _, _) = await OpenAsync();
 
-        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("stamp"));
+        Assert.Empty(Times(window));
         window.Close();
     });
 
     [Fact]
-    public Task A_time_of_day_written_in_the_notes_is_not_a_button_and_the_one_inserted_is() => Ui(async () =>
+    public Task A_time_of_day_written_in_the_notes_is_not_a_link_and_the_one_inserted_is() => Ui(async () =>
     {
         // recorded from 09:00 to 09:30
         Make(1, "Um", "[09:15] cafezinho\n[02:30] preço", audio: true);
         var (window, vm, _, _) = await OpenAsync();
-        Assert.Equal(["02:30"], Stamps(window).Select(b => b.Content));
+        Assert.Equal(["02:30"], Times(window));
 
         vm.Selected!.Notes = "";
         vm.Selected.Player.PlayFrom(555);
         InsertTime(window);
-
         Assert.Equal("[0:09:15] ", vm.Selected.Notes);
-        Assert.Equal(["0:09:15"], Stamps(window).Select(b => b.Content));
+
+        vm.Selected.EditingNotes = false;
+        Run();
+        Assert.Equal(["0:09:15"], Times(window));
         window.Close();
     });
 
