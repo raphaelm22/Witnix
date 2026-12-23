@@ -2,7 +2,7 @@
 #   jit  self-contained, as the installer ships it today
 #   r2r  the same, precompiled (ReadyToRun)
 #   aot  NativeAOT (one native Witnix.exe; needs the VS C++ Build Tools)
-# The Host, Worker and MCP server sit next to each, published as the installer does: only the
+# The Host, Worker and MCP server sit next to each, self-contained in all three: only the
 # UI's start is being compared.
 #
 # Usage: pwsh build/publish-startup.ps1

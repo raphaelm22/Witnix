@@ -15,12 +15,8 @@ sealed class HostConnection : IAsyncDisposable
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
-        System.IO.Pipes.NamedPipeClientStream stream;
-        try
-        {
-            stream = await Ipc.ConnectAsync(Ipc.HostPipeName(), TimeSpan.FromMilliseconds(500), ct);
-        }
-        catch (TimeoutException)
+        var stream = await Ipc.TryConnectToHostAsync(Ipc.HostPipeName(), Ipc.HostMutexName(), ct);
+        if (stream is null)
         {
             StartHost();
             stream = await Ipc.ConnectAsync(Ipc.HostPipeName(), TimeSpan.FromSeconds(30), ct);
