@@ -74,7 +74,7 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// A wide window shows the notes beside the conversation; a narrow one, as a tab.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(ShowNotesEdge))]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(ShowNotesEdge), nameof(NotesStateInWords))]
     public partial bool Wide { get; set; } = true;
 
     [ObservableProperty]
@@ -83,7 +83,7 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// The notes take the whole view, for reading or writing at length.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(NotesColumnSpan), nameof(NotesExpandTip), nameof(ShowNotesEdge))]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(NotesColumnSpan), nameof(NotesExpandTip), nameof(ShowNotesEdge), nameof(NotesStateInWords))]
     public partial bool NotesExpanded { get; set; }
 
     public bool ShowTabs => !Wide && !NotesExpanded;
@@ -96,8 +96,10 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// The notes column's width when beside the conversation (dragged by its left edge).
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NotesWidth))]
+    [NotifyPropertyChangedFor(nameof(NotesWidth), nameof(NotesStateInWords))]
     public partial double NotesPanelWidth { get; set; } = Witnix.Core.Settings.UiSettings.DefaultNotesWidth;
+    /// Narrower, the title and the toolbar need the room: a sign says it, with the words in its tooltip.
+    public bool NotesStateInWords => !Beside || NotesPanelWidth >= 384;
     public Avalonia.Thickness NotesMargin => Beside ? new(14, 0, 0, 16) : NotesExpanded ? new(0, 0, 0, 16) : new(0, 4, 0, 16);
     /// Expanded, the text keeps a readable line length.
     /// The notes' text is a column of a readable width, in the middle of a wider box (beside the

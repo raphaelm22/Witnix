@@ -9,8 +9,8 @@ using Markdig.Syntax.Inlines;
 
 namespace Witnix.Core.Recordings;
 
-/// The notes to paste elsewhere: Markdown as plain text, and the HTML of it.
-public sealed record NotesCopy(string Markdown, string Html);
+/// The notes to paste elsewhere: as Markdown, the HTML of it, and the words alone.
+public sealed record NotesCopy(string Markdown, string Html, string Text);
 
 public static partial class NotesExport
 {
@@ -33,13 +33,14 @@ public static partial class NotesExport
         var markdown = string.Join("\n\n", ((string[])["# " + title, .. header, body]).Where(s => s.Length > 0)) + "\n";
 
         var document = Markdown.Parse(body, Pipeline);
+        var text = string.Join("\n\n", ((string[])[string.Join('\n', [title, .. header]), NotesPlainText.Of(body, Pipeline)]).Where(s => s.Length > 0)) + "\n";
         // Word and Teams drop form controls: the boxes go as characters
         foreach (var task in document.Descendants<TaskList>().ToList())
             task.ReplaceBy(new LiteralInline(task.Checked ? "☑" : "☐"));
         var html = new StringBuilder("<h1>").Append(Encode(title)).Append("</h1>\n");
         if (header.Count > 0) html.Append("<p>").AppendJoin("<br />\n", header.Select(Encode)).Append("</p>\n");
         html.Append(document.ToHtml(Pipeline));
-        return new NotesCopy(markdown, Styled(html.ToString()));
+        return new NotesCopy(markdown, Styled(html.ToString()), text);
     }
 
     /// Pasted HTML has no stylesheet: without these, tables have no borders and titles, quotes and

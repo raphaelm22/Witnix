@@ -1,10 +1,10 @@
 ---
 title: "Copiar notas: formatado, sem formatação ou como Markdown"
 type: feature
-status: ready
+status: in-progress
 risk: low
 created: 2026-12-23
-baseline: ""
+baseline: "9a98e6935155fc81e3f3855d4412bb5e37fa2d10"
 plan: docs/specs/plan.md#26
 ---
 
@@ -44,12 +44,12 @@ Protótipo: `notas/prototipo.html` (Íris).
 - `src/Witnix.App/Theming/Icons.axaml`: `Icon.chevron-down` já existe.
 
 ## Tasks
-- [ ] `tests/Witnix.Core.Tests/NotesExportTests.cs`: um teste para cada linha da tabela acima que trata de texto.
-- [ ] `src/Witnix.Core/Recordings/NotesExport.cs`: `NotesCopy(Markdown, Html, Text)`, com o texto feito a partir do documento do Markdig, não por expressão regular.
-- [ ] `src/Witnix.App/Assets/i18n/en.json` e `pt-BR.json`: os três nomes e a dica da seta.
-- [ ] `src/Witnix.App/Views/MainWindow.axaml`: seta `NotesCopyMore` colada ao botão, com `MenuFlyout` de três itens.
-- [ ] `src/Witnix.App/Views/MainWindow.axaml.cs`: `OnCopyNotes` recebe qual das três; sem formatação e Markdown põem só texto, sem HTML.
-- [ ] `tests/Witnix.App.Tests/NotesCopyTests.cs`: o que cada opção deixa na área de transferência.
+- [x] `tests/Witnix.Core.Tests/NotesExportTests.cs`: um teste para cada linha da tabela acima que trata de texto.
+- [x] `src/Witnix.Core/Recordings/NotesExport.cs`: `NotesCopy(Markdown, Html, Text)`, com o texto feito a partir do documento do Markdig, não por expressão regular.
+- [x] `src/Witnix.App/Assets/i18n/en.json` e `pt-BR.json`: os três nomes e a dica da seta.
+- [x] `src/Witnix.App/Views/MainWindow.axaml`: seta `NotesCopyMore` colada ao botão, com `MenuFlyout` de três itens.
+- [x] `src/Witnix.App/Views/MainWindow.axaml.cs`: `OnCopyNotes` recebe qual das três; sem formatação e Markdown põem só texto, sem HTML.
+- [x] `tests/Witnix.App.Tests/NotesCopyTests.cs`: o que cada opção deixa na área de transferência.
 
 ## Acceptance criteria
 - AC1: Given notas com título, negrito e tarefas, when escolho "Copiar sem formatação" e colo no Word, then aparece texto comum, sem `#`, `**` nem `[ ]`.
@@ -61,3 +61,14 @@ Protótipo: `notas/prototipo.html` (Íris).
 ## Verification
 - `dotnet test --solution Witnix.slnx -c Release`: tudo verde.
 - Colar as três no Word e no Bloco de Notas, com o app em NativeAOT.
+
+## Implementation notes
+- O texto puro ficou em `src/Witnix.Core/Recordings/NotesPlainText.cs`, chamado por `NotesExport.Create`: percorre o mesmo documento do Markdig.
+- Casos que a tabela não previa: tarefa numerada mantém o número (`1. ☐ a`); link sem palavras mostra o endereço; linha divisória vira linha em branco; citação e bloco de código ficam só com o texto.
+- O cabeçalho do texto puro vai em linhas seguidas, sem linha em branco entre título, data e participantes.
+- `MeetingNotes.TitleIn` reconhece o título de um bloco de agente; `MarkdownView` passou a usar o mesmo.
+- A seta tem 16 px e cortaria o título "NOTAS" na largura padrão (340 px). Abaixo de 384 px, o estado mostra só o sinal (✓ ou ponto) e as palavras ficam na dica. Em 260 px, o botão de expandir, que já ficava para fora, coube no painel; o título "NOTAS" não cabe nessa largura, como antes.
+- Revisão (loop 1): `[Ana]: aprovado` é, para o Markdown, o endereço de um link, e sumia do texto puro; agora sai como foi escrito, a menos que seja mesmo o endereço (`://` ou `mailto:`) de um link das notas. Também corrigidos: link com um espaço no lugar do texto, nome do sinal de salvo para leitores de tela e erro ao montar a cópia, que agora vira mensagem.
+- Revisão (loop 2): `[Ana][Bia]` saía sem o primeiro `[`; corrigido. Em 1,5 milhão de textos aleatórios sem definição de link, o texto puro tem todos os caracteres que o HTML mostra.
+- Adiado: "Copiar formatado" perde essas mesmas linhas, como antes desta mudança. Mexer nela está fora deste item.
+- Sem medir: cobertura, porque `Microsoft.Testing.Extensions.CodeCoverage` não está no projeto.

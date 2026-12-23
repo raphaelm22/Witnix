@@ -116,6 +116,72 @@ public class NotesExportTests
     }
 
     [Fact]
+    public void The_plain_text_has_the_title_the_header_and_the_notes_without_marks()
+    {
+        var copy = Copy("## Decisões\r\n- **um**\r\n- dois\r\n", "sexta · 10:00 · 42 min", "Participantes: Ana");
+
+        Assert.Equal("Retro\nsexta · 10:00 · 42 min\nParticipantes: Ana\n\nDecisões\n• um\n• dois\n", copy.Text);
+    }
+
+    [Theory]
+    [InlineData("## Ações", "Ações")]
+    [InlineData("Ações\n===\ntexto", "Ações\ntexto")]
+    [InlineData("reduzir **10%** *já* ~~não~~ com `dotnet test`", "reduzir 10% já não com dotnet test")]
+    [InlineData("a \\*b\\* &amp; c * d", "a *b* & c * d")]
+    // lists: the marker, and the sub-list under the item's words
+    [InlineData("- a\n- b", "• a\n• b")]
+    [InlineData("- a\n  - b\n    - c\n- d", "• a\n  • b\n    • c\n• d")]
+    [InlineData("1. a\n2. b\n   - c", "1. a\n2. b\n   • c")]
+    [InlineData("3) a\n4) b", "3) a\n4) b")]
+    [InlineData("- a\n  segue\n\n  outro\n- b", "• a\n  segue\n\n  outro\n• b")]
+    [InlineData("- a\n-\n- b", "• a\n•\n• b")]
+    // tasks: the box stands for the bullet; a number stays
+    [InlineData("- [ ] a\n- [x] b\n- c", "☐ a\n☑ b\n• c")]
+    [InlineData("- [ ] a\n  - [x] b", "☐ a\n  ☑ b")]
+    [InlineData("1. [ ] a", "1. ☐ a")]
+    // links: the words; the address when there is nothing else
+    [InlineData("veja o [painel](https://example.org/x)", "veja o painel")]
+    [InlineData("veja https://example.org/x e <https://example.org/y>", "veja https://example.org/x e https://example.org/y")]
+    [InlineData("veja [](https://example.org/x)", "veja https://example.org/x")]
+    [InlineData("| a | b |\n|---|---|\n| **1** | 2 |", "a\tb\n1\t2")]
+    // the heading of what an agent added
+    [InlineData("── Resumo · Claude Code · 2026-12-08 11:40 ──\nPauta\n- um", "Resumo · Claude Code · 2026-12-08 11:40\nPauta\n• um")]
+    [InlineData("── decisão: comprar", "── decisão: comprar")]
+    // lines and the blank ones between them stay as written, never more than one
+    [InlineData("linha\noutra", "linha\noutra")]
+    [InlineData("um\n\n\n\ndois", "um\n\ndois")]
+    [InlineData("## a\n\n- b\n\ntexto", "a\n\n• b\n\ntexto")]
+    [InlineData("um\n\n---\n\ndois", "um\n\ndois")]
+    [InlineData("um\n***\ndois", "um\n\ndois")]
+    [InlineData("> dito\n> assim\n>\n> fim\n\ndepois", "dito\nassim\n\nfim\n\ndepois")]
+    // code is text already
+    [InlineData("```sh\n# x\n\n  - **y**\n```\nfim", "# x\n\n  - **y**\nfim")]
+    [InlineData("<b>x</b> [ ] y", "<b>x</b> [ ] y")]
+    [InlineData("- a\n\n  ```\n  x\n    y\n  ```\n- b", "• a\n\n  x\n    y\n• b")]
+    [InlineData("```\n── x ──\n```", "── x ──")]
+    [InlineData("- - a\n  - b", "•\n  • a\n  • b")]
+    [InlineData("> - a\n>   - b", "• a\n  • b")]
+    [InlineData("texto\n\n| a | b |\n|---|---|\n| 1 |  |\n\nfim", "texto\n\na\tb\n1\t\n\nfim")]
+    [InlineData("texto\n| a | b |\n|---|---|\n| 1 | 2 |", "texto\na\tb\n1\t2")]
+    // what Markdown takes for the address of a link shows nothing: only one that is an address goes
+    [InlineData("- a\n\n[r]: https://example.org\n\nveja [isto][r]", "• a\n\nveja isto")]
+    [InlineData("[TODO]: comprar", "[TODO]: comprar")]
+    [InlineData("[Ana]: aprovado\n[Bia]: férias\n\nfim", "[Ana]: aprovado\n[Bia]: férias\n\nfim")]
+    [InlineData("- [Ana]: ok\n- b\n\n> [Bia]: ok", "• [Ana]: ok\n• b\n\n[Bia]: ok")]
+    [InlineData("[Ana]: um\n\n[Ana]: dois\n\n[Ana]: três", "[Ana]: um\n\n[Ana]: dois\n\n[Ana]: três")]
+    [InlineData("fala com [Ana]\n\n[Ana]: aprovado", "fala com [Ana]\n\n[Ana]: aprovado")]
+    [InlineData("fala com [Ana]\n\n[Ana]: aprovado:", "fala com [Ana]\n\n[Ana]: aprovado:")]
+    [InlineData("[Ana][Bia] combinaram [a][b][c]", "[Ana][Bia] combinaram [a][b][c]")]
+    [InlineData("veja [isto][a]\n\n[a]: docs/x.md", "veja [isto][a]\n\n[a]: docs/x.md")]
+    [InlineData("fim [ ](https://example.org/x)", "fim  https://example.org/x")]
+    [InlineData("antes\n\n── Captura de tela · Witnix ──\n![](a.png)\n\ndepois", "antes\n\ndepois")]
+    public void The_plain_text_is_the_words_as_they_are_read(string notes, string expected) =>
+        Assert.Equal("Retro\n\n" + expected + "\n", Copy(notes).Text);
+
+    [Fact]
+    public void Notes_with_only_pictures_leave_the_header_in_plain_text() => Assert.Equal("Retro\n", Copy("![](a.png)").Text);
+
+    [Fact]
     public void Text_in_the_header_and_html_in_the_notes_are_not_markup()
     {
         var html = NotesExport.Create("A <b> & c", ["Participantes: <i>"], "<script>x</script>").Html;
