@@ -202,6 +202,8 @@ PublishScripts/
 
 # NuGet Packages
 *.nupkg
+# our build of Mavalonia, which is on no feed
+!build/nuget/*.nupkg
 # NuGet Symbol Packages
 *.snupkg
 # The packages folder can be ignored because of Package Restore

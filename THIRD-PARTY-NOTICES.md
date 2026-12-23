@@ -37,6 +37,12 @@ The licenses of the segmentation copy and of the community-1 PLDA are to be conf
 | NVIDIA cuBLAS 13 (`cublas64_13.dll`, `cublasLt64_13.dll`) | [NVIDIA CUDA Toolkit EULA](https://docs.nvidia.com/cuda/eula/), redistributable files. Downloaded from NVIDIA's redistributable archive on first use, only on an NVIDIA GPU |
 | [Microsoft.ML.Tokenizers](https://github.com/dotnet/machinelearning) | MIT |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) and Inter font | MIT / OFL-1.1 |
+| [Markdig](https://github.com/xoofx/markdig) | BSD-2-Clause |
+| [Mavalonia](https://github.com/mlidbom/Mavalonia), modified: tasks with a box in the editor ([the changes](https://github.com/raphaelm22/Mavalonia/tree/task-lists-in-the-editor)) | Apache-2.0 |
+| [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) | MIT |
+| [TextMateSharp](https://github.com/danipen/TextMateSharp) and its grammars | MIT |
+| [Onigwrap](https://github.com/aikawayataro/Onigwrap) (shipped), with [Oniguruma](https://github.com/kkos/oniguruma) | MIT / BSD-2-Clause |
+| [AngleSharp](https://github.com/AngleSharp/AngleSharp) | MIT |
 | [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) | MIT |
 | [NAudio](https://github.com/naudio/NAudio) | MIT |
 | [NLayer](https://github.com/naudio/NLayer) | MIT |

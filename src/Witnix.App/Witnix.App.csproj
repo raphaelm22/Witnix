@@ -18,6 +18,7 @@
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Markdig" />
+    <PackageReference Include="Mavalonia" />
     <PackageReference Include="Velopack" />
   </ItemGroup>
   <ItemGroup>
