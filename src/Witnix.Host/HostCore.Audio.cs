@@ -74,7 +74,7 @@ sealed partial class HostCore
         RefuseIfNeeded();
 
         // the whole meeting's track goes last: stopping halfway never leaves one side passing for it
-        var combined = Path.GetFileName(metadata.AudioFiles.GetValueOrDefault("combined"));
+        var combined = metadata.AudioFiles.GetValueOrDefault("combined") is { } stored ? RecordingFolder.FileNameOf(stored) : null;
         var files = RecordingStorage.AudioFiles(folder)
             .OrderBy(f => Path.GetFileName(f) is var name
                 && (name.StartsWith("combined_audio.", StringComparison.OrdinalIgnoreCase) || string.Equals(name, combined, StringComparison.OrdinalIgnoreCase)))

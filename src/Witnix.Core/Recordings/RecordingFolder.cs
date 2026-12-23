@@ -101,13 +101,17 @@ public sealed class RecordingFolder(string directory)
         ReadMetadata(retry) is { AudioDeletedAt: not null } metadata
         && metadata.AudioDeletedFiles.Any(name => !File.Exists(PathOf(name)));
 
+    /// The name in a stored path. One written on Windows is split on a Mac too, where Path does not
+    /// take '\' as a separator.
+    public static string FileNameOf(string path) => Path.GetFileName(path.Replace('\\', '/'));
+
     public string? AudioPath(string track, bool retry = false)
     {
         var stored = ReadMetadata(retry)?.AudioFiles.GetValueOrDefault(track);
         if (stored is not null)
         {
             if (File.Exists(stored)) return stored;
-            var local = PathOf(Path.GetFileName(stored));
+            var local = PathOf(FileNameOf(stored));
             if (File.Exists(local)) return local;
         }
         foreach (var ext in new[] { ".wav", ".mp3" })

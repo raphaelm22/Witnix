@@ -112,7 +112,7 @@ public sealed class StorageTests : IDisposable
 
         await vm.DeleteAudioCommand.ExecuteAsync(null);
         var message = Assert.Single(asked);
-        foreach (var lost in new[] { "ouvir", "transcrever", "continuar", "2 MB", "Lixeira", "esvazi" }) Assert.Contains(lost, message);
+        foreach (var lost in new[] { "ouvir", "transcrever", "continuar", "2 MB", OperatingSystem.IsMacOS() ? "Lixo" : "Lixeira", "esvazi" }) Assert.Contains(lost, message);
         Assert.DoesNotContain("sem transcrição", message);
         Assert.Empty(store.Calls); // said no
 

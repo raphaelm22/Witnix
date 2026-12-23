@@ -139,7 +139,7 @@
   "notes.expand.tip": "Mostrar as notas na janela inteira",
   "notes.collapse.tip": "Mostrar as notas ao lado da conversa",
   "notes.insert_time.tip": "Inserir hora: o ponto da gravação ou do player; sem áudio, a hora atual",
-  "notes.stamp.tip": "Ouvir a partir de {0}",
+  "notes.time.tip": "Ouvir a partir de {0}",
   "sidebar.toggle": "Mostrar ou recolher a barra lateral (Ctrl+B)",
   "rail.timeline": "Linha do tempo (Ctrl+1)",
   "rail.folders": "Pastas (Ctrl+2)",

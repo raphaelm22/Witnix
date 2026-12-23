@@ -22,7 +22,7 @@ public static class RecordingStorage
     /// what is counted as audio. A track stored under another name counts when it is in the folder.
     public static IReadOnlyList<string> AudioFiles(RecordingFolder folder)
     {
-        var names = (folder.ReadMetadata()?.AudioFiles.Values ?? []).Select(Path.GetFileName).Concat(Tracks)
+        var names = (folder.ReadMetadata()?.AudioFiles.Values ?? []).Select(RecordingFolder.FileNameOf).Concat(Tracks)
             .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         return System.IO.Directory.Exists(folder.Directory)
             ? System.IO.Directory.EnumerateFiles(folder.Directory).Where(f => names.Contains(Path.GetFileName(f))).ToList()

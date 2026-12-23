@@ -96,6 +96,16 @@ public sealed class TurnText : TextBlock
         : index == hovered ? Themes.Brush("SurfaceHover")
         : null;
 
+    /// Where a sentence is in the control; null when it is not in this turn.
+    internal Rect? BoundsOf(SegmentViewModel segment)
+    {
+        for (var i = 0; Turn is { } turn && i < turn.Segments.Count && i < spans.Count; i++)
+            if (turn.Segments[i] == segment)
+                return TextLayout.HitTestTextRange(spans[i].Start, spans[i].Length).Aggregate((Rect?)null, (all, r) => all?.Union(r) ?? r)
+                    ?.Translate(new Vector(Padding.Left, Padding.Top));
+        return null;
+    }
+
     /// The sentence at a point of the control, or -1.
     internal int SentenceAt(Point p)
     {

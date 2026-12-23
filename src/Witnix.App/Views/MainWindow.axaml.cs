@@ -274,9 +274,15 @@ public sealed partial class MainWindow : Window
     /// The recording asks to bring a segment into view (next turn, find, search hit).
     void WatchRecording(RecordingViewModel? rec)
     {
-        if (watchedRecording is not null) watchedRecording.ScrollRequested -= ScrollTo;
+        if (watchedRecording is not null)
+        {
+            watchedRecording.ScrollRequested -= ScrollTo;
+            watchedRecording.FollowRequested -= FollowTo;
+        }
         watchedRecording = rec;
-        if (rec is not null) rec.ScrollRequested += ScrollTo;
+        if (rec is null) return;
+        rec.ScrollRequested += ScrollTo;
+        rec.FollowRequested += FollowTo;
     }
 
     LiveSession? watchedLive;
@@ -342,6 +348,54 @@ public sealed partial class MainWindow : Window
         if (this.FindDescendant<ListBox>("Transcript") is not { } list || segment.Turn is not { } turn) return;
         list.ScrollIntoView(turn);
     }, DispatcherPriority.Background);
+
+    /// Keeps the sentence being heard in sight: while it is, nothing moves; else it goes to the
+    /// upper third, with what comes next below it. By the sentence, as a turn can be taller than the view.
+    void FollowTo(SegmentViewModel segment) => Dispatcher.UIThread.Post(() =>
+    {
+        if (this.FindDescendant<ListBox>("Transcript") is not { IsEffectivelyVisible: true, Scroll: ScrollViewer scroll } list
+            || segment.Turn is not { } turn || !list.Items.Contains(turn)) return;
+        // far away: this only brings it to the edge of the view
+        var far = list.ContainerFromItem(turn) is null;
+        if (far)
+        {
+            list.ScrollIntoView(turn);
+            list.UpdateLayout();
+        }
+        if (list.ContainerFromItem(turn) is not { } row
+            || Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(row).OfType<TurnText>().FirstOrDefault() is not { } text
+            || text.BoundsOf(segment) is not { } sentence || Avalonia.VisualExtensions.TranslatePoint(text, sentence.Position, scroll) is not { } at) return;
+        const double edge = 32;
+        if (!far && at.Y >= edge && at.Y + sentence.Height <= scroll.Viewport.Height - edge) return;
+        var to = scroll.Offset.Y + at.Y - scroll.Viewport.Height / 3;
+        scroll.Offset = scroll.Offset.WithY(Math.Clamp(to, 0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height)));
+    }, DispatcherPriority.Background);
+
+    // the user scrolls the conversation (wheel, bar or keys): it stops following the audio
+    void OnTranscriptAttached(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is not ListBox list) return;
+        list.RemoveHandler(PointerWheelChangedEvent, OnTranscriptWheel);
+        list.RemoveHandler(PointerPressedEvent, OnTranscriptPressed);
+        list.RemoveHandler(KeyDownEvent, OnTranscriptKey);
+        list.AddHandler(PointerWheelChangedEvent, OnTranscriptWheel, RoutingStrategies.Tunnel);
+        list.AddHandler(PointerPressedEvent, OnTranscriptPressed, RoutingStrategies.Tunnel);
+        list.AddHandler(KeyDownEvent, OnTranscriptKey, RoutingStrategies.Tunnel);
+    }
+
+    void OnTranscriptWheel(object? sender, Avalonia.Input.PointerWheelEventArgs e) => Vm?.Selected?.StopFollowing();
+
+    void OnTranscriptPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        if (e.Source is Avalonia.Visual source && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Avalonia.Controls.Primitives.ScrollBar>(source, includeSelf: true) is not null)
+            Vm?.Selected?.StopFollowing();
+    }
+
+    void OnTranscriptKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key is Avalonia.Input.Key.Up or Avalonia.Input.Key.Down or Avalonia.Input.Key.PageUp or Avalonia.Input.Key.PageDown or Avalonia.Input.Key.Home or Avalonia.Input.Key.End
+            && e.Source is not TextBox) Vm?.Selected?.StopFollowing();
+    }
 
     /// "Screen 1 (main)", "Screen 2"...: the screens a notice can be sent to, in the system's order.
     protected override void OnDataContextChanged(EventArgs e)

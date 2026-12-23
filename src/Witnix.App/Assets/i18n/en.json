@@ -139,7 +139,7 @@
   "notes.expand.tip": "Show the notes in the whole window",
   "notes.collapse.tip": "Show the notes beside the conversation",
   "notes.insert_time.tip": "Insert time: where the meeting is in the recording or the player; without audio, the time of day",
-  "notes.stamp.tip": "Play from {0}",
+  "notes.time.tip": "Play from {0}",
   "sidebar.toggle": "Show or hide the sidebar (Ctrl+B)",
   "rail.timeline": "Timeline (Ctrl+1)",
   "rail.folders": "Folders (Ctrl+2)",
