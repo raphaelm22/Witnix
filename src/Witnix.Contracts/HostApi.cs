@@ -205,6 +205,7 @@ public static class JobStages
 /// started by hand. MeetingName: the meeting's name as read so far (NameFromMeeting).
 /// PausedAtUtc: when the recording was paused, null while it records; PausedSeconds: the time
 /// paused before that (the time recorded is now - RecordingStartedUtc - both).
+/// MicMuted: the microphone of the recording in progress is muted.
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -221,7 +222,8 @@ public sealed record HostState(
     AudioEndpoint? RecordingMic = null,
     AudioEndpoint? RecordingOutput = null,
     DateTime? PausedAtUtc = null,
-    double PausedSeconds = 0);
+    double PausedSeconds = 0,
+    bool MicMuted = false);
 
 /// The meeting apps released the microphone: the UI asks whether to stop, and the Host stops on
 /// its own at DeadlineUtc (people usually forget, which is why the question comes up).
