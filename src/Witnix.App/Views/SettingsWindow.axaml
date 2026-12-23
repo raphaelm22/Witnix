@@ -440,9 +440,54 @@
             </Border>
           </StackPanel>
 
-          <!-- AI tools (MCP) -->
+          <!-- AI: the prompt after a meeting, then the tools that read the recordings (MCP) -->
           <StackPanel Classes="page" Tag="ai">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.ai}" />
+            <Border Classes="setting" Tag="ia ai prompt ata briefing claude reunião meeting">
+              <StackPanel Spacing="8" DataContext="{Binding Ai}" x:DataType="vm:AiSettingsViewModel">
+                <TextBlock Classes="name" Text="{l:T ai.after.title}" />
+                <TextBlock Classes="hint" Text="{l:T ai.after.hint}" />
+                <TextBlock Classes="hint" Text="{l:T ai.no_tool}" IsVisible="{Binding NoTool}" Foreground="{DynamicResource Caution}" />
+                <StackPanel Spacing="8" IsEnabled="{Binding HasTool}">
+                  <TextBlock Text="{l:T ai.when}" FontSize="13" />
+                  <ComboBox x:Name="AiWhenBox" Classes="value" ItemsSource="{Binding Whens}" SelectedItem="{Binding When}" />
+                  <TextBlock Text="{l:T ai.tool}" FontSize="13" />
+                  <ComboBox x:Name="AiToolBox" Classes="value" ItemsSource="{Binding Tools}" SelectedItem="{Binding Tool}" />
+                  <TextBlock x:Name="AiSentTo" Classes="hint" Text="{Binding SentTo}" />
+
+                  <TextBlock Text="{l:T ai.prompts}" FontSize="13" Margin="0,8,0,0" />
+                  <ListBox x:Name="PromptList" ItemsSource="{Binding Prompts}" SelectedItem="{Binding Selected}" Width="480" MaxHeight="180" HorizontalAlignment="Left">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PromptRow">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Text="{Binding Label}" />
+                          <TextBlock Text="{l:T ai.default}" Classes="hint" IsVisible="{Binding IsDefault}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="subtle" Content="{l:T ai.new}" Command="{Binding NewCommand}" />
+                    <Button Classes="subtle" Content="{l:T ai.make_default}" Command="{Binding MakeDefaultCommand}" />
+                    <Button Classes="subtle" Content="{l:T ai.delete}" Command="{Binding DeleteCommand}" />
+                  </StackPanel>
+                  <StackPanel Spacing="8" IsVisible="{Binding HasSelected}" Width="480" HorizontalAlignment="Left">
+                    <TextBox x:Name="PromptName" Text="{Binding Selected.Name, FallbackValue=''}" PlaceholderText="{l:T ai.name}" />
+                    <TextBlock Text="{Binding Selected.NameError}" Classes="hint" Foreground="{DynamicResource Danger}"
+                               IsVisible="{Binding Selected.NameError, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                    <TextBox x:Name="PromptText" Text="{Binding Selected.Text, FallbackValue=''}" PlaceholderText="{l:T ai.text}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" MaxHeight="220" />
+                  </StackPanel>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="subtle" Content="{l:T ai.test}" Command="{Binding TestCommand}" />
+                    <Button Classes="subtle" Content="{l:T common.cancel}" Command="{Binding CancelTestCommand}" IsVisible="{Binding Testing}" />
+                    <TextBlock Text="{l:T ai.testing}" Classes="hint" IsVisible="{Binding Testing}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding TestError}" Classes="hint" Foreground="{DynamicResource Danger}" IsVisible="{Binding TestError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  <TextBox x:Name="TestResult" Text="{Binding TestResult, Mode=OneWay}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Width="480" MaxHeight="240"
+                           HorizontalAlignment="Left" IsVisible="{Binding TestResult, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
             <Border Classes="setting" Tag="mcp claude copilot cursor">
               <StackPanel Spacing="8" DataContext="{Binding Mcp}" x:DataType="vm:McpIntegrationViewModel">
                 <TextBlock Classes="name" Text="{l:T settings.section.ai}" />
