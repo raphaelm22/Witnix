@@ -132,7 +132,7 @@ public sealed class HeldFileTests : IDisposable
 
         var held = Hold(path);
         // longer than one round of retries
-        var release = Task.Delay(1800, TestContext.Current.CancellationToken).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+        var release = Later.Run(1800, held.Dispose);
         var core = new HostCore(paths, new MemorySecrets(), exit);
         await release;
 
