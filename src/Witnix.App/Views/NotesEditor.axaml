@@ -1,0 +1,10 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:Witnix.App.Localization"
+             xmlns:md="using:Mavalonia.Markdown.Controls"
+             x:Class="Witnix.App.Views.NotesEditor">
+  <!-- the keys that format are the bar's (NotesFormatBar), which knows when each one can -->
+  <md:MarkdownEditor x:Name="Box" Background="Transparent" FontSize="14" Watermark="{l:T notes.placeholder}"
+                     ToggleBoldGesture="{x:Null}" ToggleItalicGesture="{x:Null}" ToggleCodeGesture="{x:Null}" ToggleStrikethroughGesture="{x:Null}"
+                     ToggleBulletedListGesture="{x:Null}" ToggleNumberedListGesture="{x:Null}" />
+</UserControl>

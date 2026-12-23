@@ -17,6 +17,13 @@ public class NotesExportTests
     }
 
     [Fact]
+    public void A_piece_goes_without_title_or_header()
+    {
+        Assert.Equal(new NotesCopy("**um** dois", "<p><strong>um</strong> dois</p>\n", "um dois"), NotesExport.Create("**um** dois"));
+        Assert.Equal("- a\n- b", NotesExport.Create("- a\n- b\n").Markdown);
+    }
+
+    [Fact]
     public void The_html_keeps_headings_lists_bold_and_line_breaks()
     {
         var html = Copy("## Decisões\n- **um**\n\nlinha\noutra").Html;

@@ -85,10 +85,10 @@ public sealed class MarkdownView : StackPanel
         .UsePreciseSourceLocation()
         .Build();
 
-    /// A piece of a text block's text, what it copies as, and where it is in the Markdown;
-    /// exact when it is the same characters there, so any one of them maps. A time that plays
-    /// has its place in the audio.
-    sealed record Piece(int Start, int Length, int Source, bool Exact, string Text, double? Seconds = null);
+    /// A piece of a text block's text, what it copies as, and where it is in the Markdown, from
+    /// Source to SourceEnd; exact when it is the same characters there, so any one of them maps.
+    /// A time that plays has its place in the audio.
+    sealed record Piece(int Start, int Length, int Source, int SourceEnd, bool Exact, string Text, double? Seconds = null);
 
     /// What one text block is being built from: its pieces, and the length of its text so far.
     sealed class Built(SelectableTextBlock block)
@@ -97,9 +97,9 @@ public sealed class MarkdownView : StackPanel
         public readonly List<Piece> Pieces = [];
         public int Length;
 
-        public void Add(int length, int source, bool exact, string text, double? seconds = null)
+        public void Add(int length, int source, int sourceEnd, bool exact, string text, double? seconds = null)
         {
-            Pieces.Add(new Piece(Length, length, source, exact, text, seconds));
+            Pieces.Add(new Piece(Length, length, source, sourceEnd, exact, text, seconds));
             Length += length;
         }
     }
@@ -170,7 +170,7 @@ public sealed class MarkdownView : StackPanel
             FencedCodeBlock or CodeBlock => Code((LeafBlock)block),
             ThematicBreakBlock => Rule(),
             Table t => TableGrid(t),
-            HtmlBlock html => Plain(string.Join('\n', html.Lines.Lines.Take(html.Lines.Count).Select(l => l.ToString())), html.Span.Start),
+            HtmlBlock html => Plain(string.Join('\n', html.Lines.Lines.Take(html.Lines.Count).Select(l => l.ToString())), html.Span),
             ContainerBlock c => Stack(c, depth),
             LeafBlock leaf when leaf.Inline is { } inline => Text(inline),
             _ => new Control(),
@@ -297,7 +297,7 @@ public sealed class MarkdownView : StackPanel
             if (i > 0) AddBreak(text.Inlines!, built, lines[i - 1].Position + lines[i - 1].Slice.Length);
             var line = lines[i].Slice.ToString();
             text.Inlines!.Add(new Run(line));
-            built.Add(line.Length, lines[i].Position, exact: true, line);
+            built.Add(line.Length, lines[i].Position, lines[i].Position + line.Length, exact: true, line);
         }
         Register(text, built.Pieces);
         return Themed(new Border { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 8), Child = text }, "SurfaceHover", Border.BackgroundProperty);
@@ -341,7 +341,7 @@ public sealed class MarkdownView : StackPanel
         LastAdded = panel;
         panel.Children.Add(Rule());
         var heading = Themed(new SelectableTextBlock { Text = title, FontSize = 11.5, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap }, "TextMuted");
-        Register(heading, [new Piece(0, title.Length, p.Span.Start, false, title)]);
+        Register(heading, [new Piece(0, title.Length, p.Span.Start, p.Inline!.FirstChild!.Span.End + 1, false, title)]);
         panel.Children.Add(heading);
         if (p.Inline!.FirstChild!.NextSibling is LineBreakInline { NextSibling: not null } br)
         {
@@ -359,10 +359,10 @@ public sealed class MarkdownView : StackPanel
         return panel;
     }
 
-    SelectableTextBlock Plain(string text, int source)
+    SelectableTextBlock Plain(string text, SourceSpan source)
     {
         var block = Themed(new SelectableTextBlock { Text = text, FontSize = 14, LineHeight = 22, TextWrapping = TextWrapping.Wrap }, "Text");
-        Register(block, [new Piece(0, text.Length, source, false, text)]);
+        Register(block, [new Piece(0, text.Length, source.Start, source.End + 1, false, text)]);
         return block;
     }
 
@@ -389,7 +389,7 @@ public sealed class MarkdownView : StackPanel
     static void AddBreak(InlineCollection target, Built built, int source)
     {
         target.Add(new LineBreak());
-        built.Add(Environment.NewLine.Length, source, exact: false, Environment.NewLine);
+        built.Add(Environment.NewLine.Length, source, source + 1, exact: false, Environment.NewLine);
     }
 
     void Add(InlineCollection target, MdInline inline, Built built)
@@ -418,16 +418,16 @@ public sealed class MarkdownView : StackPanel
                     var part = text[from..to];
                     var run = new Run(part);
                     target.Add(seconds is null ? run : Themed(run, "Accent"));
-                    built.Add(part.Length, l.Span.Start + (exact ? from : 0), exact, part, seconds);
+                    built.Add(part.Length, l.Span.Start + (exact ? from : 0), exact ? l.Span.Start + to : l.Span.End + 1, exact, part, seconds);
                 }
             case LineBreakInline br:
                 target.Add(new LineBreak());
-                built.Add(Environment.NewLine.Length, br.Span.Start, exact: false, Environment.NewLine);
+                built.Add(Environment.NewLine.Length, br.Span.Start, br.Span.End + 1, exact: false, Environment.NewLine);
                 break;
             case CodeInline c:
                 var code = Themed(new TextBlock { Text = c.Content, FontFamily = Mono, FontSize = 12.5 }, "Text");
                 target.Add(Boxed(Themed(new Border { Child = code, CornerRadius = new CornerRadius(4), Padding = new Thickness(4, 0) }, "SurfaceHover", Border.BackgroundProperty), 12.5, built.Block));
-                built.Add(1, c.Span.Start, exact: false, c.Content);
+                built.Add(1, c.Span.Start, c.Span.End + 1, exact: false, c.Content);
                 break;
             case EmphasisInline e:
                 var span = new Span();
@@ -439,17 +439,17 @@ public sealed class MarkdownView : StackPanel
                 break;
             case AutolinkInline a:
                 target.Add(Link(a.Url, a.Url, built.Block));
-                built.Add(1, a.Span.Start, exact: false, a.Url);
+                built.Add(1, a.Span.Start, a.Span.End + 1, exact: false, a.Url);
                 break;
             case LinkInline link:
                 var label = string.Concat(link.Descendants<LiteralInline>().Select(x => x.Content.ToString()));
                 var shown = label.Length > 0 ? label : link.Url ?? "";
                 target.Add(Link(shown, link.Url, built.Block));
-                built.Add(1, link.Span.Start, exact: false, shown);
+                built.Add(1, link.Span.Start, link.Span.End + 1, exact: false, shown);
                 break;
             case HtmlInline h:
                 target.Add(new Run(h.Tag));
-                built.Add(h.Tag.Length, h.Span.Start, exact: h.Span.Length == h.Tag.Length, h.Tag);
+                built.Add(h.Tag.Length, h.Span.Start, h.Span.End + 1, exact: h.Span.Length == h.Tag.Length, h.Tag);
                 break;
             case ContainerInline c:
                 foreach (var child in c) Add(target, child, built);
@@ -549,7 +549,8 @@ public sealed class MarkdownView : StackPanel
             PlayTime?.Execute(seconds);
             return;
         }
-        RaiseEvent(new EditAtEventArgs(EditAtEvent, Map(pieces[texts[at.Block]], at.At)));
+        var line = texts[at.Block].TextLayout.HitTestTextPosition(at.At).Center + new Point(0, texts[at.Block].Padding.Top);
+        RaiseEvent(new EditAtEventArgs(EditAtEvent, Map(pieces[texts[at.Block]], at.At), texts[at.Block].TranslatePoint(line, this)?.Y ?? from.Y));
     }
 
     static readonly Cursor Hand = new(StandardCursorType.Hand);
@@ -643,6 +644,17 @@ public sealed class MarkdownView : StackPanel
         Show();
     }
 
+    /// Where what is selected is in the Markdown; null for nothing.
+    public (int Start, int End)? SelectedRange()
+    {
+        if (Range() is not var (from, to)) return null;
+        // from the piece that starts there, to the one that ends there: not into the markup between two
+        var start = pieces[texts[from.Block]].FirstOrDefault(p => p.Start + p.Length > from.At) ?? pieces[texts[from.Block]][^1];
+        var end = pieces[texts[to.Block]].LastOrDefault(p => p.Start < to.At) ?? pieces[texts[to.Block]][0];
+        return (start.Exact ? start.Source + Math.Clamp(from.At - start.Start, 0, start.Length) : start.Source,
+            to.At <= end.Start ? end.Source : end.Exact ? end.Source + Math.Clamp(to.At - end.Start, 0, end.Length) : end.SourceEnd);
+    }
+
     /// The selected text as it reads (a link as its words, a line between blocks).
     public string SelectedText()
     {
@@ -697,7 +709,7 @@ public sealed class MarkdownView : StackPanel
         return piece.Source + Math.Clamp(at - piece.Start, 0, piece.Length);
     }
 
-    static readonly FontFamily Mono = new("Cascadia Mono, Consolas, monospace");
+    internal static readonly FontFamily Mono = new("Cascadia Mono, Consolas, monospace");
 
     // colors follow the theme as it changes
     T Themed<T>(T target, string key, AvaloniaProperty? property = null) where T : AvaloniaObject
@@ -708,8 +720,9 @@ public sealed class MarkdownView : StackPanel
     }
 }
 
-/// Where in the Markdown text the user clicked.
-public sealed class EditAtEventArgs(RoutedEvent routedEvent, int offset) : RoutedEventArgs(routedEvent)
+/// Where the user clicked: the place in the Markdown text, and how far down its line is in the view.
+public sealed class EditAtEventArgs(RoutedEvent routedEvent, int offset, double y) : RoutedEventArgs(routedEvent)
 {
     public int Offset { get; } = offset;
+    public double Y { get; } = y;
 }

@@ -1,11 +1,13 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Witnix.App.Localization;
 using Witnix.App.ViewModels;
 using Witnix.Core.Recordings;
@@ -775,6 +777,9 @@ public sealed partial class MainWindow : Window
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ToggleFindCommand.Execute(null);
     }
 
+    /// The focus is in a text box, or in the notes being written: they have their own undo.
+    bool Typing => FocusManager?.GetFocusedElement() is var focused && (focused is TextBox || Vm?.Selected?.EditingNotes == true && InNotes(focused as Avalonia.Visual));
+
     protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -784,7 +789,7 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
         }
         // not from a box: there Escape is about what is typed
-        if (!e.Handled && e.Key == Avalonia.Input.Key.Escape && Vm is { BatchActive: true } batch && FocusManager?.GetFocusedElement() is not TextBox)
+        if (!e.Handled && e.Key == Avalonia.Input.Key.Escape && Vm is { BatchActive: true } batch && !Typing)
         {
             batch.EndBatch();
             e.Handled = true;
@@ -798,7 +803,7 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (!e.Handled && Shortcuts.Redo is { KeyModifiers: not Avalonia.Input.KeyModifiers.Control } redo && redo.Matches(e) && FocusManager?.GetFocusedElement() is not TextBox && Vm?.Selected is { } edited)
+        if (!e.Handled && Shortcuts.Redo is { KeyModifiers: not Avalonia.Input.KeyModifiers.Control } redo && redo.Matches(e) && !Typing && Vm?.Selected is { } edited)
         {
             _ = edited.RedoCommand.ExecuteAsync(null);
             e.Handled = true;
@@ -832,7 +837,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (Vm?.Selected is not { } rec) return;
-        var typing = FocusManager?.GetFocusedElement() is TextBox; // a text box has its own undo
+        var typing = Typing;
         switch (e.Key)
         {
             case Avalonia.Input.Key.F:
@@ -890,7 +895,7 @@ public sealed partial class MainWindow : Window
         // more than one way (another program holding it, access denied)
         try
         {
-            var copy = rec.CopyNotes();
+            var copy = rec.CopyNotes(SelectedNotes());
             var item = new DataTransferItem();
             item.Set(DataFormat.Text, text(copy).ReplaceLineEndings());
             if (formatted)
@@ -918,6 +923,15 @@ public sealed partial class MainWindow : Window
         vm.NotesCopied();
     }
 
+    /// What is selected in the notes, read or being written, as Markdown; null for nothing.
+    string? SelectedNotes()
+    {
+        if (Vm?.Selected is not { } rec) return null;
+        var selected = rec.ShowNotesView ? this.FindDescendant<MarkdownView>("NotesView")?.SelectedRange()
+            : this.FindDescendant<NotesEditor>("NotesEditor") is { } editor ? (editor.SelectionStart, editor.SelectionEnd) : null;
+        return selected is var (start, end) && start < end && NotesEditor.Piece(rec.Notes, start, end) is { Length: > 0 } piece ? piece : null;
+    }
+
     internal void OpenFolder()
     {
         if (Vm?.Selected is not { } rec || !Directory.Exists(rec.Folder.Directory)) return;
@@ -940,41 +954,42 @@ public sealed partial class MainWindow : Window
         await writer.WriteAsync(rec.ExportText());
     }
 
-    /// Leaving the box saves the notes; they stay as text until switched back to Markdown.
-    async void OnNotesLostFocus(object? sender, RoutedEventArgs e)
+    /// Leaving the notes for another part of the window saves them, and they are read again. The
+    /// panel's buttons, its menus and the link's box are still the notes, and so is another window.
+    void OnNotesLostFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
     {
-        if (Vm?.Selected is { } rec) await rec.SaveNotesCommand.ExecuteAsync(null);
+        if (Vm?.Selected is not { } rec) return;
+        if (e.NewFocusedElement is null) rec.SaveNotesCommand.Execute(null); // the window may be closing
+        // the recording may be another by then: these notes are the ones to save
+        Dispatcher.UIThread.Post(async () =>
+        {
+            if (FocusManager?.GetFocusedElement() is not Avalonia.Visual focused || InNotes(focused) && Vm?.Selected == rec) return;
+            await rec.SaveNotesCommand.ExecuteAsync(null);
+            rec.EditingNotes = false;
+        });
     }
 
-    /// The text being edited is a column of a readable width in the middle, as when it is read;
-    /// the box itself fills the width, so that its scroll bar is at the right edge.
-    void OnNotesBoxSizeChanged(object? sender, SizeChangedEventArgs e)
+    /// In the notes' panel, or in a menu or a box opened from it.
+    bool InNotes(Avalonia.Visual? focused)
     {
-        if (sender is not TextBox box || Vm?.Selected is not { } rec) return;
-        var side = Math.Max(0, (e.NewSize.Width - 12 - rec.NotesMaxWidth) / 2);
-        // inside the box's scroll viewer (its text and placeholder), so its scroll bar stays at the edge
-        if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(box).OfType<ScrollViewer>().FirstOrDefault() is { Content: Control text })
-            text.Margin = new Avalonia.Thickness(side, 0, side + 12, 0);
+        for (var v = focused; v is not null and not Window; v = (v as Avalonia.LogicalTree.ILogical)?.LogicalParent as Avalonia.Visual ?? v.GetVisualParent())
+            if (v is Border { Name: "NotesPanel" }) return true;
+        return false;
     }
 
-    // typing in the empty box is editing: the first letter does not turn it into Markdown
+    // writing in the empty notes is editing: the first letter does not turn them into notes to read
     void OnNotesGotFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
     {
         if (Vm?.Selected is { } rec) rec.EditingNotes = true;
     }
 
-    /// The switch: the notes as text (the caret at their end) or formatted (saving them).
-    void OnShowNotesText(object? sender, RoutedEventArgs e) => EditNotes();
-
-    async void OnShowNotesFormatted(object? sender, RoutedEventArgs e)
+    /// A click in the notes as they are read: the caret where it was, on the same height.
+    void OnNotesEditAt(object? sender, EditAtEventArgs e)
     {
-        if (Vm?.Selected is not { EditingNotes: true } rec) return;
-        await rec.SaveNotesCommand.ExecuteAsync(null);
-        rec.EditingNotes = false;
+        if (sender is not MarkdownView view || this.FindDescendant<NotesEditor>("NotesEditor") is not { Parent: Avalonia.Visual host }) return;
+        var y = view.TranslatePoint(new Avalonia.Point(0, e.Y), host)?.Y - (view.FindAncestorOfType<ScrollViewer>()?.Bounds.Y ?? 0);
+        EditNotes(e.Offset, e.Offset)?.PutTheCaretAt(y ?? 0);
     }
-
-    /// A click in the formatted notes: the text, the caret where it was.
-    void OnNotesEditAt(object? sender, EditAtEventArgs e) => EditNotes(e.Offset);
 
     /// The notes formatted, with the last block a prompt or an agent added at the top.
     internal async Task ShowLastAddedNotesAsync()
@@ -990,40 +1005,36 @@ public sealed partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
-    TextBox? EditNotes(int? at = null)
+    /// The formatting bar over the notes as they are read acts on what is selected there, or at their end.
+    void OnNotesEditRequested(object? sender, EventArgs e)
     {
-        if (Vm?.Selected is not { } rec || this.FindDescendant<TextBox>("NotesBox") is not { } box) return null;
-        var caret = Math.Clamp(at ?? (rec.EditingNotes ? box.CaretIndex : int.MaxValue), 0, box.Text?.Length ?? 0);
-        rec.EditingNotes = true;
-        Place(box, caret);
-        Dispatcher.UIThread.Post(() =>
-        {
-            box.Focus();
-            Place(box, caret);
-        }, DispatcherPriority.Loaded);
-        return box;
-
-        static void Place(TextBox box, int caret)
-        {
-            box.SelectionStart = box.SelectionEnd = caret;
-            box.CaretIndex = caret;
-        }
+        if (Vm?.Selected is not { EditingNotes: false } rec) return;
+        var selected = rec.ShowNotesView ? this.FindDescendant<MarkdownView>("NotesView")?.SelectedRange() : null;
+        EditNotes(selected?.Start, selected?.End)?.BringTheCaretIntoView();
     }
 
-    /// Notes get "[mm:ss] " of where the meeting is, or the time of day without audio.
+    NotesEditor? EditNotes(int? start = null, int? end = null)
+    {
+        if (Vm?.Selected is not { } rec || this.FindDescendant<NotesEditor>("NotesEditor") is not { } editor) return null;
+        editor.Select(start ?? int.MaxValue, end ?? int.MaxValue);
+        rec.EditingNotes = true;
+        editor.FocusText();
+        // the notes that were read are hidden with the focus in them, which takes it from the window once more
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (rec.EditingNotes && Vm?.Selected == rec && FocusManager?.GetFocusedElement() is null) editor.FocusText();
+        }, DispatcherPriority.Loaded);
+        return editor;
+    }
+
     /// Opens a new issue for text an AI model produced that is wrong or inappropriate.
     async void OnReportProblem(object? sender, RoutedEventArgs e) =>
         await Launcher.LaunchUriAsync(new Uri(ReportProblem.Url(ReportProblem.CurrentVersion)));
 
-    void OnInsertTime(object? sender, RoutedEventArgs e)
+    /// Notes get "[mm:ss] " of where the meeting is, or the time of day without audio.
+    void OnInsertTime(object? sender, EventArgs e)
     {
-        if (EditNotes() is not { } box || Vm is not { } vm) return;
-        var stamp = $"[{vm.NoteTime()}] ";
-        var text = box.Text ?? "";
-        var at = Math.Clamp(box.CaretIndex, 0, text.Length);
-        box.Text = text.Insert(at, stamp);
-        box.CaretIndex = at + stamp.Length;
-        box.Focus();
+        if (Vm is { } vm) this.FindDescendant<NotesEditor>("NotesEditor")?.InsertTime($"[{vm.NoteTime()}]");
     }
 
     /// Playback through WASAPI; its end is reported on the UI thread.
