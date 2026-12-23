@@ -79,10 +79,6 @@ public partial interface IHostApi
     /// "Not now" to the question about the recording: nothing runs.
     Task DismissPromptAskAsync(string recordingDirectory, CancellationToken ct = default);
 
-    /// Runs the prompt on the newest transcribed recording and returns the result: its notes are
-    /// not written.
-    Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct = default);
-
     /// The window of the meeting to take a picture of: Teams' call window, else Zoom's meeting
     /// window; 0 when there is none. It is looked up here because the app (NativeAOT) cannot use
     /// the UI Automation COM calls that tell a call window from Teams' main one.
@@ -247,12 +243,11 @@ public sealed record HostState(
     IReadOnlyList<string>? PromptAsks = null);
 
 /// A prompt running (or waiting its turn) on a recording: Error null. Or one that failed:
-/// Error is one of PromptErrors, Detail what the tool said.
-public sealed record PromptRun(string RecordingDirectory, string PromptName, string? Error = null, string? Detail = null);
+/// Error is one of PromptErrors, Detail what the tool said. One that ends well leaves the list.
+/// StartedUtc: when its turn came, null while it waits for another recording's prompt.
+public sealed record PromptRun(string RecordingDirectory, string PromptName, string? Error = null, string? Detail = null, DateTime? StartedUtc = null);
 
 public sealed record AiToolInfo(string Id, string Name);
-
-public sealed record PromptResult(string? Text, string? Error = null, string? Detail = null);
 
 public static class PromptErrors
 {

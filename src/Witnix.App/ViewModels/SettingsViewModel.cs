@@ -22,7 +22,6 @@ public interface ISettingsStore
     Task DeleteVoiceProfileAsync(string name);
     Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync();
     Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync();
-    Task<PromptResult> TestPromptAsync(AiPrompt prompt, string toolId, CancellationToken ct);
 
     /// Every recording with what it takes on disk.
     Task<IReadOnlyList<StorageRecording>> ListStorageAsync();
@@ -87,8 +86,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// The left column. Keys match the pages' tags in the window.
     public IReadOnlyList<SettingsCategory> Categories { get; } =
     [
-        new("appearance", "appearance"), new("recordings", "mic"), new("storage", "folder"), new("transcription", "transcribe"), new("speakers", "speakers"),
-        new("voices", "voice-profile"), new("ai", "ai"), new("system", "system"),
+        new("appearance", "appearance"), new("recordings", "mic"), new("storage", "storage"), new("transcription", "transcribe"), new("speakers", "speakers"),
+        new("voices", "voice-profile"), new("ai", "ai"), new("mcp", "connect"), new("system", "system"),
     ];
 
     [ObservableProperty] public partial SettingsCategory Category { get; set; }

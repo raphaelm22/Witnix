@@ -68,5 +68,20 @@ public sealed partial class RecordingHeaderView : UserControl
 
     void OnPromptsOpening(object? sender, EventArgs e) => (DataContext as ViewModels.RecordingViewModel)?.Prompt?.Refresh();
 
-    void OnPromptChosen(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => this.FindControl<Button>("PromptButton")?.Flyout?.Hide();
+    /// Closes the list and runs the prompt. Not a Command on the button: Click comes first, and
+    /// closing the list takes the button out of the tree, its Command with it.
+    void OnPromptChosen(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ViewModels.PromptOption option }) return;
+        this.FindControl<Button>("PromptButton")?.Flyout?.Hide();
+        option.RunCommand.Execute(null);
+    }
+
+    async void OnShowPromptResult(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ViewModels.RecordingViewModel { Prompt: { } prompt } rec) return;
+        prompt.DismissCommand.Execute(null);
+        rec.ShowNotesTabCommand.Execute(null);
+        if (window is not null) await window.ShowLastAddedNotesAsync();
+    }
 }

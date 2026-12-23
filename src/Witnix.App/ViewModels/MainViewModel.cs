@@ -444,7 +444,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             Wide = Wide,
             NotesPanelWidth = NotesWidth,
             MeetingName = MeetingNameOf(value.Directory),
-            Prompt = NewPromptView(value.Directory),
+            Prompt = PromptViewOf(value.Directory),
         };
         AttachLive();
         UpdateCanContinue();
@@ -798,6 +798,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         UpdateMeetingEndText();
         if (++ticks % 3 == 0 && PerApp && CaptureSystem && !IsRecording) _ = RefreshAppsAsync();
         ShowElapsed();
+        Selected?.Prompt?.Tick();
     }
 
     TimeSpan recorded;

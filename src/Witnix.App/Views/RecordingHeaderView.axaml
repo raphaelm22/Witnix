@@ -41,7 +41,10 @@
       <Button Grid.Column="3" x:Name="PromptButton" Classes="ghost" Height="28" Padding="8,0" ToolTip.Tip="{l:T ai.run.tip}"
               IsVisible="{Binding Item.HasTranscript}" IsEnabled="{Binding !Prompt.Running}">
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <v:IconView FillData="{StaticResource Icon.ai.Fill}" Width="14" Height="14" />
+          <Panel>
+            <v:IconView FillData="{StaticResource Icon.ai.Fill}" Width="14" Height="14" IsVisible="{Binding !Prompt.Running}" />
+            <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Prompt.Running}" Width="14" Height="14" IsVisible="{Binding Prompt.Running, FallbackValue=False}" />
+          </Panel>
           <TextBlock Text="{l:T ai.run}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
         </StackPanel>
         <Button.Flyout>
@@ -49,7 +52,7 @@
             <ItemsControl ItemsSource="{Binding Prompt.Options}" MinWidth="180">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:PromptOption">
-                  <Button Classes="ghost" Content="{Binding Name}" Command="{Binding RunCommand}" HorizontalAlignment="Stretch" Click="OnPromptChosen" />
+                  <Button Classes="ghost" Content="{Binding Name}" HorizontalAlignment="Stretch" Click="OnPromptChosen" />
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -71,17 +74,6 @@
             <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
           </MenuFlyout>
         </Button.Flyout>
-      </Button>
-    </Grid>
-
-    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Prompt.Running, FallbackValue=False}">
-      <TextBlock x:Name="PromptStatus" Text="{Binding Prompt.Status}" FontSize="12" Classes="muted" VerticalAlignment="Center" />
-      <Button Classes="ghost" Height="24" Padding="6,0" Content="{l:T common.cancel}" Command="{Binding Prompt.CancelCommand}" FontSize="12" />
-    </StackPanel>
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding Prompt.Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
-      <TextBlock x:Name="PromptError" Text="{Binding Prompt.Error}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Danger}" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Classes="ghost icononly" Command="{Binding Prompt.CancelCommand}" ToolTip.Tip="{l:T auto_record.close}">
-        <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
       </Button>
     </Grid>
 
@@ -197,5 +189,62 @@
         </ItemsControl>
       </ScrollViewer>
     </StackPanel>
+
+    <!-- the prompt asked for: running (or in line), ready, or what stopped it. One place and one
+         shape for the three, so a change of state moves nothing -->
+    <Border x:Name="PromptPanel" Classes="panel" Classes.enter="{Binding Prompt.Showing}" Margin="0,8,0,0" Padding="12" IsVisible="{Binding Prompt.Showing, FallbackValue=False}">
+      <Panel AutomationProperties.LiveSetting="Polite">
+        <Grid Classes.fadein="{Binding Prompt.Running}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Running, FallbackValue=False}">
+          <Border Classes="tile accent" VerticalAlignment="Top">
+            <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Prompt.Running}" Width="18" Height="18" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="8" HorizontalAlignment="Left">
+              <TextBlock x:Name="PromptStatus" Text="{Binding Prompt.Status}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="1" x:Name="PromptElapsed" Text="{Binding Prompt.Elapsed}" Classes="mono" VerticalAlignment="Center" AutomationProperties.LiveSetting="Off" />
+            </Grid>
+            <TextBlock Text="{Binding Prompt.Hint}" Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="2" x:Name="PromptCancel" Classes="ghost" Height="32" Padding="12,0" FontSize="13" Content="{l:T common.cancel}" Command="{Binding Prompt.CancelCommand}" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid Classes.fadein="{Binding Prompt.Done}" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Done, FallbackValue=False}">
+          <Border Classes="tile good" VerticalAlignment="Top">
+            <v:IconView Data="{StaticResource Icon.check}" Width="18" Height="18" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock x:Name="PromptDone" Text="{Binding Prompt.DoneTitle}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{l:T ai.done.hint}" Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="2" x:Name="PromptShow" Classes="subtle" MinHeight="32" Padding="12,0" Click="OnShowPromptResult" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <v:IconView Data="{StaticResource Icon.notes}" Width="16" Height="16" />
+              <TextBlock Text="{l:T ai.done.show}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Grid.Column="3" Classes="ghost icononly" Margin="-4,0,0,0" Command="{Binding Prompt.DismissCommand}" ToolTip.Tip="{l:T auto_record.close}"
+                  AutomationProperties.Name="{l:T auto_record.close}" VerticalAlignment="Center">
+            <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+          </Button>
+        </Grid>
+
+        <Grid Classes.fadein="{Binding Prompt.Failed}" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Failed, FallbackValue=False}">
+          <Border Classes="tile bad" VerticalAlignment="Top">
+            <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="18" Height="18" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Prompt.ErrorTitle}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <!-- what the tool said can be long: cut here, whole in the tip -->
+            <TextBlock x:Name="PromptError" Text="{Binding Prompt.Error}" FontSize="12" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" MaxLines="3"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Prompt.Error}" />
+          </StackPanel>
+          <Button Grid.Column="2" x:Name="PromptRetry" Classes="subtle" MinHeight="32" Padding="12,0" Content="{l:T ai.retry}" Command="{Binding Prompt.RetryCommand}" VerticalAlignment="Center" />
+          <Button Grid.Column="3" x:Name="PromptDismiss" Classes="ghost icononly" Margin="-4,0,0,0" Command="{Binding Prompt.DismissCommand}" ToolTip.Tip="{l:T auto_record.close}"
+                  AutomationProperties.Name="{l:T auto_record.close}" VerticalAlignment="Center">
+            <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+          </Button>
+        </Grid>
+      </Panel>
+    </Border>
   </StackPanel>
 </UserControl>
