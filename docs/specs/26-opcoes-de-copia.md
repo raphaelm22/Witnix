@@ -69,5 +69,6 @@ Protótipo: `notas/prototipo.html` (Íris).
 - `MeetingNotes.TitleIn` reconhece o título de um bloco de agente; `MarkdownView` passou a usar o mesmo.
 - A seta tem 16 px e cortaria o título "NOTAS" na largura padrão (340 px). Abaixo de 384 px, o estado mostra só o sinal (✓ ou ponto) e as palavras ficam na dica. Em 260 px, o botão de expandir, que já ficava para fora, coube no painel; o título "NOTAS" não cabe nessa largura, como antes.
 - Revisão (loop 1): `[Ana]: aprovado` é, para o Markdown, o endereço de um link, e sumia do texto puro; agora sai como foi escrito, a menos que seja mesmo o endereço (`://` ou `mailto:`) de um link das notas. Também corrigidos: link com um espaço no lugar do texto, nome do sinal de salvo para leitores de tela e erro ao montar a cópia, que agora vira mensagem.
+- Revisão (loop 2): `[Ana][Bia]` saía sem o primeiro `[`; corrigido. Em 1,5 milhão de textos aleatórios sem definição de link, o texto puro tem todos os caracteres que o HTML mostra.
 - Adiado: "Copiar formatado" perde essas mesmas linhas, como antes desta mudança. Mexer nela está fora deste item.
 - Sem medir: cobertura, porque `Microsoft.Testing.Extensions.CodeCoverage` não está no projeto.

@@ -171,6 +171,8 @@ public class NotesExportTests
     [InlineData("[Ana]: um\n\n[Ana]: dois\n\n[Ana]: três", "[Ana]: um\n\n[Ana]: dois\n\n[Ana]: três")]
     [InlineData("fala com [Ana]\n\n[Ana]: aprovado", "fala com [Ana]\n\n[Ana]: aprovado")]
     [InlineData("fala com [Ana]\n\n[Ana]: aprovado:", "fala com [Ana]\n\n[Ana]: aprovado:")]
+    [InlineData("[Ana][Bia] combinaram [a][b][c]", "[Ana][Bia] combinaram [a][b][c]")]
+    [InlineData("veja [isto][a]\n\n[a]: docs/x.md", "veja [isto][a]\n\n[a]: docs/x.md")]
     [InlineData("fim [ ](https://example.org/x)", "fim  https://example.org/x")]
     [InlineData("antes\n\n── Captura de tela · Witnix ──\n![](a.png)\n\ndepois", "antes\n\ndepois")]
     public void The_plain_text_is_the_words_as_they_are_read(string notes, string expected) =>

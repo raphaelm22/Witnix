@@ -109,6 +109,8 @@ static class NotesPlainText
                     case TaskList task: text.Append(task.Checked ? '☑' : '☐'); break;
                     case AutolinkInline address: text.Append(address.Url); break;
                     case HtmlEntityInline entity: text.Append(entity.Transcoded.ToString()); break;
+                    // a mark that opened nothing, as in "[Ana][Bia]": it is there as text, before what follows it
+                    case DelimiterInline mark: text.Append(mark.ToLiteral()); Add(mark); break;
                     case ContainerInline inner: Add(inner); break;
                 }
                 // a link without words: its address, or nothing would tell it was there
