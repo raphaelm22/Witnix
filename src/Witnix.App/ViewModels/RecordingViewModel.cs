@@ -832,6 +832,20 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     string ReplaceIn(string text) => text.Replace(FindText, ReplaceText, StringComparison.CurrentCultureIgnoreCase);
 
+    /// The notes as "Copy notes" puts them elsewhere: under the meeting's title, when it started,
+    /// how long its audio is and who spoke.
+    public NotesCopy CopyNotes()
+    {
+        var when = started.ToString(Tr.Get("recording.date_format"), Tr.Culture);
+        if (!IsOpen && meta?.Duration is { } seconds) when += " · " + RecordingItem.FormatDuration(seconds);
+        List<string> header = [when];
+        var (names, unnamed) = NotesExport.Participants(Speakers.Where(s => s.CanBeNamed).Select(s => s.Name));
+        if (names.Count > 0)
+            header.Add(Tr.Format("notes.participants", string.Join(", ", names))
+                       + (unnamed > 0 ? " " + Tr.Plural("notes.unidentified", unnamed) : ""));
+        return NotesExport.Create(Name.Trim().Length > 0 ? Name.Trim() : DefaultName, header, Notes);
+    }
+
     /// The transcript as the Python app exports TXT: "[start -> end] [speaker] text".
     public string ExportText() => Folder.ReadTranscript() is { } t ? t.ToText(Folder.ReadSpeakerNames()) : "";
 

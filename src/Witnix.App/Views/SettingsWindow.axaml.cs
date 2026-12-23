@@ -52,7 +52,9 @@ public sealed partial class SettingsWindow : Window
             var shown = false;
             foreach (var setting in page.Children.OfType<Border>().Where(b => b.Classes.Contains("setting")))
             {
-                setting.IsVisible = query.Length == 0 || TranscriptSearch.Fold(TextOf(setting)).Contains(query, StringComparison.Ordinal);
+                // "unavailable": not on this system or build. A class, as IsVisible is written here
+                setting.IsVisible = !setting.Classes.Contains("unavailable")
+                    && (query.Length == 0 || TranscriptSearch.Fold(TextOf(setting)).Contains(query, StringComparison.Ordinal));
                 shown |= setting.IsVisible;
             }
             page.IsVisible = query.Length == 0 ? key == vm.Category.Key : shown;

@@ -126,7 +126,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [
         nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
-        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
+        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray), nameof(HideFromCapture),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
         nameof(NameFromMeeting),
     ];
@@ -223,6 +223,41 @@ public sealed partial class SettingsViewModel : ObservableObject
                 OnPropertyChanged();
             }
         }
+    }
+
+    // --- leaving Witnix out of screen sharing and captures ---
+
+    /// Null where there is no way to do it (macOS): the box is not shown.
+    public ICaptureExclusion? CaptureExclusion
+    {
+        get => captureExclusion;
+        init
+        {
+            captureExclusion = value;
+            loading = true; // what was saved, not a change of it
+            HideFromCapture = value?.IsSupported == true && original.Ui.HideFromCapture;
+            loading = false;
+            // on already: asked again, to know whether the system does it
+            if (HideFromCapture) CaptureExclusionFailed = !value!.Set(true);
+        }
+    }
+
+    readonly ICaptureExclusion? captureExclusion;
+
+    public bool CanHideFromCapture => captureExclusion is not null;
+
+    /// False on an older Windows: the box is disabled and says why.
+    public bool HideFromCaptureSupported => captureExclusion?.IsSupported == true;
+
+    [ObservableProperty] public partial bool HideFromCapture { get; set; }
+
+    /// The system did not do it: Witnix may still be seen.
+    [ObservableProperty] public partial bool CaptureExclusionFailed { get; set; }
+
+    // at once, as the theme
+    partial void OnHideFromCaptureChanged(bool value)
+    {
+        if (!loading) CaptureExclusionFailed = captureExclusion?.Set(value) == false;
     }
 
     /// AI tools that can read the recordings (MCP).
@@ -366,6 +401,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ];
         s.General.NameFromMeeting = NameFromMeeting;
         s.General.CloseToTray = CloseToTray;
+        if (HideFromCaptureSupported) s.Ui.HideFromCapture = HideFromCapture;
         return s;
     }
 
