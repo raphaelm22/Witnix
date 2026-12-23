@@ -118,7 +118,11 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         var to = Math.Clamp(Position + seconds, 0, Duration);
         if (IsPlaying) PlayFrom(to);
-        else SetPosition(to);
+        else
+        {
+            SetPosition(to);
+            owner.Follow(Position);
+        }
     }
 
     /// A click on the waveform: 0 is the start, 1 the end.
@@ -127,7 +131,11 @@ public sealed partial class PlayerViewModel : ObservableObject
     {
         var to = Math.Clamp(fraction, 0, 1) * Duration;
         if (IsPlaying) PlayFrom(to);
-        else SetPosition(to);
+        else
+        {
+            SetPosition(to);
+            owner.Follow(Position);
+        }
     }
 
     public void PlayFrom(double seconds)
@@ -137,6 +145,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         player.Play(path, seconds);
         IsPlaying = true;
         SetPosition(seconds);
+        owner.Follow(Position);
     }
 
     public void Pause()

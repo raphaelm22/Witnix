@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
@@ -12,6 +13,7 @@ using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Witnix.App.Localization;
+using Witnix.Core.Recordings;
 using MdInline = Markdig.Syntax.Inlines.Inline;
 
 namespace Witnix.App.Views;
@@ -21,7 +23,8 @@ namespace Witnix.App.Views;
 /// "──" (the heading of what an AI agent added) shows as a small section title over a rule.
 /// The view selects as one text: a drag selects from where it was pressed (on the text or
 /// beside it) across the blocks, Shift+click extends, Ctrl+A selects all, Ctrl+C or the
-/// menu copies. Links open in the browser; a click elsewhere (not a drag) raises EditAt
+/// menu copies. Links open in the browser and a time of the meeting plays it from there
+/// (PlayTime); a click elsewhere (not a drag) raises EditAt
 /// with the place in the Markdown text nearest it, to type there.
 public sealed class MarkdownView : StackPanel
 {
@@ -31,6 +34,14 @@ public sealed class MarkdownView : StackPanel
     /// Where relative image paths start (the recording's folder); an image outside it is not shown.
     public static readonly StyledProperty<string?> BaseDirectoryProperty =
         AvaloniaProperty.Register<MarkdownView, string?>(nameof(BaseDirectory));
+
+    /// The times in a piece of text that are places in the audio; without it, times are only text.
+    public static readonly StyledProperty<Func<string, IReadOnlyList<NoteTime>>?> FindTimesProperty =
+        AvaloniaProperty.Register<MarkdownView, Func<string, IReadOnlyList<NoteTime>>?>(nameof(FindTimes));
+
+    /// Runs with the seconds of the time clicked.
+    public static readonly StyledProperty<ICommand?> PlayTimeProperty =
+        AvaloniaProperty.Register<MarkdownView, ICommand?>(nameof(PlayTime));
 
     public static readonly RoutedEvent<EditAtEventArgs> EditAtEvent =
         RoutedEvent.Register<MarkdownView, EditAtEventArgs>(nameof(EditAt), RoutingStrategies.Bubble);
@@ -45,6 +56,18 @@ public sealed class MarkdownView : StackPanel
     {
         get => GetValue(BaseDirectoryProperty);
         set => SetValue(BaseDirectoryProperty, value);
+    }
+
+    public Func<string, IReadOnlyList<NoteTime>>? FindTimes
+    {
+        get => GetValue(FindTimesProperty);
+        set => SetValue(FindTimesProperty, value);
+    }
+
+    public ICommand? PlayTime
+    {
+        get => GetValue(PlayTimeProperty);
+        set => SetValue(PlayTimeProperty, value);
     }
 
     public event EventHandler<EditAtEventArgs>? EditAt
@@ -63,8 +86,9 @@ public sealed class MarkdownView : StackPanel
         .Build();
 
     /// A piece of a text block's text, what it copies as, and where it is in the Markdown;
-    /// exact when it is the same characters there, so any one of them maps.
-    sealed record Piece(int Start, int Length, int Source, bool Exact, string Text);
+    /// exact when it is the same characters there, so any one of them maps. A time that plays
+    /// has its place in the audio.
+    sealed record Piece(int Start, int Length, int Source, bool Exact, string Text, double? Seconds = null);
 
     /// What one text block is being built from: its pieces, and the length of its text so far.
     sealed class Built(SelectableTextBlock block)
@@ -73,9 +97,9 @@ public sealed class MarkdownView : StackPanel
         public readonly List<Piece> Pieces = [];
         public int Length;
 
-        public void Add(int length, int source, bool exact, string text)
+        public void Add(int length, int source, bool exact, string text, double? seconds = null)
         {
-            Pieces.Add(new Piece(Length, length, source, exact, text));
+            Pieces.Add(new Piece(Length, length, source, exact, text, seconds));
             Length += length;
         }
     }
@@ -93,6 +117,7 @@ public sealed class MarkdownView : StackPanel
         AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerMovedEvent, OnMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        PointerExited += (_, _) => Hover(null);
         AddHandler(PointerCaptureLostEvent, (_, _) => pressed = null, RoutingStrategies.Bubble, handledEventsToo: true);
         var copy = new MenuItem { Header = Tr.Get("notes.copy"), InputGesture = new KeyGesture(Key.C, Shortcuts.Command) };
         copy.Click += async (_, _) => await CopyAsync();
@@ -113,7 +138,7 @@ public sealed class MarkdownView : StackPanel
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == MarkdownProperty || change.Property == BaseDirectoryProperty) Render();
+        if (change.Property == MarkdownProperty || change.Property == BaseDirectoryProperty || change.Property == FindTimesProperty) Render();
     }
 
     void Render()
@@ -123,6 +148,7 @@ public sealed class MarkdownView : StackPanel
         texts.Clear();
         anchor = caret = null;
         pressed = null;
+        hovered = null;
         var doc = Markdig.Markdown.Parse(Markdown ?? "", Pipeline);
         foreach (var block in doc) Children.Add(Block(block, 0));
     }
@@ -371,10 +397,26 @@ public sealed class MarkdownView : StackPanel
                 break; // shown as the item's box
             case LiteralInline l:
                 var text = l.Content.ToString();
-                target.Add(new Run(text));
                 // an escape (\*) or an entity is more characters in the Markdown than shown
-                built.Add(text.Length, l.Span.Start, exact: l.Span.Length == text.Length, text);
+                var exact = l.Span.Length == text.Length;
+                var done = 0;
+                foreach (var time in FindTimes?.Invoke(text) ?? [])
+                {
+                    AddRun(done, time.Index);
+                    AddRun(time.Index, time.Index + time.Text.Length, time.Seconds);
+                }
+                AddRun(done, text.Length);
                 break;
+
+                void AddRun(int from, int to, double? seconds = null)
+                {
+                    done = to;
+                    if (from == to) return;
+                    var part = text[from..to];
+                    var run = new Run(part);
+                    target.Add(seconds is null ? run : Themed(run, "Accent"));
+                    built.Add(part.Length, l.Span.Start + (exact ? from : 0), exact, part, seconds);
+                }
             case LineBreakInline br:
                 target.Add(new LineBreak());
                 built.Add(Environment.NewLine.Length, br.Span.Start, exact: false, Environment.NewLine);
@@ -473,7 +515,11 @@ public sealed class MarkdownView : StackPanel
 
     void OnMoved(object? sender, PointerEventArgs e)
     {
-        if (pressed is not { } from || e.Pointer.Captured != this) return;
+        if (pressed is not { } from || e.Pointer.Captured != this)
+        {
+            Hover(TimeAt(e.GetPosition(this)));
+            return;
+        }
         var to = e.GetPosition(this);
         if (!dragged && Math.Abs(to.X - from.X) <= 4 && Math.Abs(to.Y - from.Y) <= 4) return;
         dragged = true;
@@ -487,15 +533,52 @@ public sealed class MarkdownView : StackPanel
 
     void OnReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (pressed is null || e.InitialPressMouseButton != MouseButton.Left) return;
+        if (pressed is not { } from || e.InitialPressMouseButton != MouseButton.Left) return;
         pressed = null;
         e.Pointer.Capture(null);
         e.Handled = true;
         if (dragged || caret is not { } at) return;
-        // a click: no selection, and the text at that place, to type there
+        // a click: no selection, and the time there plays, or the text at that place, to type there
         anchor = caret = null;
         Show();
+        if (TimeAt(from) is { Time.Seconds: { } seconds })
+        {
+            PlayTime?.Execute(seconds);
+            return;
+        }
         RaiseEvent(new EditAtEventArgs(EditAtEvent, Map(pieces[texts[at.Block]], at.At)));
+    }
+
+    static readonly Cursor Hand = new(StandardCursorType.Hand);
+
+    // the time under the pointer: a hand and a tip, as on a link
+    (SelectableTextBlock Block, Piece Time)? hovered;
+
+    void Hover((SelectableTextBlock Block, Piece Time)? over)
+    {
+        if (over == hovered) return;
+        if (hovered is { } old && old.Block != over?.Block)
+        {
+            old.Block.ClearValue(CursorProperty);
+            ToolTip.SetTip(old.Block, null);
+        }
+        hovered = over;
+        if (over is not var (block, time)) return;
+        block.Cursor = Hand;
+        ToolTip.SetTip(block, Tr.Format("notes.time.tip", time.Text));
+    }
+
+    /// The time that plays right under a point of the view (not the nearest one).
+    (SelectableTextBlock Block, Piece Time)? TimeAt(Point p)
+    {
+        foreach (var block in texts)
+        {
+            if (!block.IsEffectivelyVisible || block.TranslatePoint(default, this) is not { } origin || !new Rect(origin, block.Bounds.Size).Contains(p)) continue;
+            var at = p - origin - new Point(block.Padding.Left, block.Padding.Top);
+            foreach (var piece in pieces[block])
+                if (piece.Seconds is not null && block.TextLayout.HitTestTextRange(piece.Start, piece.Length).Any(r => r.Contains(at))) return (block, piece);
+        }
+        return null;
     }
 
     bool OnLinkOrScrollBar(Visual source)

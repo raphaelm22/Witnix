@@ -114,7 +114,6 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     partial void OnNotesChanged(string value)
     {
-        ShowNoteStamps();
         OnPropertyChanged(nameof(HasNotes));
         OnPropertyChanged(nameof(ShowNotesView));
         OnPropertyChanged(nameof(ShowNotesEditor));
@@ -156,28 +155,36 @@ public sealed partial class RecordingViewModel : ObservableObject
     [ObservableProperty] public partial SegmentViewModel? Playing { get; set; }
     [ObservableProperty] public partial string Notes { get; set; } = "";
 
-    /// The times written in the notes, each to play from; none without audio.
-    public ObservableCollection<NoteStamp> NoteStamps { get; } = [];
-    public bool HasNoteStamps => NoteStamps.Count > 0;
+    /// Finds the times in a piece of the notes that play from there; null without audio.
+    [ObservableProperty] public partial Func<string, IReadOnlyList<NoteTime>>? NoteTimesIn { get; private set; }
+
+    // what NoteTimesIn was made from
+    (double Duration, IReadOnlyList<(DateTime From, DateTime To)> Spans) timesFrom;
+
+    [RelayCommand]
+    void PlayNoteTime(double seconds) => Player.PlayFrom(seconds);
 
     partial void OnPlayerChanged(PlayerViewModel value)
     {
         value.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(PlayerViewModel.Duration) && value == Player) ShowNoteStamps();
+            if (e.PropertyName == nameof(PlayerViewModel.Duration) && value == Player) SetNoteTimes();
         };
-        ShowNoteStamps();
+        SetNoteTimes();
     }
 
-    void ShowNoteStamps()
+    void SetNoteTimes()
     {
-        var found = Player.HasAudio ? NoteTimes.Find(Notes ?? "", Player.Duration, NoteTimes.Spans(meta)) : [];
-        // typing elsewhere keeps the buttons, and the focus that may be on one
-        if (found.Select(t => t.Text).SequenceEqual(NoteStamps.Select(s => s.Text))) return;
-        NoteStamps.Clear();
-        foreach (var (text, seconds) in found)
-            NoteStamps.Add(new NoteStamp(text, Tr.Format("notes.stamp.tip", text), new RelayCommand(() => Player.PlayFrom(seconds))));
-        OnPropertyChanged(nameof(HasNoteStamps));
+        if (!Player.HasAudio)
+        {
+            NoteTimesIn = null;
+            return;
+        }
+        var (duration, spans) = (Player.Duration, NoteTimes.Spans(meta));
+        // a new one draws the notes again, which drops what is selected in them: only when it differs
+        if (NoteTimesIn is not null && duration == timesFrom.Duration && spans.SequenceEqual(timesFrom.Spans)) return;
+        timesFrom = (duration, spans);
+        NoteTimesIn = text => NoteTimes.Find(text, duration, spans);
     }
 
     /// A position of this recording's audio as "Insert time" writes it. A recording in progress
@@ -262,6 +269,13 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// Asks the view to bring a segment into view (next turn of a speaker, search hit).
     public event Action<SegmentViewModel>? ScrollRequested;
 
+    /// Asks the view to keep the sentence being heard in sight.
+    public event Action<SegmentViewModel>? FollowRequested;
+
+    // the conversation goes along with the audio: from any play or jump, until the user looks
+    // at another place in it
+    bool following;
+
     string savedNotes = "";
     // what is on disk, as last read. A file another program holds is not read, which is not the
     // same as missing: what is shown stays, and nothing built without it is sent to the Host
@@ -286,6 +300,11 @@ public sealed partial class RecordingViewModel : ObservableObject
         this.knownNames = knownNames ?? (() => []);
         this.knownTags = knownTags ?? (() => []);
         audioPlayer = player;
+        // back from the notes: to where the audio is by now
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShowConversation) && following && Playing is { } at) RequestFollow(at);
+        };
         Folder = new RecordingFolder(directory);
         Player = NewPlayer(Folder.ReadMetadata());
         Reload();
@@ -352,6 +371,7 @@ public sealed partial class RecordingViewModel : ObservableObject
             Player.Detach();
             Player = NewPlayer(meta);
         }
+        SetNoteTimes(); // the clock times may be others
         Parts = meta?.Parts ?? [];
         PartPending = meta is { IsContinuing: true } or { TranscribeFrom: not null };
         if (metaRead) CanBeContinued = Folder.CanBeContinued();
@@ -685,6 +705,30 @@ public sealed partial class RecordingViewModel : ObservableObject
     partial void OnPlayingChanged(SegmentViewModel? oldValue, SegmentViewModel? newValue)
     {
         if (oldValue is not null) oldValue.IsPlaying = oldValue.IsCurrent = false;
+        if (following && newValue is not null) RequestFollow(newValue);
+    }
+
+    /// The user played from, or jumped to, a place in the audio: the conversation goes there and
+    /// along with it. In a silence, to what is said next.
+    internal void Follow(double seconds)
+    {
+        following = true;
+        if ((Playing ?? Segments.FirstOrDefault(s => s.Start > seconds)) is { } at) RequestFollow(at);
+    }
+
+    /// The user looks at another place in the conversation: it stays there.
+    public void StopFollowing() => following = false;
+
+    void RequestFollow(SegmentViewModel segment)
+    {
+        // not away from a correction being typed, nor to what the filter hides
+        if (ShowConversation && !Turns.Any(t => t.IsEditing) && Shown.Contains(segment)) FollowRequested?.Invoke(segment);
+    }
+
+    void ScrollToSegment(SegmentViewModel segment)
+    {
+        StopFollowing();
+        ScrollRequested?.Invoke(segment);
     }
 
     /// The player moved: the segment under the playhead is highlighted (-1: none).
@@ -785,7 +829,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         Found = matches.FirstOrDefault(m => m.Index > (Found?.Index ?? -1)) ?? matches[0];
         EnsureShown(Found);
         FindStatus = Tr.Format("find.position", matches.IndexOf(Found) + 1, matches.Count);
-        ScrollRequested?.Invoke(Found);
+        ScrollToSegment(Found);
     }
 
     [RelayCommand]
@@ -858,7 +902,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (NextTurn(speaker.Label, Found?.Index ?? -1) is not { } next) return;
         EnsureShown(next);
         Found = next;
-        ScrollRequested?.Invoke(next);
+        ScrollToSegment(next);
     }
 
     /// Shows a segment (a search hit) as found.
@@ -867,7 +911,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         NotesTab = NotesExpanded = false; // the conversation comes into sight
         EnsureShown(segment);
         Found = segment;
-        ScrollRequested?.Invoke(segment);
+        ScrollToSegment(segment);
     }
 }
 
@@ -901,6 +945,3 @@ public interface IAudioPlayer
     /// Stops and lets go of the audio file, so it can be deleted or replaced.
     void Release();
 }
-
-/// A time written in the notes.
-public sealed record NoteStamp(string Text, string Tip, System.Windows.Input.ICommand Play);

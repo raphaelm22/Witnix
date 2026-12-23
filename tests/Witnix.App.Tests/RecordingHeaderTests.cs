@@ -230,4 +230,74 @@ public class RecordingHeaderTests : IDisposable
         Assert.True(Scroller(window).Bounds.Height >= 150, $"conversation is {Scroller(window).Bounds.Height} tall");
         window.Close();
     });
+
+    /// The sentence that starts at a time is inside the conversation's view.
+    static bool InSight(Window w, RecordingViewModel rec, double start)
+    {
+        var segment = rec.Segments.Single(s => s.Start == start);
+        var scroll = Scroller(w);
+        if (All<TurnText>(w).FirstOrDefault(t => t.Turn == segment.Turn) is not { IsEffectivelyVisible: true } text || text.BoundsOf(segment) is not { } r) return false;
+        var y = text.TranslatePoint(r.Position, scroll)!.Value.Y;
+        return y >= 0 && y + r.Height <= scroll.Viewport.Height;
+    }
+
+    [Theory]
+    [InlineData(3)] // a card for each sentence
+    [InlineData(1)] // one person: turns longer than the view
+    public Task The_conversation_follows_the_audio_until_the_user_scrolls(int people) => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync(people: people, turns: 120);
+        var rec = vm.Selected!;
+        var player = (FakePlayer)typeof(PlayerViewModel).GetField("player", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(rec.Player)!;
+        async Task HearAsync(double at)
+        {
+            player.Position = at;
+            rec.Player.Tick();
+            await SettleAsync();
+        }
+
+        rec.PlayNoteTimeCommand.Execute(800.0); // a time in the notes
+        await SettleAsync();
+        Assert.True(InSight(window, rec, 800));
+        var before = Scroller(window).Offset.Y;
+        await HearAsync(811);
+        Assert.Equal(before, Scroller(window).Offset.Y); // in sight already: nothing moves
+        for (var at = 820; at <= 1000; at += 60) await HearAsync(at + 1);
+        await HearAsync(1001);
+        Assert.True(InSight(window, rec, 1000));
+
+        rec.Player.PlayFrom(607); // a silence: to what is said next
+        await SettleAsync();
+        Assert.True(InSight(window, rec, 610));
+
+        var middle = Scroller(window).TranslatePoint(new Point(100, 100), window)!.Value;
+        window.MouseWheel(middle, new Vector(0, 40));
+        await SettleAsync();
+        var there = Scroller(window).Offset.Y;
+        await HearAsync(1101);
+        Assert.Equal(there, Scroller(window).Offset.Y); // the user is reading elsewhere
+        Assert.False(InSight(window, rec, 1100));
+
+        rec.Player.PlayFrom(300);
+        await SettleAsync();
+        Assert.True(InSight(window, rec, 300)); // a jump follows again
+        window.Close();
+    });
+
+    [Fact]
+    public Task Back_from_the_notes_the_conversation_is_where_the_audio_is() => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync(turns: 120);
+        var rec = vm.Selected!;
+        rec.NotesExpanded = true;
+        await SettleAsync();
+        rec.PlayNoteTimeCommand.Execute(900.0);
+        await SettleAsync();
+        Assert.True(rec.NotesExpanded); // the notes stay
+
+        rec.NotesExpanded = false;
+        await SettleAsync();
+        Assert.True(InSight(window, rec, 900));
+        window.Close();
+    });
 }
