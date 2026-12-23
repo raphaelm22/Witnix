@@ -1,0 +1,99 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Witnix.App.ViewModels"
+        xmlns:l="using:Witnix.App.Localization"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Views.FloatingBarWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Witnix" SizeToContent="WidthAndHeight" CanResize="False"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        WindowDecorations="None" WindowStartupLocation="Manual">
+  <Window.Styles>
+    <Style Selector="Border.separator">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Margin" Value="4,0" />
+      <Setter Property="Background" Value="{DynamicResource Hairline}" />
+    </Style>
+    <Style Selector="ProgressBar.level">
+      <Setter Property="Orientation" Value="Vertical" />
+      <Setter Property="Width" Value="3" />
+      <Setter Property="MinWidth" Value="3" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="MinHeight" Value="16" />
+      <Setter Property="Maximum" Value="100" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="Background" Value="{DynamicResource Hairline}" />
+    </Style>
+  </Window.Styles>
+
+  <Border x:Name="Grip" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1"
+          Padding="12,6,6,6" Cursor="SizeAll">
+    <StackPanel Orientation="Horizontal" Spacing="4">
+      <v:IconView Data="{StaticResource Icon.record}" FillData="{StaticResource Icon.record.Fill}" Width="14" Height="14"
+                  Foreground="{DynamicResource Record}" />
+      <TextBlock Text="{Binding Elapsed}" FontWeight="SemiBold" FontSize="13" MinWidth="42" Margin="4,0,4,0"
+                 VerticalAlignment="Center" />
+      <TextBlock Text="{l:T bar.paused}" IsVisible="{Binding IsPaused}" FontSize="12" Foreground="{DynamicResource Caution}"
+                 VerticalAlignment="Center" Margin="0,0,4,0" />
+
+      <StackPanel Orientation="Horizontal" Spacing="3" Margin="4,0" Background="Transparent" VerticalAlignment="Center"
+                  ToolTip.Tip="{l:T bar.mic}">
+        <v:IconView Data="{StaticResource Icon.mic}" Width="14" Height="14" IsVisible="{Binding !MicAlert}" />
+        <v:IconView x:Name="MicAlert" Data="{StaticResource Icon.alert-triangle}" Width="14" Height="14"
+                    Foreground="{DynamicResource Caution}" IsVisible="{Binding MicAlert}"
+                    ToolTip.Tip="{Binding MicAlertText}" AutomationProperties.Name="{Binding MicAlertText}" />
+        <ProgressBar Classes="level" Value="{Binding Live.MicLevel, FallbackValue=0}" AutomationProperties.Name="{l:T bar.mic}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="3" Margin="4,0" Background="Transparent" VerticalAlignment="Center"
+                  ToolTip.Tip="{l:T bar.system}">
+        <v:IconView Data="{StaticResource Icon.volume}" Width="14" Height="14" IsVisible="{Binding !SystemAlert}" />
+        <v:IconView x:Name="SystemAlert" Data="{StaticResource Icon.alert-triangle}" Width="14" Height="14"
+                    Foreground="{DynamicResource Caution}" IsVisible="{Binding SystemAlert}"
+                    ToolTip.Tip="{l:T warning.system_silent}" AutomationProperties.Name="{l:T warning.system_silent}" />
+        <ProgressBar Classes="level" Value="{Binding Live.SystemLevel, FallbackValue=0}" AutomationProperties.Name="{l:T bar.system}" />
+      </StackPanel>
+
+      <Border Classes="separator" />
+      <Button x:Name="PauseButton" Classes="ghost icononly" Cursor="Arrow" Command="{Binding TogglePauseCommand}"
+              IsVisible="{Binding !IsPaused}" ToolTip.Tip="{l:T tray.pause}" AutomationProperties.Name="{l:T tray.pause}">
+        <v:IconView Data="{StaticResource Icon.pause}" />
+      </Button>
+      <Button x:Name="ResumeButton" Classes="ghost icononly" Cursor="Arrow" Command="{Binding TogglePauseCommand}"
+              IsVisible="{Binding IsPaused}" ToolTip.Tip="{l:T tray.resume}" AutomationProperties.Name="{l:T tray.resume}">
+        <v:IconView Data="{StaticResource Icon.play}" />
+      </Button>
+      <Button x:Name="ShotButton" Classes="ghost icononly" Cursor="Arrow" Command="{Binding ScreenshotCommand}"
+              ToolTip.Tip="{l:T screenshot.tip}" AutomationProperties.Name="{l:T screenshot.label}">
+        <Panel>
+          <v:IconView Data="{StaticResource Icon.camera}" IsVisible="{Binding ScreenshotStatus, Converter={x:Static ObjectConverters.IsNull}}" />
+          <v:IconView x:Name="ShotDone" Data="{StaticResource Icon.check}" IsVisible="{Binding ScreenshotSaved}"
+                      ToolTip.Tip="{Binding ScreenshotStatus}" />
+          <v:IconView x:Name="ShotFailed" Data="{StaticResource Icon.alert-circle}" Foreground="{DynamicResource Caution}"
+                      ToolTip.Tip="{Binding ScreenshotStatus}">
+            <v:IconView.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="ScreenshotStatus" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                <Binding Path="!ScreenshotSaved" />
+              </MultiBinding>
+            </v:IconView.IsVisible>
+          </v:IconView>
+        </Panel>
+      </Button>
+      <Button x:Name="OpenButton" Classes="ghost icononly" Cursor="Arrow" Click="OnOpen"
+              ToolTip.Tip="{l:T tray.open}" AutomationProperties.Name="{l:T tray.open}">
+        <v:IconView Data="{StaticResource Icon.expand}" />
+      </Button>
+
+      <Border Classes="separator" />
+      <Button x:Name="StopButton" Classes="stop icononly" Cursor="Arrow" Padding="8" MinHeight="0"
+              Command="{Binding ToggleRecordCommand}" ToolTip.Tip="{l:T tray.stop}" AutomationProperties.Name="{l:T tray.stop}">
+        <v:IconView Data="{StaticResource Icon.stop}" />
+      </Button>
+      <Button x:Name="HideButton" Classes="ghost icononly" Cursor="Arrow" Click="OnHide"
+              ToolTip.Tip="{l:T bar.hide}" AutomationProperties.Name="{l:T bar.hide}">
+        <v:IconView Data="{StaticResource Icon.eye-off}" />
+      </Button>
+    </StackPanel>
+  </Border>
+</Window>

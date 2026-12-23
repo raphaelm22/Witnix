@@ -203,6 +203,12 @@
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.recordings}" />
             <Border Classes="setting">
               <StackPanel>
+                <TextBlock Classes="name" Text="{l:T settings.floating_bar.title}" />
+                <CheckBox Name="FloatingBarBox" IsChecked="{Binding FloatingBar}" Content="{l:T settings.floating_bar}" />
+              </StackPanel>
+            </Border>
+            <Border Classes="setting">
+              <StackPanel>
                 <TextBlock Classes="name" Text="{l:T settings.folder.title}" />
                 <TextBlock Classes="hint" Text="{l:T settings.folder}" />
                 <Grid ColumnDefinitions="3*,Auto,*" ColumnSpacing="8">

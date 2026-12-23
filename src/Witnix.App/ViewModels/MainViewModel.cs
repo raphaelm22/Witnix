@@ -577,6 +577,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         var wasRecordingDir = lastState?.RecordingDirectory;
         var wasAutoStartedBy = lastState?.AutoStartedBy;
         lastState = s;
+        applyingMute = true; // the Host's own word: not to be sent back to it
+        MicMuted = s.MicMuted;
+        applyingMute = false;
         MeetingName = s.MeetingName;
         if (s.AutoStartedBy is { } app && app != wasAutoStartedBy) AutoRecordingStarted?.Invoke(app, s.MeetingName);
         IsRecording = s.Recording != RecordingStatus.Idle;
@@ -627,6 +630,38 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (s.RecordingDirectory is null && wasRecordingDir is not null) OnRecordingChanged(wasRecordingDir);
         RetryUnread();
         UpdateCanContinue();
+        NotifyAlerts();
+        FloatingBarChanged?.Invoke();
+    }
+
+    /// Something that decides whether the floating bar shows may have changed: the recording,
+    /// or the settings.
+    public event Action? FloatingBarChanged;
+
+    /// The settings as last read or saved.
+    public UiSettings Ui => settings.Ui;
+
+    /// The bar was dragged: that is where it comes back.
+    public async Task SaveFloatingBarPositionAsync(int x, int y)
+    {
+        if ((settings.Ui.FloatingBarX, settings.Ui.FloatingBarY) == (x, y)) return;
+        (settings.Ui.FloatingBarX, settings.Ui.FloatingBarY) = (x, y);
+        await TrySaveSettingsAsync(settings);
+    }
+
+    /// Nothing is heard from the microphone: it stopped, or was muted here.
+    public bool MicAlert => IsRecording && (MicMuted || lastState?.MicStalled == true);
+
+    public string MicAlertText => Tr.Get(MicMuted ? "bar.mic.muted" : "warning.mic_stalled");
+
+    /// Nothing has come from the system audio.
+    public bool SystemAlert => IsRecording && lastState?.SystemAudioSilent == true;
+
+    void NotifyAlerts()
+    {
+        OnPropertyChanged(nameof(MicAlert));
+        OnPropertyChanged(nameof(MicAlertText));
+        OnPropertyChanged(nameof(SystemAlert));
     }
 
     /// Tries again what was held. With nothing new in it, only the row is updated; the open view
@@ -775,10 +810,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     }
 
     /// The time recorded: since the start, less the pauses (it stands still while paused).
+    /// Tests stop the clock.
+    internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
     void ShowElapsed()
     {
         if (recordingStartedUtc is not { } t) return;
-        var now = DateTime.UtcNow;
+        var now = UtcNow();
         var e = now - t - TimeSpan.FromSeconds(lastState?.PausedSeconds ?? 0) - (lastState?.PausedAtUtc is { } p ? now - p : TimeSpan.Zero);
         if (e < TimeSpan.Zero) e = TimeSpan.Zero;
         recorded = e;
@@ -853,10 +891,23 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     CancellationTokenSource? screenshotStatusCts;
 
+    /// ScreenshotStatus is of a picture that reached the notes.
+    [ObservableProperty] public partial bool ScreenshotSaved { get; set; }
+
+    /// Takes off the screen what is not to be in a picture of it, and answers how to put it
+    /// back (set by the floating bar).
+    public Func<Task<Action>>? ClearScreen { get; set; }
+
+
     sealed class NoMeetingWindowException : Exception;
 
     /// The pixels of the screen at this position in the system's list (set by the window).
     public Func<int, (int X, int Y, int Width, int Height)?>? ScreenBounds { get; set; }
+
+    /// The pixels of a screen region, or else of a window; tests replace it.
+    internal Func<(int X, int Y, int Width, int Height)?, nint, Native.ScreenCapture.Shot?> Capture { get; set; } = (region, window) =>
+        window != 0 ? Native.ScreenCapture.CaptureWindow(window)
+        : region is { } r ? Native.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null;
 
     /// A picture of the screen the user is on, saved in the recording's folder and shown in its
     /// notes (an entry under "Screenshot"). Only while a recording is in progress.
@@ -872,15 +923,23 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             // the meeting's window is found by the Host (UI Automation does not work in this NativeAOT process)
             var window = screen >= 0 ? 0 : await host.GetMeetingWindowAsync();
             if (screen < 0 && window == 0) throw new NoMeetingWindowException();
-            var name = await Task.Run(() =>
+            // a window's picture too: one that cannot draw itself is taken from what is on screen
+            var restore = ClearScreen is { } clear ? await clear() : null;
+            string name;
+            try
             {
-                var shot = screen >= 0
-                    ? region is { } r ? Native.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null
-                    : Native.ScreenCapture.CaptureWindow((nint)window);
-                return Screenshots.Save(dir, shot ?? throw new InvalidOperationException("The picture could not be taken."));
-            });
+                name = await Task.Run(() =>
+                {
+                    var shot = Capture(region, (nint)window);
+                    return Screenshots.Save(dir, shot ?? throw new InvalidOperationException("The picture could not be taken."));
+                });
+            }
+            finally
+            {
+                restore?.Invoke();
+            }
             await host.AddNotesAsync(dir, Tr.Get("screenshot.title"), "Witnix", $"![]({name})");
-            SetScreenshotStatus(Tr.Get("screenshot.saved"));
+            SetScreenshotStatus(Tr.Get("screenshot.saved"), saved: true);
         }
         catch (NoMeetingWindowException)
         {
@@ -893,12 +952,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    void SetScreenshotStatus(string text)
+    void SetScreenshotStatus(string text, bool saved = false)
     {
         screenshotStatusCts?.Cancel();
         var cts = screenshotStatusCts = new CancellationTokenSource();
+        ScreenshotSaved = saved;
         ScreenshotStatus = text;
-        _ = Task.Delay(3000, cts.Token).ContinueWith(_ => post(() => ScreenshotStatus = null), TaskContinuationOptions.OnlyOnRanToCompletion);
+        _ = Task.Delay(3000, cts.Token).ContinueWith(_ => post(() => (ScreenshotStatus, ScreenshotSaved) = (null, false)), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
     /// The header's "Continue recording": another part of the open recording.
@@ -955,7 +1015,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    partial void OnMicMutedChanged(bool value) => _ = host.SetMicMutedAsync(value);
+    bool applyingMute;
+
+    partial void OnMicMutedChanged(bool value)
+    {
+        if (!applyingMute) _ = host.SetMicMutedAsync(value);
+        NotifyAlerts();
+    }
 
     CancellationTokenSource? gainSave;
 
@@ -1197,6 +1263,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         settings = updated;
         // not ApplyLook: captures follow the box as it is ticked, and this save may be older than it
         ApplyThemeAndLanguage(updated);
+        FloatingBarChanged?.Invoke();
         if (folderChanged) await ReloadRecordingsAsync();
     }
 
