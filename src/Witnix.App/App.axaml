@@ -656,6 +656,76 @@
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
 
+    <!-- a number's arrows: light, inside the field, with no rules around them nor a slab at the end of the range -->
+    <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ RepeatButton:not(:disabled) /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+    <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ RepeatButton:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ RepeatButton:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Clear}" />
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+
+    <!-- on or off, said by the whole row: its text on the left, the switch on the right. The content
+         is free, so whoever uses it gives it an AutomationProperties.Name -->
+    <Style Selector="CheckBox.switch">
+      <Setter Property="Padding" Value="16,12" />
+      <Setter Property="MinHeight" Value="60" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate TargetType="CheckBox">
+          <Border x:Name="Row" Background="{DynamicResource Clear}" Padding="{TemplateBinding Padding}">
+            <Border.Transitions>
+              <Transitions><BrushTransition Property="Background" Duration="0:0:0.12" /></Transitions>
+            </Border.Transitions>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+              <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
+              <Border Grid.Column="1" x:Name="Track" Width="36" Height="20" CornerRadius="10" BorderThickness="1" VerticalAlignment="Center"
+                      Background="{DynamicResource ClearAccent}" BorderBrush="{DynamicResource FieldLine}">
+                <Border.Transitions>
+                  <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.16" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+                  </Transitions>
+                </Border.Transitions>
+                <Border x:Name="Knob" Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Left" Margin="3,0" Background="{DynamicResource TextFaint}" RenderTransform="translateX(0px)">
+                  <Border.Transitions>
+                    <Transitions>
+                      <BrushTransition Property="Background" Duration="0:0:0.16" />
+                      <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" />
+                    </Transitions>
+                  </Border.Transitions>
+                </Border>
+              </Border>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.switch:pointerover /template/ Border#Row">
+      <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+    </Style>
+    <Style Selector="CheckBox.switch:pointerover /template/ Border#Track">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="CheckBox.switch:checked /template/ Border#Track">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="CheckBox.switch:checked /template/ Border#Knob">
+      <Setter Property="Background" Value="{DynamicResource OnAccent}" />
+      <Setter Property="RenderTransform" Value="translateX(16px)" />
+    </Style>
+    <Style Selector="CheckBox.switch:disabled /template/ Border#Track">
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+
     <!-- ── lists without the default row look ───────────────── -->
     <Style Selector="ListBox.plain">
       <Setter Property="Background" Value="Transparent" />

@@ -128,7 +128,7 @@ public sealed class CaptureExclusionBoxTests
         // nor, in this development build, the box for starting at sign-in
         vm.Search = Tr.Get("settings.start_at_login");
         Dispatcher.UIThread.RunJobs();
-        Assert.False(window.GetLogicalDescendants().OfType<CheckBox>().Single(c => c.Content as string == Tr.Get("settings.start_at_login"))
+        Assert.False(window.GetLogicalDescendants().OfType<CheckBox>().Single(c => c.Name == "StartAtLoginBox")
             .GetLogicalAncestors().OfType<Border>().First(b => b.Classes.Contains("setting")).IsVisible);
         return Task.CompletedTask;
     });

@@ -37,6 +37,101 @@
       <Setter Property="LineHeight" Value="20" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- settings that go together: a title and a panel with one line for each -->
+    <Style Selector="StackPanel.group">
+      <Setter Property="Spacing" Value="8" />
+      <Setter Property="Margin" Value="16,12,16,20" />
+    </Style>
+    <Style Selector="StackPanel.group > Border.panel">
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.setting.line">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <!-- set as the lines are shown: a search may hide the ones over it -->
+    <Style Selector="Border.setting.line.first">
+      <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <!-- a line: what it is on the left, the control on the right; under it in a narrow window -->
+    <Style Selector="Border.line > Grid">
+      <Setter Property="Margin" Value="16,12" />
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="ColumnSpacing" Value="24" />
+    </Style>
+    <Style Selector="Border.line > Grid > StackPanel.says, CheckBox.switch > StackPanel.says">
+      <Setter Property="Spacing" Value="2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.line > Grid > :is(Control).control">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.narrow Border.line > Grid.wide > :is(Control).control">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="TextBlock.option">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="LineHeight" Value="20" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.about">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="LineHeight" Value="18" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="CheckBox.switch:disabled TextBlock.option">
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+    <Style Selector="StackPanel.amount">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="8" />
+    </Style>
+    <Style Selector="StackPanel.amount > NumericUpDown">
+      <Setter Property="Width" Value="128" />
+    </Style>
+    <Style Selector="StackPanel.amount > TextBlock">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ComboBox.pick">
+      <Setter Property="Width" Value="304" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <!-- the themes, each a miniature of the app -->
+    <Style Selector="ListBox.themes ListBoxItem Border.frame">
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="Transitions">
+        <Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.16" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.themes ListBoxItem:pointerover Border.frame">
+      <Setter Property="BorderBrush" Value="{DynamicResource FieldLine}" />
+    </Style>
+    <Style Selector="ListBox.themes ListBoxItem:selected Border.frame">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="ListBox.themes ListBoxItem v|IconView">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="Transitions">
+        <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.16" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.themes ListBoxItem:selected v|IconView">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
     <!-- the label of a field, over it -->
     <Style Selector="TextBlock.field">
       <Setter Property="FontSize" Value="12" />
@@ -50,11 +145,6 @@
     </Style>
     <Style Selector="ItemsControl.lined > ContentPresenter:nth-child(1)">
       <Setter Property="BorderThickness" Value="0" />
-    </Style>
-    <Style Selector="ComboBox.value, NumericUpDown.value">
-      <Setter Property="Width" Value="320" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
-      <Setter Property="Margin" Value="0,4,0,0" />
     </Style>
     <Style Selector="CheckBox">
       <Setter Property="FontSize" Value="13" />
@@ -91,14 +181,6 @@
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <!-- the token's step by step -->
-    <Style Selector="Border.steps">
-      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
-      <Setter Property="BoxShadow" Value="{DynamicResource ShadowSm}" />
-      <Setter Property="Padding" Value="20,16" />
-    </Style>
     <Style Selector="Border.stepnum">
       <Setter Property="Width" Value="24" />
       <Setter Property="Height" Value="24" />
@@ -126,12 +208,6 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource AccentHover}" />
     </Style>
-    <!-- rows inside a setting (voice profiles, AI tools, status) -->
-    <Style Selector="Border.row">
-      <Setter Property="Padding" Value="0,8" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
-      <Setter Property="BorderThickness" Value="0,0,0,1" />
-    </Style>
     <!-- a message under a control -->
     <Style Selector="Border.notice">
       <Setter Property="CornerRadius" Value="8" />
@@ -141,6 +217,10 @@
     <Style Selector="Border.notice.good">
       <Setter Property="Background" Value="{DynamicResource GoodSoft}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Good}" />
+    </Style>
+    <Style Selector="Border.notice.caution">
+      <Setter Property="Background" Value="{DynamicResource CautionSoft}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Caution}" />
     </Style>
     <Style Selector="Border.notice.bad">
       <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
@@ -185,42 +265,72 @@
           <!-- appearance -->
           <StackPanel Classes="page" Tag="appearance">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.appearance}" />
-            <Border Classes="setting">
+            <Border Classes="setting" Tag="tema theme escuro claro dark light dracula hero">
               <StackPanel>
                 <TextBlock Classes="name" Text="{l:T settings.theme}" />
-                <TextBlock Classes="hint" Text="{l:T settings.theme.hint}" />
-                <ComboBox Classes="value" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" />
+                <ListBox x:Name="ThemeList" Classes="plain themes" ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" AutomationProperties.Name="{l:T settings.theme}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                  <ListBox.ItemsPanel><ItemsPanelTemplate><v:EvenPanel Spacing="16" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ThemeOption">
+                      <StackPanel Spacing="8" Cursor="Hand" Background="{DynamicResource Clear}">
+                        <Border Classes="frame">
+                          <Border CornerRadius="6" ClipToBounds="True"><v:ThemePreview Of="{Binding Value}" Height="104" /></Border>
+                        </Border>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="4,0,4,4">
+                          <StackPanel>
+                            <TextBlock Classes="option" Text="{Binding Label}" />
+                            <TextBlock Classes="about" Text="{Binding About}" />
+                          </StackPanel>
+                          <v:IconView Grid.Column="1" Data="{StaticResource Icon.check}" Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                        </Grid>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
               </StackPanel>
             </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.ui_language}" />
-                <ComboBox Classes="value" ItemsSource="{Binding UiLanguages}" SelectedItem="{Binding UiLanguage}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.close_to_tray.title}" />
-                <CheckBox IsChecked="{Binding CloseToTray}" Content="{l:T settings.close_to_tray}" />
-                <TextBlock Classes="hint" Text="{l:T settings.close_to_tray.hint}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting" Classes.unavailable="{Binding !CanHideFromCapture}">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.hide_from_capture.title}" />
-                <CheckBox Name="HideFromCaptureBox" IsChecked="{Binding HideFromCapture}" IsEnabled="{Binding HideFromCaptureSupported}" Content="{l:T settings.hide_from_capture}" />
-                <TextBlock Classes="hint" Text="{l:T settings.hide_from_capture.hint}" />
-                <TextBlock Classes="hint" Text="{l:T settings.hide_from_capture.unsupported}" IsVisible="{Binding !HideFromCaptureSupported}" />
-                <TextBlock Classes="hint" Text="{l:T settings.hide_from_capture.failed}" Foreground="{DynamicResource Caution}" IsVisible="{Binding CaptureExclusionFailed}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting" Classes.unavailable="{Binding !CanStartAtLogin}">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.start_at_login.title}" />
-                <CheckBox IsChecked="{Binding StartsAtLogin}" Content="{l:T settings.start_at_login}" />
-                <TextBlock Classes="hint" Text="{l:T settings.start_at_login.hint}" />
-              </StackPanel>
-            </Border>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.group.general}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line">
+                    <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.ui_language}" />
+                      </StackPanel>
+                      <ComboBox Classes="pick control" ItemsSource="{Binding UiLanguages}" SelectedItem="{Binding UiLanguage}" AutomationProperties.Name="{l:T settings.ui_language}" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="setting line">
+                    <CheckBox IsChecked="{Binding CloseToTray}" Classes="switch" AutomationProperties.Name="{l:T settings.close_to_tray}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.close_to_tray}" />
+                        <TextBlock Classes="about" Text="{l:T settings.close_to_tray.hint}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                  <Border Classes="setting line" Classes.unavailable="{Binding !CanStartAtLogin}">
+                    <CheckBox x:Name="StartAtLoginBox" IsChecked="{Binding StartsAtLogin}" Classes="switch" AutomationProperties.Name="{l:T settings.start_at_login}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.start_at_login}" />
+                        <TextBlock Classes="about" Text="{l:T settings.start_at_login.hint}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                  <Border Classes="setting line" Classes.unavailable="{Binding !CanHideFromCapture}">
+                    <CheckBox x:Name="HideFromCaptureBox" IsChecked="{Binding HideFromCapture}" IsEnabled="{Binding HideFromCaptureSupported}" Classes="switch" AutomationProperties.Name="{l:T settings.hide_from_capture}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.hide_from_capture}" />
+                        <TextBlock Classes="about" Text="{l:T settings.hide_from_capture.hint}" />
+                        <TextBlock Classes="about" Text="{l:T settings.hide_from_capture.unsupported}" Foreground="{DynamicResource Caution}" IsVisible="{Binding !HideFromCaptureSupported}" />
+                        <TextBlock Classes="about" Text="{l:T settings.hide_from_capture.failed}" Foreground="{DynamicResource Caution}" IsVisible="{Binding CaptureExclusionFailed}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </StackPanel>
 
           <!-- storage -->
@@ -239,200 +349,319 @@
           <!-- recordings -->
           <StackPanel Classes="page" Tag="recordings">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.recordings}" />
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.floating_bar.title}" />
-                <CheckBox Name="FloatingBarBox" IsChecked="{Binding FloatingBar}" Content="{l:T settings.floating_bar}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.folder.title}" />
-                <TextBlock Classes="hint" Text="{l:T settings.folder}" />
-                <Grid ColumnDefinitions="3*,Auto,*" ColumnSpacing="8">
-                  <TextBox Text="{Binding RecordingsFolder}" LostFocus="OnFolderLostFocus" KeyDown="OnFolderKey" />
-                  <Button Grid.Column="1" Classes="subtle" Content="{l:T settings.folder.browse}" Click="OnBrowseFolder" />
-                </Grid>
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.min_length.title}" />
-                <TextBlock Classes="hint" Text="{l:T settings.min_length}" />
-                <NumericUpDown Classes="value" Width="160" Value="{Binding MinRecordingLength}" Minimum="0" Maximum="600" FormatString="0" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.meeting_end.title}" />
-                <CheckBox IsChecked="{Binding MeetingEndPrompt}" Content="{l:T settings.meeting_end}" />
-                <TextBlock Classes="hint" Text="{l:T settings.meeting_end.hint}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.auto_record.title}" />
-                <CheckBox IsChecked="{Binding AutoRecord}" Content="{l:T settings.auto_record}" />
-                <WrapPanel Margin="24,4,0,0" IsEnabled="{Binding AutoRecord}">
-                  <CheckBox IsChecked="{Binding AutoRecordTeams}" Content="Microsoft Teams" Margin="0,0,16,0" />
-                  <CheckBox IsChecked="{Binding AutoRecordZoom}" Content="Zoom" Margin="0,0,16,0" />
-                  <CheckBox IsChecked="{Binding AutoRecordWebex}" Content="Webex" Margin="0,0,16,0" />
-                  <CheckBox IsChecked="{Binding AutoRecordSlack}" Content="Slack" />
-                </WrapPanel>
-                <TextBlock Classes="hint" Text="{l:T settings.auto_record.hint}" />
-                <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.meeting_end_delay}" />
-                <NumericUpDown Classes="value" Width="160" Value="{Binding MeetingEndDelay}" Minimum="5" Maximum="600" FormatString="0" />
-                <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.notice}" />
-                <WrapPanel>
-                  <ComboBox Classes="value" Margin="0,0,12,0" IsVisible="{Binding HasSeveralScreens}" ItemsSource="{Binding NoticeScreens}" SelectedItem="{Binding NoticeScreen}" />
-                  <ComboBox Classes="value" ItemsSource="{Binding NoticeCorners}" SelectedItem="{Binding NoticeCorner}" />
-                </WrapPanel>
-                <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.notice_seconds}" />
-                <NumericUpDown Classes="value" Width="160" Value="{Binding NoticeSeconds}" Minimum="3" Maximum="120" FormatString="0" />
-                <TextBlock Classes="hint" Margin="0,12,0,0" Text="{l:T settings.screenshot}" />
-                <ComboBox Classes="value" ItemsSource="{Binding ScreenshotScreens}" SelectedItem="{Binding ScreenshotScreen}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.name_from_meeting.title}" />
-                <CheckBox IsChecked="{Binding NameFromMeeting}" Content="{l:T settings.name_from_meeting}" />
-                <TextBlock Classes="hint" Text="{l:T settings.name_from_meeting.hint}" />
-              </StackPanel>
-            </Border>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.group.files}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto" RowSpacing="8">
+                      <StackPanel Classes="says" Grid.ColumnSpan="2">
+                        <TextBlock Classes="option" Text="{l:T settings.folder.title}" />
+                        <TextBlock Classes="about" Text="{l:T settings.folder}" />
+                      </StackPanel>
+                      <TextBox Grid.Row="1" Text="{Binding RecordingsFolder}" FontSize="13" VerticalContentAlignment="Center" LostFocus="OnFolderLostFocus" KeyDown="OnFolderKey" AutomationProperties.Name="{l:T settings.folder.title}" />
+                      <Button Grid.Row="1" Grid.Column="1" Classes="subtle" Content="{l:T settings.folder.browse}" Click="OnBrowseFolder" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="setting line">
+                    <CheckBox IsChecked="{Binding NameFromMeeting}" Classes="switch" AutomationProperties.Name="{l:T settings.name_from_meeting}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.name_from_meeting}" />
+                        <TextBlock Classes="about" Text="{l:T settings.name_from_meeting.hint}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                  <Border Classes="setting line">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.min_length}" />
+                        <TextBlock Classes="about" Text="{l:T settings.min_length.hint}" />
+                      </StackPanel>
+                      <StackPanel Classes="amount control">
+                        <NumericUpDown Value="{Binding MinRecordingLength}" Minimum="0" Maximum="600" FormatString="0" AutomationProperties.Name="{l:T settings.min_length}" />
+                        <TextBlock Text="{l:T settings.seconds}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.auto_record.title}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line">
+                    <CheckBox IsChecked="{Binding AutoRecord}" Classes="switch" AutomationProperties.Name="{l:T settings.auto_record}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.auto_record}" />
+                        <TextBlock Classes="about" Text="{l:T settings.auto_record.hint}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                  <Border Classes="setting line" Tag="teams zoom webex slack">
+                    <Grid>
+                      <StackPanel Classes="says" IsEnabled="{Binding AutoRecord}">
+                        <TextBlock Classes="option" Text="{l:T settings.auto_record.apps}" />
+                        <WrapPanel ItemSpacing="20">
+                          <CheckBox IsChecked="{Binding AutoRecordTeams}" Content="Microsoft Teams" />
+                          <CheckBox IsChecked="{Binding AutoRecordZoom}" Content="Zoom" />
+                          <CheckBox IsChecked="{Binding AutoRecordWebex}" Content="Webex" />
+                          <CheckBox IsChecked="{Binding AutoRecordSlack}" Content="Slack" />
+                        </WrapPanel>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.meeting_end.title}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line">
+                    <CheckBox IsChecked="{Binding MeetingEndPrompt}" Classes="switch" AutomationProperties.Name="{l:T settings.meeting_end}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.meeting_end}" />
+                        <TextBlock Classes="about" Text="{l:T settings.meeting_end.hint}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                  <Border Classes="setting line">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.meeting_end_delay}" />
+                        <TextBlock Classes="about" Text="{l:T settings.meeting_end_delay.hint}" />
+                      </StackPanel>
+                      <StackPanel Classes="amount control">
+                        <NumericUpDown Value="{Binding MeetingEndDelay}" Minimum="5" Maximum="600" FormatString="0" AutomationProperties.Name="{l:T settings.meeting_end_delay}" />
+                        <TextBlock Text="{l:T settings.seconds}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.group.screen}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line" Tag="barra flutuante floating bar">
+                    <CheckBox x:Name="FloatingBarBox" IsChecked="{Binding FloatingBar}" Classes="switch" AutomationProperties.Name="{l:T settings.floating_bar}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.floating_bar}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                  <Border Classes="setting line">
+                    <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.notice}" />
+                        <TextBlock Classes="about" Text="{l:T settings.notice.hint}" />
+                      </StackPanel>
+                      <StackPanel Classes="control" Spacing="8">
+                        <ComboBox Classes="pick" IsVisible="{Binding HasSeveralScreens}" ItemsSource="{Binding NoticeScreens}" SelectedItem="{Binding NoticeScreen}" AutomationProperties.Name="{l:T settings.notice}" />
+                        <ComboBox Classes="pick" ItemsSource="{Binding NoticeCorners}" SelectedItem="{Binding NoticeCorner}" AutomationProperties.Name="{l:T settings.notice}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Classes="setting line">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.notice_seconds}" />
+                        <TextBlock Classes="about" Text="{l:T settings.notice_seconds.hint}" />
+                      </StackPanel>
+                      <StackPanel Classes="amount control">
+                        <NumericUpDown Value="{Binding NoticeSeconds}" Minimum="3" Maximum="120" FormatString="0" AutomationProperties.Name="{l:T settings.notice_seconds}" />
+                        <TextBlock Text="{l:T settings.seconds}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                  <Border Classes="setting line" Tag="print foto screenshot">
+                    <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.screenshot}" />
+                        <TextBlock Classes="about" Text="{l:T settings.screenshot.hint}" />
+                      </StackPanel>
+                      <ComboBox Classes="pick control" ItemsSource="{Binding ScreenshotScreens}" SelectedItem="{Binding ScreenshotScreen}" AutomationProperties.Name="{l:T settings.screenshot}" />
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </StackPanel>
 
           <!-- transcription -->
           <StackPanel Classes="page" Tag="transcription">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.transcription}" />
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.auto_transcribe.title}" />
-                <CheckBox IsChecked="{Binding AutoTranscribe}" Content="{l:T settings.auto_transcribe}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.min_transcribe.title}" />
-                <TextBlock Classes="hint" Text="{l:T settings.min_transcribe}" />
-                <NumericUpDown Classes="value" Width="160" Value="{Binding MinTranscribeDuration}" Minimum="0" Maximum="600" FormatString="0" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.language}" />
-                <TextBlock Classes="hint" Text="{l:T settings.language.hint}" />
-                <ComboBox Classes="value" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.device}" />
-                <TextBlock Classes="hint" Text="{l:T settings.device.hint}" />
-                <ComboBox Classes="value" ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.model}" />
-                <TextBlock Classes="hint" Text="{l:T settings.model.hint}" />
-                <ComboBox Classes="value" ItemsSource="{Binding WhisperModelChoices}" SelectedItem="{Binding WhisperModel}" />
-              </StackPanel>
-            </Border>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.auto_transcribe.title}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line">
+                    <CheckBox IsChecked="{Binding AutoTranscribe}" Classes="switch" AutomationProperties.Name="{l:T settings.auto_transcribe}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.auto_transcribe}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                  <Border Classes="setting line">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.min_transcribe}" />
+                        <TextBlock Classes="about" Text="{l:T settings.min_transcribe.hint}" />
+                      </StackPanel>
+                      <StackPanel Classes="amount control">
+                        <NumericUpDown Value="{Binding MinTranscribeDuration}" Minimum="0" Maximum="600" FormatString="0" AutomationProperties.Name="{l:T settings.min_transcribe}" />
+                        <TextBlock Text="{l:T settings.seconds}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.group.model}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line">
+                    <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.language}" />
+                        <TextBlock Classes="about" Text="{l:T settings.language.hint}" />
+                      </StackPanel>
+                      <ComboBox Classes="pick control" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" AutomationProperties.Name="{l:T settings.language}" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="setting line">
+                    <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.model}" />
+                        <TextBlock Classes="about" Text="{l:T settings.model.hint}" />
+                      </StackPanel>
+                      <ComboBox Classes="pick control" ItemsSource="{Binding WhisperModelChoices}" SelectedItem="{Binding WhisperModel}" AutomationProperties.Name="{l:T settings.model}" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="setting line" Tag="gpu cpu nvidia intel">
+                    <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.device}" />
+                        <TextBlock Classes="about" Text="{l:T settings.device.hint}" />
+                      </StackPanel>
+                      <ComboBox Classes="pick control" ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" AutomationProperties.Name="{l:T settings.device}" />
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </StackPanel>
 
           <!-- speakers -->
           <StackPanel Classes="page" Tag="speakers">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.speakers}" />
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.diarization.title}" />
-                <CheckBox IsChecked="{Binding DiarizationEnabled}" Content="{l:T settings.diarization}" />
-                <TextBlock Classes="hint" Text="{l:T settings.diarization.hint}" />
-              </StackPanel>
-            </Border>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.diarization.title}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line" Tag="pyannote">
+                    <CheckBox IsChecked="{Binding DiarizationEnabled}" Classes="switch" AutomationProperties.Name="{l:T settings.diarization}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.diarization}" />
+                        <TextBlock Classes="about" Text="{l:T settings.diarization.hint}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                  <Border Classes="setting line">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.max_speakers}" />
+                        <TextBlock Classes="about" Text="{l:T settings.max_speakers.hint}" />
+                      </StackPanel>
+                      <StackPanel Classes="amount control" IsEnabled="{Binding DiarizationEnabled}">
+                        <NumericUpDown Value="{Binding MaxSpeakers}" Minimum="0" Maximum="20" FormatString="0" AutomationProperties.Name="{l:T settings.max_speakers}" />
+                        <TextBlock Text="{l:T settings.max_speakers.unit}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
             <Border Classes="setting" Tag="token hugging face hf pyannote">
-              <StackPanel Spacing="10">
+              <StackPanel>
                 <TextBlock Classes="name" Text="{l:T settings.token}" />
 
                 <!-- saved: its state and what can be done with it -->
-                <StackPanel Spacing="8" IsVisible="{Binding HasToken}">
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <v:IconView Data="{StaticResource Icon.key}" Width="16" Height="16" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" />
-                    <TextBlock Text="{l:T settings.token.saved}" FontSize="13" VerticalAlignment="Center" />
-                  </StackPanel>
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="subtle" Content="{l:T token.check}" Command="{Binding CheckTokenCommand}" IsEnabled="{Binding !CheckingToken}" />
-                    <Button Classes="subtle" Content="{l:T token.change}" Command="{Binding ChangeTokenCommand}" />
-                    <Button Classes="subtle" Content="{l:T token.remove}" Command="{Binding RemoveTokenCommand}" />
-                  </StackPanel>
-                </StackPanel>
+                <Border Classes="panel" IsVisible="{Binding HasToken}">
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12" Margin="16,12">
+                    <Border Classes="tile" Classes.good="{Binding TokenOk}" Classes.caution="{Binding TokenProblem}">
+                      <Panel>
+                        <v:IconView Data="{StaticResource Icon.key}" Width="18" Height="18" IsVisible="{Binding !CheckingToken}" />
+                        <v:IconView Classes="spin" Data="{StaticResource Icon.running}" Width="18" Height="18" IsVisible="{Binding CheckingToken}" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Classes="option" Text="{l:T settings.token.saved}" />
+                      <TextBlock Classes="about" Text="{l:T settings.token.saved.where}" IsVisible="{Binding !TokenOk}" />
+                      <TextBlock Classes="about" Text="{Binding TokenMessage}" IsVisible="{Binding TokenOk}" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                    <WrapPanel Grid.Row="1" Grid.Column="1" ItemSpacing="8" LineSpacing="8">
+                      <Button Classes="subtle" Content="{l:T token.check}" Command="{Binding CheckTokenCommand}" IsEnabled="{Binding !CheckingToken}" />
+                      <Button Classes="subtle" Content="{l:T token.change}" Command="{Binding ChangeTokenCommand}" />
+                      <Button Classes="ghost discard" Height="36" Padding="12,0" Content="{l:T token.remove}" Command="{Binding RemoveTokenCommand}" />
+                    </WrapPanel>
+                  </Grid>
+                </Border>
 
                 <!-- what Hugging Face said -->
-                <Border Classes="notice enter" Background="{DynamicResource GoodSoft}" BorderBrush="{DynamicResource Good}" IsVisible="{Binding TokenOk}">
+                <Border Classes="notice caution" Classes.enter="{Binding TokenProblem}" IsVisible="{Binding TokenProblem}">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                    <v:IconView Data="{StaticResource Icon.check}" Width="16" Height="16" Foreground="{DynamicResource Good}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding TokenMessage}" TextWrapping="Wrap" FontSize="13" />
+                    <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Caution}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding TokenMessage}" TextWrapping="Wrap" FontSize="13" LineHeight="20" AutomationProperties.LiveSetting="Polite" />
                   </Grid>
                 </Border>
-                <Border Classes="notice enter" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}"
-                        IsVisible="{Binding TokenProblem}">
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                    <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Caution}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                    <TextBlock Grid.Column="1" Text="{Binding TokenMessage}" TextWrapping="Wrap" FontSize="13" />
-                  </Grid>
-                </Border>
-                <TextBlock Text="{Binding TokenMessage}" Classes="hint" IsVisible="{Binding CheckingToken}" />
+                <TextBlock Text="{Binding TokenMessage}" Classes="hint" IsVisible="{Binding CheckingToken}" AutomationProperties.LiveSetting="Polite" />
 
                 <!-- the step by step -->
-                <Border Classes="steps enter" IsVisible="{Binding ShowSteps}">
+                <Border Classes="panel" Padding="16" Margin="0,4,0,0" Classes.enter="{Binding ShowSteps}" IsVisible="{Binding ShowSteps}">
                   <StackPanel Spacing="16">
                     <StackPanel Spacing="4">
-                      <TextBlock Text="{l:T token.steps.title}" Classes="subtitle" />
-                      <TextBlock Classes="hint" Text="{l:T token.steps.why}" />
+                      <TextBlock Classes="option" Text="{l:T token.steps.title}" />
+                      <TextBlock Classes="about" Text="{l:T token.steps.why}" />
                     </StackPanel>
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                       <Border Classes="stepnum"><TextBlock Text="1" /></Border>
                       <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock Text="{l:T token.step1}" TextWrapping="Wrap" FontSize="13" />
+                        <TextBlock Text="{l:T token.step1}" TextWrapping="Wrap" FontSize="13" LineHeight="20" Margin="0,2,0,0" />
                         <Button Classes="link" Content="{l:T token.step1.link}" Click="OnOpenLink" Tag="{Binding SignUpUrl}" />
                       </StackPanel>
                     </Grid>
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                       <Border Classes="stepnum"><TextBlock Text="2" /></Border>
                       <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock Text="{l:T token.step2}" TextWrapping="Wrap" FontSize="13" />
+                        <TextBlock Text="{l:T token.step2}" TextWrapping="Wrap" FontSize="13" LineHeight="20" Margin="0,2,0,0" />
                         <Button Classes="link" Content="{l:T token.step2.link}" Click="OnOpenLink" Tag="{Binding TermsUrl}" />
                       </StackPanel>
                     </Grid>
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                       <Border Classes="stepnum"><TextBlock Text="3" /></Border>
                       <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock Text="{l:T token.step3}" TextWrapping="Wrap" FontSize="13" />
+                        <TextBlock Text="{l:T token.step3}" TextWrapping="Wrap" FontSize="13" LineHeight="20" Margin="0,2,0,0" />
                         <Button Classes="link" Content="{l:T token.step3.link}" Click="OnOpenLink" Tag="{Binding TokensUrl}" />
                       </StackPanel>
                     </Grid>
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                       <Border Classes="stepnum"><TextBlock Text="4" /></Border>
-                      <TextBlock Grid.Column="1" Text="{l:T token.step4}" TextWrapping="Wrap" FontSize="13" />
+                      <TextBlock Grid.Column="1" Text="{l:T token.step4}" TextWrapping="Wrap" FontSize="13" LineHeight="20" Margin="0,2,0,0" />
                     </Grid>
-                    <TextBlock Classes="hint" Text="{l:T token.steps.privacy}" />
+                    <TextBlock Classes="about" Text="{l:T token.steps.privacy}" />
                   </StackPanel>
                 </Border>
                 <Button Classes="link" Content="{l:T token.steps.show}" Command="{Binding ToggleStepsCommand}" IsVisible="{Binding !ShowSteps}" />
 
                 <!-- the box -->
-                <Grid ColumnDefinitions="3*,Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowTokenBox}">
-                  <TextBox x:Name="TokenBox" Text="{Binding Token}" PasswordChar="•" PlaceholderText="{l:T settings.token.placeholder}" KeyDown="OnTokenKey" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,4,0,0" Classes.enter="{Binding ShowTokenBox}" IsVisible="{Binding ShowTokenBox}">
+                  <TextBox x:Name="TokenBox" Text="{Binding Token}" FontSize="13" VerticalContentAlignment="Center" PasswordChar="•" PlaceholderText="{l:T settings.token.placeholder}" KeyDown="OnTokenKey" AutomationProperties.Name="{l:T settings.token}" />
                   <Button Grid.Column="1" Classes="primary" Content="{l:T token.save}" Command="{Binding SaveTokenCommand}" IsEnabled="{Binding !CheckingToken}" />
                 </Grid>
-              </StackPanel>
-            </Border>
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.max_speakers.title}" />
-                <TextBlock Classes="hint" Text="{l:T settings.max_speakers}" />
-                <NumericUpDown Classes="value" Width="160" Value="{Binding MaxSpeakers}" Minimum="0" Maximum="20" FormatString="0" IsEnabled="{Binding DiarizationEnabled}" />
               </StackPanel>
             </Border>
           </StackPanel>
@@ -440,32 +669,58 @@
           <!-- voice profiles -->
           <StackPanel Classes="page" Tag="voices">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.voices}" />
-            <Border Classes="setting">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.voice_profiles.title}" />
-                <CheckBox IsChecked="{Binding VoiceProfiles}" IsEnabled="{Binding DiarizationEnabled}" Content="{l:T settings.voice_profiles}" />
-                <TextBlock Classes="hint" Text="{l:T settings.voice_profiles.hint}" />
-              </StackPanel>
-            </Border>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.voice_profiles.title}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line">
+                    <CheckBox IsChecked="{Binding VoiceProfiles}" IsEnabled="{Binding DiarizationEnabled}" Classes="switch" AutomationProperties.Name="{l:T settings.voice_profiles}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.voice_profiles}" />
+                        <TextBlock Classes="about" Text="{l:T settings.voice_profiles.hint}" />
+                        <TextBlock Classes="about" Text="{l:T settings.voice_profiles.off}" Foreground="{DynamicResource Caution}" IsVisible="{Binding !DiarizationEnabled}" />
+                      </StackPanel>
+                    </CheckBox>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
             <Border Classes="setting" Tag="perfis profiles excluir delete">
-              <StackPanel Spacing="10">
+              <StackPanel>
                 <TextBlock Classes="name" Text="{l:T voices.title}" />
                 <TextBlock Classes="hint" Text="{l:T voices.intro}" />
-                <TextBlock Classes="hint" Text="{l:T voices.none}" IsVisible="{Binding NoProfiles}" />
-                <ItemsControl ItemsSource="{Binding Profiles}" MaxWidth="560" HorizontalAlignment="Stretch">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:VoiceProfileRow">
-                      <Border Classes="row"><Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
-                        <Border Classes="avatar small" Background="{Binding AvatarColor}">
-                          <TextBlock Text="{Binding Initials}" Foreground="{Binding Color}" />
-                        </Border>
-                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" FontWeight="Medium" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="2" Text="{Binding RecordingsText}" Classes="muted" VerticalAlignment="Center" />
-                        <Button Grid.Column="3" Classes="subtle" Content="{l:T voices.delete}" Command="{Binding DeleteCommand}" />
-                      </Grid></Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Border Classes="panel" Margin="0,4,0,0" ClipToBounds="True">
+                  <Panel>
+                    <ItemsControl Classes="lined" ItemsSource="{Binding Profiles}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:VoiceProfileRow">
+                          <Border Padding="16,12" MinHeight="60">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                              <Border Classes="avatar" Background="{Binding AvatarColor}">
+                                <TextBlock Text="{Binding Initials}" Foreground="{Binding Color}" />
+                              </Border>
+                              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding RecordingsText}" Classes="muted" />
+                              </StackPanel>
+                              <Button Grid.Column="2" Classes="ghost discard" Height="36" Padding="8,0" VerticalAlignment="Center" Command="{Binding DeleteCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <v:IconView Data="{StaticResource Icon.trash}" />
+                                  <TextBlock Text="{l:T voices.delete}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Button>
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel x:Name="NoVoices" Spacing="4" Margin="24,32" HorizontalAlignment="Center" IsVisible="{Binding NoProfiles}">
+                      <Border Classes="tile" Margin="0,0,0,8"><v:IconView Data="{StaticResource Icon.voice-profile}" FillData="{StaticResource Icon.voice-profile.Fill}" Width="18" Height="18" /></Border>
+                      <TextBlock Classes="option" Text="{l:T voices.none}" TextAlignment="Center" />
+                      <TextBlock Classes="about" Text="{l:T voices.none.hint}" TextAlignment="Center" MaxWidth="360" />
+                    </StackPanel>
+                  </Panel>
+                </Border>
               </StackPanel>
             </Border>
           </StackPanel>
@@ -651,71 +906,102 @@
           <!-- system -->
           <StackPanel Classes="page" Tag="system">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.system}" />
-            <!-- the version, and new ones: checked at startup, again on demand -->
-            <Border Classes="setting" Tag="atualização atualizações update updates versão version">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T settings.version.title}" />
-                <TextBlock Text="{Binding VersionText}" Classes="mono" FontSize="13" />
-                <Panel IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <StackPanel Spacing="12" Margin="0,4,0,0" DataContext="{Binding Updates}" x:DataType="vm:UpdateViewModel">
-                  <Border Classes="notice" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}"
-                          IsVisible="{Binding IsReady}">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-                      <v:IconView Data="{StaticResource Icon.update}" Width="16" Height="16" Foreground="{DynamicResource Accent}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                      <TextBlock Grid.Column="1" Text="{Binding Status}" TextWrapping="Wrap" FontSize="13" />
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.version.title}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line" Tag="atualização atualizações update updates versão version">
+                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                      <Image Source="{StaticResource WitnixLogo}" Width="32" Height="32" VerticalAlignment="Center" />
+                      <StackPanel Classes="says" Grid.Column="1">
+                        <TextBlock Classes="option" Text="{Binding VersionText}" />
+                        <TextBlock x:Name="UpdateStatus" Classes="about" Text="{Binding Updates.Status, FallbackValue=''}" IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Polite" />
+                      </StackPanel>
+                      <Panel Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding Updates, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <Button Classes="subtle" Command="{Binding Updates.CheckCommand}" IsVisible="{Binding !Updates.IsReady, FallbackValue=False}">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <v:IconView Data="{StaticResource Icon.update}" />
+                            <TextBlock Text="{l:T update.check}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="primary" Content="{l:T update.restart}" Command="{Binding Updates.RestartCommand}" IsVisible="{Binding Updates.IsReady, FallbackValue=False}" />
+                      </Panel>
                     </Grid>
                   </Border>
-                  <TextBlock Text="{Binding Status}" Classes="hint" IsVisible="{Binding !IsReady}" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Classes="subtle" Command="{Binding CheckCommand}">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <v:IconView Data="{StaticResource Icon.update}" Width="16" Height="16" />
-                        <TextBlock Text="{l:T update.check}" VerticalAlignment="Center" />
+                  <Border Classes="setting line" Tag="atualização update versão version">
+                    <CheckBox IsChecked="{Binding BetaUpdates}" Classes="switch" AutomationProperties.Name="{l:T settings.beta}">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T settings.beta}" />
+                        <TextBlock Classes="about" Text="{l:T settings.beta.hint}" />
                       </StackPanel>
-                    </Button>
-                    <Button Classes="primary" Content="{l:T update.restart}" Command="{Binding RestartCommand}" IsVisible="{Binding IsReady}" />
-                  </StackPanel>
+                    </CheckBox>
+                  </Border>
                 </StackPanel>
-                </Panel>
-                <CheckBox IsChecked="{Binding BetaUpdates}" Content="{l:T settings.beta}" ToolTip.Tip="{l:T settings.beta.tip}" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting" Tag="tutorial guia guide primeiros passos getting started modelos models">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T setup.title}" />
-                <TextBlock Classes="hint" Text="{l:T settings.guide.hint}" />
-                <Button Classes="subtle" Content="{l:T settings.guide.open}" Command="{Binding OpenGuideCommand}" HorizontalAlignment="Left" />
-              </StackPanel>
-            </Border>
-            <Border Classes="setting" Tag="reportar problema conteúdo ia report problem ai content feedback">
-              <StackPanel>
-                <TextBlock Classes="name" Text="{l:T report.title}" />
-                <TextBlock Classes="hint" Text="{l:T report.hint}" />
-                <Button Classes="subtle" Content="{l:T report.open}" Click="OnOpenLink" Tag="{Binding ReportUrl}" HorizontalAlignment="Left" />
-              </StackPanel>
-            </Border>
+              </Border>
+            </StackPanel>
             <Border Classes="setting" Tag="status gpu microfone microphone whisper">
-              <StackPanel Spacing="10">
+              <StackPanel>
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="name" Text="{l:T status.title}" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="subtle" Content="{l:T status.refresh}" Command="{Binding LoadStatusCommand}" IsEnabled="{Binding !CheckingStatus}" />
+                  <Button Grid.Column="1" Classes="ghost" Height="32" Padding="8,0" Command="{Binding LoadStatusCommand}" IsEnabled="{Binding !CheckingStatus}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Panel>
+                        <v:IconView Data="{StaticResource Icon.update}" IsVisible="{Binding !CheckingStatus}" />
+                        <v:IconView Classes="spin" Data="{StaticResource Icon.running}" IsVisible="{Binding CheckingStatus}" />
+                      </Panel>
+                      <Panel>
+                        <TextBlock Text="{l:T status.refresh}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" IsVisible="{Binding !CheckingStatus}" />
+                        <TextBlock Text="{l:T status.checking}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" IsVisible="{Binding CheckingStatus}" />
+                      </Panel>
+                    </StackPanel>
+                  </Button>
                 </Grid>
-                <TextBlock Classes="hint" Text="{l:T status.checking}" IsVisible="{Binding CheckingStatus}" />
-                <ItemsControl ItemsSource="{Binding Checks}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:StatusRow">
-                      <Border Classes="row"><Grid ColumnDefinitions="28,*">
-                        <v:IconView Data="{Binding Icon}" FillData="{Binding IconFill}" Width="16" Height="16" Foreground="{Binding Color}" VerticalAlignment="Top" Margin="0,3,0,0" />
-                        <StackPanel Grid.Column="1" Spacing="4">
-                          <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
-                          <TextBlock Text="{Binding Detail}" Classes="hint" />
-                        </StackPanel>
-                      </Grid></Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <Border Classes="panel" MinHeight="60" ClipToBounds="True">
+                  <ItemsControl Classes="lined" ItemsSource="{Binding Checks}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:StatusRow">
+                        <Border Padding="16,12" MinHeight="60">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Classes="tile" Classes.good="{Binding IsOk}" Classes.caution="{Binding IsWarning}" Classes.bad="{Binding IsError}" VerticalAlignment="Top">
+                              <v:IconView Data="{Binding Icon}" FillData="{Binding IconFill}" Width="18" Height="18" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                              <TextBlock Classes="option" Text="{Binding Title}" />
+                              <TextBlock Classes="about" Text="{Binding Detail}" />
+                            </StackPanel>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
               </StackPanel>
             </Border>
+            <StackPanel Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.group.help}" />
+              <Border Classes="panel">
+                <StackPanel>
+                  <Border Classes="setting line" Tag="tutorial guia guide primeiros passos getting started modelos models">
+                    <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T setup.title}" />
+                        <TextBlock Classes="about" Text="{l:T settings.guide.hint}" />
+                      </StackPanel>
+                      <Button Classes="subtle control" Content="{l:T settings.guide.open}" Command="{Binding OpenGuideCommand}" />
+                    </Grid>
+                  </Border>
+                  <Border Classes="setting line" Tag="reportar problema conteúdo ia report problem ai content feedback">
+                    <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
+                      <StackPanel Classes="says">
+                        <TextBlock Classes="option" Text="{l:T report.title}" />
+                        <TextBlock Classes="about" Text="{l:T report.hint}" />
+                      </StackPanel>
+                      <Button Classes="subtle control" Content="{l:T report.open}" Click="OnOpenLink" Tag="{Binding ReportUrl}" />
+                    </Grid>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </StackPanel>
         </StackPanel>
         </Grid>
