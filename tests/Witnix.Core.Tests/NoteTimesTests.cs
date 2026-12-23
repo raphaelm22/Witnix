@@ -7,12 +7,13 @@ public class NoteTimesTests
     static string[] Found(string notes, double duration = 7200) => [.. NoteTimes.Find(notes, duration).Select(t => t.Text)];
 
     [Fact]
-    public void Finds_minutes_and_hours_in_the_order_written_once_each()
+    public void Finds_minutes_and_hours_where_they_are_written()
     {
         var found = NoteTimes.Find("[12:05] start\nsee 1:02:03, then 3:07. again 12:05", 7200);
 
-        Assert.Equal(["12:05", "1:02:03", "3:07"], found.Select(t => t.Text));
-        Assert.Equal([725, 3723, 187], found.Select(t => t.Seconds));
+        Assert.Equal(["12:05", "1:02:03", "3:07", "12:05"], found.Select(t => t.Text));
+        Assert.Equal([725, 3723, 187, 725], found.Select(t => t.Seconds));
+        Assert.Equal([1, 18, 32, 44], found.Select(t => t.Index));
     }
 
     [Fact]
