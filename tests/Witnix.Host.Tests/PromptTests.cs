@@ -122,6 +122,8 @@ public sealed class PromptTests : IDisposable
         Assert.Contains("--strict-mcp-config", args, StringComparison.Ordinal);
         Assert.DoesNotContain("Apague", args, StringComparison.Ordinal);
         var folder = File.ReadAllText(Seen("cwd.txt")).Trim();
+        // /var is a link to /private/var on macOS, and pwd may name the folder behind it
+        if (OperatingSystem.IsMacOS() && folder.StartsWith("/private/var/", StringComparison.Ordinal)) folder = folder["/private".Length..];
         Assert.Equal(Path.Combine(new AppPaths(home).OwnDir, "ai"), folder, ignoreCase: true);
         Assert.Empty(Directory.EnumerateFileSystemEntries(folder));
     }
