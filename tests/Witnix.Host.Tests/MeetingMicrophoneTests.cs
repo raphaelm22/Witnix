@@ -161,6 +161,94 @@ public sealed class MeetingMicrophoneTests : IDisposable
         await core.StopRecordingAsync();
     }
 
+    static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// A call that hangs until let go.
+    sealed class Hang
+    {
+        public readonly ManualResetEventSlim Entered = new(), LetGo = new();
+        public bool GaveUp; // nobody let go: whoever waited for it was held
+        public void Wait()
+        {
+            Entered.Set();
+            GaveUp |= !LetGo.Wait(TimeSpan.FromSeconds(20));
+        }
+    }
+
+    Task TickAside()
+    {
+        var mic = core.MeetingMic!;
+        passed += TimeSpan.FromSeconds(0.25);
+        return Task.Factory.StartNew(mic.Tick, Ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+    }
+
+    [Fact]
+    public async Task A_stop_does_not_wait_for_a_slow_device_open_and_the_late_device_is_closed()
+    {
+        var hang = new Hang();
+        var open = core.OpenMicrophone;
+        core.OpenMicrophone = id =>
+        {
+            hang.Wait();
+            return open(id);
+        };
+        held = ["usb"];
+        await StartInCallAsync();
+        var dir = core.State.RecordingDirectory!;
+        Run(3);
+        var late = TickAside();
+        Assert.True(hang.Entered.Wait(TimeSpan.FromSeconds(10), Ct));
+        core.MeetingMic!.LeaveLimit = TimeSpan.FromSeconds(1);
+        var duration = passed;
+
+        var stop = core.StopRecordingAsync();
+        passed += TimeSpan.FromSeconds(5); // while it waits
+        await stop.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.False(hang.GaveUp);
+        Assert.Equal(RecordingStatus.Idle, core.State.Recording);
+        Assert.Equal(duration.TotalSeconds, new RecordingFolder(dir).LoadMetadata()!.Duration ?? 0, 1);
+        Assert.Equal(duration.TotalSeconds, WavJoiner.Frames(Path.Combine(dir, RecordingCapture.MicFile)) / (double)AudioFile.SpeechRate, 1);
+        hang.LetGo.Set();
+        await late;
+        Assert.True(device!.Stopped);
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+    }
+
+    [Fact]
+    public async Task A_hung_read_of_the_mute_button_keeps_neither_the_microphone_nor_the_stop()
+    {
+        var hang = new Hang();
+        var read = core.ReadMuteButton;
+        var hung = false;
+        core.ReadMuteButton = windows =>
+        {
+            if (hung && windows.Count > 0) hang.Wait();
+            return read(windows);
+        };
+        held = ["usb"];
+        button = Muted;
+        await StartInCallAsync();
+        Run(4);
+        hung = true;
+        var late = TickAside();
+        Assert.True(hang.Entered.Wait(TimeSpan.FromSeconds(10), Ct));
+
+        held = [];
+        await TickAside().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        await TickAside().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.True(device!.Stopped);
+        // and what was read before the hang expires
+        Run(11);
+        Assert.Equal(VoiceOff.NoMeetingMicrophone, core.State.VoiceOff);
+
+        core.MeetingMic!.LeaveLimit = TimeSpan.FromSeconds(1);
+        await core.StopRecordingAsync().WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        hang.LetGo.Set();
+        await late;
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+    }
+
     [Fact]
     public async Task Muted_in_the_meeting_the_track_is_silent_and_the_voice_is_back_within_half_a_second()
     {

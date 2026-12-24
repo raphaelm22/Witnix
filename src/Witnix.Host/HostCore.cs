@@ -270,6 +270,7 @@ sealed partial class HostCore
             Update(s => s with { Recording = RecordingStatus.Stopping });
             var current = session;
             session = null;
+            current.AskStop(); // the stop's time is now, however long the microphone takes to be let go
             await LeaveMeetingMicrophoneAsync();
             LiveTranscription? liveRun;
             lock (live) live.TryGetValue(current.Folder.Directory, out liveRun);

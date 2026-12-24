@@ -35,33 +35,44 @@ public sealed class SwitchedSource(Func<TimeSpan> now) : ICaptureSource
     }
 
     /// Opens a device in place of the current one. False when it could not be (it is Stalled then).
+    /// No lock is held while the device opens, which can take long: a stop does not wait for it,
+    /// and what opens after the stop is closed at once.
     public bool Open(Func<ICaptureSource> create)
     {
+        int mine;
         lock (switching)
         {
             if (!running) return false;
             CloseDevice();
-            ICaptureSource? opening = null;
-            try
+            mine = generation;
+        }
+        ICaptureSource? source = null;
+        Action<float[]>? heard = null;
+        try
+        {
+            var opening = source = create();
+            heard = chunk => Take(opening, mine, chunk);
+            source.Samples += heard;
+            source.Start();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            CaptureLog.Write?.Invoke("opening the meeting microphone failed: " + e.Message);
+            lock (gate) generation++;
+            source?.Dispose();
+            failed = true;
+            return false;
+        }
+        lock (switching)
+        {
+            if (running)
             {
-                var source = opening = create();
-                var mine = generation;
-                listener = chunk => Take(source, mine, chunk);
-                source.Samples += listener;
-                source.Start();
-                device = source;
-                failed = false;
+                (device, listener, failed) = (source, heard, false);
                 return true;
             }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                CaptureLog.Write?.Invoke("opening the meeting microphone failed: " + e.Message);
-                lock (gate) generation++;
-                opening?.Dispose();
-                failed = true;
-                return false;
-            }
         }
+        Shut(source, heard);
+        return false;
     }
 
     public void Close()
@@ -76,14 +87,7 @@ public sealed class SwitchedSource(Func<TimeSpan> now) : ICaptureSource
     void CloseDevice()
     {
         if (device is not { } source) return;
-        try
-        {
-            source.Stop(); // what it still has is taken
-        }
-        catch (Exception e)
-        {
-            CaptureLog.Write?.Invoke($"{source.Name}: stop failed: {e.Message}");
-        }
+        Stop(source); // what it still has is taken
         source.Samples -= listener;
         lock (gate)
         {
@@ -93,6 +97,30 @@ public sealed class SwitchedSource(Func<TimeSpan> now) : ICaptureSource
             gap = true;
         }
         device = null;
+        Dispose(source);
+    }
+
+    static void Shut(ICaptureSource source, Action<float[]>? heard)
+    {
+        Stop(source);
+        source.Samples -= heard;
+        Dispose(source);
+    }
+
+    static void Stop(ICaptureSource source)
+    {
+        try
+        {
+            source.Stop();
+        }
+        catch (Exception e)
+        {
+            CaptureLog.Write?.Invoke($"{source.Name}: stop failed: {e.Message}");
+        }
+    }
+
+    static void Dispose(ICaptureSource source)
+    {
         try
         {
             source.Dispose();

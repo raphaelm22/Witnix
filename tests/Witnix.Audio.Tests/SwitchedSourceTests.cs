@@ -112,6 +112,29 @@ public sealed class SwitchedSourceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stop_does_not_wait_for_a_device_that_is_slow_to_open()
+    {
+        using ManualResetEventSlim opening = new(), letGo = new();
+        var device = new Device(48000, () => now);
+        var ct = TestContext.Current.CancellationToken;
+        source.Start();
+        var open = Task.Run(() => source.Open(() =>
+        {
+            opening.Set();
+            letGo.Wait(TimeSpan.FromSeconds(30), ct);
+            return device;
+        }), ct);
+        Assert.True(opening.Wait(TimeSpan.FromSeconds(10), ct));
+
+        await Task.Run(source.Stop, ct).WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        letGo.Set();
+        Assert.False(await open);
+        Assert.True(device.Stopped && device.Disposed);
+        Assert.Null(source.DeviceId);
+    }
+
+    [Fact]
     public async Task A_recording_keeps_its_tracks_aligned_with_the_microphone_closed()
     {
         var system = new Device(48000, () => now);

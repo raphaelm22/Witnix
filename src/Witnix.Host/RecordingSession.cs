@@ -29,6 +29,8 @@ sealed class RecordingSession : IAsyncDisposable
     readonly Func<DateTime> utcNow;
     // when the stop was asked for: a Stop run again after it failed ends the recording there
     DateTime? stopAsked;
+    // how long the tracks went on after that, cut from their end
+    TimeSpan? overrun;
 
     public RecordingFolder Folder { get; }
     public DateTime StartedUtc { get; }
@@ -281,6 +283,14 @@ sealed class RecordingSession : IAsyncDisposable
 
     public void SetMicGain(float gain) => capture.SetMicGain(gain);
 
+    /// The recording ends now, though its tracks may only close a moment later.
+    public void AskStop()
+    {
+        if (stopAsked is not null) return;
+        CheckSuspension(); // a suspension after the stop is no part of the recording
+        stopAsked = utcNow();
+    }
+
     /// Stops and mixes. Returns false (and deletes the folder) when the recording is shorter
     /// than minSeconds, as the Python app discards short recordings. keepSeconds: what of the
     /// recorded time to keep, the rest (after the meeting was over) is cut from the end.
@@ -290,11 +300,14 @@ sealed class RecordingSession : IAsyncDisposable
     {
         await levelTimer.DisposeAsync();
         // only the first time may metadata.json be made from what was read at Start
-        var fallback = stopAsked is null ? metadata : null;
-        if (stopAsked is null) CheckSuspension(); // a suspension after the stop is no part of the recording
-        var utc = stopAsked ??= utcNow();
+        var first = overrun is null;
+        var fallback = first ? metadata : null;
+        AskStop();
+        var utc = stopAsked!.Value;
+        overrun ??= utcNow() - utc;
         var cut = keepSeconds is { } keep ? Math.Max(0, Recorded(utc) - keep) : 0;
-        var files = await capture.StopAsync(TimeSpan.FromSeconds(cut));
+        var late = overrun > TimeSpan.FromSeconds(0.25) ? overrun.Value : TimeSpan.Zero;
+        var files = await capture.StopAsync(TimeSpan.FromSeconds(cut) + late);
         var duration = cut > 0 ? keepSeconds!.Value : Recorded(utc);
         var stoppedAt = utc.ToLocalTime() - TimeSpan.FromSeconds(cut);
         // too short is judged by the time recorded: a disk that failed early must not get the rest deleted

@@ -25,11 +25,13 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
     readonly MeetingMicRule rule = new(MeetingMicRule.DefaultHold, MeetingMicRule.DefaultAgain);
     readonly MeetingMute mute = new(MeetingMute.DefaultHold);
     bool user = userMuted, overridden;
+    volatile bool left;
     bool? inMeeting;
     string? wanted, opened;
     DateTime failedAt;
     MuteButton? logged;
-    int ticks, ticking;
+    int ticks, reading;
+    TaskCompletionSource? following; // the look at the device under way
     volatile VoiceOff voice = parts.Source is null ? VoiceOff.None : VoiceOff.NoMeetingMicrophone;
     volatile IReadOnlySet<nint> callWindows = new HashSet<nint>();
     Timer? timer;
@@ -39,6 +41,9 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
 
     /// The Teams call windows now, where the mute button is.
     public IReadOnlySet<nint> CallWindows { set => callWindows = value; }
+
+    /// How long a stop waits for the tick under way.
+    public TimeSpan LeaveLimit { get; set; } = TimeSpan.FromSeconds(1);
 
     public void Start(TimeSpan period)
     {
@@ -60,31 +65,83 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
         }
     }
 
-    /// Every 250 ms while recording.
+    /// Every 250 ms while recording. The device and the mute button are looked after apart: a
+    /// call that hangs in one (a slow opening, a frozen Teams) is skipped by the ticks after,
+    /// which go on with the other.
     public void Tick()
     {
-        if (Interlocked.Exchange(ref ticking, 1) == 1) return;
+        var now = parts.UtcNow();
+        if (parts.Source is { } source) LookAfterDevice(source, now);
+        ReadMute(now);
+    }
+
+    void LookAfterDevice(SwitchedSource source, DateTime now)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref following, done, null) is not null) return;
         try
         {
-            var now = parts.UtcNow();
-            if (parts.Source is { } source) Follow(source, now);
+            if (!left) Changing(() => Follow(source, now));
+        }
+        finally
+        {
+            following = null;
+            done.SetResult();
+        }
+    }
+
+    void ReadMute(DateTime now)
+    {
+        if (Interlocked.Exchange(ref reading, 1) == 1)
+        {
+            Changing(() => Heard(null, now)); // a read that hangs: the last answer expires
+            return;
+        }
+        try
+        {
             var button = parts.ReadMuteButton(callWindows);
             if (button is not null && button != logged)
             {
                 logged = button;
                 HostLog.Write($"meeting microphone button: {button}");
             }
-            var before = Voice;
-            lock (state)
-            {
-                inMeeting = mute.Update(button is { } read ? MeetingMute.Muted(read) : null, now);
-                Apply();
-            }
-            if (Voice != before) changed();
+            Changing(() => Heard(button, now));
         }
         finally
         {
-            Volatile.Write(ref ticking, 0);
+            if (left) Release();
+            Volatile.Write(ref reading, 0);
+        }
+    }
+
+    void Heard(MuteButton? button, DateTime now)
+    {
+        lock (state) inMeeting = mute.Update(button is { } read ? MeetingMute.Muted(read) : null, now);
+    }
+
+    // applies what the step learnt and tells when the voice changed; nothing after the recording left
+    void Changing(Action step)
+    {
+        var before = Voice;
+        step();
+        lock (state)
+        {
+            if (left) return;
+            Apply();
+        }
+        if (Voice != before) changed();
+    }
+
+    // the call windows' elements kept by the reader are let go
+    void Release()
+    {
+        try
+        {
+            parts.ReadMuteButton(new HashSet<nint>());
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            HostLog.Write("letting go of the mute button failed: " + e.Message);
         }
     }
 
@@ -107,6 +164,7 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
                 opened = null;
                 HostLog.Write("meeting microphone closed: the meeting app let go of it");
             }
+            else if (left) return;
             else if (source.Open(() => parts.Open(device)))
             {
                 opened = device;
@@ -126,5 +184,25 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
         silence(user || !overridden && inMeeting == true);
     }
 
-    public ValueTask DisposeAsync() => timer?.DisposeAsync() ?? default;
+    /// Waits for the look at the device under way, but no longer than LeaveLimit: a late one
+    /// opens nothing, changes nothing, and what it was opening is closed by the source.
+    public async ValueTask DisposeAsync()
+    {
+        lock (state) left = true;
+        timer?.Dispose();
+        if (following is { } under)
+        {
+            try
+            {
+                await under.Task.WaitAsync(LeaveLimit);
+            }
+            catch (TimeoutException)
+            {
+                HostLog.Write("meeting microphone: the device is taking long, the recording stops without it");
+            }
+        }
+        if (Interlocked.Exchange(ref reading, 1) == 1) return; // the read under way lets go
+        Release();
+        Volatile.Write(ref reading, 0);
+    }
 }
