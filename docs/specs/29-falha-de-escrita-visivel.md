@@ -72,6 +72,10 @@ Pela leitura do código:
 - `HostState.DiskWrite` (`Ok`, `Retrying`, `Lost`). After Stop, `Lost` stays with its own text (the last recording is
   incomplete) until the next Start; there is no button to dismiss it.
 - The 5 min limit counts only while writing fails. A write that hangs without failing is not bounded.
+- At Stop, a failing track is tried for up to 10 s more (every 200 ms), about 2 s when the Host is quitting; the tracks close
+  in parallel, so the limit is for all of them. Only a dropped block of audio makes the track `Lost`, not a refused header.
+- After 3 failures in a row the file is opened again (never created or truncated), for a drive that dropped and came back. A
+  file that is gone, or shorter than what was written, counts as still failing.
 - With audio lost, the duration is that of the longest track on disk; the minimum length still goes by the time recorded, so a
   disk that fails early does not get the recording deleted. When the disk also refuses the mix or `metadata.json`,
   the Stop fails with the tracks kept, and item 35 finishes the recording later: saved without the mix, it could lose a microphone.

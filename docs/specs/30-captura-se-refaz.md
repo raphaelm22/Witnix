@@ -77,7 +77,10 @@ Dois casos em que a gravação no Windows fica errada sem aviso:
 - A chosen output that is unplugged gives way to the default one and is returned to when it comes back. Without that the rest
   of the meeting would stay on the speakers.
 - `HostState.SystemStalled` with `warning.system_stalled`; the floating bar's triangle shows it too.
-- Per-app capture (`ProcessLoopbackSource`) uses the awake clock and blocks, but does not report or reopen a stream that ends.
+- Per-app capture (`ProcessLoopbackSource`) uses the awake clock and blocks; a process's stream that ends is opened again
+  every 2 s (`KeptStreams`), and the source shows as stalled meanwhile.
+- While the chosen output is not active, the capture follows the current default (`DeviceChoice.Output`). A device that is
+  still opening is not opened again (`StreamHealth.Opening`/`Opened`).
 - Mac: no change in its sources. .NET's `Stopwatch` there is `CLOCK_UPTIME_RAW` (runtime, `src/native/minipal/time.c`), which
   does not count sleep, so `AwakeClock` uses it; the Host's suspension handling applies there too. A Mac system tap that
   stalls now also shows the warning. Neither was run on a Mac.

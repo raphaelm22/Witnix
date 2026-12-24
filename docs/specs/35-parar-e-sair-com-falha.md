@@ -62,5 +62,8 @@ aberta no disco e `LastError` ficou vazio. O app ignora esse erro (`MainWindow.a
   nem o nome. O corte do fim já está nas faixas.
 - A tentativa nunca recria o `metadata.json`: gravação excluída encerra as tentativas.
 - Descartar com falha na mixagem descarta mesmo assim.
+- Uma parte continuada descartada ganha o arquivo `discarded` na pasta dela, apagado por último: a nova tentativa e a próxima
+  abertura só apagam a pasta e tiram a parte, sem juntá-la.
+- Uma gravação ainda aberta (Stop pendente) não entra na fila de transcrição; a nova tentativa que conclui a enfileira.
 - Parada automática que falha (fim ou troca de reunião) aparece em `LastError`; a tentativa bem-sucedida o limpa.
 - O encerramento não espera os intervalos entre tentativas; uma tentativa já em andamento termina antes.
