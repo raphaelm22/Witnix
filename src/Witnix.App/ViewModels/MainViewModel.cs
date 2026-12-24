@@ -623,7 +623,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             if (!live.HasLines) Live = null;
         }
 
-        Warning = s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : null;
+        Warning = s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemStalled ? Tr.Get("warning.system_stalled")
+            : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : null;
         Error = s.LastError;
         MeetingEnd = s.MeetingEnd;
         UpdateMeetingEndText();
@@ -658,14 +659,17 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     public string MicAlertText => Tr.Get(MicMuted ? "bar.mic.muted" : "warning.mic_stalled");
 
-    /// Nothing has come from the system audio.
-    public bool SystemAlert => IsRecording && lastState?.SystemAudioSilent == true;
+    /// Nothing has come from the system audio, or it stopped coming.
+    public bool SystemAlert => IsRecording && (lastState?.SystemStalled == true || lastState?.SystemAudioSilent == true);
+
+    public string SystemAlertText => Tr.Get(lastState?.SystemStalled == true ? "warning.system_stalled" : "warning.system_silent");
 
     void NotifyAlerts()
     {
         OnPropertyChanged(nameof(MicAlert));
         OnPropertyChanged(nameof(MicAlertText));
         OnPropertyChanged(nameof(SystemAlert));
+        OnPropertyChanged(nameof(SystemAlertText));
     }
 
     /// Tries again what was held. With nothing new in it, only the row is updated; the open view

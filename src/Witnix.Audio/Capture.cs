@@ -126,6 +126,9 @@ public sealed class RecordingCapture : IAsyncDisposable
     /// A microphone stopped delivering audio (it is being reopened meanwhile).
     public bool MicStalled => mics.Any(m => m.Stalled);
 
+    /// The system audio stopped coming (its device is being reopened meanwhile).
+    public bool SystemStalled => system?.Stalled ?? false;
+
     public event Action<TrackLevel>? Level;
 
     public void Start(ICaptureSource? systemSource, IReadOnlyList<ICaptureSource> micSources)

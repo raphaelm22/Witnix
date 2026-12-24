@@ -50,7 +50,7 @@
         <v:IconView Data="{StaticResource Icon.volume}" Width="14" Height="14" IsVisible="{Binding !SystemAlert}" />
         <v:IconView x:Name="SystemAlert" Data="{StaticResource Icon.alert-triangle}" Width="14" Height="14"
                     Foreground="{DynamicResource Caution}" IsVisible="{Binding SystemAlert}"
-                    ToolTip.Tip="{l:T warning.system_silent}" AutomationProperties.Name="{l:T warning.system_silent}" />
+                    ToolTip.Tip="{Binding SystemAlertText}" AutomationProperties.Name="{Binding SystemAlertText}" />
         <ProgressBar Classes="level" Value="{Binding Live.SystemLevel, FallbackValue=0}" AutomationProperties.Name="{l:T bar.system}" />
       </StackPanel>
 

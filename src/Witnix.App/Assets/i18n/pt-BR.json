@@ -194,6 +194,7 @@
   "auto_record.pause": "Pausar",
   "warning.system_silent": "Nenhum áudio do sistema chegou até agora. Se for uma chamada, confira a saída de áudio escolhida.",
   "warning.mic_stalled": "O microfone parou de mandar áudio. Tentando reconectar a cada 2 s; se continuar, confira o microfone no Windows ou no app da reunião.",
+  "warning.system_stalled": "O áudio do sistema parou. Tentando reconectar a cada 2 s; o microfone continua sendo gravado. Confira a saída de áudio.",
   "screenshot.tip": "Tirar uma foto da tela para as notas (Ctrl+Alt+S)",
   "screenshot.title": "Captura de tela",
   "settings.screenshot": "Botão de captura",

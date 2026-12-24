@@ -228,7 +228,13 @@ public class FloatingBarTests : IDisposable
         var name = AutomationProperties.GetName(s.Bar.Bar!.FindControl<Control>("MicAlert")!);
         Assert.Equal(Tr.Get("warning.mic_stalled"), name);
 
-        s.Host.Raise(s.Host.State with { MicStalled = false, SystemAudioSilent = false });
+        s.Host.Raise(s.Host.State with { MicStalled = false, SystemAudioSilent = false, SystemStalled = true });
+        Run();
+        Assert.True(Alert("SystemAlert"));
+        Assert.Equal(Tr.Get("warning.system_stalled"), AutomationProperties.GetName(s.Bar.Bar!.FindControl<Control>("SystemAlert")!));
+        Assert.Equal(Tr.Get("warning.system_stalled"), s.Vm.Warning);
+
+        s.Host.Raise(s.Host.State with { MicStalled = false, SystemAudioSilent = false, SystemStalled = false });
         Run();
         s.Vm.MicMuted = true; // muted in the main window: nothing is heard either
         Run();

@@ -227,6 +227,7 @@ public static class JobStages
 /// PausedAtUtc: when the recording was paused, null while it records; PausedSeconds: the time
 /// paused before that (the time recorded is now - RecordingStartedUtc - both).
 /// MicMuted: the microphone of the recording in progress is muted.
+/// MicStalled, SystemStalled: that side stopped delivering audio and is being reopened.
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -246,7 +247,8 @@ public sealed record HostState(
     double PausedSeconds = 0,
     bool MicMuted = false,
     IReadOnlyList<PromptRun>? PromptRuns = null,
-    IReadOnlyList<string>? PromptAsks = null);
+    IReadOnlyList<string>? PromptAsks = null,
+    bool SystemStalled = false);
 
 /// A prompt running (or waiting its turn) on a recording: Error null. Or one that failed:
 /// Error is one of PromptErrors, Detail what the tool said. One that ends well leaves the list.
