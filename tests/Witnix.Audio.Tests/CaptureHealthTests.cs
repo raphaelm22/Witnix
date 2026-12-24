@@ -52,6 +52,111 @@ public class StreamHealthTests
     }
 }
 
+public class SlowOpeningTests
+{
+    [Fact]
+    public void A_device_still_opening_is_not_opened_again_and_then_has_time_to_deliver()
+    {
+        var now = TimeSpan.FromHours(1);
+        var h = new StreamHealth(loopback: false, () => now);
+        now += TimeSpan.FromSeconds(4);
+        Assert.True(h.TakeReopen());
+        h.Opening();
+        now += TimeSpan.FromSeconds(10); // a slow driver
+        Assert.False(h.TakeReopen());
+        h.Opened();
+        Assert.False(h.Stalled);
+        now += TimeSpan.FromSeconds(3.1);
+        Assert.True(h.TakeReopen());
+    }
+}
+
+public class OutputChoiceTests
+{
+    [Fact]
+    public void A_chosen_output_that_is_away_gives_way_to_the_default_of_the_moment()
+    {
+        var active = true;
+        var def = "speakers";
+        string? Want() => DeviceChoice.Output("headset", _ => active, () => def);
+        Assert.Equal("headset", Want());
+        active = false;
+        Assert.Equal("speakers", Want());
+        def = "monitor";
+        Assert.Equal("monitor", Want());
+        active = true;
+        Assert.Equal("headset", Want());
+    }
+}
+
+public class KeptStreamsTests
+{
+    TimeSpan now = TimeSpan.FromHours(1);
+
+    sealed class Stream(Action ended) : IDisposable
+    {
+        public Action End => ended;
+        public bool Disposed;
+        public void Dispose() => Disposed = true;
+    }
+
+    [Fact]
+    public void A_stream_that_ended_is_opened_again_until_it_works()
+    {
+        var opened = new List<Stream>();
+        var refuse = false;
+        using var streams = new KeptStreams<Stream>(() => now, (_, ended) =>
+        {
+            if (refuse) throw new InvalidOperationException("not yet");
+            opened.Add(new Stream(ended));
+            return opened[^1];
+        });
+        streams.Add(1);
+        streams.Add(2);
+        now += TimeSpan.FromHours(1); // nothing playing is normal
+        streams.Check();
+        Assert.False(streams.Stalled);
+        Assert.Equal(2, opened.Count);
+
+        refuse = true;
+        opened[0].End();
+        Assert.True(streams.Stalled);
+        streams.Check();
+        Assert.True(opened[0].Disposed);
+        Assert.True(streams.Stalled);
+
+        refuse = false;
+        now += TimeSpan.FromSeconds(2);
+        streams.Check();
+        Assert.False(streams.Stalled);
+        Assert.Equal(3, opened.Count);
+        opened[0].End(); // the old stream's end says nothing about the new one
+        Assert.False(streams.Stalled);
+        Assert.False(opened[1].Disposed);
+    }
+
+    [Fact]
+    public void Nothing_is_opened_once_stopped()
+    {
+        var opened = new List<Stream>();
+        var streams = new KeptStreams<Stream>(() => now, (_, ended) =>
+        {
+            opened.Add(new Stream(ended));
+            return opened[^1];
+        });
+        streams.Add(1);
+        var stopped = 0;
+        streams.Stop(_ => stopped++);
+        opened[0].End();
+        now += TimeSpan.FromSeconds(5);
+        streams.Check();
+        Assert.Single(opened);
+        Assert.Equal(1, stopped);
+        streams.Dispose();
+        Assert.True(opened[0].Disposed);
+    }
+}
+
 public class SilenceTests
 {
     [Fact]

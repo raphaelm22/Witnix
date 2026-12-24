@@ -10,7 +10,7 @@ public sealed class StreamHealth(bool loopback, Func<TimeSpan> now)
 
     long lastPacket = now().Ticks;
     TimeSpan? lastAttempt;
-    volatile bool ended;
+    volatile bool ended, opening;
 
     /// Since the last packet (or since the stream was opened).
     public TimeSpan Quiet => now() - TimeSpan.FromTicks(Interlocked.Read(ref lastPacket));
@@ -20,19 +20,31 @@ public sealed class StreamHealth(bool loopback, Func<TimeSpan> now)
     public void Packet() => Interlocked.Exchange(ref lastPacket, now().Ticks);
 
     /// The stream ended by itself, or could not be opened.
-    public void Ended() => ended = true;
+    public void Ended()
+    {
+        ended = true;
+        opening = false;
+    }
 
-    /// A stream is about to be opened: it is given time to deliver.
+    /// A stream is about to be opened: it is not opened again until that is over.
     public void Opening()
     {
         ended = false;
+        opening = true;
         Packet();
+    }
+
+    /// It opened: it is given time to deliver, however long the opening took.
+    public void Opened()
+    {
+        Packet();
+        opening = false;
     }
 
     /// True when the stream is to be opened again now; at most once every couple of seconds.
     public bool TakeReopen()
     {
-        if (!Stalled || now() - lastAttempt < RetryEvery) return false;
+        if (opening || !Stalled || now() - lastAttempt < RetryEvery) return false;
         lastAttempt = now();
         return true;
     }

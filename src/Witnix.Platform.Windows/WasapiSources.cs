@@ -31,8 +31,15 @@ public static class AudioDevices
     /// False for a device that is unplugged, disabled or gone.
     internal static bool IsActive(string id)
     {
-        using var d = Get(id, DataFlow.Render);
-        return d.State == DeviceState.Active;
+        try
+        {
+            using var d = Get(id, DataFlow.Render);
+            return d.State == DeviceState.Active;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
     }
 
     internal static MMDevice Get(string? id, DataFlow flow)
@@ -70,13 +77,13 @@ public sealed class LoopbackSource(string? deviceId, Func<string?, string?>? fol
 /// follow: asked every 2 s which device to capture now, given the current one (a meeting app's
 /// own device, which changes when a headset connects); a different answer moves the capture to
 /// it, the gap becoming silence. Without it, a source opened on the default device (null) moves
-/// with Windows' default; one opened on a chosen device stays on it (a chosen output that was
-/// unplugged, on the default meanwhile, goes back to it when it returns).
+/// with Windows' default; one opened on a chosen device stays on it (while a chosen output is
+/// unplugged it moves with the default, and goes back to it when it returns).
 public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopback, Func<string?, string?>? follow = null) : ICaptureSource
 {
     readonly Func<string?, string?>? follow = follow
         ?? (deviceId is null ? _ => AppAudioDevices.Default(flow == DataFlow.Capture)
-            : loopback ? _ => AudioDevices.IsActive(deviceId) ? deviceId : null
+            : loopback ? _ => DeviceChoice.Output(deviceId, AudioDevices.IsActive, () => AppAudioDevices.Default(capture: false))
             : null);
     string? currentId = deviceId;
     Timer? followTimer;
@@ -113,6 +120,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         try
         {
             recorder = OpenAndStart(device);
+            health.Opened();
         }
         catch (Exception e)
         {
@@ -260,6 +268,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
                     lock (gate) resumed = true;
                     health.Opening();
                     recorder = OpenAndStart(device);
+                    health.Opened();
                     CaptureLog.Write?.Invoke($"{Name}: reopened as {device.FriendlyName}");
                     currentId = device.ID;
                     Name = device.FriendlyName;
