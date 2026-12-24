@@ -461,6 +461,7 @@ sealed partial class HostCore
         }
         startWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
         if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, now) is { } started) pendingStart = started;
+        if (pendingStart != MeetingPresence.Teams) otherStartWatcher = null;
         if (pendingStart is not { } app) return;
         if (!meetingsStarted.Contains(app))
         {
@@ -474,9 +475,16 @@ sealed partial class HostCore
         // screen, however long it stays
         if (app == MeetingPresence.Teams && !callBegun)
         {
-            if (!waitingLogged) HostLog.Write($"meeting seen in {app}: waiting for the call before recording");
-            waitingLogged = true;
-            return;
+            // another app's meeting is not held back by it
+            otherStartWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
+            var others = Settings.General.AutoRecordApps.Where(a => a != MeetingPresence.Teams).ToList();
+            if (otherStartWatcher.Update(meetingsStarted, others, now) is not { } other)
+            {
+                if (!waitingLogged) HostLog.Write($"meeting seen in {app}: waiting for the call before recording");
+                waitingLogged = true;
+                return;
+            }
+            app = other;
         }
         pendingStart = null;
         waitingLogged = false;
@@ -485,6 +493,7 @@ sealed partial class HostCore
 
     TeamsCallBegun teamsCall = new(TeamsCallBegun.DefaultUnrecognized);
     string? pendingStart;
+    MeetingStartWatcher? otherStartWatcher; // the other apps, while Teams waits for its call
     bool waitingLogged;
 
     /// The meeting check is only needed while recording (the end, the name, a switch) or to

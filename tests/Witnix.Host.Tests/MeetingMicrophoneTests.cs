@@ -124,6 +124,26 @@ public sealed class MeetingMicrophoneTests : IDisposable
     }
 
     [Fact]
+    public async Task Another_apps_meeting_is_recorded_while_teams_waits_on_the_pre_join_screen()
+    {
+        var settings = core.Settings.Clone();
+        settings.General.AutoRecordApps = [Teams, "Zoom"];
+        core.SaveSettings(settings);
+        for (var i = 0; i < 5; i++) await Check(onMic: true, window: false, stream: false);
+        Assert.Equal(RecordingStatus.Idle, core.State.Recording);
+
+        for (var i = 0; i < 5; i++)
+        {
+            passed += TimeSpan.FromSeconds(2);
+            await core.CheckMeetingStartAsync(new HashSet<string> { Teams, "Zoom" }, [], new HashSet<nint>(), false);
+        }
+
+        Assert.Equal(RecordingStatus.Recording, core.State.Recording);
+        Assert.Equal("Zoom", core.State.AutoStartedBy);
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
     public async Task Teams_without_the_microphone_leaves_it_closed_before_during_and_after()
     {
         await StartInCallAsync();
