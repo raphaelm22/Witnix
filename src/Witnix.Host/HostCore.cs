@@ -1264,7 +1264,11 @@ sealed partial class HostCore
         try
         {
             var root = Settings.Output.Directory;
-            if (!Directory.Exists(root)) return found;
+            if (!Directory.Exists(root))
+            {
+                HostLog.Write($"the recordings folder is missing or cannot be reached, nothing to recover: {root}");
+                return found;
+            }
             dirs = Directory.GetDirectories(root, RecordingFolder.Prefix + "*");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -1318,9 +1322,30 @@ sealed partial class HostCore
                 {
                     recordingGate.Release();
                 }
-                NotifyRecordingChanged(dir);
+                try
+                {
+                    NotifyRecordingChanged(dir);
+                }
+                catch (Exception e)
+                {
+                    HostLog.Write($"{Path.GetFileName(dir)} recovered, but the change was not announced: {e.GetType().Name}: {e.Message}");
+                }
             }
         });
+    }
+
+    /// Starts the jobs once the recovery is over, failed or not: no job would run until a restart.
+    internal static async Task AfterRecoveryAsync(Task recovery, Func<Task> jobs)
+    {
+        try
+        {
+            await recovery;
+        }
+        catch (Exception e)
+        {
+            HostLog.Write($"recovery failed, the jobs run anyway: {e}");
+        }
+        await jobs();
     }
 
     /// Finishes an open recording from the tracks on disk, a continued part included: what

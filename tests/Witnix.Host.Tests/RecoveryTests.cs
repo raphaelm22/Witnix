@@ -182,6 +182,51 @@ public sealed class RecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_listener_that_fails_does_not_stop_the_recovery()
+    {
+        var core = Core();
+        var first = Open("recording_20261224_100000");
+        var second = Open("recording_20261224_110000");
+        core.RecordingChanged += (_, _) => throw new InvalidOperationException("boom");
+
+        await core.RecoverAsync();
+
+        Assert.False(first.ReadMetadata()!.IsOpen);
+        Assert.False(second.ReadMetadata()!.IsOpen);
+    }
+
+    [Fact]
+    public async Task The_jobs_run_even_when_the_recovery_fails()
+    {
+        var ran = false;
+
+        await HostCore.AfterRecoveryAsync(Task.FromException(new InvalidOperationException("boom")), () =>
+        {
+            ran = true;
+            return Task.CompletedTask;
+        });
+
+        Assert.True(ran);
+    }
+
+    [Fact]
+    public async Task A_missing_recordings_folder_is_logged()
+    {
+        var core = Core();
+        var logs = Path.Combine(home, "logs");
+        var text = "";
+        // HostLog is one per process and other tests point it elsewhere
+        for (var i = 0; i < 20 && !text.Contains("recordings folder", StringComparison.Ordinal); i++)
+        {
+            HostLog.Init(logs);
+            await core.RecoverAsync();
+            if (Directory.Exists(logs)) text = string.Concat(Directory.GetFiles(logs, "host-*.log").Select(File.ReadAllText));
+        }
+
+        Assert.Contains("recordings folder is missing", text);
+    }
+
+    [Fact]
     public async Task A_recording_deleted_before_its_turn_is_skipped()
     {
         var core = Core();
