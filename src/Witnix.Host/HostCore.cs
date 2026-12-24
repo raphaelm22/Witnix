@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Witnix.Audio;
 using Witnix.Contracts;
 using Witnix.Core.IO;
@@ -279,6 +280,8 @@ sealed partial class HostCore
                 giveUp.CancelAfter(quitting ? ShutdownCloseLimit : CloseLimit);
             }
             current.GiveUp = giveUp.Token;
+            // before anything is deleted: a part that cannot be dropped now is never joined
+            if (discard && current.IsContinuation) MarkDiscarded(current.CaptureDirectory);
             try
             {
                 keep = cutAfterMeeting && !discard ? meetingGoneAt : null;
@@ -657,6 +660,9 @@ sealed partial class HostCore
             // it would replace the transcript of the whole meeting with that of what is left
             if (new RecordingFolder(dir).AudioDeleted(retry: true))
                 throw new InvalidOperationException("The recording's audio was deleted: restore it from the Recycle Bin to transcribe it again.");
+            // its tracks are not mixed yet (a stop that failed is still to be run again)
+            if (pendingStops.ContainsKey(dir) || new RecordingFolder(dir).ReadMetadata(retry: true) is { IsOpen: true })
+                throw new InvalidOperationException("The recording is not saved yet: it can be transcribed once it is.");
             Queue.Enqueue(dir);
         }
         Update(s => s);
@@ -1266,16 +1272,34 @@ sealed partial class HostCore
         }
     }
 
+    /// Left in a discarded continued part's folder until everything else in it is gone.
+    const string DiscardedMark = "discarded";
+    // for the run that could not write the mark; under recordingGate
+    readonly HashSet<string> discardedParts = new(StringComparer.OrdinalIgnoreCase);
+
+    void MarkDiscarded(string partDir)
+    {
+        discardedParts.Add(partDir);
+        try { File.WriteAllBytes(Path.Combine(partDir, DiscardedMark), []); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"the discard of {Path.GetFileName(partDir)} could not be noted on disk: {e.Message}");
+        }
+    }
+
     static void DeleteFiles(string dir)
     {
         if (!Directory.Exists(dir)) return;
         // the metadata first: whatever happens next, the folder is no longer a recording
         RecordingStore.Delete(dir);
+        var mark = Path.Combine(dir, DiscardedMark);
         foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
         {
+            if (string.Equals(file, mark, StringComparison.OrdinalIgnoreCase)) continue;
             File.SetAttributes(file, FileAttributes.Normal);
             File.Delete(file);
         }
+        File.Delete(mark);
     }
 
     /// Removes the folder (and any empty ones in it); false if it is refused.
@@ -1283,6 +1307,8 @@ sealed partial class HostCore
     {
         try
         {
+            // a recursive delete could take the mark and then fail on a held track
+            if (File.Exists(Path.Combine(dir, DiscardedMark))) DeleteFiles(dir);
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
             return true;
         }
@@ -1467,8 +1493,8 @@ sealed partial class HostCore
     /// stop are the session's.
     sealed record PendingStop(RecordingSession Session, double? KeepSeconds, string? MeetingName, string Message);
 
-    // under recordingGate
-    readonly Dictionary<string, PendingStop> pendingStops = new(StringComparer.OrdinalIgnoreCase);
+    // changed under recordingGate; Enqueue only asks
+    readonly ConcurrentDictionary<string, PendingStop> pendingStops = new(StringComparer.OrdinalIgnoreCase);
 
     internal TimeSpan[] RetryDelays { get; set; } = [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
 
@@ -1496,13 +1522,13 @@ sealed partial class HostCore
             {
                 if (rec.LoadMetadata() is not { IsOpen: true } meta)
                 {
-                    pendingStops.Remove(dir);
+                    pendingStops.TryRemove(dir, out _);
                     return true;
                 }
                 if (pendingStops.TryGetValue(dir, out var pending))
                 {
                     var kept = await Task.Run(() => pending.Session.StopAsync(Settings.General.MinRecordingLength, pending.KeepSeconds));
-                    pendingStops.Remove(dir);
+                    pendingStops.TryRemove(dir, out _);
                     if (kept) NameAfterMeeting(rec, pending.MeetingName);
                     Update(s => s.LastError == pending.Message ? s with { LastError = null } : s);
                     Concluded(rec, kept);
@@ -1531,6 +1557,12 @@ sealed partial class HostCore
     void RecoverPart(RecordingFolder rec, Core.Recordings.RecordingMetadata meta)
     {
         var partDir = RecordingSession.PartDirectory(rec, meta.Parts.Count);
+        if (discardedParts.Contains(partDir) || File.Exists(Path.Combine(partDir, DiscardedMark)))
+        {
+            RecordingSession.TryDelete(partDir);
+            RecordingStore.Update(rec, m => m.DropPart());
+            return;
+        }
         var files = Audio.RecordingCapture.FinishTracks(partDir);
         KeepUnreadableTracks(rec, partDir, meta.Parts.Count);
         if (files.Count == 0)

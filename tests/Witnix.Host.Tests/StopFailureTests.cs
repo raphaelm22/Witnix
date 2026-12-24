@@ -236,6 +236,68 @@ public sealed class StopFailureTests : IDisposable
         Assert.Null(core.State.LastError);
     }
 
+    /// A continued part discarded while metadata.json is held and another program keeps the
+    /// part's track from being deleted.
+    async Task<(RecordingFolder Recording, FileStream Track)> DiscardAHeldPartAsync()
+    {
+        var rec = await RecordAsync();
+        await core.StopRecordingAsync();
+        await core.StartRecordingAsync(new StartRecording("mic", null, null, CaptureSystem: false, ContinueDirectory: rec.Directory));
+        var track = new FileStream(Path.Combine(RecordingSession.PartDirectory(rec, 2), RecordingCapture.MicFile),
+            FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using (HoldMetadata(rec))
+            await core.DiscardRecordingAsync();
+        return (rec, track);
+    }
+
+    static void AssertAsBeforeThePart(RecordingFolder rec)
+    {
+        var meta = rec.ReadMetadata()!;
+        Assert.False(meta.IsOpen);
+        Assert.Single(meta.Parts);
+        Assert.Equal(AudioFile.SpeechRate, WavJoiner.Frames(rec.PathOf(RecordingCapture.CombinedFile)));
+    }
+
+    [Fact]
+    public async Task A_discarded_part_still_held_does_not_come_back_with_the_retry()
+    {
+        NoScheduledRetries();
+        var (rec, track) = await DiscardAHeldPartAsync();
+        using var _ = track;
+
+        Assert.True(await core.TryFinishPendingAsync(rec.Directory));
+
+        AssertAsBeforeThePart(rec);
+    }
+
+    [Fact]
+    public async Task A_discarded_part_still_held_does_not_come_back_at_the_next_start()
+    {
+        NoScheduledRetries();
+        var (rec, track) = await DiscardAHeldPartAsync();
+        using var _ = track;
+
+        using var again = new CancellationTokenSource();
+        await new HostCore(new AppPaths(home), new MemorySecrets(), again).RecoverAsync();
+
+        AssertAsBeforeThePart(rec);
+    }
+
+    [Fact]
+    public async Task A_recording_whose_stop_is_pending_is_not_queued_for_transcription()
+    {
+        NoScheduledRetries();
+        core.SaveSettings(new AppSettings { Output = core.Settings.Output, General = { AutoTranscribe = true, MinRecordingLength = 0 }, Transcription = { MinDuration = 0 } });
+        var rec = await FailStopAsync();
+
+        var e = Assert.Throws<InvalidOperationException>(() => core.Enqueue(rec.Directory));
+
+        Assert.Contains("not saved yet", e.Message);
+        Assert.Empty(core.Queue.Snapshot());
+        Assert.True(await core.TryFinishPendingAsync(rec.Directory));
+        Assert.Equal([rec.Directory], core.Queue.Snapshot());
+    }
+
     [Fact]
     public async Task A_continued_part_that_cannot_be_saved_is_added_once()
     {
