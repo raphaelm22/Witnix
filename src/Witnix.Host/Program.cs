@@ -53,8 +53,13 @@ if (File.Exists(uiPath))
 var session = Process.GetCurrentProcess().SessionId;
 core.UiRunning = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(uiPath)).Any(p => !OperatingSystem.IsWindows() || p.SessionId == session);
 
-await core.RecoverAsync();
-var jobs = runner.RunAsync(exit.Token);
+// lists what a crash left before the pipe is served, and mixes it while it is; jobs come after
+var recovery = core.RecoverAsync();
+var jobs = Task.Run(async () =>
+{
+    await recovery;
+    await runner.RunAsync(exit.Token);
+});
 using var silentCheck = new Timer(_ => core.RefreshSilentWarning(), null, 1000, 1000);
 var meetingCheck = Task.Run(async () =>
 {

@@ -189,20 +189,48 @@ public sealed class RecordingCapture : IAsyncDisposable
             try { await t.DisposeAsync(); } catch (Exception) { }
         }
         if (cut > TimeSpan.Zero) Cut(cut);
+        return FinishTracks(directory);
+    }
+
+    /// The tracks a capture left in a folder, made into the recording's files: two microphones
+    /// into mic_audio.wav, then everything into combined_audio.wav. Stop does it, and so does
+    /// recovery over what a crash left, so it can be run again over its own work. A track that
+    /// is not a WAV is left out and stays where it is; a disk that refuses throws.
+    public static Dictionary<string, string> FinishTracks(string directory)
+    {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var mic = Path.Combine(directory, MicFile);
-        if (mics.Count == 2)
+        var raw = new[] { Mic1RawFile, Mic2RawFile }.Select(f => Path.Combine(directory, f)).Where(IsTrack).ToList();
+        // mic_audio.wav is put there whole: when it is there, the raw tracks are already in it
+        if (raw.Count > 0 && !IsTrack(mic)) WavMixer.Mix(raw, mic, WavMixer.Normalize.IfClipping);
+        if (IsTrack(mic))
         {
-            var raw = new[] { Path.Combine(directory, Mic1RawFile), Path.Combine(directory, Mic2RawFile) };
-            if (WavMixer.Mix(raw, mic, WavMixer.Normalize.IfClipping))
-                foreach (var r in raw) File.Delete(r);
+            foreach (var r in raw)
+                if (WavJoiner.Frames(r) <= WavJoiner.Frames(mic)) File.Delete(r);
+            files["mic"] = mic;
         }
-        if (File.Exists(mic)) files["mic"] = mic;
         var sys = Path.Combine(directory, SystemFile);
-        if (File.Exists(sys)) files["system"] = sys;
+        if (IsTrack(sys)) files["system"] = sys;
         var combined = Path.Combine(directory, CombinedFile);
         if (WavMixer.Mix(files.Values.ToList(), combined, WavMixer.Normalize.Always)) files["combined"] = combined;
         return files;
+    }
+
+    /// True for a track file as the capture writes them.
+    public static bool IsTrack(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            WavJoiner.Frames(path);
+            return true;
+        }
+        // the second is a header cut short in the middle of a chunk
+        catch (Exception e) when (e is InvalidDataException or ArgumentOutOfRangeException)
+        {
+            CaptureLog.Write?.Invoke($"{path} is not readable audio and was left out: {e.Message}");
+            return false;
+        }
     }
 
     // the tracks end together, so the same moment is as far from the end of the longest one

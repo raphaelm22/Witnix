@@ -13,7 +13,9 @@ public static class WavMixer
         if (present.Count == 0) return false;
         if (present.Count == 1)
         {
-            File.Copy(present[0], dest, overwrite: true);
+            // dest is there whole or not at all: recovery counts on it
+            File.Copy(present[0], dest + ".tmp", overwrite: true);
+            File.Move(dest + ".tmp", dest, overwrite: true);
             return true;
         }
         var tracks = present.Select(AudioFile.ReadWav).ToList();

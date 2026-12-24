@@ -1199,47 +1199,92 @@ sealed partial class HostCore
         _ = Task.Delay(2000).ContinueWith(_ => RelaunchUi?.Invoke(), TaskScheduler.Default);
     }
 
-    /// Recordings the Host was writing when it died: their provisional metadata has no end. The
-    /// tracks on disk (flushed every 5 s) are mixed and the recording queued, marked recovered.
-    public async Task RecoverAsync()
+    /// Recordings the Host was writing when it died: their provisional metadata has no end.
+    /// Listed before anything can start a recording, so that the list never holds a live one.
+    List<string> InterruptedRecordings()
     {
-        var root = Settings.Output.Directory;
-        if (!Directory.Exists(root)) return;
-        foreach (var dir in Directory.GetDirectories(root, RecordingFolder.Prefix + "*"))
+        var found = new List<string>();
+        string[] dirs;
+        try
         {
-            var rec = new RecordingFolder(dir);
-            RecordingMetadata? meta;
+            var root = Settings.Output.Directory;
+            if (!Directory.Exists(root)) return found;
+            dirs = Directory.GetDirectories(root, RecordingFolder.Prefix + "*");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write("recordings not listed, recovery is left for the next start: " + e.Message);
+            return found;
+        }
+        foreach (var dir in dirs)
+        {
             try
             {
-                meta = rec.LoadMetadata();
+                if (new RecordingFolder(dir).LoadMetadata() is { IsOpen: true }) found.Add(dir);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e)
             {
-                HostLog.Write($"{rec.Name} could not be read, recovery is left for the next start: {e.Message}");
-                continue;
+                HostLog.Write($"{Path.GetFileName(dir)} could not be read, recovery is left for the next start: {e.Message}");
             }
-            if (meta is not { IsOpen: true }) continue;
-            if (meta.IsContinuing)
-            {
-                await Task.Run(() => RecoverPart(rec, meta));
-                continue;
-            }
-            var files = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var (track, file) in new[] { ("mic", Audio.RecordingCapture.MicFile), ("system", Audio.RecordingCapture.SystemFile) })
-                if (File.Exists(rec.PathOf(file))) files[track] = rec.PathOf(file);
-            var combined = rec.PathOf(Audio.RecordingCapture.CombinedFile);
-            await Task.Run(() =>
-            {
-                if (Audio.WavMixer.Mix(files.Values.ToList(), combined, Audio.WavMixer.Normalize.Always)) files["combined"] = combined;
-            });
-            var duration = files.TryGetValue("combined", out var c) ? Audio.AudioFile.ReadWav(c).Samples.Length / (double)Audio.AudioFile.SpeechRate : 0;
-            var saved = RecordingStore.Update(rec, m =>
-            {
-                m.Stop(File.GetLastWriteTime(dir), duration, files);
-                m.Node["recovered"] = true;
-            });
-            if (saved is not null && files.Count > 0 && !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))) Enqueue(dir);
         }
+        return found;
+    }
+
+    /// Set by tests to hold a recovery where it is.
+    internal Action<RecordingFolder>? Recovering { get; set; }
+
+    /// Lists the interrupted recordings now and recovers them in the background, so the pipe
+    /// does not wait for any mixing. One at a time, each under the recording gate (a recording
+    /// that starts meanwhile waits for at most one) and each failing on its own.
+    public Task RecoverAsync()
+    {
+        var interrupted = InterruptedRecordings();
+        return Task.Run(async () =>
+        {
+            foreach (var dir in interrupted)
+            {
+                if (exit.IsCancellationRequested) return;
+                await recordingGate.WaitAsync();
+                try
+                {
+                    var rec = new RecordingFolder(dir);
+                    // deleted, or finished, while it waited its turn
+                    if (rec.LoadMetadata() is not { IsOpen: true } meta) continue;
+                    Recovering?.Invoke(rec);
+                    FinishFromDisk(rec, meta);
+                }
+                catch (Exception e)
+                {
+                    HostLog.Write($"{Path.GetFileName(dir)} not recovered, left for the next start: {e.GetType().Name}: {e.Message}");
+                    continue;
+                }
+                finally
+                {
+                    recordingGate.Release();
+                }
+                NotifyRecordingChanged(dir);
+            }
+        });
+    }
+
+    /// Finishes an open recording from the tracks on disk, a continued part included: what
+    /// recovery does after a crash. The caller holds the recording gate. Throws, leaving the
+    /// recording open with its tracks, when the disk refuses.
+    internal void FinishFromDisk(RecordingFolder rec, RecordingMetadata meta)
+    {
+        if (meta.IsContinuing)
+        {
+            RecoverPart(rec, meta);
+            return;
+        }
+        var files = Audio.RecordingCapture.FinishTracks(rec.Directory);
+        var duration = files.TryGetValue("combined", out var c) ? Audio.WavJoiner.Frames(c) / (double)Audio.AudioFile.SpeechRate : 0;
+        var saved = RecordingStore.Update(rec, m =>
+        {
+            m.Stop(File.GetLastWriteTime(rec.Directory), duration, files);
+            m.Node["recovered"] = true;
+        });
+        if (saved is not null && files.Count > 0 && !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))) Enqueue(rec.Directory);
     }
 
     internal static TimeSpan[] PartRetryDelays = [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
@@ -1287,18 +1332,28 @@ sealed partial class HostCore
     void RecoverPart(RecordingFolder rec, Core.Recordings.RecordingMetadata meta)
     {
         var partDir = RecordingSession.PartDirectory(rec, meta.Parts.Count);
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (track, file) in new[] { ("mic", Audio.RecordingCapture.MicFile), ("system", Audio.RecordingCapture.SystemFile) })
-            if (File.Exists(Path.Combine(partDir, file))) files[track] = Path.Combine(partDir, file);
-        var combined = Path.Combine(partDir, Audio.RecordingCapture.CombinedFile);
-        if (Audio.WavMixer.Mix(files.Values.ToList(), combined, Audio.WavMixer.Normalize.Always)) files["combined"] = combined;
+        var files = Audio.RecordingCapture.FinishTracks(partDir);
+        KeepUnreadableTracks(rec, partDir, meta.Parts.Count);
         if (files.Count == 0)
         {
             RecordingSession.TryDelete(partDir);
             RecordingStore.Update(rec, m => m.DropPart());
             return;
         }
-        if (RecordingSession.FinishPart(rec, partDir, files, File.GetLastWriteTime(combined), m => m.Node["recovered"] = true))
+        if (RecordingSession.FinishPart(rec, partDir, files, File.GetLastWriteTime(files["combined"]), m => m.Node["recovered"] = true))
             Enqueue(rec.Directory);
+    }
+
+    /// A part's folder is removed once joined: what could not be read in it moves out first.
+    static void KeepUnreadableTracks(RecordingFolder rec, string partDir, int part)
+    {
+        foreach (var file in new[] { Audio.RecordingCapture.MicFile, Audio.RecordingCapture.Mic1RawFile, Audio.RecordingCapture.Mic2RawFile, Audio.RecordingCapture.SystemFile })
+        {
+            var path = Path.Combine(partDir, file);
+            if (!File.Exists(path) || Audio.RecordingCapture.IsTrack(path)) continue;
+            var kept = rec.PathOf($"part_{part}_{file}");
+            for (var n = 2; File.Exists(kept); n++) kept = rec.PathOf($"part_{part}_{n}_{file}");
+            File.Move(path, kept);
+        }
     }
 }
