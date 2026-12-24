@@ -1,0 +1,61 @@
+---
+title: O microfone da gravação segue o do Teams
+status: ready
+plan: docs/specs/plan.md#42
+baseline: 6693bfd
+---
+
+## Intent
+1. **O Teams fica sem microfone.** Com a gravação automática, às vezes o Teams entra mudo, e só volta depois de trocar de
+   microfone e voltar. A proteção existente (`MeetingMicWait`: o Teams pega o microfone primeiro) deixa passar casos.
+2. **Mudo no Teams, o Witnix grava.** Quem se silencia no Teams, ou pelo ícone de microfone ao lado do relógio do Windows (que
+   silencia só a chamada, não o dispositivo), continua sendo gravado e transcrito. O usuário quer que não seja.
+
+## Evidência
+- **Tela "Pronto para entrar?" (reproduzido em teste):** com o Teams no microfone, sem janela de chamada e sem áudio de chamada,
+  `CheckMeetingStartAsync` começa a gravar depois de 4 s. Ao entrar, o Teams reabre o microfone com o Witnix já nele.
+- **Limite de 20 s (só leitura):** `MeetingMicWait` libera a gravação mesmo sem o Teams no microfone.
+- **No meio da chamada (só leitura):** `AppAudioDevices.ForMeeting` cai no microfone padrão quando o Teams solta o dele, e o Witnix
+  continua com o dispositivo aberto. O Teams volta em segundo lugar.
+- **Mudo:** só o botão do próprio Witnix silencia a faixa (`TrackRecorder.Muted`). Nada lê o mudo do Teams.
+- **Não confirmado:** que abrir primeiro é o que cala o Teams no caso do usuário. Os logs do computador dele não foram vistos.
+
+## Approach
+1. **Início.** Em reunião do Teams, a gravação automática só começa quando há chamada: janela com os controles de chamada, ou áudio
+   de chamada aberto há 20 s sem janela reconhecida. Sem áudio de chamada e sem janela é a tela de entrada: espera, sem limite.
+2. **O microfone é do Teams.** A gravação começa pelo som do sistema. O microfone só é aberto quando o Teams o mantém há 3 s
+   seguidos, e no mesmo dispositivo. Quando o Teams o solta, o Witnix fecha o dele; a lacuna vira silêncio, com as faixas
+   alinhadas. Nunca se abre o microfone padrão por falta do microfone do Teams.
+3. **Mudo.** Com a chamada muda no Teams, a faixa do microfone recebe silêncio, com o dispositivo aberto. O estado vem do botão de
+   microfone da janela da chamada (id `microphone-button`, a confirmar numa reunião real), lido a cada 250 ms sobre o elemento
+   já encontrado: esperar 2 s cortaria o começo da fala.
+4. **Quem manda é o usuário.** O botão de microfone do Witnix liga a gravação da voz mesmo com o Teams mudo ou sem microfone
+   (reunião na sala, por exemplo), até o fim da gravação ou até o usuário desligar.
+5. **Na tela.** A barra do microfone fica parada e o motivo aparece: mudo no Teams, ou o Teams sem microfone.
+
+## Boundaries
+- Vale para o Teams. Zoom, Webex e Slack ficam como estão.
+- Gravação iniciada pelo botão abre o microfone escolhido na hora, como hoje; só a regra 3 vale para ela, com chamada aberta.
+- Estado do mudo desconhecido (botão não encontrado, erro de leitura) grava como hoje: perder a voz é pior que gravar a mais.
+- Só leitura: nada é clicado nem enviado ao Teams.
+- `Ipc.ContractVersion` continua 23 (ainda não publicada).
+
+## Edge cases
+- Só assistir: a gravação tem só o som do sistema, sem aviso de microfone parado.
+- Fone conectado no meio: o Witnix segue o Teams depois que o Teams já está no dispositivo novo.
+- Pausa, suspensão, troca de reunião e parte continuada com o microfone fechado.
+- Janela da chamada minimizada, visão compacta e compartilhamento de tela: o botão pode sumir; vale o último estado lido por 10 s,
+  depois desconhecido.
+- `MicMuteOnStart` ligado: o mudo do Witnix continua valendo.
+
+## Acceptance
+- Na tela de entrada nada é gravado, dure quanto durar.
+- Sem o Teams no microfone, o Witnix não o abre; há teste para antes, durante e depois de o Teams soltá-lo.
+- Mudo no Teams: a faixa tem silêncio e o nível é zero; ao voltar, a voz é gravada em até 0,5 s.
+- O botão do Witnix liga e desliga a voz nos dois casos.
+- As faixas continuam alinhadas (diferença abaixo de 0,1 s) depois de abrir e fechar o microfone três vezes.
+
+## Verification
+- `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
+- À mão, numa reunião real: entrar mudo, esperar 1 min e ligar o microfone; ficar 30 s na tela de entrada; silenciar pelo Teams, por
+  Ctrl+Shift+M e pelo ícone do Windows; conferir que o Teams nunca perde o microfone.

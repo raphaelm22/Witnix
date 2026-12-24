@@ -81,6 +81,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 39 | Revisão e hash fixos para todos os modelos | 14 | — | 36,37,38 | witnix | 09 | P | todo | 0 | | 39-revisao-fixa-dos-modelos.md |
 | 40 | Dividir o HostCore por responsabilidade | 15 | 28,31,32,34,35,37 | — | witnix | 02 | G | todo | 0 | | 40-dividir-hostcore.md |
 | 41 | Documento de arquitetura atualizado | 16 | 33,37,40 | — | witnix | 04,05 | P | todo | 0 | | 41-documento-de-arquitetura.md |
+| 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | todo | 0 | | 42-microfone-segue-o-teams.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -167,3 +168,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-24 itens 28 a 41 criados a partir de uma revisão de arquitetura, a pedido do usuário: só specs, para outras pessoas aplicarem. Cada spec diz o que foi reproduzido em teste e o que é só leitura do código. Os itens 29, 30, 32 e 34 sobem a versão do contrato IPC: quem integrar depois ajusta o número.
 - 2026-12-24 revisão, menores e sem spec: `Witnix.Mcp --home` lê o perfil indicado, mas fala com o Host do perfil padrão; desregistrar o Witnix do Codex deixa para trás subtabelas como `[mcp_servers.witnix.env]`; registrar no VS Code apaga os comentários do `mcp.json` (há uma cópia `.witnix.bak`).
 - 2026-12-24 implementação dos itens 28 a 41 autorizada pelo usuário, todos na branch `feat/revisao-28-41` (worktree `.claude/worktrees/rev-int`). Faixas: A = 28, 36, 38, 39; B = 31, 34, 37; C = 32, 30, 29; depois 33 e 35; por fim 40 e 41. O contrato IPC sobe uma vez só, para 23, em todas as faixas. As dúvidas em aberto seguem o que as specs assumem.
+- 2026-12-24 item 42 criado a partir de um problema relatado pelo usuário (o Teams às vezes fica sem microfone com a gravação automática) e do pedido de não gravar a voz com o Teams mudo. Entra na mesma branch.
