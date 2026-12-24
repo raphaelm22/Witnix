@@ -56,6 +56,9 @@ public partial interface IHostApi
     /// Replaces one segment's text, keeping the first original as original_text.
     Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default);
 
+    /// As EditSegmentAsync for many segments at once: one save and one RecordingChanged.
+    Task EditSegmentsAsync(string recordingDirectory, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default);
+
     /// The notes as the user left them. `loaded` is what the app last read from the file (or
     /// saved): a block an agent added that it had not read yet is kept, one it had read and the
     /// user edited or removed stays edited or removed.
@@ -320,3 +323,6 @@ public enum CheckLevel { Ok, Warning, Error }
 /// A system check as text keys the UI translates: Key names the check ("check.mic"), Detail is
 /// the key of what was found, with Args for its placeholders (device names, paths).
 public sealed record StatusCheck(string Key, CheckLevel Level, string Detail, IReadOnlyList<string> Args);
+
+/// The new text of one segment, by its position in the transcript.
+public sealed record SegmentEdit(int Index, string Text);

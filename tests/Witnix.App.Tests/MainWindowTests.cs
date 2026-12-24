@@ -129,6 +129,11 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.CompletedTask;
     }
     public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
+    public Task EditSegmentsAsync(string d, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default)
+    {
+        Calls.Add("edits " + string.Join("; ", edits.Select(e => $"{e.Index} {e.Text}")));
+        return Task.CompletedTask;
+    }
     public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
     public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
     public IReadOnlyList<AiToolInfo> AiTools = [new("claude-code", "Claude Code")];
@@ -600,7 +605,8 @@ public class MainWindowTests : IDisposable
         Assert.StartsWith("Bom dia! Do meu lado", rec.Segments[1].Text);
         await rec.RedoCommand.ExecuteAsync(null);
         Assert.StartsWith("Olá! Do meu lado", rec.Segments[1].Text);
-        Assert.Equal(4, host.Calls.Count(c => c.StartsWith("edit ")));
+        Assert.Single(host.Calls, c => c.StartsWith("edits ")); // replace all: one call
+        Assert.Equal(2, host.Calls.Count(c => c.StartsWith("edit "))); // undo and redo: one segment each
         window.Close();
     });
 

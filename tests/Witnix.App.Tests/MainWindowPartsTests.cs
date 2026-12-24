@@ -122,10 +122,9 @@ public class MainWindowPartsTests : IDisposable
         rec.FindText = "bom dia";
         rec.ReplaceText = "Olá";
         await rec.ReplaceAllCommand.ExecuteAsync(null);
-        var edits = host.Calls.Count;
         Assert.True(Title(window).Focus()); // a text box has its own undo
         Key(window, PhysicalKey.Z, RawInputModifiers.Control);
-        Assert.Equal(edits, host.Calls.Count(c => c.StartsWith("edit ")));
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("edit "));
         FocusRow(window);
         Key(window, PhysicalKey.Z, RawInputModifiers.Control);
         Assert.StartsWith("Bom dia! Subi", rec.Segments[1].Text);

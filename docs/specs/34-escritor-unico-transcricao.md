@@ -1,6 +1,6 @@
 ---
 title: Correções na transcrição, nomes e perfis de voz não se perdem em gravações simultâneas
-status: ready
+status: review
 plan: docs/specs/plan.md#34
 baseline: 0d96ceb
 ---
@@ -62,3 +62,10 @@ Pela leitura do código:
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Cobertura das linhas alteradas em Core/Host ≥80%. Sem testes pesados de GPU.
+
+## Implementation notes
+- `RecordingStore` grava transcrição e nomes sob a mesma trava do metadata. Leituras que antecedem uma gravação usam `Load*` (arquivo preso é erro, não é vazio).
+- `JobRunner.SaveText` e `JobRunner.SaveSpeakers` são as etapas extraídas, testadas sem Worker.
+- `VoiceProfileStore` tem trava própria, sempre tomada por dentro da do `RecordingStore`, nunca o contrário.
+- Contrato 23: `EditSegmentsAsync(dir, SegmentEdit[])`. Índice inválido não altera nada.
+- "O nome digitado vale": vale o que o app envia. Se ele enviar o conjunto de nomes antigo logo após o job preencher os automáticos, os automáticos saem, como antes.

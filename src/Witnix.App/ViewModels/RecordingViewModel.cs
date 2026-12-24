@@ -866,17 +866,22 @@ public sealed partial class RecordingViewModel : ObservableObject
     async Task ReplaceAllAsync()
     {
         if (FindText.Length == 0) return;
-        var count = 0;
+        var edits = new List<Contracts.SegmentEdit>();
         foreach (var s in Segments.ToList())
         {
             var replaced = ReplaceIn(s.Text);
             if (replaced == s.Text) continue;
-            var before = s.Text;
+            // undone one segment at a time, as typed corrections are
+            undo.Push((s.Index, s.Text, replaced));
             s.SetTextSaved(replaced);
-            await SaveSegmentAsync(s.Index, before, replaced);
-            count++;
+            edits.Add(new(s.Index, replaced));
         }
-        FindStatus = Tr.Plural("find.replaced", count);
+        if (edits.Count > 0)
+        {
+            redo.Clear();
+            await host.EditSegmentsAsync(Folder.Directory, edits);
+        }
+        FindStatus = Tr.Plural("find.replaced", edits.Count);
     }
 
     string ReplaceIn(string text) => text.Replace(FindText, ReplaceText, StringComparison.CurrentCultureIgnoreCase);

@@ -4,9 +4,11 @@ using Witnix.Core.Recordings;
 
 namespace Witnix.Host;
 
-/// The one place the Host writes metadata.json and folders.json. A writer changes its own keys over what is on
-/// disk now, never over a copy read earlier, so what others wrote meanwhile stays. The Host is
-/// the only process that writes (the app and the MCP server only read), so a lock in it is enough.
+/// The one place the Host writes metadata.json, folders.json, the transcript and the speaker names. A writer
+/// changes its own part over what is on disk now, never over a copy read earlier, so what others wrote
+/// meanwhile stays. The Host is the only process that writes (the app and the MCP server only read), so a
+/// lock in it is enough. One lock for all of them: there is no order to get wrong. Never held over a call
+/// to the Worker.
 static class RecordingStore
 {
     static readonly Lock gate = new();
@@ -23,6 +25,30 @@ static class RecordingStore
             folder.WriteMetadata(metadata);
             return metadata;
         }
+    }
+
+    /// Saves the transcript (with transcript.txt). Who read it to make this one does both
+    /// inside Exclusive.
+    public static void SaveTranscript(RecordingFolder folder, Transcript transcript)
+    {
+        lock (gate) folder.SaveTranscript(transcript);
+    }
+
+    /// Applies `change` to the transcript on disk and saves it. Throws when there is none, or
+    /// it cannot be read.
+    public static void EditTranscript(RecordingFolder folder, Action<Transcript> change)
+    {
+        lock (gate)
+        {
+            var transcript = folder.LoadTranscript() ?? throw new FileNotFoundException("The recording has no transcript.");
+            change(transcript);
+            folder.SaveTranscript(transcript);
+        }
+    }
+
+    public static void WriteSpeakerNames(RecordingFolder folder, IReadOnlyDictionary<string, string> names)
+    {
+        lock (gate) folder.WriteSpeakerNames(names);
     }
 
     /// Adds a folder to folders.json; true when it was not there and now is. A file that cannot
@@ -89,6 +115,11 @@ static class RecordingStore
     public static T Exclusive<T>(Func<T> action)
     {
         lock (gate) return action();
+    }
+
+    public static void Exclusive(Action action)
+    {
+        lock (gate) action();
     }
 
     /// Deletes metadata.json, not in the middle of an update (which would bring it back).

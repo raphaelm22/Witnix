@@ -168,17 +168,14 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         var pending = rec.LoadMetadata()?.TranscribeFrom;
         var earlier = pending is null ? null : rec.ReadTranscript(retry: true);
         var from = earlier is null ? 0 : pending!.Value;
-        var firstNew = earlier?.Segments.Count(s => s.Start < from) ?? 0;
 
         // 1) transcription: the text is saved and shown before diarization starts. With live
         //    transcription, only the tail after what it covered is left.
         core.SetJob(new JobState(dir, JobStages.Transcribing, 0, 0, null));
         var (liveSegments, doneUntil) = await LiveResultAsync(dir);
         var t = await Watched(c => api.TranscribeAsync(new TranscribeRequest(audio, from + doneUntil / 16000.0, settings.Transcription.ModelLanguage(), device, settings.Transcription.Model), c), ct);
-        var transcript = Transcript.Create(earlier?.Language is { Length: > 0 } lang ? lang : settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds);
-        foreach (var s in earlier?.Segments.Take(firstNew) ?? []) transcript.Append(s);
-        foreach (var s in liveSegments.Concat(t.Segments)) transcript.Add(s.Start, s.End, s.Text);
-        rec.SaveTranscript(transcript);
+        var (transcript, firstNew) = SaveText(rec, earlier, from, settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
+            liveSegments.Concat(t.Segments));
         core.NotifyRecordingChanged(dir);
 
         // 2) speakers, for every new segment: live ones too
@@ -236,31 +233,55 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         }
 
         // 3) speakers onto the transcript as it is now: edits made meanwhile are kept
-        var current = rec.ReadTranscript(retry: true) ?? transcript;
-        var segs = current.Segments;
-        if (segs.Count == labels.Length)
-            for (var i = firstNew; i < labels.Length; i++) segs[i].Speaker = labels[i];
-        if (voices is not null && settings.Diarization.VoiceProfiles)
-        {
-            note = ApplyVoices(rec, voices, core.VoiceProfiles) ?? note;
-        }
-        rec.SaveTranscript(current);
+        note = SaveSpeakers(rec, transcript, labels, firstNew, settings.Diarization.VoiceProfiles ? voices : null, core.VoiceProfiles) ?? note;
         if (pending is not null) RecordingStore.Update(rec, m => m.TranscribeFrom = null);
         core.NotifyRecordingChanged(dir);
         return note;
     }
 
+    /// Saves the new text. For a continued part (`earlier` is what was there when it started)
+    /// only what comes from `from` on is replaced: the rest is read again now, with the
+    /// corrections made while the new part was transcribed. Returns how many segments were kept.
+    internal static (Transcript Transcript, int Kept) SaveText(RecordingFolder rec, Transcript? earlier, double from,
+        string language, double duration, IEnumerable<TranscriptSegment> fresh) => RecordingStore.Exclusive(() =>
+    {
+        var before = earlier is null ? null : rec.LoadTranscript() ?? earlier;
+        var transcript = Transcript.Create(before?.Language is { Length: > 0 } known ? known : language, duration);
+        var kept = before?.Segments.Where(s => s.Start < from).ToList() ?? [];
+        foreach (var s in kept) transcript.Append(s);
+        foreach (var s in fresh) transcript.Add(s.Start, s.End, s.Text);
+        RecordingStore.SaveTranscript(rec, transcript);
+        return (transcript, kept.Count);
+    });
+
+    /// Puts the speakers of the new segments on the transcript as it is on disk, and names the
+    /// known voices. Returns what went wrong with the voices, or null.
+    internal static string? SaveSpeakers(RecordingFolder rec, Transcript transcribed, IReadOnlyList<string> labels, int firstNew,
+        IReadOnlyDictionary<string, double[]>? voices, VoiceProfileStore store) => RecordingStore.Exclusive(() =>
+    {
+        var current = rec.LoadTranscript() ?? transcribed;
+        var segs = current.Segments;
+        if (segs.Count == labels.Count)
+            for (var i = firstNew; i < labels.Count; i++) segs[i].Speaker = labels[i];
+        var note = voices is null ? null : ApplyVoices(rec, voices, store);
+        RecordingStore.SaveTranscript(rec, current);
+        return note;
+    });
+
     /// Keeps the recording's voices and names the known ones. Returns what went wrong, or null:
-    /// held voice profiles never cost the job its transcript. (An IOException escaping here
-    /// would read as a Worker failure.)
+    /// held voice profiles never cost the job its transcript.
     internal static string? ApplyVoices(RecordingFolder rec, IReadOnlyDictionary<string, double[]> voices, VoiceProfileStore store)
     {
         Exception? failed = null;
         try
         {
-            var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.ReadSpeakerNames(retry: true), store,
-                trainingFailed: e => failed = e);
-            rec.WriteSpeakerNames(names);
+            RecordingStore.Exclusive(() =>
+            {
+                // not read is not empty: saved over that, the names typed would be lost
+                var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.LoadSpeakerNames(), store,
+                    trainingFailed: e => failed = e);
+                RecordingStore.WriteSpeakerNames(rec, names);
+            });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
