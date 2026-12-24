@@ -1,6 +1,6 @@
 ---
 title: O documento de arquitetura descreve o Witnix de hoje
-status: ready
+status: review
 plan: docs/specs/plan.md#41
 baseline: 0d96ceb
 ---
@@ -42,3 +42,9 @@ várias versões públicas. Quem chega ao projeto por ele recebe um desenho erra
 ## Verification
 - Comparar a lista de projetos de `Witnix.slnx` com a do documento.
 - Conferir os diagramas no GitHub.
+
+## Implementation notes
+- README atualizado; ADR-17 (MCP), 18 (macOS), 19 (pastas) e 20 (prompts) novos. Também corrigidos, fora da tabela: Worker sai após 45 s ocioso, MSIX e winget, cofre de segredos, escopo, logs.
+- O texto sobre os itens 28 a 37 segue as specs, não o código: conferir depois de integrados. O item 40 ficou de fora.
+- `witnix.html` não é gerado do README (não há gerador no repositório; um só commit, na 1.0.0). Não mudou e está desatualizado.
+- Diagramas não renderizados: conferir no GitHub.

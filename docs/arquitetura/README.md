@@ -1,8 +1,9 @@
 # Witnix
 
-Witnix é um fork do TalkTrack (Python), reescrito em .NET: o mesmo app de gravar, transcrever e identificar quem falou em reuniões. Espera menos depois do Stop, instala sem Python e abre no lugar as gravações e os perfis de voz atuais.
+Witnix é um fork do TalkTrack (Python), reescrito em .NET: o mesmo app de gravar, transcrever e identificar quem falou em reuniões. Espera menos depois do Stop, instala sem Python e abre no lugar as gravações e os perfis de voz do TalkTrack. Hoje roda no Windows e no macOS.
 
-Versão 1 · 2026-10-23 · Em validação
+Versão 2 · 2026-12-24 · Aplicativo publicado
+Descreve o Witnix 1.6.0, em beta nessa data (a última versão estável é a 1.5.1).
 Base: TalkTrack (Python) no commit `089c5e8`, regras do repositório em `.claude/rules/`, e a prova de conceito `talktrack-dotnet-poc` medida em 3 reuniões reais de 15, 40 e 50 min.
 Selos: **Aceita** (decidida), **Aceita · a confirmar** (decidida, depende de uma premissa aberta), **Proposta** (recomendação ainda não decidida). Diagramas: borda tracejada = peça nova; cinza = sistema ou dado existente que não muda.
 
@@ -15,27 +16,31 @@ Selos: **Aceita** (decidida), **Aceita · a confirmar** (decidida, depende de um
 - leia as gravações, as configurações e os perfis de voz do TalkTrack atual.
 
 **O que este documento decide**
-- **Três processos.** O app roda em UI, Host de captura e Worker de inferência. A gravação sobrevive a uma queda da UI ou da GPU (ADR-01).
-- **O Host manda.** Ele é dono da gravação e da fila de jobs, sobe com a UI e é o único que escreve na pasta da gravação (ADR-02, ADR-03, ADR-04).
+- **Processos.** UI, Host de captura e Worker de inferência são separados. A gravação sobrevive a uma queda da UI ou da GPU (ADR-01). Um quarto executável, o servidor MCP, é iniciado pelas ferramentas de IA (ADR-17).
+- **O Host manda.** Ele é dono da gravação e da fila de jobs e escreve na pasta da gravação. A única exceção são as capturas de tela, que o app grava (ADR-02, ADR-03, ADR-04).
 - **Jobs seriais.** Os lotes da transcrição ao vivo passam à frente a cada fronteira de lote (ADR-05).
 - **IPC e UI.** Os processos se comunicam por named pipe com StreamJsonRpc, restrito ao usuário atual. A UI é Avalonia (ADR-06, ADR-07).
-- **Inferência.** Usa OpenVINO na GPU Intel, com a CPU como fallback no mesmo motor (ADR-08). Numa GPU NVIDIA, o Whisper roda no whisper.cpp com CUDA, baixado no primeiro uso, e o embedder de falantes no ONNX Runtime com DirectML (ADR-16).
-- **Modelos.** Os modelos de diarização vêm de fontes públicas, baixados no primeiro uso. O token do Hugging Face continua exigido (ADR-09, a confirmar).
+- **Inferência.** No Windows, OpenVINO na GPU Intel, com a CPU como fallback (ADR-08), e CUDA e DirectML na GPU NVIDIA (ADR-16). No macOS, whisper.cpp e ONNX Runtime (ADR-18).
+- **Modelos.** Vêm de fontes públicas, baixados no primeiro uso. A identificação completa de falantes exige o token do Hugging Face (ADR-09, a confirmar).
 - **Dados.**
   - Gravações e perfis de voz são lidos e gravados no lugar.
   - A configuração é importada uma vez para um arquivo próprio.
-  - O token vai para o Credential Manager.
+  - O token vai para o Credential Manager ou para o Keychain.
   - Os dois apps ficam instalados lado a lado, mas não rodam ao mesmo tempo (ADR-10, ADR-11, ADR-12).
-- **Distribuição.** Por Velopack, self-contained, com atualização pelo GitHub Releases, num repositório novo que credita o original (ADR-13, ADR-14).
+  - As gravações podem ser organizadas em pastas virtuais (ADR-19).
+- **IA.** Um prompt do usuário pode rodar depois da reunião, numa ferramenta de IA instalada (ADR-20).
+- **Distribuição.** No Windows, Velopack com atualização pelo GitHub Releases, e um pacote MSIX para a Store. No macOS, um `.dmg` (ADR-13, ADR-14, ADR-18).
 
-**O que falta antes do release público**
-  - conferir as licenças da segmentação e do PLDA;
-  - avisar o mantenedor do TalkTrack e confirmar o nome;
-  - decidir a assinatura de código.
+**Pendências sem registro de conclusão**
+- conferir as licenças da segmentação e do PLDA;
+- avisar o mantenedor do TalkTrack e confirmar o nome;
+- assinar o código.
 
 ## 2. Contexto
 
-### O que existe hoje
+### O ponto de partida
+
+Esta subseção descreve o TalkTrack e a prova de conceito, que são a base das decisões.
 
 **App Python**
 - **Tamanho e stack.**
@@ -123,37 +128,40 @@ Selos: **Aceita** (decidida), **Aceita · a confirmar** (decidida, depende de um
 
 ### Escopo
 
-**Entra na v1:**
+**O aplicativo faz:**
 - **Captura:**
   - microfone, com segundo microfone opcional, mute e ganho;
-  - loopback do dispositivo e captura por app (Windows 11);
-  - aviso de captura silenciosa.
+  - loopback do dispositivo e captura por app (no Windows 11 e no macOS);
+  - pausa e continuação de uma gravação;
+  - avisos de microfone parado, de som do sistema ausente ou interrompido e de falha ao gravar no disco.
 - **Transcrição e falantes:**
   - transcrição ao vivo e pós-Stop;
+  - escolha do modelo Whisper;
+  - GPU Intel, NVIDIA ou Apple, ou CPU;
   - diarização completa e simples;
   - perfis de voz, opt-in, com tela para gerenciar e excluir.
-- **Reunião:** detecção de fim de reunião e bandeja.
+- **Reunião:** detecção de início (gravação automática) e de fim, bandeja, barra flutuante e capturas de tela.
 - **Gravações:**
-  - lista com renomear e excluir em lote;
+  - lista com renomear, tags e exclusão em lote, pela Lixeira;
+  - pastas virtuais;
+  - liberar espaço apagando só o áudio;
   - transcrição com tocar trecho, editar, localizar e substituir, e desfazer;
   - notas;
-  - exportar TXT;
-  - busca semântica.
+  - exportar TXT e copiar as notas;
+  - busca por texto e por significado.
+- **IA:** servidor MCP e prompts depois da reunião.
 - **Configuração e instalação:**
   - configurações e escolha de idioma;
   - setup do token;
   - leitura de gravações em MP3;
-  - instalador com atualização.
+  - iniciar com o Windows e atualização (na instalação pelo Velopack).
 
-**Fora da v1:**
-- resumo, itens de ação e chat com IA;
-- gravação automática ao detectar chamada;
+**Fica de fora:**
+- chat com IA dentro do app;
 - parada por silêncio;
-- escolha de modelo Whisper (a v1 usa o large-v3-turbo);
 - exportar SRT e JSON;
 - gerar MP3;
-- aceleração NVIDIA;
-- Linux e macOS.
+- Linux.
 
 ### Drivers
 
@@ -165,7 +173,7 @@ Selos: **Aceita** (decidida), **Aceita · a confirmar** (decidida, depende de um
 | Gravações, configurações e perfis de voz atuais abrem sem perda. Os dois apps ficam instalados durante a transição, mas não rodam ao mesmo tempo | restrição |
 | Terceiros instalam sem Python e sem clonar, as licenças são respeitadas e o instalador não leva peso de modelo gated | restrição |
 | O app funciona em máquina sem GPU Intel, mais lento, mas sem perder função | restrição |
-| A v1 é só Windows. Multiplataforma é objetivo posterior, então o que é específico do Windows fica isolado | restrição |
+| O app roda no Windows e no macOS. O que é específico de cada sistema fica isolado num projeto `Platform` | restrição |
 | Um desenvolvedor, fluente em .NET | restrição |
 
 ### Premissas
@@ -182,9 +190,10 @@ Selos: **Aceita** (decidida), **Aceita · a confirmar** (decidida, depende de um
 flowchart LR
   U["[PESSOA]<br/>Usuário"]
   TT["[SISTEMA]<br/>Witnix"]
-  W["[EXTERNO]<br/>Windows<br/>WASAPI · registro do microfone<br/>Credential Manager"]
+  W["[EXTERNO]<br/>Windows ou macOS<br/>áudio · uso do microfone<br/>cofre de segredos"]
+  AI["[EXTERNO]<br/>Ferramentas de IA<br/>(Claude Code e outras)"]
   M["[EXTERNO]<br/>App de reunião<br/>(Teams, Zoom)"]
-  HF["[EXTERNO]<br/>Hugging Face<br/>e releases sherpa-onnx"]
+  HF["[EXTERNO]<br/>Hugging Face, releases,<br/>nuget.org e NVIDIA"]
   GH["[EXTERNO]<br/>GitHub Releases"]
   PY["[SISTEMA]<br/>TalkTrack Python"]
   FS[("Gravações e<br/>perfis de voz")]
@@ -195,22 +204,27 @@ flowchart LR
   TT -->|"5 · verifica e baixa atualização"| GH
   TT <-->|"6 · lê e grava no lugar"| FS
   PY <-->|"6 · (nunca ao mesmo tempo)"| FS
+  AI -->|"7 · lê, busca e acrescenta notas (MCP)"| TT
+  TT -->|"8 · roda um prompt (opcional)"| AI
   classDef novo stroke-dasharray:5 3,stroke-width:2px
   classDef existente fill:#eeeeee,stroke:#999999
   class TT novo
   class PY,FS existente
 ```
 
-1. O usuário opera o Witnix como opera o TalkTrack hoje.
-2. Captura e fim de reunião dependem de APIs do Windows. O token fica no Credential Manager.
+1. O usuário grava, revisa e nomeia falantes.
+2. Captura e detecção de reunião dependem de APIs do sistema. O token fica no Credential Manager ou no Keychain.
 3. O sinal de fim de reunião vem do app de reunião soltando o microfone, não do áudio.
 4. São baixados no primeiro uso:
    - o Whisper e o PLDA, do Hugging Face (o PLDA com o token);
    - a segmentação, do release do sherpa-onnx;
    - o embedder de voz, dos releases do Witnix;
-   - o MiniLM, para a busca semântica.
-5. A atualização vem dos releases do GitHub.
+   - o MiniLM, para a busca por significado;
+   - numa GPU NVIDIA, o runtime CUDA, do nuget.org e da NVIDIA (ADR-16).
+5. A atualização vem dos releases do GitHub. Na instalação pela Store, vem da Store. No macOS o app não se atualiza.
 6. Os dois apps usam as mesmas gravações e os mesmos perfis de voz, um de cada vez.
+7. A ferramenta de IA inicia o servidor MCP do Witnix (ADR-17).
+8. O Witnix executa a ferramenta pela linha de comando, só se o usuário ligar (ADR-20).
 
 O app novo não se comunica com o app Python: eles só compartilham arquivos.
 
@@ -218,34 +232,46 @@ O app novo não se comunica com o app Python: eles só compartilham arquivos.
 
 ```mermaid
 flowchart LR
+  AI["[EXTERNO]<br/>Ferramenta de IA"]
   subgraph TTN["Witnix (um pacote)"]
     APP["[CONTÊINER]<br/>Witnix.App<br/>Avalonia · bandeja"]
     HOST["[CONTÊINER]<br/>Witnix.Host<br/>captura · sessão · fila de jobs"]
     WK["[CONTÊINER]<br/>Witnix.Worker<br/>VAD · Whisper · diarização · busca"]
+    MCP["[CONTÊINER]<br/>Witnix.Mcp<br/>servidor MCP (stdio)"]
   end
-  REC[("Pasta de gravações<br/>áudio · metadata · transcript")]
+  REC[("Pasta de gravações<br/>áudio · metadata · transcript<br/>capturas · folders.json")]
   VP[("~/.talktrack<br/>voice_profiles.json")]
-  OWN[("~/.witnix<br/>settings · jobs · logs · cache")]
+  OWN[("~/.witnix<br/>settings · jobs · logs · modelos")]
   APP <-->|"1 · comandos, estado, níveis<br/>(named pipe do usuário)"| HOST
   HOST <-->|"2 · lotes ao vivo, jobs, resultados"| WK
-  HOST -->|"3 · grava áudio, metadata, transcript, falantes"| REC
+  HOST -->|"3 · grava áudio, metadata, transcript, notas, pastas"| REC
   WK -.->|"4 · lê áudio (inclusive crescendo)"| REC
   HOST <-->|"5 · lê e grava perfis (opt-in)"| VP
   APP -.->|"6 · lê para exibir"| REC
+  APP -->|"7 · grava capturas de tela"| REC
+  AI <-->|"8 · MCP por stdio"| MCP
+  MCP -.->|"9 · lê"| REC
+  MCP <-->|"10 · busca por significado,<br/>reunião ao vivo, notas"| HOST
+  HOST -->|"11 · prompt por stdin"| AI
   HOST --- OWN
   WK --- OWN
   classDef novo stroke-dasharray:5 3,stroke-width:2px
   classDef existente fill:#eeeeee,stroke:#999999
-  class APP,HOST,WK,OWN novo
-  class REC,VP existente
+  class APP,HOST,WK,MCP,OWN novo
+  class REC,VP,AI existente
 ```
 
-1. A UI manda comandos (gravar, parar, renomear falante, editar texto, buscar) e recebe estado, progresso e níveis de áudio. Fechar a janela deixa a UI na bandeja. Se a UI cair, o Host a relança.
+1. A UI manda comandos (gravar, parar, renomear falante, editar texto, buscar) e recebe estado, progresso e níveis de áudio. Fechar a janela deixa a UI na bandeja. Se a UI cair, o Host a relança. Se o Host cair, a UI avisa e reconecta.
 2. O Host envia ao Worker lotes ao vivo, jobs pós-Stop e pedidos de embedding de busca, e recebe os resultados.
-3. O Host é o único processo que escreve na pasta da gravação. Edições de texto feitas na UI também passam por ele.
+3. O Host é quem escreve na pasta da gravação. Edições feitas na UI passam por ele.
 4. O áudio não passa pelo pipe: o Worker lê os arquivos do disco.
 5. Os perfis de voz só são gravados com a opção ligada, e são relidos antes de cada escrita.
 6. A UI lê os arquivos da gravação para exibir.
+7. As capturas de tela são a exceção ao item 3 (ADR-04).
+8. A ferramenta de IA inicia o `Witnix.Mcp` e fala com ele por stdio.
+9. O MCP lê as gravações direto do disco.
+10. O que só o Host sabe ou pode escrever passa por ele, pelo mesmo pipe da UI.
+11. O Host executa a ferramenta de IA para os prompts (ADR-20).
 
 A peça que pode cair (Worker, com driver de GPU) está isolada da que não pode cair (Host, com a captura).
 
@@ -265,7 +291,7 @@ sequenceDiagram
     W->>D: Lê WAV crescendo
     W-->>H: Segmentos
   end
-  A->>H: Parar (ou fim de reunião confirmado)
+  A->>H: Parar (ou fim de reunião)
   H->>D: Fecha WAV, mixa combined_audio.wav, completa metadata.json
   H->>D: Registra o job em jobs.json
   H->>W: Job: cauda da transcrição + diarização
@@ -285,14 +311,14 @@ sequenceDiagram
   H-->>A: Job concluído
 ```
 
-- **2:** o `metadata.json` provisório (início, sem fim) marca a gravação em andamento. Na próxima subida, uma gravação sem fim é recuperada.
+- **2:** o `metadata.json` provisório (início, sem fim) marca a gravação em andamento. Na próxima subida do Host, uma gravação sem fim é recuperada.
 - **3–6:** a transcrição ao vivo deixa só a cauda para depois do Stop.
 - **8–10:** o job fica registrado em disco antes de rodar.
 - **13–14:** o texto aparece antes da diarização, como no Python.
 - **15–16:** segmentação e embeddings em paralelo tornam a diarização 1,7–2x mais rápida.
-- **19:** o Host aplica só os falantes sobre o `transcript.json` atual, então as edições feitas durante a diarização ficam.
+- **19:** o Host aplica só os falantes sobre o `transcript.json` atual, então as edições feitas durante a diarização ficam. Se os prompts estiverem ligados, é nesse momento que o Host pergunta ou executa (ADR-20).
 
-Depois do Stop sobram a cauda e a diarização, e as duas são mais curtas que no Python.
+Depois do Stop sobram a cauda e a diarização, e as duas são mais curtas que no Python. Com a transcrição ao vivo desligada, o job transcreve a gravação inteira.
 
 ### Falha do Worker no meio do job
 
@@ -304,7 +330,7 @@ sequenceDiagram
   participant W as Worker
   participant W2 as Worker (novo)
   H->>W: Job (gravação X)
-  W--xH: Pipe cai (crash) ou lote passa do timeout (trava)
+  W--xH: Worker se perde (crash) ou passa do timeout (trava)
   H->>W: Mata o processo, se ainda vivo
   H-->>A: "Reprocessando gravação X na CPU"
   H->>W2: Sobe o Worker e reenvia o job, forçando CPU
@@ -316,23 +342,30 @@ sequenceDiagram
   end
 ```
 
-Uma falha de GPU nunca chega à gravação. Uma GPU que trava sempre não derruba o job, porque a segunda tentativa é na CPU. No pior caso, o job falha com o áudio já no disco.
+Uma falha de GPU nunca chega à gravação. Uma GPU que trava sempre não derruba o job, porque a segunda tentativa é na CPU. No pior caso, o job falha com o áudio já no disco. Um erro de arquivo (pasta presa, disco cheio, gravação sem áudio) não é falha do Worker: o job falha na hora, com a mensagem do erro.
 
 ### Estrutura da solution
 
 ```
 Witnix/
   src/
-    Witnix.Core/              modelos e formatos de arquivo (gravação, transcript, perfis, .npy); sem dependência de plataforma
+    Witnix.Core/              modelos e formatos de arquivo (gravação, transcript, pastas, perfis, configurações, prompts); sem dependência de plataforma
     Witnix.Contracts/         interfaces e DTOs do IPC (StreamJsonRpc)
-    Witnix.Inference/         VAD, Whisper (OpenVINO GenAI), fbank, segmentação, embeddings, VBx/PLDA, MiniLM; vem da PoC
+    Witnix.Inference/         VAD, Whisper (OpenVINO GenAI, whisper.cpp), segmentação, embeddings, VBx/PLDA, MiniLM
     Witnix.Audio/             abstrações de captura, ChunkWriter, mixer, resampler, leitura de MP3
-    Witnix.Platform.Windows/  NAudio (mic, loopback, por processo), sinal de fim de reunião, Credential Manager, Menu Iniciar
-    Witnix.Host/              executável: sessão, fila de jobs, escritor das pastas, ciclo de vida
+    Witnix.Platform.Windows/  captura (NAudio), player, captura de tela, sinais de reunião, Credential Manager, iniciar com o Windows
+    Witnix.Platform.Mac/      os equivalentes no macOS, sobre uma biblioteca nativa em Objective-C: Core Audio, ScreenCaptureKit, Keychain, Lixeira
+    Witnix.Host/              executável: sessão, fila de jobs, escritor das pastas, prompts, ciclo de vida
     Witnix.Worker/            executável: inferência
+    Witnix.Mcp/               executável: servidor MCP para as ferramentas de IA
     Witnix.App/               executável: UI Avalonia e bandeja
   tests/
-    <um projeto por biblioteca>
+    Witnix.App.Tests/         UI, com Avalonia headless
+    Witnix.Audio.Tests/       captura, escrita e mixagem
+    Witnix.Core.Tests/        modelos e formatos
+    Witnix.Host.Tests/        sessão, jobs e Host com Worker
+    Witnix.Inference.Tests/   VAD, transcrição e diarização
+    Witnix.Mcp.Tests/         ferramentas MCP
     Witnix.Contract.Tests/    lê e grava amostras reais dos formatos do TalkTrack Python
 ```
 
@@ -340,19 +373,25 @@ Witnix/
 flowchart TB
   App[Witnix.App] --> Contracts
   App --> Core
+  App --> PL[Platform.Windows ou Platform.Mac]
   Host[Witnix.Host] --> Contracts
   Host --> Audio
-  Host --> PW[Platform.Windows]
+  Host --> PL
   Host --> Core
   Worker[Witnix.Worker] --> Contracts
   Worker --> Inference
-  Worker --> Core
-  PW --> Audio
+  Worker --> Audio
+  Mcp[Witnix.Mcp] --> Contracts
+  Mcp --> Core
+  Contracts --> Core
+  PL --> Audio
   Inference --> Core
   Audio --> Core
 ```
 
-O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Platform.Windows é a peça que outra plataforma substituiria.
+O diagrama mostra as referências de código. O App ainda referencia o Host e o Mcp, e o Host referencia o Worker, para os executáveis saírem juntos (`src/Witnix.App/Witnix.App.csproj`, `src/Witnix.Host/Witnix.Host.csproj`).
+
+O Core não referencia nada de plataforma. A plataforma é escolhida no build (`WitnixPlatform`, em `Directory.Build.props`). O Host usa o projeto `Platform` para capturar e detectar reuniões. O app o usa para o player, a captura de tela, o atalho global e o início com o sistema.
 
 ## 4. Decisões
 
@@ -363,7 +402,7 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
   - O `generate()` do OpenVINO só pode ser interrompido entre lotes de 60 s.
   - Uma trava ou queda do driver de GPU derruba o processo inteiro, inclusive a captura.
   - A inferência chega a 3,1 GB de pico.
-- **Decisão.** A UI (Witnix.App), a captura com a sessão (Witnix.Host) e a inferência (Witnix.Worker) são processos separados. O áudio passa pelo disco, e o IPC leva só comandos, estado, níveis e resultados.
+- **Decisão.** A UI (Witnix.App), a captura com a sessão (Witnix.Host) e a inferência (Witnix.Worker) são processos separados. O áudio passa pelo disco, e o IPC leva só comandos, estado, níveis e resultados. O servidor MCP é outro processo, fora desse trio (ADR-17).
 - **Descartadas.**
   - Processo único: uma queda nativa leva a gravação junto.
   - UI e captura juntas: uma queda da UI leva a gravação.
@@ -371,26 +410,30 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
 - **Consequências.**
   - A gravação sobrevive à queda da UI e da GPU.
   - Cancelar um job mata o Worker na hora, e o próximo job paga a recarga dos modelos: 4,4 s na CPU, e na GPU a recompilação usa o cache em disco.
-  - São três executáveis e dois canais de IPC.
+  - São três executáveis e dois canais de IPC, mais o executável do MCP.
 
 **ADR-02 · O Host é dono da gravação e da fila de jobs** [Aceita]
 
-- **Não é um Windows Service.** O Host roda como processo do usuário, porque um serviço roda na sessão 0, fora da sessão de áudio do usuário e sem o `HKCU` que dá o sinal de fim de reunião.
+- **Não é um serviço do sistema.** O Host roda como processo do usuário. No Windows, um serviço roda na sessão 0, fora da sessão de áudio do usuário e sem o `HKCU` que dá o sinal de fim de reunião.
 - **Ao parar uma gravação,** o Host registra o job em `~/.witnix/jobs.json` e manda o Worker processar.
-- **Ao subir,** o Host retoma os jobs registrados e recupera gravações cujo `metadata.json` não tem fim.
+- **Ao subir,** o Host retoma os jobs registrados. Ele lista as gravações cujo `metadata.json` não tem fim, passa a atender o pipe e só então as recupera, uma por vez. A recuperação junta as faixas dos dois microfones, e uma gravação que falha não impede as outras.
 
 **ADR-03 · O Host sobe com a UI, tem uma instância só e encerra com "Sair"** [Aceita]
 
-- **Instância.** A UI inicia o Host, e um mutex nomeado garante uma instância por usuário.
-- **Fechar e sair.** Fechar a janela deixa o app na bandeja. "Sair" pede para parar a gravação em curso e encerra os três processos.
-- **Se a UI cair,** o Host a relança.
+- **Instância.** A UI inicia o Host, e um mutex nomeado garante uma instância por usuário. O MCP também pode iniciá-lo (ADR-17).
+- **Fechar e sair.** Fechar a janela deixa o app na bandeja. "Sair" pede para parar a gravação em curso e encerra os processos. O Host encerra mesmo que o Stop falhe, e a próxima abertura termina a gravação.
+- **Se a UI cair,** o Host a relança, no máximo 3 vezes em 10 min. Ao conectar, o cliente diz se é o app ou uma ferramenta. Só a queda do app provoca o relançamento.
+- **Se o Host cair,** a UI limpa o estado de gravação, avisa, inicia o Host e reconecta. A gravação não recomeça sozinha.
 - **Atualização.** Uma atualização baixada pelo Velopack só é aplicada sem gravação e sem job em andamento.
-- **Residência.** O Worker fica residente enquanto o app está aberto, como os modelos no Python.
-- **Fora da v1:** iniciar com o Windows.
+- **Worker sob demanda.** O Host sobe o Worker quando precisa dele. Depois de 45 s sem uso, o Worker sai e libera a memória (`src/Witnix.Host/WorkerSupervisor.cs`).
+- **Iniciar com o Windows.** É uma opção da instalação pelo Velopack. O app abre na bandeja.
 
-**ADR-04 · O Host é o único que escreve na pasta da gravação** [Aceita]
+**ADR-04 · O Host é o único que escreve na pasta da gravação, com exceção das capturas de tela** [Aceita]
 
-- **Quem escreve.** O Worker devolve os resultados pelo IPC, e as edições da UI também passam pelo Host. O Host grava `metadata.json`, `transcript.json`, `speaker_names.json`, `notes.txt`, `speaker_embeddings.json`, `voice_matches.json` e `embeddings.dotnet.npz`, sempre de forma atômica.
+- **Quem escreve.** O Worker devolve os resultados pelo IPC. As edições da UI e as notas do MCP também passam pelo Host. O Host grava o áudio, `metadata.json`, `transcript.json`, `transcript.txt`, `speaker_names.json`, `notes.txt`, `speaker_embeddings.json`, `voice_matches.json` e `embeddings.dotnet.npz`. O JSON é gravado de forma atômica.
+- **Um escritor por vez.** `metadata.json`, a transcrição e os nomes dos falantes são lidos, alterados e gravados sob uma única trava (`src/Witnix.Host/RecordingStore.cs`). Os perfis de voz têm trava própria. Uma correção feita enquanto um job termina não se perde.
+- **Exceção: capturas de tela.** O app grava cada uma direto em `screenshots/`, como um PNG novo, com nome único, e nunca o reescreve (`src/Witnix.App/Screenshots.cs`).
+- **Excluir.** O Host manda a pasta, ou só o áudio, para a Lixeira. Quando a Lixeira não aceita, o app pede confirmação antes de apagar de vez (`src/Witnix.Host/RecycleBin.cs`).
 - **Ao fim da diarização,** o Host aplica só os falantes sobre o `transcript.json` atual, para preservar edições feitas no meio.
 - **Ao começar a gravar,** o Host grava um `metadata.json` provisório, sem fim. Isso identifica a gravação em andamento e permite recuperá-la depois de uma queda.
 - **Consequência.** Um Worker que morre não deixa arquivo pela metade, e cada job continua preso à gravação em que nasceu.
@@ -402,7 +445,7 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
   - A fila de jobs é do Host e roda um job por vez (transcrever, diarizar, gravar), como no Python.
   - A fila de lotes é do Worker, e nela os lotes ao vivo passam à frente dos lotes do job a cada fronteira de lote.
   - Um lote é um trecho de até 60 s de fala no Whisper, ou 32 janelas no embedding.
-  - Se o Worker morre, os lotes pendentes se perdem. O Host reenvia o job, e a transcrição ao vivo recomeça do último trecho já transcrito.
+  - Se o Worker se perde, os lotes pendentes se perdem. O Host reenvia o job, e a transcrição ao vivo pede outro Worker e segue do último trecho já transcrito. Após 3 falhas seguidas ela para, e o job aproveita o que foi concluído.
 - **Descartada.** Pipeline entre jobs (diarizar uma gravação enquanto transcreve outra): duas gravações seguidas na fila são raras, e ele complica a regra de um job por gravação.
 - **Consequência.** Um lote ao vivo espera, no máximo, um lote do job em curso.
 
@@ -412,24 +455,26 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
 - **Acesso.**
   - Os dois pipes usam `PipeOptions.CurrentUserOnly`.
   - O Worker só aceita o Host que o criou, por um segredo que o Host gera e passa ao subir o Worker.
-- **Versão.** Os três executáveis saem no mesmo pacote e trocam a versão ao conectar.
+- **Versão.** Os executáveis saem no mesmo pacote. Os clientes do Host (app e MCP) informam a versão do contrato ao conectar, e uma versão diferente é recusada.
 - **Multiplataforma.** No Linux e no macOS, o named pipe do .NET vira Unix socket.
-- **Descartada.** gRPC: um contrato entre linguagens não compra nada entre três processos .NET do mesmo pacote, e o servidor exige Kestrel.
+- **Descartada.** gRPC: um contrato entre linguagens não compra nada entre processos .NET do mesmo pacote, e o servidor exige Kestrel.
 
 **ADR-07 · A UI é Avalonia** [Aceita]
 
-- **Por quê.** A multiplataforma é objetivo posterior, e só uma UI que já nasce multiplataforma evita reescrever ~8 mil linhas de tela.
-- **O que fica isolado.** O código específico do Windows fica em Witnix.Platform.Windows, atrás de interfaces: captura, sinal de fim de reunião, Credential Manager e Menu Iniciar.
+- **Por quê.** A multiplataforma era objetivo posterior na decisão, e só uma UI que já nasce multiplataforma evita reescrever ~8 mil linhas de tela. O macOS veio depois (ADR-18).
+- **O que fica isolado.** O código específico de cada sistema fica em `Witnix.Platform.Windows` e `Witnix.Platform.Mac`: captura, player, captura de tela, sinais de reunião e cofre de segredos.
 - **Descartadas.**
   - WPF ou WinUI 3: só Windows, e a UI seria reescrita na multiplataforma.
   - WPF agora e Avalonia depois: paga a UI duas vezes.
 
 **ADR-08 · A inferência usa OpenVINO na GPU Intel, com a CPU como fallback no mesmo motor** [Aceita]
 
+Vale para o Windows. O macOS está no ADR-18.
+
 | Etapa | Primário | Fallback |
 |---|---|---|
 | VAD Silero | ONNX Runtime CPU | — |
-| Whisper large-v3-turbo int8 | OpenVINO GenAI GPU | OpenVINO GenAI CPU |
+| Whisper int8 (large-v3-turbo por padrão) | OpenVINO GenAI GPU | OpenVINO GenAI CPU |
 | Segmentação 3.0 | ONNX Runtime CPU | — |
 | Embeddings WeSpeaker | OpenVINO C API GPU | OpenVINO C API CPU |
 
@@ -437,15 +482,15 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
 - **Quando cai para a CPU.** Uma falha da GPU ao carregar ou no meio do job faz o Worker usar a CPU.
 - **Velocidade na CPU.** A medição foi numa reunião de 15 min: o fallback leva 265 s, contra 700 s do faster-whisper usado hoje pelo Python. O texto fica mais próximo do texto da GPU.
 - **Mesmo motor, diferente do Python.** O Python troca de motor porque a falha comum lá é pacote ausente ou driver. No .NET, o OpenVINO vai dentro do instalador, e o plugin de CPU não usa o driver da GPU.
-- **Plano B.** Se o OpenVINO não carregar em alguma máquina, o Whisper.net (whisper.cpp) em CPU.
-- **Transcrição ao vivo.** Funciona na GPU e na CPU. Na CPU vem desligada por padrão, porque disputa CPU com a captura.
+- **Modelo.** O usuário escolhe o modelo Whisper nas configurações (`src/Witnix.Core/Settings/WhisperModels.cs`).
+- **Transcrição ao vivo.** Funciona na GPU e na CPU. O usuário a liga a cada reunião.
 - **NVIDIA.** Ver ADR-16. O "GPU" do OpenVINO é sempre uma GPU Intel: o plugin de GPU também lista GPUs de outros fabricantes via OpenCL (uma NVIDIA aparece como `GPU.1`), e o app não roda OpenVINO nelas.
 
 **ADR-09 · Os modelos de diarização vêm de fontes públicas, baixados no primeiro uso** [Aceita · a confirmar]
 
 - **No instalador:** só o VAD Silero (MIT, 2 MB).
 - **Baixados no primeiro uso, com retomada e verificação de hash:**
-  - Whisper large-v3-turbo int8, do Hugging Face (público, ~800 MB);
+  - o modelo Whisper escolhido, do Hugging Face, em revisão fixa (o padrão é o large-v3-turbo int8, ~800 MB);
   - segmentação 3.0 em ONNX, do release do projeto sherpa-onnx (MIT, CNRS);
   - embedder de voz montado do WeSpeaker `voxceleb_resnet34_LM` público (CC-BY-4.0). Um script do build gera o modelo, que é publicado nos releases do Witnix com atribuição;
   - PLDA do community-1, do Hugging Face com o token do usuário, transformado em .NET;
@@ -467,33 +512,34 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
   - O formato é uma contribuição por gravação e falante.
   - O `model` é `pyannote/speaker-diarization-community-1`.
 - **Busca semântica.** O cache fica em `embeddings.dotnet.npz`, separado do `embeddings.npz` do Python. Assim os dois apps não invalidam o cache um do outro, e não é preciso provar equivalência numérica com o sentence-transformers.
-- **Os dois apps não rodam ao mesmo tempo.** O README do projeto diz isso, porque o app Python tomaria uma gravação .NET em andamento por órfã.
+- **Os dois apps não rodam ao mesmo tempo.** O app Python tomaria uma gravação .NET em andamento por órfã.
 - **Consequência.** Os formatos do Python passam a ser contrato, cobertos por testes com amostras reais.
 
 **ADR-11 · A configuração é importada uma vez para um arquivo próprio** [Aceita]
 
-- **Importação.** Na primeira execução, o app lê `~/.talktrack/settings.json` e grava `~/.witnix/settings.json`, apontando para a mesma pasta de gravações.
+- **Importação.** Na primeira execução, o app lê `~/.talktrack/settings.json` e grava `~/.witnix/settings.json`, apontando para a mesma pasta de gravações. Sem o arquivo do Python, a pasta padrão é `~/Witnix/recordings`.
 - **Ficam para trás:**
-  - as chaves de IA, porque a IA está fora da v1;
-  - os valores sem equivalente no .NET, como `device: "cuda"` e os nomes de modelo do faster-whisper.
+  - as chaves de IA, porque o Witnix não chama APIs de IA (ADR-20);
+  - os valores sem equivalente no .NET, como a opção de transcrição ao vivo.
 - **Consequência.** Os dois apps nunca escrevem o mesmo arquivo de configuração. Isso importa porque o Python regrava o arquivo inteiro a cada mudança.
 
-**ADR-12 · O token fica no Credential Manager** [Aceita]
+**ADR-12 · O token fica no cofre de segredos do sistema** [Aceita]
 
-- **Como.** Uma interface `ISecretStore` guarda o token do Hugging Face no Windows Credential Manager.
+- **Como.** A interface `ISecretStore` guarda o token do Hugging Face no Windows Credential Manager ou no Keychain do macOS.
 - **Origem.** O token é importado do `settings.json` na primeira execução.
 - **Regra.** O app .NET nunca grava segredo em texto puro.
-- **Outras plataformas.** No Linux e no macOS, libsecret e Keychain entram atrás da mesma interface.
 
-**ADR-13 · Distribuição por Velopack, self-contained, com atualização pelo GitHub Releases** [Aceita]
+**ADR-13 · No Windows, distribuição por Velopack, self-contained, com atualização pelo GitHub Releases** [Aceita]
 
 - **O que é o Velopack.** Gera um `Setup.exe` que instala por usuário em `%LocalAppData%`, sem admin, e aplica atualizações delta a partir dos releases do GitHub.
-- **O que vai no pacote.** O .NET embutido, mais as DLLs do OpenVINO.
+- **O que vai no pacote.** O .NET embutido, mais as DLLs do OpenVINO. A UI e o MCP são publicados com NativeAOT (`build/pack.ps1`).
+- **Store.** Os mesmos arquivos também viram um pacote MSIX para a Microsoft Store, que o assina e atualiza (`build/pack-msix.ps1`).
+- **winget.** O release também é publicado no winget (`.github/workflows/release.yml`).
 - **Descartadas.**
-  - MSIX: exige certificado ou Store, e virtualiza parte do registro e do sistema de arquivos. É risco para o Host, que lê `HKCU` e escreve em `~/.talktrack`.
+  - MSIX como único instalador: exige certificado ou Store, e virtualiza parte do registro e do sistema de arquivos.
   - Zip: sem atualização.
 - **Consequências.**
-  - Sem assinatura de código, o SmartScreen avisa no primeiro download.
+  - Sem assinatura de código, o SmartScreen avisa no primeiro download do `Setup.exe`.
   - Voltar de versão é instalar o release anterior.
 
 **ADR-14 · Repositório novo, que credita o TalkTrack original** [Aceita]
@@ -538,35 +584,74 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
   - CUDA dentro do instalador: +600 MB para todos.
   - Exigir o CUDA Toolkit instalado: ~3 GB e um passo manual.
 
+**ADR-17 · As ferramentas de IA acessam as gravações por um servidor MCP próprio** [Aceita]
+
+- **Decisão.** O `Witnix.Mcp` é um executável separado, que a ferramenta de IA inicia e com quem fala por stdio. O app o registra nas ferramentas em Configurações > Integrações (MCP).
+- **Leitura.** Ele lê as pastas de gravação direto do disco: lista, lê transcrições e notas, e busca por texto. Cada gravação aparece com a sua pasta virtual.
+- **Pelo Host.** A busca por significado, a reunião em andamento e o `add_notes` passam pelo Host, porque só ele sabe o que está sendo gravado e só ele escreve (ADR-04). Se o Host não está rodando, a busca e as notas o iniciam. No macOS, o MCP abre o app, para o Host não herdar as permissões da ferramenta de IA.
+- **Limites.** Só duas ações mudam algo: `add_notes`, que acrescenta sem alterar o que existe, e ligar a transcrição ao vivo. Transcrições e áudio nunca mudam.
+- **Fontes:** `src/Witnix.Mcp/`, `src/Witnix.Core/Integrations/McpClients.cs`.
+
+**ADR-18 · O macOS usa o mesmo código, com um projeto de plataforma próprio** [Aceita]
+
+- **Decisão.** O alvo é Apple silicon com macOS 14.4 ou mais novo. A UI, o Host, o Worker e o MCP são os mesmos. O `Witnix.Platform.Mac` tem os mesmos tipos do projeto Windows, e o build escolhe um deles.
+- **Por que 14.4.** O som do sistema é capturado por process taps do Core Audio.
+- **Inferência.** O Whisper roda no whisper.cpp, na GPU com Metal ou na CPU. O embedder roda no ONNX Runtime, com CoreML ou na CPU.
+- **Sistema.** O token vai para o Keychain e a exclusão, para a Lixeira.
+- **Distribuição.** `build/pack-mac.sh` gera o `Witnix.app` e um `.dmg`. Assinar e notarizar dependem de um certificado Developer ID. O app não se atualiza sozinho.
+- **Fontes:** `src/Witnix.Platform.Mac/`, `src/Witnix.Inference/Apple/`, `Directory.Build.props`.
+
+**ADR-19 · As pastas são virtuais** [Aceita]
+
+- **Decisão.** A chave `folder` do `metadata.json` diz onde cada gravação mora. O `folders.json`, na raiz das gravações, só registra as pastas que existem, inclusive as vazias. Nada muda de lugar no disco. São no máximo 3 níveis.
+- **Renomear e mover.** Não são atômicos. O caminho novo entra no `folders.json` antes, e o antigo sai só se todas as gravações mudaram. Repetir a operação completa o que faltou.
+- **Excluir uma pasta** não exclui gravação: o conteúdo sobe um nível.
+- **Descartada.** Um mapa central no `folders.json`: um arquivo corrompido ou em conflito de sincronização perderia a organização inteira, e a gravação copiada para outro lugar perderia a pasta.
+- **Consequência.** O formato fica em disco, ao lado dos arquivos que o TalkTrack também lê.
+- **Fontes:** `src/Witnix.Core/Recordings/FolderPath.cs`, `src/Witnix.Host/HostCore.Folders.cs`, `docs/specs/redesign/tecnico.md` (D1).
+
+**ADR-20 · Os prompts rodam numa ferramenta de IA do usuário, sem ferramentas** [Aceita]
+
+- **Decisão.** O usuário guarda prompts. Quando a transcrição e os falantes ficam prontos, o Host executa um deles, pergunta ou não faz nada. O padrão é não fazer nada. O usuário também pode rodar um prompt numa reunião antiga.
+- **Como.** O Host executa a linha de comando da ferramenta, manda transcrição e notas por stdin e acrescenta a saída às notas. Há uma execução por vez, cancelável, com limite de 10 min, fora da fila de transcrição.
+- **Segurança.** A ferramenta roda sem ferramentas e sem servidores MCP. A transcrição contém falas de terceiros e não pode virar comando.
+- **Ferramentas.** Só o Claude Code. A documentação do Codex CLI e do Gemini CLI não garante a execução sem ferramentas.
+- **Privacidade.** Com a opção ligada, o texto vai para o serviço da ferramenta. O áudio não é enviado.
+- **Fontes:** `src/Witnix.Host/HostCore.Prompts.cs`, `src/Witnix.Core/Ai/`, `docs/specs/21-prompt-pos-reuniao.md`.
+
 ## 5. Impacto
 
 | Repositório | O que muda | Quem implementa | Tamanho | Migração |
 |---|---|---|---|---|
-| Witnix (novo) | Todo o app: a solution acima, CI e instalador | autor | G (UI ~45%, Host e captura ~25%, Worker ~15% vindo da PoC, Core e formatos ~15%) | importa a configuração e o token na primeira execução |
+| Witnix (novo) | Todo o app: a solution acima, CI e instaladores | autor | G (estimativa inicial: UI ~45%, Host e captura ~25%, Worker ~15% vindo da PoC, Core e formatos ~15%) | importa a configuração e o token na primeira execução |
 | talktrack-dotnet-poc | O código de inferência migra para Witnix.Inference. A exportação do embedder gated não vai junto | autor | P | — |
 | TalkTrack (Python) | Nada muda. Continua lendo e gravando os mesmos arquivos | — | — | — |
 
 ## 6. Operação e falhas
 
 - **Logs.**
-  - Um arquivo rotativo por processo em `~/.witnix/logs`, mantido por 14 dias.
-  - Cada job registra o tempo de cada etapa (VAD, transcrição, segmentação, embeddings, VBx) e o dispositivo usado.
+  - O app e o Host gravam um arquivo por dia em `~/.witnix/logs`. O Host apaga os que têm mais de 14 dias.
+  - O Host registra o início, o fim e a falha de cada job.
   - Os logs não levam texto de reunião nem nomes de falantes.
-  - O menu Ajuda tem "Abrir pasta de logs", para o usuário anexar a um bug.
 - **O Worker cai ou trava.**
-  - O Host percebe o pipe caído, ou um lote que passa do timeout (3x a duração de áudio do lote, no mínimo 60 s).
+  - O Host percebe que perdeu o Worker, ou que um pedido passou do timeout.
   - Ele mata o processo, sobe outro e reenvia o job uma vez, forçando a CPU.
   - Se falhar de novo, o job é marcado como falho, o áudio fica preservado e o usuário pode reprocessar.
-- **A transcrição ao vivo falha:** a gravação é transcrita inteira no job normal.
-- **A GPU falha:** o Worker usa o fallback de CPU do mesmo motor (ADR-08) e registra a troca.
+  - Erro de arquivo não gera nova tentativa: o job falha na hora.
+- **A transcrição ao vivo perde o Worker:** ela pede outro e segue do último trecho transcrito (ADR-05). Se parar após 3 falhas seguidas, o job transcreve só o que faltou.
+- **A GPU falha:** o Worker usa a CPU (ADR-08, ADR-16) e registra a troca.
+- **O disco recusa o áudio:** a escrita é repetida a cada 2 s, com até 5 min de áudio guardados em memória por faixa, e a tela avisa. Passado o limite, a faixa para onde estava. As outras continuam.
+- **O som do sistema para (Windows):** o Host reabre a captura, como faz com o microfone, e avisa enquanto ela não volta.
+- **O computador suspende:** o tempo suspenso é tratado como pausa. Não entra no áudio nem na duração.
 - **A UI cai:** o Host continua gravando e relança a UI.
 - **O Host cai.**
+  - A UI percebe, avisa e reconecta (ADR-03).
   - Os WAV ficam no disco até o último flush (5 s).
   - Na próxima subida, a gravação com `metadata.json` sem fim é recuperada, e os jobs de `jobs.json` são retomados.
 - **Cancelar um job:** mata o Worker na hora (ADR-01).
 - **Download de modelo.** O download retoma de onde parou e confere o hash. Com o Hugging Face fora do ar, uma mensagem clara aparece e a gravação continua possível. Sem diarização completa, a simples assume.
-- **Versões.** Os três executáveis saem no mesmo pacote e trocam a versão ao conectar. Atualizações só se aplicam sem gravação e sem job (ADR-03).
-- **Rollback.** Basta instalar o release anterior. Os dados não mudam de formato, e o app Python continua funcionando a qualquer momento.
+- **Versões.** Os executáveis saem no mesmo pacote, e o Host recusa um cliente com outra versão do contrato. Atualizações só se aplicam sem gravação e sem job (ADR-03).
+- **Rollback.** Basta instalar o release anterior. O app Python continua funcionando a qualquer momento, sem enxergar as pastas.
 
 ## 7. Riscos e pendências
 
@@ -574,21 +659,23 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
 
 | Risco | Probabilidade · impacto | Mitigação | Dono |
 |---|---|---|---|
-| A captura por processo repete os bugs de bring-up do Python | baixa · alto | NAudio já implementa; invariantes do Python como testes; loopback do dispositivo primeiro (onda 1) | autor |
+| A captura por processo repete os bugs de bring-up do Python | baixa · alto | NAudio já implementa; invariantes do Python como testes | autor |
 | Uma mudança de formato no TalkTrack Python quebra a leitura no lugar | média · médio | testes de contrato com amostras reais; campos desconhecidos preservados | autor |
 | O usuário abre os dois apps ao mesmo tempo e o Python toma uma gravação .NET em andamento por órfã, ou perde uma atualização de perfil de voz | baixa · médio | README do projeto orienta; `metadata.json` provisório evita a recuperação falsa (o Python só recupera pastas sem `metadata.json`) | autor |
 | Antivírus corporativo barra executável novo sem assinatura (o Bitdefender Endpoint Security negou a execução do App e do Host publicados, com o AppLocker liberando) | alta em máquina corporativa · alto | assinatura de código; até lá, exclusão pedida ao TI | autor |
-| O IPC traz novos modos de falha (pipe caído, versões diferentes) | média · baixo | mesmo pacote para os três executáveis; troca de versão; Host reinicia o Worker | autor |
+| O IPC traz novos modos de falha (pipe caído, versões diferentes) | média · baixo | mesmo pacote para os executáveis; troca de versão; o Host reinicia o Worker e a UI reconecta ao Host | autor |
 
 **Pendências**
 
 | O que falta | O que bloqueia | Quem resolve | Quando |
 |---|---|---|---|
-| Conferir as licenças da segmentação (sherpa-onnx, CNRS) e do PLDA do community-1 | confirmação da ADR-09; release público | autor | antes da onda 3 |
-| Avisar o mantenedor do TalkTrack e confirmar o nome Witnix | nome na ADR-14; release público | autor | antes da onda 3 |
-| Decidir a assinatura de código (Azure Trusted Signing ou aceitar o aviso do SmartScreen). Em máquina corporativa, sem assinatura o antivírus pode barrar o app | instalação do release público, sobretudo em empresas | autor | onda 3 |
+| Conferir as licenças da segmentação (sherpa-onnx, CNRS) e do PLDA do community-1 | confirmação da ADR-09 | autor | sem data |
+| Avisar o mantenedor do TalkTrack e confirmar o nome Witnix | nome na ADR-14 | autor | sem data |
+| Assinar o código. O workflow de release já prevê o SignPath, desligado até haver certificado. Em máquina corporativa, sem assinatura o antivírus pode barrar o app | instalação sem aviso, sobretudo em empresas | autor | sem data |
 
 ## 8. Entrega
+
+As ondas abaixo foram o plano até a v1. Os itens seguintes estão em `docs/specs/plan.md`.
 
 | Onda | Entrega | Destrava |
 |---|---|---|
@@ -596,12 +683,12 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
 | 1 · O básico | **Host:** microfone, loopback do dispositivo, ChunkWriter, mix, `metadata.json` provisório, fila de jobs persistida, ciclo de vida. **Worker:** VAD, transcrição, diarização completa e simples, perfis. **UI:** gravar, parar, lista, transcrição com tocar trecho e edição, nomear falantes, configurações, setup do token. Mais a leitura de MP3 | uso diário no lugar do Python |
 | 2 · Paridade de uso | Transcrição ao vivo, fim de reunião, bandeja, medidores e waveform, segundo microfone, mute e ganho, aviso de captura silenciosa, captura por app | v1 completa no gravar e transcrever |
 | 3 · v1 | Busca semântica, localizar e substituir, desfazer, notas, exportar TXT, renomear e excluir em lote, gerenciar perfis, status do sistema, THIRD-PARTY-NOTICES, empacotamento final | release público |
-| Depois | IA (resumo, itens de ação, chat), gravação automática, parada por silêncio, escolha de modelo, exportar SRT e JSON, gerar MP3, NVIDIA, Linux e macOS, pipeline entre jobs | — |
+| Depois | Entregue: MCP, prompts com ferramenta de IA, gravação automática, escolha de modelo, NVIDIA, macOS e pastas. Fora: chat com IA, parada por silêncio, exportar SRT e JSON, gerar MP3, Linux e pipeline entre jobs | — |
 
 - **Ordem da captura por app.** Fica na onda 2: é a parte mais frágil, e as reuniões do Teams dependem do loopback do dispositivo, que entra na onda 1.
 - **Pré-requisitos.**
   - Token do Hugging Face com os termos do community-1 aceitos, para a diarização completa.
-  - GPU Intel com driver atual, para a aceleração.
+  - Uma GPU é opcional: Intel, NVIDIA ou Apple aceleram a transcrição.
 - **Convivência.** Os dois apps ficam instalados durante toda a transição, um aberto por vez. Voltar ao Python não exige migração.
 
 ## 9. Vocabulário
@@ -612,6 +699,8 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
 - **Fala assentada:** trecho de fala que terminou há pelo menos 3 s, e que por isso não muda mais.
 - **Cauda:** o trecho final da gravação que a transcrição ao vivo ainda não processou no Stop.
 - **Lote:** a unidade de trabalho da GPU: até 60 s de fala no Whisper, ou 32 janelas de 10 s no embedding. A fronteira de lote é o único ponto em que outro trabalho pode entrar na GPU.
+- **MCP:** Model Context Protocol, o protocolo pelo qual uma ferramenta de IA usa as funções de um programa.
+- **Pasta virtual:** uma pasta que existe só no Witnix. O arquivo não muda de lugar no disco.
 - **fbank:** as características de áudio (bancos de filtros na escala mel) que entram na rede de voz.
 - **VBx e PLDA:** o método de agrupamento de falantes do pyannote community-1. O PLDA é a transformação estatística aplicada aos embeddings antes do agrupamento.
 - **Embedding de voz:** vetor de 256 números que representa a voz de um falante. O perfil de voz é a média dos embeddings das gravações em que o usuário nomeou a pessoa.
