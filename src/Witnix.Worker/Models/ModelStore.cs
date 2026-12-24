@@ -21,6 +21,11 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     const string SegmentationRevision = "9403a6902bb58e3d5ae8c7e77c3422de279db2e0";
     const string SegmentationSha256 = "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079";
     const string CommunityRepo = "pyannote/speaker-diarization-community-1";
+    const string PldaRevision = "3533c8cf8e369892e6b79ff1bf80f7b0286a54ee";
+    const string PldaTransformFile = "plda/xvec_transform.npz";
+    const string PldaTransformSha256 = "325f1ce8e48f7e55e9c8aa47e05d2766b7c48c4b25b8de8dd751e7a4cc5fbe8f";
+    const string PldaModelFile = "plda/plda.npz";
+    const string PldaModelSha256 = "9b77bcd840692710dd3496f62ecfeed8d8e5f002fd991b785079b244eab7d255";
     // built from the public WeSpeaker model by tools/build_public_embedder.py, published with the releases
     const string EmbedderUrl = "https://github.com/raphaelm22/Witnix/releases/download/models-1/wespeaker-chunk-embedder.onnx";
     const string EmbedderSha256 = "8fbe530bc5ebbaef391a93b90d2f152a8a64293e50f2347052e2ff26444ca9f3";
@@ -28,7 +33,6 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     const string MiniLmRevision = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41";
     const string MiniLmModelSha256 = "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452";
     const string MiniLmVocabSha256 = "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3";
-    static readonly string[] PldaFiles = ["plda/xvec_transform.npz", "plda/plda.npz"];
     // the Whisper models (WhisperModels) converted for whisper.cpp, all from this revision
     const string GgmlRepo = "ggerganov/whisper.cpp";
     const string GgmlRevision = "5359861c739e955e79d9a303bcbc70fb988958b1";
@@ -63,19 +67,27 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     public string? WhisperDir(WhisperModel m) =>
         new[] { Snapshot(m.OpenVinoRepo, m.OpenVinoRevision), OwnWhisperDir(m) }.FirstOrDefault(IsWhisperDir);
 
+    /// The speaker clustering's two files, when a folder holds both as pinned: the HF cache the
+    /// Python app downloaded them to (any snapshot), or ours. Anything else is downloaded again.
     public (string Transform, string Plda)? PldaPaths
     {
         get
         {
-            foreach (var root in new[] { AnySnapshot(CommunityRepo), OwnPldaDir })
+            foreach (var root in Snapshots(CommunityRepo).Append(OwnPldaDir))
             {
-                if (root is null) continue;
-                var t = Path.Combine(root, "plda", "xvec_transform.npz");
-                var p = Path.Combine(root, "plda", "plda.npz");
-                if (File.Exists(t) && File.Exists(p)) return (t, p);
+                var t = Path.Combine(root, PldaTransformFile);
+                var p = Path.Combine(root, PldaModelFile);
+                if (Matches(t, PldaTransformSha256) && Matches(p, PldaModelSha256)) return (t, p);
             }
             return null;
         }
+    }
+
+    static bool Matches(string path, string sha256)
+    {
+        if (!File.Exists(path)) return false;
+        using var file = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(file)) == sha256;
     }
 
     /// What transcribing on `device` with `whisperModel` (a WhisperModels id) needs, then the
@@ -114,11 +126,20 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
             await DownloadAsync(HfUrl(SegmentationRepo, SegmentationRevision, "model.onnx"), SegmentationPath, SegmentationSha256, null, "segmentation", progress, ct);
         if (!File.Exists(EmbedderPath))
             await DownloadAsync(EmbedderUrl, EmbedderPath, EmbedderSha256, null, "embedder", progress, ct);
-        if (PldaPaths is null)
+        await EnsurePldaAsync(token, progress, ct);
+    }
+
+    /// The only gated files: downloaded with the user's token.
+    internal async Task EnsurePldaAsync(string? token, Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        if (PldaPaths is not null) return;
+        if (string.IsNullOrWhiteSpace(token))
+            throw new InvalidOperationException("Speaker diarization needs a Hugging Face token with the pyannote/speaker-diarization-community-1 terms accepted.");
+        foreach (var (file, sha256) in new[] { (PldaTransformFile, PldaTransformSha256), (PldaModelFile, PldaModelSha256) })
         {
-            if (string.IsNullOrWhiteSpace(token))
-                throw new InvalidOperationException("Speaker diarization needs a Hugging Face token with the pyannote/speaker-diarization-community-1 terms accepted.");
-            await DownloadRepoAsync(CommunityRepo, "main", OwnPldaDir, PldaFiles, token, progress, ct);
+            var target = Path.Combine(OwnPldaDir, file);
+            if (!Matches(target, sha256))
+                await DownloadAsync(HfUrl(CommunityRepo, PldaRevision, file), target, sha256, token, CommunityRepo + "/" + file, progress, ct);
         }
     }
 
@@ -128,7 +149,7 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     {
         if (device != "NVIDIA" && !OperatingSystem.IsMacOS())
         {
-            if (WhisperDir(m) is null) await DownloadRepoAsync(m.OpenVinoRepo, m.OpenVinoRevision, OwnWhisperDir(m), null, null, progress, ct);
+            if (WhisperDir(m) is null) await DownloadRepoAsync(m.OpenVinoRepo, m.OpenVinoRevision, OwnWhisperDir(m), progress, ct);
             return;
         }
         if (!File.Exists(GgmlPath(m)))
@@ -169,21 +190,17 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
         }
     }
 
-    /// Downloads a repo's files (or just `only`) at a revision, verifying LFS files by SHA-256
-    /// and the others by size, then marks the folder complete.
-    async Task DownloadRepoAsync(string repo, string revision, string dest, string[]? only, string? token,
-        Action<WorkerProgress> progress, CancellationToken ct)
+    /// Downloads a public repo's files at a pinned revision, verifying LFS files by the SHA-256
+    /// Hugging Face lists for that revision and the others by their size, then marks the folder
+    /// complete.
+    async Task DownloadRepoAsync(string repo, string revision, string dest, Action<WorkerProgress> progress, CancellationToken ct)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Get, $"https://huggingface.co/api/models/{repo}/tree/{revision}?recursive=1");
-        if (token is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        using var res = await http.SendAsync(req, ct);
-        if (res.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new UnauthorizedAccessException($"Hugging Face refused access to {repo}: check the token and accept the model's terms.");
-        res.EnsureSuccessStatusCode();
+        using var res = await http.GetAsync($"https://huggingface.co/api/models/{repo}/tree/{revision}?recursive=1", ct);
+        if (!res.IsSuccessStatusCode)
+            throw new HttpRequestException($"{repo} at {revision}: the file list could not be downloaded (HTTP {(int)res.StatusCode}).", null, res.StatusCode);
         var entries = JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))!.AsArray()
             .Select(e => e!.AsObject())
             .Where(e => e["type"]?.GetValue<string>() == "file")
-            .Where(e => only is null || only.Contains(e["path"]!.GetValue<string>()))
             .ToList();
         foreach (var e in entries)
         {
@@ -192,14 +209,15 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
             var size = e["size"]?.GetValue<long>();
             var target = Path.Combine(dest, path.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(target) && new FileInfo(target).Length == size) continue;
-            await DownloadAsync(HfUrl(repo, revision, path), target, sha, token, repo + "/" + path, progress, ct);
+            await DownloadAsync(HfUrl(repo, revision, path), target, sha, null, repo + "/" + path, progress, ct, size);
         }
         await File.WriteAllTextAsync(Path.Combine(dest, ".complete"), revision, ct);
     }
 
-    /// Resumable download into "<target>.part", renamed only once the hash (or size) checks out.
+    /// Resumable download into "<target>.part", renamed only once the hash (or, without one,
+    /// the size) checks out.
     async Task DownloadAsync(string url, string target, string? sha256, string? token, string label,
-        Action<WorkerProgress> progress, CancellationToken ct)
+        Action<WorkerProgress> progress, CancellationToken ct, long? size = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var part = target + ".part";
@@ -213,7 +231,8 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
         if (res.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable) have = 0; // already whole, verify below
         else
         {
-            res.EnsureSuccessStatusCode();
+            if (!res.IsSuccessStatusCode)
+                throw new HttpRequestException($"{label}: the download failed (HTTP {(int)res.StatusCode}).", null, res.StatusCode);
             if (res.StatusCode != HttpStatusCode.PartialContent) have = 0; // server ignored the range: start over
             var total = have + (res.Content.Headers.ContentLength ?? 0);
             await using var src = await res.Content.ReadAsStreamAsync(ct);
@@ -234,13 +253,19 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
         }
         if (sha256 is not null)
         {
-            await using var fs = File.OpenRead(part);
-            var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(fs, ct));
+            // closed before the delete: Windows refuses to delete an open file
+            string hash;
+            await using (var fs = File.OpenRead(part)) hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(fs, ct));
             if (hash != sha256)
             {
                 File.Delete(part);
                 throw new InvalidDataException($"{label}: SHA-256 mismatch, the download was discarded.");
             }
+        }
+        else if (size is { } expected && new FileInfo(part).Length != expected)
+        {
+            File.Delete(part);
+            throw new InvalidDataException($"{label}: size mismatch, the download was discarded.");
         }
         File.Move(part, target, overwrite: true);
     }
@@ -253,10 +278,10 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
         return Directory.Exists(dir) ? dir : null;
     }
 
-    string? AnySnapshot(string repo)
+    string[] Snapshots(string repo)
     {
         var dir = Path.Combine(huggingFaceCache, "models--" + repo.Replace("/", "--"), "snapshots");
-        return Directory.Exists(dir) ? Directory.GetDirectories(dir).FirstOrDefault() : null;
+        return Directory.Exists(dir) ? Directory.GetDirectories(dir) : [];
     }
 
     static bool IsWhisperDir(string? d) => d is not null
