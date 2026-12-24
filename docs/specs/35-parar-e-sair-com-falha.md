@@ -1,6 +1,6 @@
 ---
 title: Parar ou sair com o arquivo preso não deixa a gravação perdida nem o Host para trás
-status: ready
+status: review
 plan: docs/specs/plan.md#35
 baseline: 0d96ceb
 ---
@@ -53,3 +53,14 @@ aberta no disco e `LastError` ficou vazio. O app ignora esse erro (`MainWindow.a
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Cobertura das linhas alteradas em Core/Host ≥80%.
+
+## Implementation notes
+- A tentativa roda de novo o `RecordingSession.StopAsync` da própria sessão (idempotente), não a rotina de disco do item 28: assim
+  valem a hora real do Stop, as pausas, o nome da reunião e o corte do fim. Por isso a gravação **não** é marcada `recovered`
+  (nada foi estimado). A rotina de disco continua para a abertura do Host e para a parte descartada que ficou listada.
+- Depois que o app sai (ou após a última tentativa), a próxima abertura termina pela rotina do item 28: `recovered`, sem as pausas
+  nem o nome. O corte do fim já está nas faixas.
+- A tentativa nunca recria o `metadata.json`: gravação excluída encerra as tentativas.
+- Descartar com falha na mixagem descarta mesmo assim.
+- Parada automática que falha (fim ou troca de reunião) aparece em `LastError`; a tentativa bem-sucedida o limpa.
+- O encerramento não espera os intervalos entre tentativas; uma tentativa já em andamento termina antes.

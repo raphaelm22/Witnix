@@ -271,54 +271,84 @@ sealed partial class HostCore
             lock (live) live.TryGetValue(current.Folder.Directory, out liveRun);
             liveRun?.Stop();
             var kept = false;
+            double? keep = null;
             try
             {
-                var keep = cutAfterMeeting && !discard ? meetingGoneAt : null;
+                keep = cutAfterMeeting && !discard ? meetingGoneAt : null;
                 if (keep is { } seconds) liveRun?.CutAt(seconds);
                 kept = await current.StopAsync(discard ? int.MaxValue : Settings.General.MinRecordingLength, keep);
             }
-            catch (Exception e) when (current.IsContinuation && e is IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                // the new part's audio is safe in its folder, and RecoverAsync joins it at the next start
-                HostLog.Write($"the new part could not be joined to {current.Folder.Name}: {e.Message}");
-                NotifyRecordingChanged(current.Folder.Directory);
-                _ = RetryPendingPartAsync(current.Folder.Directory);
-                throw new IOException("The new part could not be added to the recording because its audio file is in use. The part is kept and is added shortly, or at the latest the next time Witnix starts.", e);
+                HostLog.Write($"stop failed, {current.Folder.Name} {(discard ? "is discarded all the same" : "is left open")}: {e.GetType().Name}: {e.Message}");
+                if (discard) DiscardAfterFailedStop(current);
+                else
+                {
+                    var message = current.IsContinuation
+                        ? "The new part could not be added to the recording because its audio file is in use. The part is kept and is added shortly, or at the latest the next time Witnix starts."
+                        : "The recording could not be saved: a file is in use or the disk is full. The audio is kept and the recording is saved shortly, or at the latest the next time Witnix starts.";
+                    // what the meeting said is kept for later: the next recording replaces it here
+                    pendingStops[current.Folder.Directory] = new(current, keep, meetingTitle?.Best, message);
+                    NotifyRecordingChanged(current.Folder.Directory);
+                    _ = RetryPendingStopAsync(current.Folder.Directory);
+                    throw new IOException(message, e);
+                }
             }
             finally
             {
                 // named before the app hears of the stop: its title does not go back to the date
                 // for a moment (the app shows the meeting's name until then)
-                if (kept) NameAfterMeeting(current.Folder);
+                if (kept) NameAfterMeeting(current.Folder, meetingTitle?.Best);
                 Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false,
                     DiskWrite = !discard && current.DiskWrite == DiskWrite.Lost ? DiskWrite.Lost : DiskWrite.Ok });
                 meetingWatcher = null;
                 meetingGoneAt = null;
             }
-            if (!kept)
+            if (discard)
             {
+                // a new recording's folder goes (a continued one stays as it was)
                 lock (live) live.Remove(current.Folder.Directory);
-                if (discard)
-                {
-                    // a new recording's folder goes (a continued one stays as it was)
-                    if (!current.IsContinuation) DiscardFolder(current.Folder.Directory);
-                    HostLog.Write($"recording discarded by the user: {current.Folder.Name}");
-                    NotifyRecordingChanged(current.Folder.Directory);
-                    return null;
-                }
-                // too short: a new recording's folder went (the list drops it), a continued one is as it was before the part
+                if (!current.IsContinuation) DiscardFolder(current.Folder.Directory);
+                HostLog.Write($"recording discarded by the user: {current.Folder.Name}");
                 NotifyRecordingChanged(current.Folder.Directory);
                 return null;
             }
-            var dir = current.Folder.Directory;
-            NotifyRecordingChanged(dir);
-            var duration = current.Folder.ReadMetadata(retry: true)?.Duration ?? 0;
-            if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) Enqueue(dir);
-            return dir;
+            return Concluded(current.Folder, kept);
         }
         finally
         {
             recordingGate.Release();
+        }
+    }
+
+    /// What follows a recording's Stop. Not kept (too short): a new recording's folder went (the
+    /// list drops it), a continued one is as it was before the part.
+    string? Concluded(RecordingFolder folder, bool kept)
+    {
+        var dir = folder.Directory;
+        if (!kept)
+            lock (live) live.Remove(dir);
+        NotifyRecordingChanged(dir);
+        if (!kept) return null;
+        var duration = folder.ReadMetadata(retry: true)?.Duration ?? 0;
+        if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) Enqueue(dir);
+        return dir;
+    }
+
+    /// Discarding does not depend on the recording having been mixed or saved. The tracks are
+    /// closed by now.
+    void DiscardAfterFailedStop(RecordingSession current)
+    {
+        if (!current.IsContinuation) return; // the whole folder goes, as in any discard
+        DiscardFolder(current.CaptureDirectory);
+        try
+        {
+            RecordingStore.Update(current.Folder, m => { if (m.IsContinuing) m.DropPart(); });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"the discarded part of {current.Folder.Name} is still listed: {e.Message}");
+            _ = RetryPendingStopAsync(current.Folder.Directory);
         }
     }
 
@@ -351,7 +381,7 @@ sealed partial class HostCore
         meetingWatcher.Grace = grace;
         var apps = appsInMeeting();
         if (apps.Count > 0) meetingGoneAt = null;
-        else if (meetingWatcher.Armed) meetingGoneAt ??= session?.Recorded(DateTime.UtcNow);
+        else if (meetingWatcher.Armed) meetingGoneAt ??= session?.RecordedNow;
         if (meetingWatcher.Update(apps, DateTime.UtcNow) is { } ended)
         {
             if (autoStop)
@@ -392,7 +422,7 @@ sealed partial class HostCore
             if (autoStarted && s.AutoStartedBy is { } by && meetingSwitch?.Update(teamsWindows, teamsStream, DateTime.UtcNow) == true)
             {
                 HostLog.Write($"another {by} meeting started: automatic recording split");
-                await StopRecordingAsync();
+                await StopAtMeetingEndAsync();
                 await AutoStartAsync(by, teamsWindows, callWindows);
             }
             return;
@@ -497,10 +527,8 @@ sealed partial class HostCore
     /// Names a recording after the Teams meeting seen while it ran, unless it already has a name
     /// (a continued recording, or one renamed while it recorded). A name that cannot be saved
     /// is only logged: the recording is kept, and transcribed, all the same.
-    void NameAfterMeeting(RecordingFolder folder)
+    void NameAfterMeeting(RecordingFolder folder, string? name)
     {
-        var name = meetingTitle?.Best;
-        meetingTitle = null;
         if (name is null || !Settings.General.NameFromMeeting) return;
         try
         {
@@ -519,7 +547,18 @@ sealed partial class HostCore
         else await StopAtMeetingEndAsync();
     }
 
-    Task StopAtMeetingEndAsync() => StopRecordingAsync(discard: false, cutAfterMeeting: true);
+    /// A stop nobody asked for: there is no caller to tell that it failed, so the state does.
+    async Task StopAtMeetingEndAsync()
+    {
+        try
+        {
+            await StopRecordingAsync(discard: false, cutAfterMeeting: true);
+        }
+        catch (IOException e)
+        {
+            SetError(e.Message);
+        }
+    }
 
     /// Queued or being transcribed.
     bool IsProcessing(string dir) =>
@@ -1229,10 +1268,22 @@ sealed partial class HostCore
         }
     }
 
+    /// Ends the Host whatever Stop does: what it could not save is on disk, and the next start
+    /// finishes it. Retries still waiting are not waited for.
     public async Task ShutdownAsync()
     {
-        await StopRecordingAsync();
-        exit.Cancel();
+        try
+        {
+            await StopRecordingAsync();
+        }
+        catch (Exception e)
+        {
+            HostLog.Write($"stop failed while quitting, the recording is finished at the next start: {e.GetType().Name}: {e.Message}");
+        }
+        finally
+        {
+            exit.Cancel();
+        }
     }
 
     public CancellationToken Exiting => exit.Token;
@@ -1350,21 +1401,29 @@ sealed partial class HostCore
         if (saved is not null && files.Count > 0 && !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))) Enqueue(rec.Directory);
     }
 
-    internal static TimeSpan[] PartRetryDelays = [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
+    /// What a Stop that failed knew, to finish as it would have: the stretches and the time of the
+    /// stop are the session's.
+    sealed record PendingStop(RecordingSession Session, double? KeepSeconds, string? MeetingName, string Message);
 
-    /// A part whose join failed (its audio was in use) stays in its folder and the recording looks
-    /// open: the join is tried again while the Host runs, so the recording does not wait for a restart.
-    internal async Task RetryPendingPartAsync(string dir)
+    // under recordingGate
+    readonly Dictionary<string, PendingStop> pendingStops = new(StringComparer.OrdinalIgnoreCase);
+
+    internal TimeSpan[] RetryDelays { get; set; } = [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
+
+    /// A recording whose Stop failed (a file in use, a full disk) keeps its tracks and looks open:
+    /// it is tried again while the Host runs, so that it does not wait for a restart.
+    internal async Task RetryPendingStopAsync(string dir)
     {
-        foreach (var delay in PartRetryDelays)
+        foreach (var delay in RetryDelays)
         {
             try { await Task.Delay(delay, exit.Token); } catch (OperationCanceledException) { return; }
-            if (await TryJoinPendingPartAsync(dir)) return;
+            if (await TryFinishPendingAsync(dir)) return;
         }
+        HostLog.Write($"{Path.GetFileName(dir)} is still not saved: left for the next start");
     }
 
-    /// True when there is no pending part any more (joined now, or already).
-    internal async Task<bool> TryJoinPendingPartAsync(string dir)
+    /// True when there is nothing left to try: finished now or already, or deleted.
+    internal async Task<bool> TryFinishPendingAsync(string dir)
     {
         await recordingGate.WaitAsync();
         try
@@ -1373,12 +1432,27 @@ sealed partial class HostCore
             if (session?.Folder.Directory == rec.Directory) return false;
             try
             {
-                if (rec.LoadMetadata() is not { IsContinuing: true } meta) return true;
+                if (rec.LoadMetadata() is not { IsOpen: true } meta)
+                {
+                    pendingStops.Remove(dir);
+                    return true;
+                }
+                if (pendingStops.TryGetValue(dir, out var pending))
+                {
+                    var kept = await Task.Run(() => pending.Session.StopAsync(Settings.General.MinRecordingLength, pending.KeepSeconds));
+                    pendingStops.Remove(dir);
+                    if (kept) NameAfterMeeting(rec, pending.MeetingName);
+                    Update(s => s.LastError == pending.Message ? s with { LastError = null } : s);
+                    Concluded(rec, kept);
+                    return true;
+                }
+                // a part with no Stop to run again (a discarded one)
+                if (!meta.IsContinuing) return true;
                 await Task.Run(() => RecoverPart(rec, meta));
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e)
             {
-                HostLog.Write($"the pending part of {rec.Name} could not be joined yet: {e.Message}");
+                HostLog.Write($"{rec.Name} could not be saved yet: {e.GetType().Name}: {e.Message}");
                 return false;
             }
             NotifyRecordingChanged(rec.Directory);

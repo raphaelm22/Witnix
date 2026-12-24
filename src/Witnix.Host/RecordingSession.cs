@@ -27,6 +27,8 @@ sealed class RecordingSession : IAsyncDisposable
     readonly Lock pauses = new(); // a pause, by hand or a suspension, against another
     readonly SuspendDetector suspended;
     readonly Func<DateTime> utcNow;
+    // when the stop was asked for: a Stop run again after it failed ends the recording there
+    DateTime? stopAsked;
 
     public RecordingFolder Folder { get; }
     public DateTime StartedUtc { get; }
@@ -217,6 +219,9 @@ sealed class RecordingSession : IAsyncDisposable
     public double Recorded(DateTime utcNow) =>
         (utcNow - StartedUtc - pausedFor - (pausedAtUtc is { } p ? utcNow - p : TimeSpan.Zero)).TotalSeconds;
 
+    /// Recorded so far, by the session's own clock.
+    public double RecordedNow => Recorded(utcNow());
+
     /// A suspension is a pause: nothing was captured, so it is out of the duration, and what
     /// comes after is a new stretch. Seen by comparing the clocks, so called every second.
     public void CheckSuspension()
@@ -267,14 +272,19 @@ sealed class RecordingSession : IAsyncDisposable
     /// Stops and mixes. Returns false (and deletes the folder) when the recording is shorter
     /// than minSeconds, as the Python app discards short recordings. keepSeconds: what of the
     /// recorded time to keep, the rest (after the meeting was over) is cut from the end.
+    /// Can be run again after it threw, with the same arguments: it goes on from what is on disk,
+    /// and a recording deleted meanwhile is not brought back (false).
     public async Task<bool> StopAsync(int minSeconds, double? keepSeconds = null)
     {
         await levelTimer.DisposeAsync();
-        CheckSuspension();
-        var cut = keepSeconds is { } keep ? Math.Max(0, Recorded(utcNow()) - keep) : 0;
+        // only the first time may metadata.json be made from what was read at Start
+        var fallback = stopAsked is null ? metadata : null;
+        if (stopAsked is null) CheckSuspension(); // a suspension after the stop is no part of the recording
+        var utc = stopAsked ??= utcNow();
+        var cut = keepSeconds is { } keep ? Math.Max(0, Recorded(utc) - keep) : 0;
         var files = await capture.StopAsync(TimeSpan.FromSeconds(cut));
-        var duration = cut > 0 ? keepSeconds!.Value : Recorded(utcNow());
-        var stoppedAt = utcNow().ToLocalTime() - TimeSpan.FromSeconds(cut);
+        var duration = cut > 0 ? keepSeconds!.Value : Recorded(utc);
+        var stoppedAt = utc.ToLocalTime() - TimeSpan.FromSeconds(cut);
         // too short is judged by the time recorded: a disk that failed early must not get the rest deleted
         var recorded = duration;
         if (capture.AudioLost) duration = Math.Min(duration, capture.SecondsOnDisk);
@@ -286,11 +296,11 @@ sealed class RecordingSession : IAsyncDisposable
             if ((minSeconds > 0 && recorded < minSeconds) || files.Count == 0)
             {
                 TryDelete(partDirectory); // too short to keep: the recording stays as it was
-                RecordingStore.Update(Folder, m => m.DropPart(), metadata);
+                RecordingStore.Update(Folder, m => m.DropPart(), fallback);
                 return false;
             }
             RecordingMetadata? saved = null;
-            await Task.Run(() => FinishPart(Folder, partDirectory, files, stoppedAt, m => (saved = m).SplitLastPart(kept), metadata));
+            if (!await Task.Run(() => FinishPart(Folder, partDirectory, files, stoppedAt, m => (saved = m).SplitLastPart(kept), fallback))) return false;
             HostLog.Write($"recording continued and stopped: {Folder.Name}, part {saved!.Parts.Count} {duration:0} s, {saved.Duration:0} s in all");
             return true;
         }
@@ -299,11 +309,12 @@ sealed class RecordingSession : IAsyncDisposable
             TryDelete(Folder.Directory);
             return false;
         }
-        RecordingStore.Update(Folder, m =>
+        var stopped = RecordingStore.Update(Folder, m =>
         {
             m.Stop(stoppedAt, duration, files);
             m.SplitLastPart(kept);
-        }, metadata);
+        }, fallback);
+        if (stopped is null) return false;
         HostLog.Write($"recording stopped: {Folder.Name}, {duration:0} s; " + string.Join(", ", files.Select(f => $"{f.Key} {new FileInfo(f.Value).Length / 1024} KB")));
         return true;
     }
