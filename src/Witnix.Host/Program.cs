@@ -56,11 +56,7 @@ core.UiRunning = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtensi
 
 // lists what a crash left before the pipe is served, and mixes it while it is; jobs come after
 var recovery = core.RecoverAsync();
-var jobs = Task.Run(async () =>
-{
-    await recovery;
-    await runner.RunAsync(exit.Token);
-});
+var jobs = Task.Run(() => HostCore.AfterRecoveryAsync(recovery, () => runner.RunAsync(exit.Token)));
 using var silentCheck = new Timer(HostLog.Guarded("silent warning", core.RefreshSilentWarning), null, 1000, 1000);
 var meetingCheck = Task.Run(async () =>
 {

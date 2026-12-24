@@ -683,10 +683,13 @@ sealed partial class HostCore
         Func<List<string>, Task<IReadOnlyList<float[]>>> embed, CancellationToken ct)
     {
         var best = new List<SearchHit>();
-        var readers = session is null ? Math.Clamp(Environment.ProcessorCount, 1, SearchReaders) : 1;
-        foreach (var batch in dirs.Chunk(readers))
+        for (var next = 0; next < dirs.Count;)
         {
             ct.ThrowIfCancellationRequested();
+            // asked each time: a recording may start in the middle of the search
+            var readers = session is null ? Math.Clamp(Environment.ProcessorCount, 1, SearchReaders) : 1;
+            var batch = dirs.Skip(next).Take(readers).ToArray();
+            next += batch.Length;
             var reading = batch.Select(dir => Task.Run(() => ReadForSearch(dir, modelId), ct)).ToArray();
             // taken in the order listed, which is the order that settles ties
             foreach (var read in await Task.WhenAll(reading))
@@ -725,6 +728,9 @@ sealed partial class HostCore
         }
     }
 
+    /// Set by tests, to edit between the transcript's read and its write below.
+    internal Action? SavingNames { get; set; }
+
     public void SaveSpeakerNames(string dir, IReadOnlyDictionary<string, string> names)
     {
         var rec = new RecordingFolder(dir);
@@ -732,7 +738,11 @@ sealed partial class HostCore
         RecordingStore.Exclusive(() =>
         {
             RecordingStore.WriteSpeakerNames(rec, names);
-            if (rec.ReadTranscript(retry: true) is { } t) RecordingStore.SaveTranscript(rec, t);
+            if (rec.ReadTranscript(retry: true) is { } t)
+            {
+                SavingNames?.Invoke();
+                RecordingStore.SaveTranscript(rec, t);
+            }
             // only names the user typed train voice profiles (untouched auto-fills never do)
             try
             {
@@ -1158,15 +1168,21 @@ sealed partial class HostCore
 
     /// Runs `delete` with the recording's job cancelled and off the queue. Unless it says the
     /// folder is gone, a job that was running or waiting goes back to the queue.
-    void WithJobStopped(string dir, Func<bool> delete)
+    internal void WithJobStopped(string dir, Func<bool> delete)
     {
         var queued = Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
         if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
-        Queue.Complete(dir);
+        // only what is queued: a removal the queue remembers would outlive a delete that fails
+        if (queued) Queue.Complete(dir);
         CancelPrompt(dir);
         DismissPromptAsk(dir);
         var gone = false;
-        try { gone = delete(); }
+        try
+        {
+            gone = delete();
+            // and what only the file has, when it could not be read yet
+            if (gone) Queue.Complete(dir);
+        }
         finally
         {
             if (!gone && queued) Queue.Enqueue(dir);
@@ -1322,7 +1338,11 @@ sealed partial class HostCore
         try
         {
             var root = Settings.Output.Directory;
-            if (!Directory.Exists(root)) return found;
+            if (!Directory.Exists(root))
+            {
+                HostLog.Write($"the recordings folder is missing or cannot be reached, nothing to recover: {root}");
+                return found;
+            }
             dirs = Directory.GetDirectories(root, RecordingFolder.Prefix + "*");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -1376,9 +1396,30 @@ sealed partial class HostCore
                 {
                     recordingGate.Release();
                 }
-                NotifyRecordingChanged(dir);
+                try
+                {
+                    NotifyRecordingChanged(dir);
+                }
+                catch (Exception e)
+                {
+                    HostLog.Write($"{Path.GetFileName(dir)} recovered, but the change was not announced: {e.GetType().Name}: {e.Message}");
+                }
             }
         });
+    }
+
+    /// Starts the jobs once the recovery is over, failed or not: no job would run until a restart.
+    internal static async Task AfterRecoveryAsync(Task recovery, Func<Task> jobs)
+    {
+        try
+        {
+            await recovery;
+        }
+        catch (Exception e)
+        {
+            HostLog.Write($"recovery failed, the jobs run anyway: {e}");
+        }
+        await jobs();
     }
 
     /// Finishes an open recording from the tracks on disk, a continued part included: what

@@ -72,7 +72,7 @@ public sealed class RecordingStateTests : IDisposable
         await core.StopRecordingAsync();
     }
 
-    sealed class FakeMic : ICaptureSource
+    internal sealed class FakeMic : ICaptureSource
     {
         public string Name => "fake mic";
         public int SampleRate => AudioFile.SpeechRate;

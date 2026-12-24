@@ -67,27 +67,65 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     public string? WhisperDir(WhisperModel m) =>
         new[] { Snapshot(m.OpenVinoRepo, m.OpenVinoRevision), OwnWhisperDir(m) }.FirstOrDefault(IsWhisperDir);
 
-    /// The speaker clustering's two files, when a folder holds both as pinned: the HF cache the
-    /// Python app downloaded them to (any snapshot), or ours. Anything else is downloaded again.
+    /// Where the Worker's lines go; tests read them.
+    internal Action<string> Log { get; set; } = Console.Error.WriteLine;
+    bool unpinnedLogged;
+
+    /// The speaker clustering's two files. First choice is a folder holding both as pinned: the
+    /// HF cache the Python app downloaded them to (any snapshot), or ours. Failing that, a
+    /// snapshot of that cache is taken as it is, when both can be read: who has no token keeps
+    /// the speakers. Ours has to match, or is downloaded again.
     public (string Transform, string Plda)? PldaPaths
     {
         get
         {
-            foreach (var root in Snapshots(CommunityRepo).Append(OwnPldaDir))
+            var snapshots = Snapshots(CommunityRepo);
+            foreach (var root in snapshots.Append(OwnPldaDir))
             {
-                var t = Path.Combine(root, PldaTransformFile);
-                var p = Path.Combine(root, PldaModelFile);
+                var (t, p) = PldaFiles(root);
                 if (Matches(t, PldaTransformSha256) && Matches(p, PldaModelSha256)) return (t, p);
+            }
+            foreach (var root in snapshots)
+            {
+                var (t, p) = PldaFiles(root);
+                if (!Readable(t) || !Readable(p)) continue;
+                if (!unpinnedLogged) Log($"PLDA: using the Hugging Face cache copy in {root}, which is not the pinned one");
+                unpinnedLogged = true;
+                return (t, p);
             }
             return null;
         }
     }
 
+    static (string Transform, string Plda) PldaFiles(string root) =>
+        (Path.Combine(root, PldaTransformFile), Path.Combine(root, PldaModelFile));
+
+    static bool Readable(string path)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            return file.Length > 0;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// False for a file that is missing or cannot be read (held, a link to nothing): it is not
+    /// usable, and the next copy is looked at.
     static bool Matches(string path, string sha256)
     {
-        if (!File.Exists(path)) return false;
-        using var file = File.OpenRead(path);
-        return Convert.ToHexStringLower(SHA256.HashData(file)) == sha256;
+        try
+        {
+            using var file = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(file)) == sha256;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// What transcribing on `device` with `whisperModel` (a WhisperModels id) needs, then the

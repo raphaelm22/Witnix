@@ -21,6 +21,9 @@ public sealed class VoiceProfileStore(string path)
 
     public string Path { get; } = path;
 
+    /// Set by tests, to change the file between SetRecording's read and its write.
+    internal Action? Saving { get; set; }
+
     public sealed record Contribution(string Recording, string Speaker, string Name, string Model, double[] Embedding);
 
     public List<Contribution> Load()
@@ -66,6 +69,7 @@ public sealed class VoiceProfileStore(string path)
         }
         var old = contributions.Where(c => c.Recording == recordingId);
         if (Key(old).SequenceEqual(Key(added))) return false;
+        Saving?.Invoke();
         Save([.. kept, .. added]);
         return true;
     }
