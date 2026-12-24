@@ -94,7 +94,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public void RaiseLevels(LevelUpdate l) => Levels?.Invoke(this, l);
     public void RaiseLive(LiveUpdate u) => LiveTranscript?.Invoke(this, u);
 
-    public Task<HostHello> HelloAsync(int v, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
+    public Task<HostHello> HelloAsync(int v, ClientKind client = ClientKind.Tool, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
     public Task<HostState> GetStateAsync(CancellationToken ct = default) => Task.FromResult(State);
     public AudioDevices Devices = new([new("mic1", "Microfone (Headset)", true)], [new("out1", "Alto-falantes", true)]);
     public Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default) => Task.FromResult(Devices);

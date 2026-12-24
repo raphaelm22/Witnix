@@ -28,12 +28,15 @@ sealed class HostService : IHostApi, IDisposable
     public event EventHandler<LiveUpdate>? LiveTranscript;
     public event EventHandler<WorkerProgress>? ModelsProgress;
 
-    public Task<HostHello> HelloAsync(int contractVersion, CancellationToken ct = default)
+    public Task<HostHello> HelloAsync(int contractVersion, ClientKind client = ClientKind.Tool, CancellationToken ct = default)
     {
         if (contractVersion != Ipc.ContractVersion)
             throw new Ipc.VersionMismatchException(Ipc.ContractVersion, contractVersion);
-        isUi = true;
-        core.UiConnected();
+        if (client == ClientKind.App && !isUi)
+        {
+            isUi = true;
+            core.UiConnected();
+        }
         return Task.FromResult(new HostHello(Ipc.ContractVersion, AppVersion, Environment.ProcessId));
     }
 

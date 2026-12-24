@@ -12,6 +12,7 @@ namespace Witnix.Contracts;
 /// and the Host are compiled ahead of time (NativeAOT), without reflection-based serialization.
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
 [JsonSerializable(typeof(HostHello))]
+[JsonSerializable(typeof(ClientKind))]
 [JsonSerializable(typeof(HostState))]
 [JsonSerializable(typeof(AiPrompt))]
 [JsonSerializable(typeof(IReadOnlyList<AiToolInfo>))]

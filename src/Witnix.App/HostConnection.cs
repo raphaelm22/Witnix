@@ -24,7 +24,7 @@ sealed class HostConnection : IAsyncDisposable
         rpc = Ipc.Attach(stream);
         Api = rpc.Attach<IHostApi>();
         rpc.StartListening();
-        Hello = await Api.HelloAsync(Ipc.ContractVersion, ct);
+        Hello = await Api.HelloAsync(Ipc.ContractVersion, ClientKind.App, ct);
     }
 
     static void StartHost()

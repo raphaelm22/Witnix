@@ -77,7 +77,7 @@ public class HostApiTests : IDisposable
         api.StateChanged += (_, s) => changed.TrySetResult(s);
         rpc.StartListening();
 
-        Assert.Equal(Ipc.ContractVersion, (await api.HelloAsync(Ipc.ContractVersion, ct)).ContractVersion);
+        Assert.Equal(Ipc.ContractVersion, (await api.HelloAsync(Ipc.ContractVersion, ct: ct)).ContractVersion);
         var idle = await api.GetStateAsync(ct);
         Assert.Equal(RecordingStatus.Idle, idle.Recording);
         Assert.False(idle.LiveTranscribing);
@@ -106,7 +106,7 @@ public class HostApiTests : IDisposable
         using var rpc = Ipc.Attach(stream);
         var api = rpc.Attach<IHostApi>();
         rpc.StartListening();
-        await Assert.ThrowsAsync<RemoteInvocationException>(() => api.HelloAsync(Ipc.ContractVersion + 1, ct));
+        await Assert.ThrowsAsync<RemoteInvocationException>(() => api.HelloAsync(Ipc.ContractVersion + 1, ct: ct));
         exit.Cancel();
         await serving;
     }
