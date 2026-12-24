@@ -1106,15 +1106,21 @@ sealed partial class HostCore
 
     /// Runs `delete` with the recording's job cancelled and off the queue. Unless it says the
     /// folder is gone, a job that was running or waiting goes back to the queue.
-    void WithJobStopped(string dir, Func<bool> delete)
+    internal void WithJobStopped(string dir, Func<bool> delete)
     {
         var queued = Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
         if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
-        Queue.Complete(dir);
+        // only what is queued: a removal the queue remembers would outlive a delete that fails
+        if (queued) Queue.Complete(dir);
         CancelPrompt(dir);
         DismissPromptAsk(dir);
         var gone = false;
-        try { gone = delete(); }
+        try
+        {
+            gone = delete();
+            // and what only the file has, when it could not be read yet
+            if (gone) Queue.Complete(dir);
+        }
         finally
         {
             if (!gone && queued) Queue.Enqueue(dir);

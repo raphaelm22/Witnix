@@ -144,6 +144,43 @@ public class HostResilienceTests : IDisposable
     }
 
     [Fact]
+    public async Task Jobs_taken_off_before_the_file_is_read_do_not_come_back()
+    {
+        var path = Path.Combine(home, "jobs.json");
+        File.WriteAllText(path, "[\"a\",\"b\",\"c\"]");
+        JobQueue queue;
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            queue = new JobQueue(path);
+            queue.Complete("A"); // done, cancelled or deleted
+            queue.Complete("c");
+            queue.Enqueue("c"); // and asked for again
+        }
+
+        await Until(() => new JobQueue(path).Snapshot() is ["b", "c"], "jobs.json was not rewritten: " + File.ReadAllText(path));
+        Assert.Equal(["b", "c"], queue.Snapshot());
+    }
+
+    [Fact]
+    public void A_delete_that_fails_keeps_a_job_the_queue_has_not_read_yet()
+    {
+        var core = Core();
+        var dir = Recording("recording_20261224_100000");
+        File.WriteAllText(core.Paths.Jobs, System.Text.Json.JsonSerializer.Serialize(new[] { dir }));
+        JobQueue queue;
+        using (new FileStream(core.Paths.Jobs, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            core = Core();
+            core.WithJobStopped(dir, () => false);
+            queue = core.Queue;
+            queue.Enqueue("other");
+        }
+
+        SpinWait.SpinUntil(() => queue.Snapshot().Count == 2, TimeSpan.FromSeconds(10));
+        Assert.Equal([dir, "other"], queue.Snapshot());
+    }
+
+    [Fact]
     public void A_timer_callback_that_throws_is_logged_and_runs_again()
     {
         var runs = 0;

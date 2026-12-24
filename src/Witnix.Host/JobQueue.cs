@@ -15,6 +15,8 @@ sealed class JobQueue
     readonly string path;
     readonly Lock gate = new();
     readonly List<string> items = [];
+    // taken off while the file was not read: it may still hold them
+    readonly HashSet<string> removed = new(StringComparer.OrdinalIgnoreCase);
     readonly SemaphoreSlim available = new(0);
     readonly Timer retry;
     // false while the file could not be read: saving then would drop the jobs it has
@@ -41,6 +43,7 @@ sealed class JobQueue
     {
         lock (gate)
         {
+            removed.Remove(recordingDir);
             if (items.Contains(recordingDir, StringComparer.OrdinalIgnoreCase)) return;
             items.Add(recordingDir);
             Save();
@@ -64,6 +67,7 @@ sealed class JobQueue
         lock (gate)
         {
             items.RemoveAll(i => string.Equals(i, recordingDir, StringComparison.OrdinalIgnoreCase));
+            if (!loaded) removed.Add(recordingDir);
             Save();
         }
     }
@@ -120,7 +124,8 @@ sealed class JobQueue
         }
         var since = items.ToList();
         items.Clear();
-        items.AddRange(stored ?? []);
+        items.AddRange((stored ?? []).Where(i => !removed.Contains(i)));
+        removed.Clear();
         items.AddRange(since.Where(i => !items.Contains(i, StringComparer.OrdinalIgnoreCase)));
         loaded = true;
     }
