@@ -10,8 +10,10 @@ namespace Witnix.Contracts;
 [StreamJsonRpc.JsonRpcContract, PolyType.GenerateShape(IncludeMethods = PolyType.MethodShapeFlags.PublicInstance)]
 public partial interface IHostApi
 {
-    /// First call on every connection. Throws when the contract versions differ.
-    Task<HostHello> HelloAsync(int contractVersion, CancellationToken ct = default);
+    /// First call on every connection. Throws when the contract versions differ. A client that
+    /// does not say what it is is a tool: an unknown one must never make the app's window open.
+    /// The kind is optional so that an older client still reaches the version check.
+    Task<HostHello> HelloAsync(int contractVersion, ClientKind client = ClientKind.Tool, CancellationToken ct = default);
 
     Task<HostState> GetStateAsync(CancellationToken ct = default);
 
@@ -203,6 +205,10 @@ public sealed record HostHello(int ContractVersion, string AppVersion, int Proce
 
 /// Errors: one message per recording that could not be deleted, which stays as it was.
 public sealed record DeleteResult(IReadOnlyList<string> NeedsConfirmation, IReadOnlyList<string> Errors);
+
+/// Who is on the other end of a connection to the Host: the app, which is started again when it
+/// crashes, or a tool (the MCP server an AI tool runs), which comes and goes.
+public enum ClientKind { Tool, App }
 
 public enum RecordingStatus { Idle, Recording, Stopping }
 

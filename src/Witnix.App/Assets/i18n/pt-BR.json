@@ -770,5 +770,12 @@
   "storage.select_all": "Selecionar todas",
   "storage.deleting": "Apagando…",
   "player.audio_deleted": "Áudio apagado em {0}",
-  "error.audio_deleted": "O áudio desta reunião foi apagado: não dá para transcrever de novo."
+  "error.audio_deleted": "O áudio desta reunião foi apagado: não dá para transcrever de novo.",
+  "host.lost": "O serviço do Witnix parou. Reconectando…",
+  "host.lost.recording": "Gravação interrompida: o serviço do Witnix parou. Reconectando…",
+  "host.recovering": "A gravação foi interrompida e o trecho gravado está sendo recuperado. Clique em Gravar para começar de novo.",
+  "host.gave_up": "O Witnix não conseguiu reiniciar o serviço. Tente de novo, ou saia do Witnix e abra outra vez.",
+  "host.version": "O Witnix foi atualizado enquanto estava aberto. Saia e abra outra vez.",
+  "host.retry": "Tentar de novo",
+  "host.unavailable": "O Witnix está reconectando ao serviço. Tente de novo em instantes."
 }

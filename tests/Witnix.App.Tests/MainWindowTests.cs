@@ -94,7 +94,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public void RaiseLevels(LevelUpdate l) => Levels?.Invoke(this, l);
     public void RaiseLive(LiveUpdate u) => LiveTranscript?.Invoke(this, u);
 
-    public Task<HostHello> HelloAsync(int v, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
+    public Task<HostHello> HelloAsync(int v, ClientKind client = ClientKind.Tool, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
     public Task<HostState> GetStateAsync(CancellationToken ct = default) => Task.FromResult(State);
     public AudioDevices Devices = new([new("mic1", "Microfone (Headset)", true)], [new("out1", "Alto-falantes", true)]);
     public Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default) => Task.FromResult(Devices);
@@ -134,7 +134,9 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         Calls.Add("edits " + string.Join("; ", edits.Select(e => $"{e.Index} {e.Text}")));
         return Task.CompletedTask;
     }
-    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
+    /// What a notes save does before it answers (held, fails, writes the file).
+    public Func<string, Task>? NotesSave;
+    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return NotesSave?.Invoke(n) ?? Task.CompletedTask; }
     public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
     public IReadOnlyList<AiToolInfo> AiTools = [new("claude-code", "Claude Code")];
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default) => Task.FromResult(AiTools);
@@ -277,7 +279,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.FromResult(Check);
     }
     public Task SetHuggingFaceTokenAsync(string? t, CancellationToken ct = default) { Calls.Add("token"); return Task.CompletedTask; }
-    public Task ShutdownAsync(CancellationToken ct = default) => Task.CompletedTask;
+    public int Shutdowns;
+    public Task ShutdownAsync(CancellationToken ct = default) { Shutdowns++; return Task.CompletedTask; }
 
     public event EventHandler<WorkerProgress>? ModelsProgress;
     public ModelsStatus Models = new([new("whisper", false, 1_500_000_000, false), new("vad", true, 1_000_000, false),

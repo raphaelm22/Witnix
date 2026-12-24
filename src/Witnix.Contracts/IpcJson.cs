@@ -13,6 +13,7 @@ namespace Witnix.Contracts;
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
 [JsonSerializable(typeof(HostHello))]
 [JsonSerializable(typeof(IReadOnlyList<SegmentEdit>))]
+[JsonSerializable(typeof(ClientKind))]
 [JsonSerializable(typeof(HostState))]
 [JsonSerializable(typeof(AiPrompt))]
 [JsonSerializable(typeof(IReadOnlyList<AiToolInfo>))]

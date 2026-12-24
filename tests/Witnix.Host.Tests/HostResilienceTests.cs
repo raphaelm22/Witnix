@@ -63,7 +63,7 @@ public class HostResilienceTests : IDisposable
         using var rpc = Ipc.Attach(stream);
         var api = rpc.Attach<IHostApi>();
         rpc.StartListening();
-        Assert.Equal(Ipc.ContractVersion, (await api.HelloAsync(Ipc.ContractVersion, ct)).ContractVersion);
+        Assert.Equal(Ipc.ContractVersion, (await api.HelloAsync(Ipc.ContractVersion, ClientKind.App, ct)).ContractVersion);
     }
 
     [Fact]

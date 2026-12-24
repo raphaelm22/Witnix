@@ -118,7 +118,7 @@ public class ConcurrentEditTests : IDisposable
         using var rpc = Ipc.Attach(stream);
         var api = rpc.Attach<IHostApi>();
         rpc.StartListening();
-        await api.HelloAsync(Ipc.ContractVersion, ct);
+        await api.HelloAsync(Ipc.ContractVersion, ClientKind.App, ct);
 
         await api.EditSegmentsAsync(rec.Directory, [new(0, "um"), new(2, "três")], ct);
 

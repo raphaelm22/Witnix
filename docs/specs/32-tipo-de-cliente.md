@@ -1,6 +1,6 @@
 ---
 title: O Host distingue o app de uma ferramenta de IA
-status: ready
+status: review
 plan: docs/specs/plan.md#32
 baseline: 0d96ceb
 ---
@@ -50,3 +50,12 @@ usado pelas ferramentas de IA. Disso saem dois erros:
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - À mão: com o app na bandeja, usar uma ferramenta de IA registrada e encerrá-la; depois encerrar `Witnix` pelo Gerenciador de
   Tarefas com a ferramenta aberta.
+
+## Implementation notes
+- `HelloAsync(int, ClientKind = Tool, CancellationToken)`. The default keeps the call of contract 22 and before (version only)
+  reaching the version check; a test sends it over a real pipe and gets the version error. Item 33 can call the same Hello again:
+  a second Hello on one connection counts the app once.
+- The contract is 23. Item 30 and 29 add fields to `HostState` under the same number.
+- `HostCore.RelaunchDelay` (internal) exists so the tests do not wait 2 s.
+- Left to do by hand: with the app in the tray, use a registered AI tool and close it; then end `Witnix` in Task Manager with the
+  tool open.
