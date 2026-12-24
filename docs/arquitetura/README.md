@@ -140,7 +140,7 @@ Esta subseção descreve o TalkTrack e a prova de conceito, que são a base das 
   - GPU Intel, NVIDIA ou Apple, ou CPU;
   - diarização completa e simples;
   - perfis de voz, opt-in, com tela para gerenciar e excluir.
-- **Reunião:** detecção de início (gravação automática) e de fim, bandeja, barra flutuante e capturas de tela.
+- **Reunião:** detecção de início (gravação automática) e de fim, microfone que acompanha o do Teams, bandeja, barra flutuante e capturas de tela.
 - **Gravações:**
   - lista com renomear, tags e exclusão em lote, pela Lixeira;
   - pastas virtuais;
@@ -391,6 +391,15 @@ flowchart TB
 
 O diagrama mostra as referências de código. O App ainda referencia o Host e o Mcp, e o Host referencia o Worker, para os executáveis saírem juntos (`src/Witnix.App/Witnix.App.csproj`, `src/Witnix.Host/Witnix.Host.csproj`).
 
+**Dentro do Host,** o `HostCore` só monta as peças e repassa as chamadas. Cada peça diz no código o que a sua trava protege, e a ordem entre as travas está no topo de `src/Witnix.Host/HostCore.cs`.
+
+| Assunto | Peças (`src/Witnix.Host/`) |
+|---|---|
+| Gravação | `Recorder` (iniciar, pausar, parar, encerrar), `RecordingSession`, `PendingStops` (paradas que falharam), `RecordingRecovery`, `LiveRuns` (transcrição ao vivo) |
+| Reunião | `MeetingDetection` (início, fim, troca e nome), `MeetingMicrophone` e `MeetingMicrophoneLink` (o microfone segue o do Teams), `MeetingPrompts` |
+| Biblioteca | `RecordingLibrary` (busca, nomes, edições, notas, tags), `FolderOrganizer`, `RecordingDeletion`, `FolderRemoval`, `RecordingStore` (a trava única de escrita) |
+| Processos e estado | `HostStateStore`, `JobQueue` e `JobRunner`, `WorkerSupervisor`, `AppPresence` (conexões do app), `ModelsAndDiagnostics` |
+
 O Core não referencia nada de plataforma. A plataforma é escolhida no build (`WitnixPlatform`, em `Directory.Build.props`). O Host usa o projeto `Platform` para capturar e detectar reuniões. O app o usa para o player, a captura de tela, o atalho global e o início com o sistema.
 
 ## 4. Decisões
@@ -608,7 +617,7 @@ Vale para o Windows. O macOS está no ADR-18.
 - **Excluir uma pasta** não exclui gravação: o conteúdo sobe um nível.
 - **Descartada.** Um mapa central no `folders.json`: um arquivo corrompido ou em conflito de sincronização perderia a organização inteira, e a gravação copiada para outro lugar perderia a pasta.
 - **Consequência.** O formato fica em disco, ao lado dos arquivos que o TalkTrack também lê.
-- **Fontes:** `src/Witnix.Core/Recordings/FolderPath.cs`, `src/Witnix.Host/HostCore.Folders.cs`, `docs/specs/redesign/tecnico.md` (D1).
+- **Fontes:** `src/Witnix.Core/Recordings/FolderPath.cs`, `src/Witnix.Host/FolderOrganizer.cs`, `docs/specs/redesign/tecnico.md` (D1).
 
 **ADR-20 · Os prompts rodam numa ferramenta de IA do usuário, sem ferramentas** [Aceita]
 
@@ -617,7 +626,7 @@ Vale para o Windows. O macOS está no ADR-18.
 - **Segurança.** A ferramenta roda sem ferramentas e sem servidores MCP. A transcrição contém falas de terceiros e não pode virar comando.
 - **Ferramentas.** Só o Claude Code. A documentação do Codex CLI e do Gemini CLI não garante a execução sem ferramentas.
 - **Privacidade.** Com a opção ligada, o texto vai para o serviço da ferramenta. O áudio não é enviado.
-- **Fontes:** `src/Witnix.Host/HostCore.Prompts.cs`, `src/Witnix.Core/Ai/`, `docs/specs/21-prompt-pos-reuniao.md`.
+- **Fontes:** `src/Witnix.Host/MeetingPrompts.cs`, `src/Witnix.Core/Ai/`, `docs/specs/21-prompt-pos-reuniao.md`.
 
 ## 5. Impacto
 
@@ -642,6 +651,8 @@ Vale para o Windows. O macOS está no ADR-18.
 - **A GPU falha:** o Worker usa a CPU (ADR-08, ADR-16) e registra a troca.
 - **O disco recusa o áudio:** a escrita é repetida a cada 2 s, com até 5 min de áudio guardados em memória por faixa, e a tela avisa. Passado o limite, a faixa para onde estava. As outras continuam.
 - **O som do sistema para (Windows):** o Host reabre a captura, como faz com o microfone, e avisa enquanto ela não volta.
+- **O Teams precisa do microfone primeiro.** Numa gravação automática do Teams, o Host começa pelo som do sistema. Ele só abre o microfone que o Teams já usa há 3 s, e o fecha quando o Teams o solta. A lacuna vira silêncio, com as faixas alinhadas.
+- **Mudo no Teams (Windows):** a voz não é gravada. O Host lê o botão de microfone da janela da chamada, sem clicar em nada. Quando não consegue ler, grava. O botão do Witnix liga a voz mesmo assim. O nome do botão ainda não foi conferido numa reunião real.
 - **O computador suspende:** o tempo suspenso é tratado como pausa. Não entra no áudio nem na duração.
 - **A UI cai:** o Host continua gravando e relança a UI.
 - **O Host cai.**

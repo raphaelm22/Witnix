@@ -79,6 +79,6 @@ método alcança qualquer trava. Isso dificulta ver qual trava protege o quê, e
   limite de 500 linhas e cada trava ter um dono.
 - Ligações em ciclo (detecção, gravação, paradas pendentes) são delegados montados no construtor do `HostCore`.
 - Nenhum teste mudou. `RecordingSession` passou a chamar `FolderRemoval` direto.
-- Defeito anterior, não corrigido: `PromptTests.The_log_of_a_failure_has_no_text_of_the_meeting` falhou uma vez na suíte inteira.
-  `HostLog` é global e `HostResilienceTests` e `RecoveryTests` chamam `HostLog.Init` fora da coleção `HostLog`.
-- Não verificado: solução inteira e testes do app, publish NativeAOT, uso real, execução no macOS (só compilado).
+- `PromptTests.The_log_of_a_failure_has_no_text_of_the_meeting` falhou uma vez na suíte inteira: `HostLog` é global e
+  `HostResilienceTests` e `RecoveryTests` chamavam `HostLog.Init` fora da coleção `HostLog`. As duas entraram na coleção.
+- Não verificado: uso real, execução no macOS (só compilado).
