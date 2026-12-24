@@ -1,6 +1,6 @@
 ---
 title: O microfone da gravação segue o do Teams
-status: ready
+status: review
 plan: docs/specs/plan.md#42
 baseline: 6693bfd
 ---
@@ -59,3 +59,25 @@ baseline: 6693bfd
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - À mão, numa reunião real: entrar mudo, esperar 1 min e ligar o microfone; ficar 30 s na tela de entrada; silenciar pelo Teams, por
   Ctrl+Shift+M e pelo ícone do Windows; conferir que o Teams nunca perde o microfone.
+
+## Implementation notes
+- Regras puras em `Core/Meetings/MeetingMicrophone.cs`; o microfone que fecha e reabre é `Audio/SwitchedSource.cs` (48 kHz fixos,
+  envolve a fonte da plataforma); `Host/MeetingMicrophone.cs` liga os dois. `MeetingMicWait` foi removido.
+- A espera pela chamada vem depois do `MeetingStartWatcher`: no Teams a gravação começa assim que os controles aparecem.
+- O botão do Witnix só passa por cima do Teams se, ao ser ligado, o Teams estiver retendo a voz (mudo ou sem microfone). Desligar e
+  ligar com o Teams ao vivo (ex.: `MicMuteOnStart`) deixa o mudo do Teams valendo.
+- Ligado numa reunião sem microfone, abre o do Teams se houver, senão o padrão para chamadas.
+- O microfone aberto pela regra não cai no padrão quando o dispositivo some (`fallback: false`).
+- Toda gravação automática do Teams mostra "Teams sem microfone" nos primeiros 3 s.
+- Na tela, além do botão e do alerta da barra flutuante, o motivo aparece na faixa de aviso da janela (menor prioridade). O botão da
+  janela aparece desligado quando o Teams retém a voz; nenhum dos quatro arquivos reservados foi tocado.
+- O `metadata.json` de uma gravação assim tem `mic_device` = "meeting microphone".
+- macOS: a regra do microfone vale (o Core Audio diz quem o usa); o mudo não é lido (`ReadMuteButton` devolve null).
+
+Não verificado (precisa de reunião real):
+- Que o botão é `microphone-button` e qual propriedade diz "mudo". Palpite em `MeetingMute.Muted`: toggle ligado = ao vivo (se o
+  sentido for o contrário, a voz é silenciada com o usuário ao vivo); sem toggle, nomes em inglês; senão desconhecido. O log traz as
+  propriedades lidas a cada mudança.
+- A leitura por UI Automation (`GetCurrentPropertyValue`) e o comportamento do elemento com a janela minimizada.
+- WASAPI real abrindo e fechando no meio da gravação; que o Teams não perde o microfone.
+- macOS em execução: só compilado; os dispositivos por processo do Core Audio não foram conferidos.
