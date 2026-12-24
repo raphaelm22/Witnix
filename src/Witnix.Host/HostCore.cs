@@ -169,6 +169,9 @@ sealed partial class HostCore
     /// What a recording captures from, when not the devices asked for; tests replace it.
     public Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? CaptureSources { get; set; }
 
+    /// Null: the machine's clocks. Tests move their own.
+    internal Clocks? Clocks { get; set; }
+
     public async Task StartRecordingAsync(StartRecording request) => await StartRecordingAsync(request, meetingApp: null);
 
     /// meetingApp: see RecordingSession.Start; set when its meeting started the recording.
@@ -185,7 +188,7 @@ sealed partial class HostCore
             Directory.CreateDirectory(Settings.Output.Directory);
             try
             {
-                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l), meetingApp, CaptureSources);
+                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l), meetingApp, CaptureSources, Clocks);
             }
             catch (Exception e)
             {
@@ -202,7 +205,7 @@ sealed partial class HostCore
             meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
             var name = meetingName?.Invoke();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart });
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, SystemStalled = false, DiskWrite = DiskWrite.Ok, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart });
         }
         finally
         {
@@ -287,7 +290,8 @@ sealed partial class HostCore
                 // named before the app hears of the stop: its title does not go back to the date
                 // for a moment (the app shows the meeting's name until then)
                 if (kept) NameAfterMeeting(current.Folder);
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false });
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false,
+                    DiskWrite = !discard && current.DiskWrite == DiskWrite.Lost ? DiskWrite.Lost : DiskWrite.Ok });
                 meetingWatcher = null;
                 meetingGoneAt = null;
             }
@@ -578,6 +582,15 @@ sealed partial class HostCore
     public void RefreshSilentWarning()
     {
         if (session is not { } s) return;
+        s.CheckSuspension();
+        if (s.PausedSeconds != State.PausedSeconds)
+            Update(st => st.RecordingDirectory == s.Folder.Directory ? st with { PausedSeconds = s.PausedSeconds } : st);
+        if (s.DiskWrite != State.DiskWrite) Update(st => st.RecordingDirectory == s.Folder.Directory ? st with { DiskWrite = s.DiskWrite } : st);
+        if (s.SystemStalled != State.SystemStalled)
+        {
+            HostLog.Write(s.SystemStalled ? "warning: the system audio stopped" : "the system audio is back");
+            Update(st => st with { SystemStalled = s.SystemStalled });
+        }
         if (DateTime.UtcNow - s.StartedUtc > TimeSpan.FromSeconds(15) && s.SystemSilent != State.SystemAudioSilent)
             Update(st => st with { SystemAudioSilent = s.SystemSilent });
         if (s.Mic != State.RecordingMic || s.Output != State.RecordingOutput)

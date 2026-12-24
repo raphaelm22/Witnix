@@ -1,6 +1,6 @@
 ---
 title: A captura continua depois de o dispositivo cair ou o computador suspender
-status: ready
+status: review
 plan: docs/specs/plan.md#30
 baseline: 0d96ceb
 ---
@@ -69,3 +69,19 @@ Dois casos em que a gravação no Windows fica errada sem aviso:
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - À mão, no Windows, com som tocando: (a) desligar e religar um fone Bluetooth; (b) trocar o formato do dispositivo no painel de
   som; (c) fechar a tampa por 2 min e por 30 min. Conferir se `QueryUnbiasedInterruptTime` exclui também a espera moderna (S0).
+
+## Implementation notes
+- The decisions are in `Witnix.Audio` with injected clocks: `StreamHealth` (stalled, reopen every 2 s), `Silence.Emit`
+  (blocks of at most 1 s), `AwakeClock` and `SuspendDetector`. The Host compares the clocks every second, and also before a
+  pause and at Stop, so a suspension not yet seen is still left out. A difference of 5 s or less is ignored.
+- A chosen output that is unplugged gives way to the default one and is returned to when it comes back. Without that the rest
+  of the meeting would stay on the speakers.
+- `HostState.SystemStalled` with `warning.system_stalled`; the floating bar's triangle shows it too.
+- Per-app capture (`ProcessLoopbackSource`) uses the awake clock and blocks, but does not report or reopen a stream that ends.
+- Mac: no change in its sources. .NET's `Stopwatch` there is `CLOCK_UPTIME_RAW` (runtime, `src/native/minipal/time.c`), which
+  does not count sleep, so `AwakeClock` uses it; the Host's suspension handling applies there too. A Mac system tap that
+  stalls now also shows the warning. Neither was run on a Mac.
+- To check by hand on Windows, with sound playing: (a) turn a Bluetooth headset off and on, with the output chosen in the app;
+  (b) change the device's format in the sound panel; (c) disable every output, then enable one; (d) close the lid for 2 min and
+  for 30 min, with system and with per-app capture, and with live transcription on. See in the log that the suspension was
+  noticed: whether `QueryUnbiasedInterruptTime` excludes modern standby (S0) is not verified.

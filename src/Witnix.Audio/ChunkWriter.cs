@@ -7,6 +7,11 @@ namespace Witnix.Audio;
 /// enqueues (it must never touch the disk; the old in-RAM buffering ran out of memory on long
 /// recordings). The header is rewritten every few seconds, so the file stays a valid WAV while
 /// it grows: live transcription reads it, and a crash leaves a playable file.
+///
+/// keepTrying (a recording's track): a write that fails (disk full, drive gone, file held) is
+/// tried again while the audio waits, up to MaxBacklog; past that the track is lost, what comes
+/// after is dropped and the file stays valid up to there. Without it a failure ends the writer,
+/// and DisposeAsync throws it.
 public sealed class ChunkWriter : IAsyncDisposable
 {
     public static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(5);
@@ -17,18 +22,36 @@ public sealed class ChunkWriter : IAsyncDisposable
     readonly Task writing;
     readonly FileStream file;
     int prepadFrames;
-    long frames;
+    long frames, offered, backlog; // on disk; given to Put; queued and not yet on disk
+    readonly bool keepTrying;
+    readonly TaskCompletionSource closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    volatile bool failing, lost;
 
     public string Path { get; }
     public int SampleRate { get; }
     public long FramesWritten => Interlocked.Read(ref frames);
 
+    /// The length the track would have had with nothing lost.
+    public long FramesCaptured => Interlocked.Read(ref offered) + prepadFrames;
+
+    /// The last write failed and is being tried again: nothing is lost so far.
+    public bool Failing => failing && !lost;
+
+    /// Audio was dropped: the file ends before the recording did.
+    public bool Lost => lost;
+
+    public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// How much audio waits for a failing disk (5 min at 16 kHz is 19 MB).
+    public TimeSpan MaxBacklog { get; init; } = TimeSpan.FromMinutes(5);
+
     /// held: queued audio waits for Release (so leading silence can be decided first).
-    public ChunkWriter(string path, int sampleRate, bool held = false)
+    public ChunkWriter(string path, int sampleRate, bool held = false, bool keepTrying = false)
     {
+        this.keepTrying = keepTrying;
         Path = path;
         SampleRate = sampleRate;
-        file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete);
+        file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, bufferSize: 0);
         WriteHeader(0);
         if (!held) released.SetResult();
         writing = Task.Run(WriteLoopAsync);
@@ -37,7 +60,12 @@ public sealed class ChunkWriter : IAsyncDisposable
     /// Non-blocking; safe from the audio callback thread.
     public void Put(float[] samples)
     {
-        if (samples.Length > 0) queue.Writer.TryWrite(samples);
+        if (samples.Length == 0) return;
+        Interlocked.Add(ref offered, samples.Length);
+        if (lost) return;
+        // only counted against the limit while the disk fails: a mix puts hours at once
+        if (Interlocked.Add(ref backlog, samples.Length) > MaxBacklog.TotalSeconds * SampleRate && failing) lost = true;
+        else queue.Writer.TryWrite(samples);
     }
 
     /// Starts writing, after `leadingSilenceFrames` of silence: a track that started later than
@@ -51,18 +79,68 @@ public sealed class ChunkWriter : IAsyncDisposable
     async Task WriteLoopAsync()
     {
         await released.Task;
-        if (prepadFrames > 0) WritePcm(new float[prepadFrames]);
+        if (prepadFrames > 0) await PersistAsync(() => WritePcm(new float[prepadFrames]));
         var lastHeader = DateTime.UtcNow;
         while (await queue.Reader.WaitToReadAsync())
         {
-            while (queue.Reader.TryRead(out var chunk)) WritePcm(chunk);
+            while (queue.Reader.TryRead(out var chunk))
+                if (await PersistAsync(() => WritePcm(chunk))) Interlocked.Add(ref backlog, -chunk.Length);
             if (DateTime.UtcNow - lastHeader >= FlushInterval)
             {
-                UpdateHeader();
+                await PersistAsync(UpdateHeader);
                 lastHeader = DateTime.UtcNow;
             }
         }
-        UpdateHeader();
+        await PersistAsync(UpdateHeader);
+        if (lost) Seal();
+    }
+
+    /// Does the write, trying again until it works. False when it was given up: the track is
+    /// lost, or it is closing and this was the last attempt.
+    async Task<bool> PersistAsync(Action write)
+    {
+        while (!lost)
+        {
+            var last = closing.Task.IsCompleted;
+            try
+            {
+                write();
+                if (failing) CaptureLog.Write?.Invoke($"{Name}: writing again");
+                failing = false;
+                return true;
+            }
+            catch (Exception e) when (keepTrying && e is IOException or UnauthorizedAccessException)
+            {
+                if (!failing)
+                {
+                    failing = true;
+                    CaptureLog.Write?.Invoke($"{Name}: writing failed, trying again: {e.Message}");
+                    TryFinishHeader(); // what is on disk stays readable meanwhile
+                }
+                if (last) Lose();
+                else await Task.WhenAny(closing.Task, Task.Delay(RetryDelay));
+            }
+        }
+        return false;
+    }
+
+    string Name => System.IO.Path.GetFileName(Path);
+
+    void Lose() => lost = true;
+
+    // the file is left as long as its header says, without the block written by halves
+    void Seal()
+    {
+        CaptureLog.Write?.Invoke($"{Name}: audio lost, the file stops at {(double)FramesWritten / SampleRate:0} s");
+        try { file.SetLength(HeaderSize + FramesWritten * 2); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        TryFinishHeader();
+    }
+
+    void TryFinishHeader()
+    {
+        try { UpdateHeader(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     void WritePcm(float[] samples)
@@ -73,15 +151,15 @@ public sealed class ChunkWriter : IAsyncDisposable
             var v = Math.Clamp(samples[i], -1f, 1f);
             BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * 2), (short)Math.Round(v * 32767f));
         }
+        // from where the audio ends, so a block written by halves does not shift what follows
+        file.Position = HeaderSize + FramesWritten * 2;
         file.Write(bytes);
         Interlocked.Add(ref frames, samples.Length);
     }
 
     void UpdateHeader()
     {
-        var pos = file.Position;
         WriteHeader(FramesWritten);
-        file.Position = pos;
         file.Flush(flushToDisk: true);
     }
 
@@ -110,10 +188,17 @@ public sealed class ChunkWriter : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         queue.Writer.TryComplete();
+        closing.TrySetResult();
         released.TrySetResult();
-        await writing;
-        await file.DisposeAsync();
-        if (FramesWritten == 0 && prepadFrames == 0) File.Delete(Path);
+        try
+        {
+            await writing;
+        }
+        finally
+        {
+            await file.DisposeAsync();
+        }
+        if (FramesWritten == 0 && (prepadFrames == 0 || lost)) File.Delete(Path);
     }
 
     /// Cuts a finished track (one this class wrote) down to `keep` frames; shorter ones stay.

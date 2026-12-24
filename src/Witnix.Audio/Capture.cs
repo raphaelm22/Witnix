@@ -57,7 +57,7 @@ public sealed class TrackRecorder : IAsyncDisposable
         this.source = source;
         this.track = track;
         this.isMicrophone = isMicrophone;
-        Writer = new ChunkWriter(path, AudioFile.SpeechRate, held);
+        Writer = new ChunkWriter(path, AudioFile.SpeechRate, held, keepTrying: true);
         source.Samples += OnSamples;
     }
 
@@ -126,6 +126,18 @@ public sealed class RecordingCapture : IAsyncDisposable
     /// A microphone stopped delivering audio (it is being reopened meanwhile).
     public bool MicStalled => mics.Any(m => m.Stalled);
 
+    /// The system audio stopped coming (its device is being reopened meanwhile).
+    public bool SystemStalled => system?.Stalled ?? false;
+
+    /// A track's file cannot be written: its audio waits for the disk.
+    public bool WriteFailing => Tracks.Any(t => t.Writer.Failing);
+
+    /// A track dropped audio it could not write.
+    public bool AudioLost => Tracks.Any(t => t.Writer.Lost);
+
+    /// The length of the longest track on disk.
+    public double SecondsOnDisk => Tracks.Select(t => t.Writer.FramesWritten).DefaultIfEmpty(0).Max() / (double)AudioFile.SpeechRate;
+
     public event Action<TrackLevel>? Level;
 
     public void Start(ICaptureSource? systemSource, IReadOnlyList<ICaptureSource> micSources)
@@ -186,7 +198,8 @@ public sealed class RecordingCapture : IAsyncDisposable
     {
         foreach (var t in Tracks.ToList())
         {
-            try { await t.DisposeAsync(); } catch (Exception) { }
+            try { await t.DisposeAsync(); }
+            catch (Exception e) { CaptureLog.Write?.Invoke($"closing {Path.GetFileName(t.Writer.Path)} failed: {e.Message}"); }
         }
         if (cut > TimeSpan.Zero) Cut(cut);
         return FinishTracks(directory);
@@ -257,7 +270,7 @@ public sealed class RecordingCapture : IAsyncDisposable
     {
         var tracks = Tracks.Where(t => File.Exists(t.Writer.Path)).ToList();
         if (tracks.Count == 0) return;
-        var keep = tracks.Max(t => t.Writer.FramesWritten) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
+        var keep = tracks.Max(t => t.Writer.FramesCaptured) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
         foreach (var t in tracks) ChunkWriter.Truncate(t.Writer.Path, keep);
     }
 

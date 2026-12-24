@@ -1,6 +1,6 @@
 ---
 title: Se o disco parar de aceitar a gravação, o usuário fica sabendo na hora
-status: ready
+status: review
 plan: docs/specs/plan.md#29
 baseline: 0d96ceb
 ---
@@ -65,3 +65,16 @@ Pela leitura do código:
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Cobertura das linhas alteradas em Core/Host ≥80%.
 - À mão: gravar num disco virtual pequeno até encher; conferir o aviso nos dois idiomas.
+
+## Implementation notes
+- Retrying is per writer (`ChunkWriter(keepTrying: true)`, only the recording's tracks). `WavMixer` and other users keep
+  failing on the first error, so a mix is never left cut short without an exception.
+- `HostState.DiskWrite` (`Ok`, `Retrying`, `Lost`). After Stop, `Lost` stays with its own text (the last recording is
+  incomplete) until the next Start; there is no button to dismiss it.
+- The 5 min limit counts only while writing fails. A write that hangs without failing is not bounded.
+- With audio lost, the duration is that of the longest track on disk; the minimum length still goes by the time recorded, so a
+  disk that fails early does not get the recording deleted. When the disk also refuses the mix or `metadata.json`,
+  the Stop fails with the tracks kept, and item 35 finishes the recording later: saved without the mix, it could lose a microphone.
+- As assumed: the recording goes on with the tracks that still write.
+- Line coverage of the changes was not measured. To check by hand: record on a small virtual disk until it fills; see the
+  warnings in both languages, free space within 5 min once, and let it pass 5 min once.

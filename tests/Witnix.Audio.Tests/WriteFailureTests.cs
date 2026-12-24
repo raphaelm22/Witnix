@@ -1,0 +1,126 @@
+namespace Witnix.Audio.Tests;
+
+/// A disk that stops taking a track's audio. Another handle's lock over a region of the file
+/// refuses writes there, as a full disk does (Windows only).
+public sealed class WriteFailureTests : IDisposable
+{
+    const int Rate = 16000, Header = 44, Block = Rate * 2;
+    static readonly TimeSpan Retry = TimeSpan.FromMilliseconds(20);
+
+    readonly string dir = Directory.CreateTempSubdirectory("tt-full-").FullName;
+    string Track => Path.Combine(dir, "mic.wav");
+
+    public void Dispose() => Directory.Delete(dir, recursive: true);
+
+    static float[] Second(float value) => Enumerable.Repeat(value, Rate).ToArray();
+
+    ChunkWriter Writer(double backlogSeconds = 300)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "file region locks");
+        return new ChunkWriter(Track, Rate, keepTrying: true) { RetryDelay = Retry, MaxBacklog = TimeSpan.FromSeconds(backlogSeconds) };
+    }
+
+    static async Task Until(Func<bool> done)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!done())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "timed out");
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// Refuses writes in the region until disposed.
+    sealed class Refusal : IDisposable
+    {
+        readonly FileStream file;
+        readonly long from, length;
+
+        public Refusal(string path, long from, long length)
+        {
+            (this.from, this.length) = (from, length);
+            file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (OperatingSystem.IsWindows()) file.Lock(from, length);
+        }
+
+        public void Dispose()
+        {
+            if (OperatingSystem.IsWindows()) file.Unlock(from, length);
+            file.Dispose();
+        }
+    }
+
+    async Task<ChunkWriter> FailingAfterOneSecond(ChunkWriter w, List<IDisposable> locks)
+    {
+        w.Put(Second(0.25f));
+        await Until(() => w.FramesWritten == Rate);
+        locks.Add(new Refusal(Track, Header + Block + 1000, 1L << 30)); // the next block is written by halves at most
+        w.Put(Second(0.5f));
+        await Until(() => w.Failing);
+        return w;
+    }
+
+    float[] OnDisk() => AudioFile.ReadWav(Track).Samples;
+
+    [Fact]
+    public async Task Audio_waits_for_the_disk_and_none_of_it_is_lost()
+    {
+        var locks = new List<IDisposable>();
+        var w = await FailingAfterOneSecond(Writer(), locks);
+        w.Put(Second(0.75f));
+        locks[0].Dispose();
+        await Until(() => w.FramesWritten == 3 * Rate);
+        Assert.False(w.Failing);
+        Assert.False(w.Lost);
+        await w.DisposeAsync();
+        var samples = OnDisk();
+        Assert.Equal(3 * Rate, samples.Length);
+        Assert.Equal([0.25f, 0.5f, 0.75f], new[] { samples[0], samples[Rate], samples[2 * Rate] }.Select(x => MathF.Round(x, 2)));
+    }
+
+    [Fact]
+    public async Task Past_the_backlog_the_track_is_given_up_and_stays_valid()
+    {
+        var locks = new List<IDisposable>();
+        var w = await FailingAfterOneSecond(Writer(backlogSeconds: 3), locks);
+        for (var i = 0; i < 10; i++) w.Put(Second(0.75f));
+        await Until(() => w.Lost);
+        Assert.False(w.Failing);
+        locks[0].Dispose(); // the disk is back, too late
+        w.Put(Second(0.75f));
+        await w.DisposeAsync();
+        Assert.Equal(Rate, OnDisk().Length);
+        Assert.Equal(Header + Block, new FileInfo(Track).Length);
+        Assert.Equal(13 * Rate, w.FramesCaptured);
+    }
+
+    [Fact]
+    public async Task Closing_while_it_fails_keeps_what_is_on_disk_and_closes_the_file()
+    {
+        var locks = new List<IDisposable>();
+        var w = await FailingAfterOneSecond(Writer(), locks);
+        await w.DisposeAsync();
+        locks[0].Dispose();
+        Assert.True(w.Lost);
+        Assert.Equal(Rate, OnDisk().Length);
+        using var alone = new FileStream(Track, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
+    [Fact]
+    public async Task A_header_that_cannot_be_updated_is_tried_again()
+    {
+        var w = Writer();
+        using (new Refusal(Track, 0, Header))
+        {
+            w.Put(Second(0.25f));
+            await Until(() => w.FramesWritten == Rate);
+            await Task.Delay(ChunkWriter.FlushInterval + TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+            w.Put(Second(0.25f)); // wakes the writer, which sees the header is due
+            await Until(() => w.Failing);
+        }
+        await Until(() => !w.Failing);
+        await w.DisposeAsync();
+        Assert.False(w.Lost);
+        Assert.Equal(2 * Rate, OnDisk().Length);
+    }
+}

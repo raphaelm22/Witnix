@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -22,7 +21,7 @@ public sealed class ProcessLoopbackSource(IReadOnlyList<int> processIds, string 
     readonly List<(int Pid, WasapiRecorder Recorder)> recorders = [];
     readonly Dictionary<int, List<float>> pending = [];
     readonly Lock gate = new();
-    readonly Stopwatch clock = new();
+    TimeSpan startedAt;
     Timer? mixer;
     long delivered;
 
@@ -55,7 +54,7 @@ public sealed class ProcessLoopbackSource(IReadOnlyList<int> processIds, string 
         }
         if (recorders.Count == 0)
             throw new InvalidOperationException($"No process of {name} could be captured: {string.Join("; ", Failures.Values.Distinct())}");
-        clock.Restart();
+        startedAt = AwakeClock.Now;
         foreach (var (_, r) in recorders) r.StartRecording();
         mixer = new Timer(_ => Mix(final: false), null, 10, 10);
     }
@@ -89,8 +88,8 @@ public sealed class ProcessLoopbackSource(IReadOnlyList<int> processIds, string 
                 Emit(mixed);
             }
             // silence by the clock while nothing plays (200 ms of slack for late packets)
-            var expected = (long)((clock.Elapsed.TotalSeconds - (final ? 0 : 0.2)) * Rate);
-            if (expected > delivered) Emit(new float[expected - delivered]);
+            var expected = (long)(((AwakeClock.Now - startedAt).TotalSeconds - (final ? 0 : 0.2)) * Rate);
+            Silence.Emit(expected - delivered, Rate, Emit);
         }
     }
 

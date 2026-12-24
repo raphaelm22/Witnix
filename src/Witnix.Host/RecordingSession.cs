@@ -5,6 +5,9 @@ using Witnix.Core.Recordings;
 
 namespace Witnix.Host;
 
+/// The wall clock and the one that stops while the computer is suspended (tests move them).
+sealed record Clocks(Func<DateTime> UtcNow, Func<TimeSpan> Awake);
+
 /// One recording, from Start to Stop. The folder gets a provisional metadata.json at once (no
 /// stopped_at): the recording is never mistaken for a crash orphan, and if the Host dies it is
 /// recovered on the next start.
@@ -21,6 +24,9 @@ sealed class RecordingSession : IAsyncDisposable
     readonly List<(DateTime StartedAt, DateTime? StoppedAt, double Offset)> stretches = [];
     DateTime? pausedAtUtc;
     TimeSpan pausedFor;
+    readonly Lock pauses = new(); // a pause, by hand or a suspension, against another
+    readonly SuspendDetector suspended;
+    readonly Func<DateTime> utcNow;
 
     public RecordingFolder Folder { get; }
     public DateTime StartedUtc { get; }
@@ -35,6 +41,8 @@ sealed class RecordingSession : IAsyncDisposable
     public double Offset => metadata.Parts[^1].Offset;
     public bool SystemSilent => capture.SystemSilent;
     public bool MicStalled => capture.MicStalled;
+    public bool SystemStalled => capture.SystemStalled;
+    public DiskWrite DiskWrite => capture.AudioLost ? DiskWrite.Lost : capture.WriteFailing ? DiskWrite.Retrying : DiskWrite.Ok;
 
     ICaptureSource? micSource, systemSource;
 
@@ -45,13 +53,16 @@ sealed class RecordingSession : IAsyncDisposable
 
     static AudioEndpoint? Endpoint(ICaptureSource? s) => s?.DeviceId is { } id ? new AudioEndpoint(id, s.Name, false) : null;
 
-    RecordingSession(RecordingFolder folder, RecordingCapture capture, RecordingMetadata metadata, string? partDirectory, Action<LevelUpdate> levels)
+    RecordingSession(RecordingFolder folder, RecordingCapture capture, RecordingMetadata metadata, string? partDirectory, Action<LevelUpdate> levels,
+        Clocks clocks)
     {
+        utcNow = clocks.UtcNow;
+        suspended = new SuspendDetector(clocks.UtcNow, clocks.Awake);
         Folder = folder;
         this.partDirectory = partDirectory;
         this.capture = capture;
         this.metadata = metadata;
-        StartedUtc = DateTime.UtcNow;
+        StartedUtc = utcNow();
         stretches.Add((metadata.Parts[^1].StartedAt, null, 0));
         capture.Level += l =>
         {
@@ -59,11 +70,11 @@ sealed class RecordingSession : IAsyncDisposable
             else micPeak = Math.Max(micPeak, l.Peak);
         };
         // the meters get at most 20 updates a second, whatever the device packet rate
-        levelTimer = new Timer(_ =>
+        levelTimer = new Timer(HostLog.Guarded("levels", () =>
         {
             levels(new LevelUpdate(micPeak, systemPeak));
             micPeak = systemPeak = 0;
-        }, null, 50, 50);
+        }), null, 50, 50);
     }
 
     /// The folder a continued part is captured into, inside the recording's: the tracks are
@@ -76,8 +87,9 @@ sealed class RecordingSession : IAsyncDisposable
     /// meetingApp: a meeting app (MeetingApps name) whose microphone and output the recording
     /// follows while it runs (an automatic recording), when the app moves to another device.
     public static RecordingSession Start(string recordingsDir, StartRecording request, Action<LevelUpdate> levels, string? meetingApp = null,
-        Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? sources = null)
+        Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? sources = null, Clocks? clocks = null)
     {
+        clocks ??= new Clocks(() => DateTime.UtcNow, () => AwakeClock.Now);
         var now = DateTime.Now;
         RecordingFolder folder;
         RecordingMetadata metadata;
@@ -124,7 +136,7 @@ sealed class RecordingSession : IAsyncDisposable
         {
             metadata = RecordingStore.Update(folder, m => m.BeginPart(now, offset), metadata)!;
             HostLog.Write($"recording continued: {folder.Name}, part {metadata.Parts.Count}; mic {mics[0].Name}" + (system is null ? "" : $"; system {system.Name}"));
-            return new RecordingSession(folder, capture, metadata, partDir, levels) { micSource = mics[0], systemSource = system };
+            return new RecordingSession(folder, capture, metadata, partDir, levels, clocks) { micSource = mics[0], systemSource = system };
         }
         // the fields the Python app writes at start; "legacy" is its name for device loopback
         metadata.Node["mic_device"] = mics[0].Name;
@@ -135,7 +147,7 @@ sealed class RecordingSession : IAsyncDisposable
         RecordingStore.Update(folder, _ => { }, metadata);
         HostLog.Write($"recording started: {folder.Name}; mic {mics[0].Name} ({mics[0].SampleRate} Hz)"
             + (mics.Count > 1 ? $", mic 2 {mics[1].Name}" : "") + (system is null ? "" : $"; system {system.Name} ({system.SampleRate} Hz)"));
-        return new RecordingSession(folder, capture, metadata, null, levels) { micSource = mics[0], systemSource = system };
+        return new RecordingSession(folder, capture, metadata, null, levels, clocks) { micSource = mics[0], systemSource = system };
     }
 
 #if MACOS
@@ -205,29 +217,51 @@ sealed class RecordingSession : IAsyncDisposable
     public double Recorded(DateTime utcNow) =>
         (utcNow - StartedUtc - pausedFor - (pausedAtUtc is { } p ? utcNow - p : TimeSpan.Zero)).TotalSeconds;
 
+    /// A suspension is a pause: nothing was captured, so it is out of the duration, and what
+    /// comes after is a new stretch. Seen by comparing the clocks, so called every second.
+    public void CheckSuspension()
+    {
+        lock (pauses)
+        {
+            var slept = suspended.Check();
+            if (slept == TimeSpan.Zero) return;
+            HostLog.Write($"the computer was suspended for {slept.TotalSeconds:0} s while recording {Folder.Name}");
+            if (pausedAtUtc is not null) return; // already counted, by the pause going on
+            var now = utcNow();
+            stretches[^1] = stretches[^1] with { StoppedAt = (now - slept).ToLocalTime() };
+            pausedFor += slept;
+            stretches.Add((now.ToLocalTime(), null, Recorded(now)));
+        }
+    }
+
     /// Pauses or resumes; false when it already was. The paused time is cut out of the audio
     /// and, at Stop, each stretch between pauses is a part of the recording.
     public bool SetPaused(bool paused)
     {
-        if (paused == pausedAtUtc is not null) return false;
-        var now = DateTime.UtcNow;
-        if (paused)
+        lock (pauses)
         {
-            capture.SetPaused(true);
-            pausedAtUtc = now;
-            stretches[^1] = stretches[^1] with { StoppedAt = DateTime.Now };
-            HostLog.Write($"recording paused: {Folder.Name}, {Recorded(now):0} s recorded");
+            CheckSuspension(); // one not yet seen must not end up inside the pause as well
+            if (paused == pausedAtUtc is not null) return false;
+            var now = utcNow();
+            if (paused)
+            {
+                capture.SetPaused(true);
+                pausedAtUtc = now;
+                stretches[^1] = stretches[^1] with { StoppedAt = now.ToLocalTime() };
+                HostLog.Write($"recording paused: {Folder.Name}, {Recorded(now):0} s recorded");
+            }
+            else
+            {
+                pausedFor += now - pausedAtUtc!.Value;
+                pausedAtUtc = null;
+                stretches.Add((now.ToLocalTime(), null, Recorded(now)));
+                capture.SetPaused(false);
+                HostLog.Write($"recording resumed: {Folder.Name}");
+            }
+            return true;
         }
-        else
-        {
-            pausedFor += now - pausedAtUtc!.Value;
-            pausedAtUtc = null;
-            stretches.Add((DateTime.Now, null, Recorded(now)));
-            capture.SetPaused(false);
-            HostLog.Write($"recording resumed: {Folder.Name}");
-        }
-        return true;
     }
+
     public void SetMicGain(float gain) => capture.SetMicGain(gain);
 
     /// Stops and mixes. Returns false (and deletes the folder) when the recording is shorter
@@ -236,16 +270,20 @@ sealed class RecordingSession : IAsyncDisposable
     public async Task<bool> StopAsync(int minSeconds, double? keepSeconds = null)
     {
         await levelTimer.DisposeAsync();
-        var cut = keepSeconds is { } keep ? Math.Max(0, Recorded(DateTime.UtcNow) - keep) : 0;
+        CheckSuspension();
+        var cut = keepSeconds is { } keep ? Math.Max(0, Recorded(utcNow()) - keep) : 0;
         var files = await capture.StopAsync(TimeSpan.FromSeconds(cut));
-        var duration = cut > 0 ? keepSeconds!.Value : Recorded(DateTime.UtcNow);
-        var stoppedAt = DateTime.Now - TimeSpan.FromSeconds(cut);
+        var duration = cut > 0 ? keepSeconds!.Value : Recorded(utcNow());
+        var stoppedAt = utcNow().ToLocalTime() - TimeSpan.FromSeconds(cut);
+        // too short is judged by the time recorded: a disk that failed early must not get the rest deleted
+        var recorded = duration;
+        if (capture.AudioLost) duration = Math.Min(duration, capture.SecondsOnDisk);
         // a stretch resumed after the cut has nothing left in the audio
         var kept = stretches.Where((s, i) => i == 0 || s.Offset < duration).ToList();
         if (cut > 0) HostLog.Write($"{Folder.Name}: {cut:0} s after the meeting ended left out");
         if (partDirectory is not null)
         {
-            if ((minSeconds > 0 && duration < minSeconds) || files.Count == 0)
+            if ((minSeconds > 0 && recorded < minSeconds) || files.Count == 0)
             {
                 TryDelete(partDirectory); // too short to keep: the recording stays as it was
                 RecordingStore.Update(Folder, m => m.DropPart(), metadata);
@@ -256,7 +294,7 @@ sealed class RecordingSession : IAsyncDisposable
             HostLog.Write($"recording continued and stopped: {Folder.Name}, part {saved!.Parts.Count} {duration:0} s, {saved.Duration:0} s in all");
             return true;
         }
-        if (minSeconds > 0 && duration < minSeconds)
+        if (minSeconds > 0 && recorded < minSeconds)
         {
             TryDelete(Folder.Directory);
             return false;
