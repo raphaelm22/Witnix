@@ -13,7 +13,7 @@ sealed partial class HostCore
     internal TimeSpan MicTick { get; set; } = TimeSpan.FromMilliseconds(250);
 
     /// The microphones the app is capturing from now; tests replace it, as the three below.
-    public Func<string, IReadOnlyList<string>> AppMicrophones { get; set; } = app => Native.AppAudioDevices.InUse(app, capture: true);
+    public Func<string, IReadOnlyList<string>?> AppMicrophones { get; set; } = app => Native.AppAudioDevices.InUse(app, capture: true);
 
     /// What the user's button opens when Teams has no microphone.
     internal Func<string?> DefaultMeetingMicrophone { get; set; } = () => Native.AppAudioDevices.ForMeeting(MeetingPresence.Teams, capture: true, null);

@@ -24,21 +24,28 @@ public sealed class TeamsCallBegun(TimeSpan unrecognized)
 
 /// Which microphone may be open for a meeting: the one the app holds, once it has held it for a
 /// while, and no longer than it holds it. The app gets every device first, and none is ever
-/// opened because the app has none.
-public sealed class MeetingMicRule(TimeSpan hold)
+/// opened because the app has none. A device given before is given back after `again` only:
+/// the app had it first already.
+public sealed class MeetingMicRule(TimeSpan hold, TimeSpan again)
 {
     public static readonly TimeSpan DefaultHold = TimeSpan.FromSeconds(3);
+    public static readonly TimeSpan DefaultAgain = TimeSpan.FromSeconds(1);
+    readonly HashSet<string> given = new(StringComparer.Ordinal);
 
     readonly Dictionary<string, DateTime> since = new(StringComparer.Ordinal);
     string? current;
 
-    /// held: the devices the app is capturing from now. Returns the one to capture, or null.
-    public string? Update(IReadOnlyList<string> held, DateTime now)
+    /// held: the devices the app is capturing from now; null when that could not be read, and
+    /// all stays as it was. Returns the one to capture, or null.
+    public string? Update(IReadOnlyList<string>? held, DateTime now)
     {
+        if (held is null) return current;
         foreach (var gone in since.Keys.Where(d => !held.Contains(d)).ToList()) since.Remove(gone);
         foreach (var device in held) since.TryAdd(device, now);
         if (current is not null && since.ContainsKey(current)) return current;
-        return current = held.FirstOrDefault(d => now - since[d] >= hold);
+        current = held.FirstOrDefault(d => now - since[d] >= (given.Contains(d) ? again : hold));
+        if (current is not null) given.Add(current);
+        return current;
     }
 }
 

@@ -16,7 +16,7 @@ public sealed class MeetingMicrophoneTests : IDisposable
     readonly HostCore core;
     readonly DateTime start = DateTime.UtcNow;
     TimeSpan passed;
-    List<string> held = [];
+    List<string>? held = [];
     MuteButton? button;
     readonly List<string> opened = [];
     Device? device;
@@ -29,7 +29,7 @@ public sealed class MeetingMicrophoneTests : IDisposable
             Clocks = new Clocks(() => start + passed, () => passed),
             MicTick = Timeout.InfiniteTimeSpan,
             AppMicrophones = _ => held,
-            DefaultMeetingMicrophone = () => held.FirstOrDefault() ?? "default",
+            DefaultMeetingMicrophone = () => held?.FirstOrDefault() ?? "default",
             OpenMicrophone = id =>
             {
                 opened.Add(id);
@@ -146,6 +146,19 @@ public sealed class MeetingMicrophoneTests : IDisposable
         Assert.Equal(["usb"], opened);
         await core.StopRecordingAsync();
         Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+    }
+
+    [Fact]
+    public async Task A_reading_of_the_microphones_that_failed_keeps_it_open()
+    {
+        held = ["usb"];
+        await StartInCallAsync();
+        Run(4);
+        held = null;
+        Run(2);
+        Assert.False(device!.Stopped);
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+        await core.StopRecordingAsync();
     }
 
     [Fact]

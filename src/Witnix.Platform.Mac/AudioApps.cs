@@ -41,10 +41,15 @@ public static class AudioApps
 /// The audio devices a meeting app is using now. Read only: nothing is captured.
 public static class AppAudioDevices
 {
-    /// The ids of the devices the app (a MeetingApps name) is capturing from or playing on.
-    public static List<string> InUse(string app, bool capture) => AudioProcess.All()
-        .Where(p => (capture ? p.Input : p.Output) && MeetingApps.Name(p.Bundle, packaged: true) == app)
-        .SelectMany(p => capture ? p.Inputs : p.Outputs).Distinct().ToList();
+    /// The ids of the devices the app (a MeetingApps name) is capturing from or playing on;
+    /// null when that could not be read.
+    public static List<string>? InUse(string app, bool capture)
+    {
+        // no process at all is Core Audio not answering: Witnix itself is one
+        if (AudioProcess.All() is not { Count: > 0 } all) return null;
+        return all.Where(p => (capture ? p.Input : p.Output) && MeetingApps.Name(p.Bundle, packaged: true) == app)
+            .SelectMany(p => capture ? p.Inputs : p.Outputs).Distinct().ToList();
+    }
 
     /// macOS' default device, or null when there is none. It has no separate one for calls.
     public static string? Default(bool capture) => Native.Take(Native.DefaultDevice(capture ? 1 : 0));
@@ -53,7 +58,7 @@ public static class AppAudioDevices
     /// one while the app still uses it), else the default.
     public static string? ForMeeting(string app, bool capture, string? current)
     {
-        var used = InUse(app, capture);
+        var used = InUse(app, capture) ?? [];
         if (current is not null && used.Contains(current)) return current;
         return used.FirstOrDefault() ?? Default(capture);
     }

@@ -9,7 +9,7 @@ namespace Witnix.Host;
 /// meeting's mute applies to it).
 sealed record MeetingMicrophoneParts(
     SwitchedSource? Source,
-    Func<IReadOnlyList<string>>? Held,
+    Func<IReadOnlyList<string>?>? Held,
     Func<string?> DefaultDevice,
     Func<string, ICaptureSource> Open,
     Func<IReadOnlySet<nint>, MuteButton?> ReadMuteButton,
@@ -22,7 +22,7 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
     static readonly TimeSpan RetryOpening = TimeSpan.FromSeconds(2);
 
     readonly Lock state = new();
-    readonly MeetingMicRule rule = new(MeetingMicRule.DefaultHold);
+    readonly MeetingMicRule rule = new(MeetingMicRule.DefaultHold, MeetingMicRule.DefaultAgain);
     readonly MeetingMute mute = new(MeetingMute.DefaultHold);
     bool user = userMuted, overridden;
     bool? inMeeting;

@@ -65,7 +65,7 @@ public sealed class TeamsCallBegunTests
 public sealed class MeetingMicRuleTests
 {
     static readonly DateTime T0 = new(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
-    readonly MeetingMicRule rule = new(MeetingMicRule.DefaultHold);
+    readonly MeetingMicRule rule = new(MeetingMicRule.DefaultHold, MeetingMicRule.DefaultAgain);
 
     string? At(double seconds, params string[] held) => rule.Update(held, T0.AddSeconds(seconds));
 
@@ -85,14 +85,24 @@ public sealed class MeetingMicRuleTests
     }
 
     [Fact]
-    public void A_release_closes_at_once_and_the_3_seconds_count_again()
+    public void A_release_closes_at_once_and_a_device_held_before_is_taken_back_after_1_second()
     {
         At(0, "usb");
         At(3, "usb");
         Assert.Null(At(4));
         Assert.Null(At(4.5, "usb"));
-        Assert.Null(At(7, "usb"));
-        Assert.Equal("usb", At(7.5, "usb"));
+        Assert.Null(At(5.4, "usb"));
+        Assert.Equal("usb", At(5.5, "usb"));
+    }
+
+    [Fact]
+    public void A_reading_that_failed_keeps_what_there_was()
+    {
+        Assert.Null(rule.Update(null, T0));
+        At(0, "usb");
+        Assert.Equal("usb", At(3, "usb"));
+        Assert.Equal("usb", rule.Update(null, T0.AddSeconds(4)));
+        Assert.Equal("usb", At(5, "usb"));
     }
 
     [Fact]
