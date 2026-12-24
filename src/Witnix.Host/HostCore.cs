@@ -13,7 +13,11 @@ namespace Witnix.Host;
 
 /// What every UI connection shares: settings, the recording session, the job queue and the
 /// state the UI shows. The Host is the only writer of recording folders.
-sealed partial class HostCore
+/// Here the pieces are put together and calls go on to them; each says what its own lock
+/// protects. Order across pieces: recordingGate, then deletingAudio or promptsGate, then the
+/// queue's and the state's locks. RecordingStore's lock is taken before TryMove's writes and the
+/// voice profiles'.
+sealed class HostCore
 {
     readonly CancellationTokenSource exit;
     readonly ISecretStore secrets;
@@ -26,10 +30,11 @@ sealed partial class HostCore
     readonly RecordingLibrary library;
     readonly FolderOrganizer folders;
     readonly RecordingDeletion deletion;
-    readonly Lock gate = new();
+    readonly HostStateStore states;
+    readonly LiveRuns live;
+    readonly PendingStops pendingStops;
+    readonly Recorder recorder;
     readonly SemaphoreSlim recordingGate = new(1, 1);
-    RecordingSession? session;
-    HostState state = new(RecordingStatus.Idle, null, null, [], null, null, false);
 
     public AppPaths Paths { get; }
     public JobQueue Queue { get; }
@@ -39,23 +44,6 @@ sealed partial class HostCore
 
     /// Set by Program; null in tests, which then record without live transcription.
     public WorkerSupervisor? Worker { get; set; }
-
-    readonly Dictionary<string, LiveTranscription> live = new(StringComparer.OrdinalIgnoreCase);
-
-    /// The live transcription of a recording, handed to its job once (null when there was none).
-    public LiveTranscription? TakeLive(string dir)
-    {
-        lock (live)
-        {
-            if (!live.Remove(dir, out var l)) return null;
-            return l;
-        }
-    }
-
-    internal void AddLive(string dir, LiveTranscription run)
-    {
-        lock (live) live[dir] = run;
-    }
 
     public event EventHandler<HostState>? StateChanged;
     public event EventHandler<LevelUpdate>? Levels;
@@ -72,18 +60,23 @@ sealed partial class HostCore
         Settings = LoadOrImportSettings();
         Queue = new JobQueue(paths.Jobs);
         VoiceProfiles = new VoiceProfileStore(paths.VoiceProfiles);
+        states = new(Queue, s => StateChanged?.Invoke(this, s));
         models = new(secrets, () => Settings, () => Worker, p => ModelsProgress?.Invoke(this, p));
-        library = new(() => Settings, () => Worker, VoiceProfiles, () => State, () => session is not null, NotifyRecordingChanged);
+        library = new(() => Settings, () => Worker, VoiceProfiles, () => State, () => recorder!.Session is not null, NotifyRecordingChanged);
         folders = new(() => Settings, NotifyRecordingChanged);
         recovery = new(exit, recordingGate, () => Settings, Enqueue, NotifyRecordingChanged);
-        prompts = new(paths, () => Settings, exit, Update, AddNotes);
-        deletion = new(() => Settings, Queue, () => State, () => Update(s => s), () => Runner, recordingGate, prompts,
-            dir => pendingStops.ContainsKey(dir), NotifyRecordingChanged);
-        microphone = new(() => Clocks, Update);
-        meetings = new(app, microphone, () => Settings, () => State, Update, SetError, () => session?.RecordedNow, () => microphone.UtcNow,
-            (request, meetingApp, meetingName) => StartRecordingAsync(request, meetingApp, meetingName),
-            () => StopRecordingAsync(discard: false, cutAfterMeeting: true));
-        state = state with { QueuedJobs = Queue.Snapshot() };
+        prompts = new(paths, () => Settings, exit, states.Update, AddNotes);
+        deletion = new(() => Settings, Queue, () => State, () => states.Update(s => s), () => Runner, recordingGate, prompts,
+            dir => pendingStops!.Contains(dir), NotifyRecordingChanged);
+        live = new(recordingGate, () => Settings, () => Worker, () => recorder!.Session, () => State, states.Update, u => LiveTranscript?.Invoke(this, u));
+        microphone = new(() => Clocks, states.Update);
+        meetings = new(app, microphone, () => Settings, () => State, states.Update, SetError, () => recorder!.Session?.RecordedNow, () => microphone.UtcNow,
+            (request, meetingApp, meetingName) => recorder!.StartRecordingAsync(request, meetingApp, meetingName),
+            () => recorder!.StopRecordingAsync(discard: false, cutAfterMeeting: true));
+        pendingStops = new(exit, recordingGate, () => Settings, () => recorder!.Session, states.Update, meetings, recovery,
+            (folder, kept) => recorder!.Concluded(folder, kept), NotifyRecordingChanged);
+        recorder = new(exit, recordingGate, () => Settings, () => State, states.Update, l => Levels?.Invoke(this, l), NotifyRecordingChanged, Enqueue,
+            deletion, recovery, microphone, meetings, live, pendingStops);
     }
 
     /// First run: the Python app's settings are imported once, its token moved to the credential store.
@@ -116,51 +109,8 @@ sealed partial class HostCore
         return settings;
     }
 
-    public HostState State
-    {
-        get { lock (gate) return state; }
-    }
-
-    // states reach the subscribers in the order they were made: an older one arriving last would
-    // undo what the newer one said (a mute, for one)
-    readonly Queue<HostState> unpublished = new();
-    bool publishing;
-
-    void Update(Func<HostState, HostState> change)
-    {
-        lock (gate)
-        {
-            state = change(state) with { QueuedJobs = Queue.Snapshot() };
-            unpublished.Enqueue(state);
-            if (publishing) return; // whoever is publishing takes this one too
-            publishing = true;
-        }
-        var drained = false;
-        try
-        {
-            while (true)
-            {
-                HostState next;
-                lock (gate)
-                {
-                    if (!unpublished.TryDequeue(out next!))
-                    {
-                        publishing = false;
-                        drained = true;
-                        return;
-                    }
-                }
-                StateChanged?.Invoke(this, next);
-            }
-        }
-        finally
-        {
-            if (!drained) lock (gate) publishing = false; // a subscriber threw
-        }
-    }
-
-    public void SetJob(JobState? job) => Update(s => s with { CurrentJob = job });
-    public void SetError(string? error) => Update(s => s with { LastError = error });
+    public void SetJob(JobState? job) => states.Update(s => s with { CurrentJob = job });
+    public void SetError(string? error) => states.Update(s => s with { LastError = error });
     public void NotifyRecordingChanged(string dir) => RecordingChanged?.Invoke(this, dir);
 
     public string? HuggingFaceToken => models.HuggingFaceToken;
@@ -184,291 +134,27 @@ sealed partial class HostCore
         Settings = settings;
     }
 
-    /// What a recording captures from, when not the devices asked for; tests replace it.
-    public Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? CaptureSources { get; set; }
-
-    /// Null: the machine's clocks. Tests move their own.
-    internal Clocks? Clocks { get; set; }
-
-    public async Task StartRecordingAsync(StartRecording request) => await StartRecordingAsync(request, meetingApp: null);
-
-    /// meetingApp: see RecordingSession.Start; set when its meeting started the recording.
-    /// meetingName: reads the meeting's name, for the first state to have it.
-    async Task StartRecordingAsync(StartRecording request, string? meetingApp, Func<string?>? meetingName = null)
-    {
-        await recordingGate.WaitAsync();
-        try
-        {
-            if (session is not null) throw new InvalidOperationException("Already recording.");
-            if (request.ContinueDirectory is { } continued && deletion.IsProcessing(continued))
-                throw new InvalidOperationException("The recording is being transcribed: it can be continued when that ends.");
-            if (request.ContinueDirectory is { } marked) deletion.RefuseWhileAudioGoes(marked);
-            Directory.CreateDirectory(Settings.Output.Directory);
-            var meetingMic = microphone.MicrophoneFor(meetingApp);
-            try
-            {
-                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l), meetingApp, CaptureSources, Clocks, meetingMic);
-            }
-            catch (Exception e)
-            {
-                HostLog.Write($"recording failed to start, 0x{e.GetBaseException().HResult:X8}: {e.Message}");
-                throw;
-            }
-            recovery.Forget(session.CaptureDirectory); // a new part, in the folder of one discarded before
-            session.SetMicGain((float)Settings.Audio.MicGain);
-            // live transcription waits to be asked for (a button, or the MCP server for the user):
-            // it keeps the Worker and its models in memory for the whole meeting
-            microphone.FollowMeetingMicrophone(session, meetingMic, Settings.Audio.MicMuteOnStart);
-            if (session.IsContinuation) NotifyRecordingChanged(session.Folder.Directory);
-            meetings.Started();
-            var name = meetingName?.Invoke();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, SystemStalled = false, DiskWrite = DiskWrite.Ok, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart, VoiceOff = MeetingMic!.Voice });
-        }
-        finally
-        {
-            recordingGate.Release();
-        }
-    }
-
-    /// Live transcription of the recording in progress, on or off. On: a run starts (or carries
-    /// on from where an earlier one was turned off), catching up from the start of the recording.
-    /// Off: the run stops at its next batch; what it produced still spares the job that work.
-    public async Task SetLiveTranscriptionAsync(bool on)
-    {
-        await recordingGate.WaitAsync();
-        try
-        {
-            if (session is null) throw new InvalidOperationException("Nothing is being recorded.");
-            var dir = session.Folder.Directory;
-            LiveTranscription? current;
-            lock (live) live.TryGetValue(dir, out current);
-            if (!on)
-            {
-                current?.Stop();
-                Update(s => s with { LiveTranscribing = false });
-                return;
-            }
-            if (Worker is not { } w) throw new InvalidOperationException("Live transcription is not available.");
-            if (current is { Stopped: false }) return;
-            var resume = current?.Snapshot; // what a run that gave up had done counts too
-            var run = new LiveTranscription(dir, session.CaptureDirectory, session.Offset, ct => w.AcquireAsync(ct),
-                Settings.Transcription.ModelLanguage(), JobRunner.DeviceFor(Settings), resume, Settings.Transcription.Model);
-            run.Updated += u => LiveTranscript?.Invoke(this, u);
-            _ = run.Running.ContinueWith(_ =>
-            {
-                if (run.Failed is not { } e) return;
-                HostLog.Write("live transcription failed, the recording will be transcribed after Stop: " + e.Message);
-                Update(s => string.Equals(s.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase) ? s with { LiveTranscribing = false } : s);
-            }, TaskScheduler.Default);
-            lock (live) live[dir] = run;
-            Update(s => s with { LiveTranscribing = true });
-        }
-        finally
-        {
-            recordingGate.Release();
-        }
-    }
-
-    /// Stops the recording and deletes it, asked for by the user: nothing is kept or queued.
-    public async Task DiscardRecordingAsync() => await StopRecordingAsync(discard: true);
-
-    // an automatic recording stopped by hand after its call is over ends where the call did
-    public Task<string?> StopRecordingAsync() => StopRecordingAsync(discard: false, cutAfterMeeting: meetings.AutoStarted);
-
-    async Task<string?> StopRecordingAsync(bool discard, bool cutAfterMeeting = false)
-    {
-        await recordingGate.WaitAsync();
-        try
-        {
-            if (session is null) return null;
-            Update(s => s with { Recording = RecordingStatus.Stopping });
-            var current = session;
-            session = null;
-            await microphone.LeaveMeetingMicrophoneAsync();
-            LiveTranscription? liveRun;
-            lock (live) live.TryGetValue(current.Folder.Directory, out liveRun);
-            liveRun?.Stop();
-            var kept = false;
-            double? keep = null;
-            using var giveUp = new CancellationTokenSource();
-            lock (gate)
-            {
-                closingTracks = giveUp;
-                giveUp.CancelAfter(quitting ? ShutdownCloseLimit : CloseLimit);
-            }
-            current.GiveUp = giveUp.Token;
-            // before anything is deleted: a part that cannot be dropped now is never joined
-            if (discard && current.IsContinuation) recovery.MarkDiscarded(current.CaptureDirectory);
-            try
-            {
-                keep = cutAfterMeeting && !discard ? meetings.GoneAt : null;
-                if (keep is { } seconds) liveRun?.CutAt(seconds);
-                kept = await current.StopAsync(discard ? int.MaxValue : Settings.General.MinRecordingLength, keep);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                HostLog.Write($"stop failed, {current.Folder.Name} {(discard ? "is discarded all the same" : "is left open")}: {e.GetType().Name}: {e.Message}");
-                if (discard) DiscardAfterFailedStop(current);
-                else
-                {
-                    var message = current.IsContinuation
-                        ? "The new part could not be added to the recording because its audio file is in use. The part is kept and is added shortly, or at the latest the next time Witnix starts."
-                        : "The recording could not be saved: a file is in use or the disk is full. The audio is kept and the recording is saved shortly, or at the latest the next time Witnix starts.";
-                    // what the meeting said is kept for later: the next recording replaces it here
-                    pendingStops[current.Folder.Directory] = new(current, keep, meetings.Title, message);
-                    NotifyRecordingChanged(current.Folder.Directory);
-                    _ = RetryPendingStopAsync(current.Folder.Directory);
-                    throw new IOException(message, e);
-                }
-            }
-            finally
-            {
-                lock (gate) closingTracks = null;
-                // named before the app hears of the stop: its title does not go back to the date
-                // for a moment (the app shows the meeting's name until then)
-                if (kept) meetings.NameAfterMeeting(current.Folder, meetings.Title);
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false, VoiceOff = VoiceOff.None,
-                    DiskWrite = !discard && current.DiskWrite == DiskWrite.Lost ? DiskWrite.Lost : DiskWrite.Ok });
-                meetings.Ended();
-            }
-            if (discard)
-            {
-                // a new recording's folder goes (a continued one stays as it was)
-                lock (live) live.Remove(current.Folder.Directory);
-                if (!current.IsContinuation) FolderRemoval.DiscardFolder(current.Folder.Directory);
-                HostLog.Write($"recording discarded by the user: {current.Folder.Name}");
-                NotifyRecordingChanged(current.Folder.Directory);
-                return null;
-            }
-            return Concluded(current.Folder, kept);
-        }
-        finally
-        {
-            recordingGate.Release();
-        }
-    }
-
-    /// What follows a recording's Stop. Not kept (too short): a new recording's folder went (the
-    /// list drops it), a continued one is as it was before the part.
-    string? Concluded(RecordingFolder folder, bool kept)
-    {
-        var dir = folder.Directory;
-        if (!kept)
-            lock (live) live.Remove(dir);
-        NotifyRecordingChanged(dir);
-        if (!kept) return null;
-        var duration = folder.ReadMetadata(retry: true)?.Duration ?? 0;
-        if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) Enqueue(dir);
-        return dir;
-    }
-
-    /// Discarding does not depend on the recording having been mixed or saved. The tracks are
-    /// closed by now.
-    void DiscardAfterFailedStop(RecordingSession current)
-    {
-        if (!current.IsContinuation) return; // the whole folder goes, as in any discard
-        FolderRemoval.DiscardFolder(current.CaptureDirectory);
-        try
-        {
-            RecordingStore.Update(current.Folder, m => { if (m.IsContinuing) m.DropPart(); });
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            HostLog.Write($"the discarded part of {current.Folder.Name} is still listed: {e.Message}");
-            _ = RetryPendingStopAsync(current.Folder.Directory);
-        }
-    }
-
-    /// Everything live transcription produced for the recording in progress.
-    public LiveUpdate? CurrentLiveTranscript()
-    {
-        var dir = State.RecordingDirectory;
-        if (dir is null) return null;
-        LiveTranscription? run;
-        lock (live) live.TryGetValue(dir, out run);
-        return run is null ? null : new LiveUpdate(dir, 0, run.Result.Segments);
-    }
-
-    public void SetMicMuted(bool muted)
-    {
-        if (session is not { } s) return;
-        if (MeetingMic is { } mic) mic.SetUserMuted(muted);
-        else s.SetMicMuted(muted);
-        Update(st => st with { MicMuted = muted, VoiceOff = MeetingMic?.Voice ?? VoiceOff.None });
-    }
-
-    /// Pauses or resumes the recording. A meeting that ends while paused stops it as usual.
-    public async Task SetPausedAsync(bool paused)
-    {
-        await recordingGate.WaitAsync();
-        try
-        {
-            if (session is not { } s) throw new InvalidOperationException("Nothing is being recorded.");
-            if (s.SetPaused(paused)) Update(st => st with { PausedAtUtc = s.PausedAtUtc, PausedSeconds = s.PausedSeconds });
-        }
-        finally
-        {
-            recordingGate.Release();
-        }
-    }
-    public void SetMicGain(float gain) => session?.SetMicGain(gain);
-
-    /// Polled while recording: per-app capture of Teams or Zoom records silence (they opt out).
-    public void RefreshSilentWarning()
-    {
-        if (session is not { } s) return;
-        s.CheckSuspension();
-        if (s.PausedSeconds != State.PausedSeconds)
-            Update(st => st.RecordingDirectory == s.Folder.Directory ? st with { PausedSeconds = s.PausedSeconds } : st);
-        if (s.DiskWrite != State.DiskWrite) Update(st => st.RecordingDirectory == s.Folder.Directory ? st with { DiskWrite = s.DiskWrite } : st);
-        if (s.SystemStalled != State.SystemStalled)
-        {
-            HostLog.Write(s.SystemStalled ? "warning: the system audio stopped" : "the system audio is back");
-            Update(st => st with { SystemStalled = s.SystemStalled });
-        }
-        if (DateTime.UtcNow - s.StartedUtc > TimeSpan.FromSeconds(15) && s.SystemSilent != State.SystemAudioSilent)
-            Update(st => st with { SystemAudioSilent = s.SystemSilent });
-        if (s.Mic != State.RecordingMic || s.Output != State.RecordingOutput)
-            Update(st => st with { RecordingMic = s.Mic, RecordingOutput = s.Output }); // followed the meeting app
-        if (s.MicStalled != State.MicStalled)
-        {
-            HostLog.Write(s.MicStalled ? "warning: the microphone stopped delivering audio" : "the microphone is delivering audio again");
-            Update(st => st with { MicStalled = s.MicStalled });
-        }
-    }
-
-    /// How long a Stop goes on trying to write what a failing disk has not taken, for all tracks.
-    internal TimeSpan CloseLimit { get; set; } = ChunkWriter.DefaultCloseLimit;
-    internal TimeSpan ShutdownCloseLimit { get; set; } = TimeSpan.FromSeconds(2);
-    // under gate
-    CancellationTokenSource? closingTracks;
-    bool quitting;
-
-    /// Ends the Host whatever Stop does: what it could not save is on disk, and the next start
-    /// finishes it. Retries still waiting are not waited for.
-    public async Task ShutdownAsync()
-    {
-        // an OS shutdown gives little time, to a stop already waiting for the disk too
-        lock (gate)
-        {
-            quitting = true;
-            closingTracks?.CancelAfter(ShutdownCloseLimit);
-        }
-        try
-        {
-            await StopRecordingAsync();
-        }
-        catch (Exception e)
-        {
-            HostLog.Write($"stop failed while quitting, the recording is finished at the next start: {e.GetType().Name}: {e.Message}");
-        }
-        finally
-        {
-            exit.Cancel();
-        }
-    }
-
     public CancellationToken Exiting => exit.Token;
+
+    public HostState State => states.State;
+    public LiveTranscription? TakeLive(string dir) => live.TakeLive(dir);
+    internal void AddLive(string dir, LiveTranscription run) => live.AddLive(dir, run);
+    public Task SetLiveTranscriptionAsync(bool on) => live.SetLiveTranscriptionAsync(on);
+    public LiveUpdate? CurrentLiveTranscript() => live.CurrentLiveTranscript();
+    internal TimeSpan[] RetryDelays { get => pendingStops.RetryDelays; set => pendingStops.RetryDelays = value; }
+    internal Task<bool> TryFinishPendingAsync(string dir) => pendingStops.TryFinishPendingAsync(dir);
+    public Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? CaptureSources { get => recorder.CaptureSources; set => recorder.CaptureSources = value; }
+    internal Clocks? Clocks { get => recorder.Clocks; set => recorder.Clocks = value; }
+    internal TimeSpan CloseLimit { get => recorder.CloseLimit; set => recorder.CloseLimit = value; }
+    internal TimeSpan ShutdownCloseLimit { get => recorder.ShutdownCloseLimit; set => recorder.ShutdownCloseLimit = value; }
+    public Task StartRecordingAsync(StartRecording request) => recorder.StartRecordingAsync(request, meetingApp: null);
+    public Task DiscardRecordingAsync() => recorder.DiscardRecordingAsync();
+    public Task<string?> StopRecordingAsync() => recorder.StopRecordingAsync();
+    public void SetMicMuted(bool muted) => recorder.SetMicMuted(muted);
+    public Task SetPausedAsync(bool paused) => recorder.SetPausedAsync(paused);
+    public void SetMicGain(float gain) => recorder.SetMicGain(gain);
+    public void RefreshSilentWarning() => recorder.RefreshSilentWarning();
+    public Task ShutdownAsync() => recorder.ShutdownAsync();
 
     internal IRecycleBin RecycleBin { get => deletion.RecycleBin; set => deletion.RecycleBin = value; }
     public void Enqueue(string dir) => deletion.Enqueue(dir);
@@ -537,67 +223,4 @@ sealed partial class HostCore
     public Action? OpenUiInTray { get => app.OpenUiInTray; set => app.OpenUiInTray = value; }
     public void UiConnected() => app.UiConnected();
     public void UiDisconnected(bool cleanly) => app.UiDisconnected(cleanly);
-
-    /// What a Stop that failed knew, to finish as it would have: the stretches and the time of the
-    /// stop are the session's.
-    sealed record PendingStop(RecordingSession Session, double? KeepSeconds, string? MeetingName, string Message);
-
-    // changed under recordingGate; Enqueue only asks
-    readonly ConcurrentDictionary<string, PendingStop> pendingStops = new(StringComparer.OrdinalIgnoreCase);
-
-    internal TimeSpan[] RetryDelays { get; set; } = [TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
-
-    /// A recording whose Stop failed (a file in use, a full disk) keeps its tracks and looks open:
-    /// it is tried again while the Host runs, so that it does not wait for a restart.
-    internal async Task RetryPendingStopAsync(string dir)
-    {
-        foreach (var delay in RetryDelays)
-        {
-            try { await Task.Delay(delay, exit.Token); } catch (OperationCanceledException) { return; }
-            if (await TryFinishPendingAsync(dir)) return;
-        }
-        HostLog.Write($"{Path.GetFileName(dir)} is still not saved: left for the next start");
-    }
-
-    /// True when there is nothing left to try: finished now or already, or deleted.
-    internal async Task<bool> TryFinishPendingAsync(string dir)
-    {
-        await recordingGate.WaitAsync();
-        try
-        {
-            var rec = new RecordingFolder(dir);
-            if (session?.Folder.Directory == rec.Directory) return false;
-            try
-            {
-                if (rec.LoadMetadata() is not { IsOpen: true } meta)
-                {
-                    pendingStops.TryRemove(dir, out _);
-                    return true;
-                }
-                if (pendingStops.TryGetValue(dir, out var pending))
-                {
-                    var kept = await Task.Run(() => pending.Session.StopAsync(Settings.General.MinRecordingLength, pending.KeepSeconds));
-                    pendingStops.TryRemove(dir, out _);
-                    if (kept) meetings.NameAfterMeeting(rec, pending.MeetingName);
-                    Update(s => s.LastError == pending.Message ? s with { LastError = null } : s);
-                    Concluded(rec, kept);
-                    return true;
-                }
-                // a part with no Stop to run again (a discarded one)
-                if (!meta.IsContinuing) return true;
-                await Task.Run(() => recovery.RecoverPart(rec, meta));
-            }
-            catch (Exception e)
-            {
-                HostLog.Write($"{rec.Name} could not be saved yet: {e.GetType().Name}: {e.Message}");
-                return false;
-            }
-            NotifyRecordingChanged(rec.Directory);
-            return true;
-        }
-        finally
-        {
-            recordingGate.Release();
-        }
-    }
 }
