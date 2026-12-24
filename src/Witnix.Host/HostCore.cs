@@ -1,8 +1,6 @@
-using System.Collections.Concurrent;
 using Witnix.Audio;
 using Witnix.Contracts;
 using Witnix.Core.Ai;
-using Witnix.Core.IO;
 using Witnix.Core.Meetings;
 using Witnix.Core.Search;
 using Witnix.Core.Recordings;
@@ -14,9 +12,9 @@ namespace Witnix.Host;
 /// What every UI connection shares: settings, the recording session, the job queue and the
 /// state the UI shows. The Host is the only writer of recording folders.
 /// Here the pieces are put together and calls go on to them; each says what its own lock
-/// protects. Order across pieces: recordingGate, then deletingAudio or promptsGate, then the
-/// queue's and the state's locks. RecordingStore's lock is taken before TryMove's writes and the
-/// voice profiles'.
+/// protects. Order across pieces: recordingGate first, then deletingAudio or live's, then the
+/// state's lock, then the queue's; promptsGate comes before the state's too. FolderRemoval's lock
+/// comes before RecordingStore's, and that one before the voice profiles'.
 sealed class HostCore
 {
     readonly CancellationTokenSource exit;

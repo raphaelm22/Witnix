@@ -1,6 +1,5 @@
 using Witnix.Contracts;
 using Witnix.Core.IO;
-using Witnix.Core.Meetings;
 using Witnix.Core.Recordings;
 using Witnix.Core.Search;
 using Witnix.Core.Settings;

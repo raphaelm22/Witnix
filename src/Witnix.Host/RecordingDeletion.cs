@@ -7,7 +7,8 @@ namespace Witnix.Host;
 /// Deleting recordings or only their audio, and queueing them: the two must not cross.
 /// Lock: deletingAudio protects the recordings whose tracks are going. Order: recordingGate (the
 /// recording's) before deletingAudio; under deletingAudio, the queue's lock. Recordings are
-/// recycled and listed under RecordingStore's lock.
+/// recycled under RecordingStore's lock. promptsGate (cancelling a deleted recording's prompt) is
+/// taken while holding none of these.
 sealed class RecordingDeletion(Func<AppSettings> settings, JobQueue queue, Func<HostState> state, Action publish,
     Func<JobRunner?> runner, SemaphoreSlim recordingGate, MeetingPrompts prompts, Func<string, bool> stopPending, Action<string> changed)
 {

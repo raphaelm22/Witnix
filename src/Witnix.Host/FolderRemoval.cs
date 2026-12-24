@@ -1,10 +1,10 @@
-using Witnix.Core.Recordings;
 
 namespace Witnix.Host;
 
 /// A recording's folder leaving the disk, at once or later when something still holds it.
 /// Lock: removing protects the folders still to be removed, and their removal against a new
-/// capture taking the folder. No other lock is taken under it.
+/// capture taking the folder. Under it only RecordingStore's lock is taken (a discarded part's
+/// metadata).
 static class FolderRemoval
 {
     /// What still has a file open (the player, a scanner) often lets go a moment later.
