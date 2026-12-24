@@ -29,7 +29,10 @@ sealed class RecordingSession : IAsyncDisposable
     readonly Func<DateTime> utcNow;
     // when the stop was asked for: a Stop run again after it failed ends the recording there
     DateTime? stopAsked;
-    // how long the tracks went on after that, cut from their end
+    TimeSpan stopAskedAwake;
+    readonly Func<TimeSpan> awake;
+    // how long the tracks went on after that, cut from their end: by the clock that stops while
+    // the computer sleeps, as they do
     TimeSpan? overrun;
 
     public RecordingFolder Folder { get; }
@@ -61,6 +64,7 @@ sealed class RecordingSession : IAsyncDisposable
         Clocks clocks)
     {
         utcNow = clocks.UtcNow;
+        awake = clocks.Awake;
         suspended = new SuspendDetector(clocks.UtcNow, clocks.Awake);
         Folder = folder;
         this.partDirectory = partDirectory;
@@ -289,6 +293,7 @@ sealed class RecordingSession : IAsyncDisposable
         if (stopAsked is not null) return;
         CheckSuspension(); // a suspension after the stop is no part of the recording
         stopAsked = utcNow();
+        stopAskedAwake = awake();
     }
 
     /// Stops and mixes. Returns false (and deletes the folder) when the recording is shorter
@@ -304,7 +309,7 @@ sealed class RecordingSession : IAsyncDisposable
         var fallback = first ? metadata : null;
         AskStop();
         var utc = stopAsked!.Value;
-        overrun ??= utcNow() - utc;
+        overrun ??= awake() - stopAskedAwake;
         var cut = keepSeconds is { } keep ? Math.Max(0, Recorded(utc) - keep) : 0;
         // paused, the tracks did not go on
         var late = overrun > TimeSpan.FromSeconds(0.25) && pausedAtUtc is null ? overrun.Value : TimeSpan.Zero;

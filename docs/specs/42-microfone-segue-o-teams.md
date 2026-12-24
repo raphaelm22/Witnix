@@ -85,6 +85,8 @@ Correções da validação independente:
 - Várias chamadas: lê o botão de todas; mudo só quando todas as lidas dizem mudo (`MeetingMute.Overall`).
 - Teams esperando a chamada não segura a reunião de outro app. Áudio do Teams ilegível conta como aberto, salvo se a última leitura
   disse que não havia.
+- Segunda validação: o excesso das faixas é medido pelo relógio que para na suspensão (dormir logo depois de parar apagava o áudio);
+  a chamada do Teams que esperava continua esperada depois da reunião de outro app.
 - App: sair pela mão salva antes o que falta e pergunta se sobrar; cada salvamento é tentado, mesmo que outro falhe.
 
 Não verificado (precisa de reunião real):

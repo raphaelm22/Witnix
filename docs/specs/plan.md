@@ -81,7 +81,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 39 | Revisão e hash fixos para todos os modelos | 14 | — | 36,37,38 | witnix | 09 | P | integrate | 1 | | 39-revisao-fixa-dos-modelos.md |
 | 40 | Dividir o HostCore por responsabilidade | 15 | 28,31,32,34,35,37 | — | witnix | 02 | G | integrate | 1 | | 40-dividir-hostcore.md |
 | 41 | Documento de arquitetura atualizado | 16 | 33,37,40 | — | witnix | 04,05 | P | integrate | 0 | | 41-documento-de-arquitetura.md |
-| 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 1 | | 42-microfone-segue-o-teams.md |
+| 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -172,3 +172,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-24 itens 28 a 39: três validações em outro modelo, 34 achados corrigidos. Decisões assumidas: com o disco cheio a gravação continua e avisa (29); as capturas de tela seguem sendo escritas pelo app (41); gravações antigas que já perderam os microfones não são refeitas (28).
 - 2026-12-24 item 42, loop 1: a validação achou que pausar com o microfone fechado desalinhava as faixas e que parar podia esperar pelo Teams travado; corrigidos, com mais 10 achados. O usuário decidiu seguir sem conferir o botão do Teams numa reunião; se falhar, o log do Host diz o que o botão mostrava.
 - 2026-12-24 item 40 integrado na branch: o `HostCore` (2.231 linhas em 5 arquivos) virou 15 classes, nenhuma com mais de 330 linhas.
+- 2026-12-24 itens 40 e 42, loop 2: nenhum defeito na divisão do `HostCore`; no 42, suspender o computador logo depois de parar apagava o áudio, e a chamada do Teams se perdia depois de uma reunião de outro app. Corrigidos, com teste. 1.432 testes, 0 falhas, 24 pulados; NativeAOT sem avisos; a variante Mac compila.

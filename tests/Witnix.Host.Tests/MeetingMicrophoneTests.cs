@@ -15,7 +15,7 @@ public sealed class MeetingMicrophoneTests : IDisposable
     readonly CancellationTokenSource exit = new();
     readonly HostCore core;
     readonly DateTime start = DateTime.UtcNow;
-    TimeSpan passed;
+    TimeSpan passed, asleep;
     List<string>? held = [];
     MuteButton? button;
     readonly List<string> opened = [];
@@ -26,7 +26,7 @@ public sealed class MeetingMicrophoneTests : IDisposable
         core = new HostCore(new AppPaths(home), new MemorySecrets(), exit)
         {
             CaptureSources = () => (null, [new RecordingStateTests.FakeMic()]),
-            Clocks = new Clocks(() => start + passed, () => passed),
+            Clocks = new Clocks(() => start + passed + asleep, () => passed),
             MicTick = Timeout.InfiniteTimeSpan,
             AppMicrophones = _ => held,
             DefaultMeetingMicrophone = () => held?.FirstOrDefault() ?? "default",
@@ -140,6 +140,20 @@ public sealed class MeetingMicrophoneTests : IDisposable
 
         Assert.Equal(RecordingStatus.Recording, core.State.Recording);
         Assert.Equal("Zoom", core.State.AutoStartedBy);
+        await core.CheckMeetingStartAsync(new HashSet<string> { Teams, "Zoom" }, [], new HashSet<nint>(), false);
+        await core.StopRecordingAsync();
+
+        // stopped by hand, the same meeting is not recorded again
+        for (var i = 0; i < 5; i++)
+        {
+            passed += TimeSpan.FromSeconds(2);
+            await core.CheckMeetingStartAsync(new HashSet<string> { Teams, "Zoom" }, [], new HashSet<nint>(), false);
+        }
+        Assert.Equal(RecordingStatus.Idle, core.State.Recording);
+
+        // the Teams call that was waited for all along still is
+        await Check(onMic: true, window: true, stream: true);
+        Assert.Equal(Teams, core.State.AutoStartedBy);
         await core.StopRecordingAsync();
     }
 
@@ -234,6 +248,31 @@ public sealed class MeetingMicrophoneTests : IDisposable
         await late;
         Assert.True(device!.Stopped);
         Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+    }
+
+    [Fact]
+    public async Task The_computer_going_to_sleep_while_a_stop_waits_cuts_nothing()
+    {
+        var hang = new Hang();
+        await StartInCallAsync();
+        var dir = core.State.RecordingDirectory!;
+        Run(10);
+        core.AppMicrophones = _ =>
+        {
+            hang.Wait();
+            return [];
+        };
+        var late = TickAside();
+        Assert.True(hang.Entered.Wait(TimeSpan.FromSeconds(10), Ct));
+        var duration = passed;
+
+        var stop = core.StopRecordingAsync();
+        asleep = TimeSpan.FromHours(1); // while it waits
+        await stop.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.Equal(duration.TotalSeconds, WavJoiner.Frames(Path.Combine(dir, RecordingCapture.MicFile)) / (double)AudioFile.SpeechRate, 0.1);
+        hang.LetGo.Set();
+        await late;
     }
 
     [Fact]

@@ -101,7 +101,8 @@ sealed class MeetingDetection(AppPresence presence, MeetingMicrophoneLink microp
         {
             if (microphone.MeetingMic is { } mic) mic.CallWindows = callWindows;
             startWatcher?.Recording();
-            pendingStart = null;
+            // a Teams call still waited for is recorded after another app's meeting
+            if (s.AutoStartedBy is null or MeetingPresence.Teams) pendingStart = null;
             stoppedCall.Recording(teamsWindows, callWindows);
             holdingLogged = false;
             if (Settings.General.NameFromMeeting && meetingTitle is { } title)
@@ -158,7 +159,7 @@ sealed class MeetingDetection(AppPresence presence, MeetingMicrophoneLink microp
             }
             app = other;
         }
-        pendingStart = null;
+        if (app == pendingStart) pendingStart = null;
         waitingLogged = false;
         await AutoStartAsync(app, teamsWindows, callWindows);
     }
