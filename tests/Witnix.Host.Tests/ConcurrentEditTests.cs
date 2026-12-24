@@ -88,6 +88,103 @@ public class ConcurrentEditTests : IDisposable
         Assert.Equal("Typed", rec.ReadSpeakerNames()["SPEAKER_01"]);
     }
 
+    /// Starts `change` on another thread in the middle of a step, and gives it time to get in: with
+    /// the lock it waits for the step to end, without it the step writes over what it did.
+    sealed class Meanwhile(Action change)
+    {
+        Thread? thread;
+        Exception? failed;
+
+        public void Start()
+        {
+            thread = new Thread(() =>
+            {
+                try { change(); }
+                catch (Exception e) { failed = e; }
+            });
+            thread.Start();
+            thread.Join(TimeSpan.FromMilliseconds(500));
+        }
+
+        public void Finish()
+        {
+            Assert.NotNull(thread); // the step got to the middle
+            Assert.True(thread.Join(TimeSpan.FromSeconds(10)), "the change never got in");
+            Assert.Null(failed);
+        }
+    }
+
+    [Fact]
+    public void A_correction_made_as_the_job_saves_the_new_text_is_kept()
+    {
+        var core = Core();
+        var rec = Recording("recording_20261224_100000", 2);
+        var edit = new Meanwhile(() => core.EditSegment(rec.Directory, 0, "corrected"));
+
+        JobRunner.SaveText(rec, rec.ReadTranscript(), from: 2, "pt", 10, [new(2, 3, "new")], edit.Start);
+        edit.Finish();
+
+        Assert.Equal(["corrected", "old 1", "new"], rec.ReadTranscript()!.Segments.Select(s => s.Text));
+    }
+
+    [Fact]
+    public void A_correction_made_as_the_job_saves_the_speakers_is_kept()
+    {
+        var core = Core();
+        var rec = Recording("recording_20261224_100000", 2);
+        var edit = new Meanwhile(() => core.EditSegment(rec.Directory, 0, "corrected"));
+
+        JobRunner.SaveSpeakers(rec, rec.ReadTranscript()!, ["SPEAKER_01", "SPEAKER_01"], 0, null, core.VoiceProfiles, edit.Start);
+        edit.Finish();
+
+        var segments = rec.ReadTranscript()!.Segments;
+        Assert.Equal("corrected", segments[0].Text);
+        Assert.All(segments, s => Assert.Equal("SPEAKER_01", s.Speaker));
+    }
+
+    [Fact]
+    public void A_correction_made_as_speaker_names_are_saved_is_kept()
+    {
+        var core = Core();
+        var rec = Recording("recording_20261224_100000", 2);
+        var edit = new Meanwhile(() => core.EditSegment(rec.Directory, 0, "corrected"));
+        core.SavingNames = edit.Start;
+
+        core.SaveSpeakerNames(rec.Directory, new Dictionary<string, string> { ["SPEAKER_00"] = "Ana" });
+        edit.Finish();
+
+        Assert.Equal("corrected", rec.ReadTranscript()!.Segments[0].Text);
+    }
+
+    [Fact]
+    public void A_name_typed_as_the_job_applies_the_voice_profiles_wins()
+    {
+        var core = Core();
+        var rec = Recording("recording_20261224_100000", 1);
+        var typed = new Meanwhile(() => core.SaveSpeakerNames(rec.Directory, new Dictionary<string, string> { ["SPEAKER_00"] = "Typed" }));
+
+        Assert.Null(JobRunner.ApplyVoices(rec, new Dictionary<string, double[]> { ["SPEAKER_00"] = [1, 0] }, core.VoiceProfiles, typed.Start));
+        typed.Finish();
+
+        Assert.Equal("Typed", rec.ReadSpeakerNames()["SPEAKER_00"]);
+    }
+
+    [Fact]
+    public void A_voice_profile_deleted_as_a_job_ends_does_not_come_back()
+    {
+        var core = Core();
+        var rec = Recording("recording_20261224_100000", 1);
+        core.VoiceProfiles.SetRecording("recording_other", new Dictionary<string, (string, double[])> { ["SPEAKER_00"] = ("Ana", [1, 0]) });
+        rec.WriteSpeakerNames(new Dictionary<string, string> { ["SPEAKER_00"] = "Bruno" });
+        var delete = new Meanwhile(() => core.DeleteVoiceProfile("Ana"));
+        core.VoiceProfiles.Saving = delete.Start;
+
+        Assert.Null(JobRunner.ApplyVoices(rec, new Dictionary<string, double[]> { ["SPEAKER_00"] = [0, 1] }, core.VoiceProfiles));
+        delete.Finish();
+
+        Assert.Equal(["Bruno"], core.VoiceProfiles.Summary().Select(p => p.Name));
+    }
+
     [Fact]
     public void Many_edits_are_saved_once_or_not_at_all()
     {

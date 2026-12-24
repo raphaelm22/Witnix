@@ -242,9 +242,10 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     /// only what comes from `from` on is replaced: the rest is read again now, with the
     /// corrections made while the new part was transcribed. Returns how many segments were kept.
     internal static (Transcript Transcript, int Kept) SaveText(RecordingFolder rec, Transcript? earlier, double from,
-        string language, double duration, IEnumerable<TranscriptSegment> fresh) => RecordingStore.Exclusive(() =>
+        string language, double duration, IEnumerable<TranscriptSegment> fresh, Action? midway = null) => RecordingStore.Exclusive(() =>
     {
         var before = earlier is null ? null : rec.LoadTranscript() ?? earlier;
+        midway?.Invoke(); // tests: an edit made between the read and the write
         var transcript = Transcript.Create(before?.Language is { Length: > 0 } known ? known : language, duration);
         var kept = before?.Segments.Where(s => s.Start < from).ToList() ?? [];
         foreach (var s in kept) transcript.Append(s);
@@ -256,9 +257,10 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     /// Puts the speakers of the new segments on the transcript as it is on disk, and names the
     /// known voices. Returns what went wrong with the voices, or null.
     internal static string? SaveSpeakers(RecordingFolder rec, Transcript transcribed, IReadOnlyList<string> labels, int firstNew,
-        IReadOnlyDictionary<string, double[]>? voices, VoiceProfileStore store) => RecordingStore.Exclusive(() =>
+        IReadOnlyDictionary<string, double[]>? voices, VoiceProfileStore store, Action? midway = null) => RecordingStore.Exclusive(() =>
     {
         var current = rec.LoadTranscript() ?? transcribed;
+        midway?.Invoke(); // tests: an edit made between the read and the write
         var segs = current.Segments;
         if (segs.Count == labels.Count)
             for (var i = firstNew; i < labels.Count; i++) segs[i].Speaker = labels[i];
@@ -269,7 +271,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 
     /// Keeps the recording's voices and names the known ones. Returns what went wrong, or null:
     /// held voice profiles never cost the job its transcript.
-    internal static string? ApplyVoices(RecordingFolder rec, IReadOnlyDictionary<string, double[]> voices, VoiceProfileStore store)
+    internal static string? ApplyVoices(RecordingFolder rec, IReadOnlyDictionary<string, double[]> voices, VoiceProfileStore store,
+        Action? midway = null)
     {
         Exception? failed = null;
         try
@@ -279,6 +282,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
                 // not read is not empty: saved over that, the names typed would be lost
                 var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.LoadSpeakerNames(), store,
                     trainingFailed: e => failed = e);
+                midway?.Invoke(); // tests: a name typed between the read and the write
                 RecordingStore.WriteSpeakerNames(rec, names);
             });
         }

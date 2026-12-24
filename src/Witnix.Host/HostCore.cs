@@ -676,6 +676,9 @@ sealed partial class HostCore
         }
     }
 
+    /// Set by tests, to edit between the transcript's read and its write below.
+    internal Action? SavingNames { get; set; }
+
     public void SaveSpeakerNames(string dir, IReadOnlyDictionary<string, string> names)
     {
         var rec = new RecordingFolder(dir);
@@ -683,7 +686,11 @@ sealed partial class HostCore
         RecordingStore.Exclusive(() =>
         {
             RecordingStore.WriteSpeakerNames(rec, names);
-            if (rec.ReadTranscript(retry: true) is { } t) RecordingStore.SaveTranscript(rec, t);
+            if (rec.ReadTranscript(retry: true) is { } t)
+            {
+                SavingNames?.Invoke();
+                RecordingStore.SaveTranscript(rec, t);
+            }
             // only names the user typed train voice profiles (untouched auto-fills never do)
             try
             {
