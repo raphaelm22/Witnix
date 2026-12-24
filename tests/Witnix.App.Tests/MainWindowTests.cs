@@ -129,7 +129,9 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.CompletedTask;
     }
     public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
-    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
+    /// What a notes save does before it answers (held, fails, writes the file).
+    public Func<string, Task>? NotesSave;
+    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return NotesSave?.Invoke(n) ?? Task.CompletedTask; }
     public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
     public IReadOnlyList<AiToolInfo> AiTools = [new("claude-code", "Claude Code")];
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default) => Task.FromResult(AiTools);
@@ -272,7 +274,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.FromResult(Check);
     }
     public Task SetHuggingFaceTokenAsync(string? t, CancellationToken ct = default) { Calls.Add("token"); return Task.CompletedTask; }
-    public Task ShutdownAsync(CancellationToken ct = default) => Task.CompletedTask;
+    public int Shutdowns;
+    public Task ShutdownAsync(CancellationToken ct = default) { Shutdowns++; return Task.CompletedTask; }
 
     public event EventHandler<WorkerProgress>? ModelsProgress;
     public ModelsStatus Models = new([new("whisper", false, 1_500_000_000, false), new("vad", true, 1_000_000, false),

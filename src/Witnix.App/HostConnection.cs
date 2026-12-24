@@ -4,38 +4,41 @@ using Witnix.Contracts;
 
 namespace Witnix.App;
 
-/// The UI's link to the Host: starts the Host when it is not running, connects, and checks the
-/// contract version.
-sealed class HostConnection : IAsyncDisposable
+/// One connection to the Host. Completion ends when it drops.
+sealed record HostSession(IHostApi Api, Task Completion, IDisposable Connection);
+
+/// Connects to the Host: starts it when it is not running, and checks the contract version.
+static class HostConnection
 {
-    JsonRpc? rpc;
+    public static Task<HostSession> ConnectAsync(CancellationToken ct = default) =>
+        ConnectAsync(Ipc.HostPipeName(), Ipc.HostMutexName(), StartHost, ct);
 
-    public IHostApi? Api { get; private set; }
-    public HostHello? Hello { get; private set; }
-
-    public async Task ConnectAsync(CancellationToken ct = default)
+    public static async Task<HostSession> ConnectAsync(string pipeName, string mutexName, Action startHost, CancellationToken ct = default)
     {
-        var stream = await Ipc.TryConnectToHostAsync(Ipc.HostPipeName(), Ipc.HostMutexName(), ct);
+        var stream = await Ipc.TryConnectToHostAsync(pipeName, mutexName, ct);
         if (stream is null)
         {
-            StartHost();
-            stream = await Ipc.ConnectAsync(Ipc.HostPipeName(), TimeSpan.FromSeconds(30), ct);
+            startHost();
+            stream = await Ipc.ConnectAsync(pipeName, TimeSpan.FromSeconds(30), ct);
         }
-        rpc = Ipc.Attach(stream);
-        Api = rpc.Attach<IHostApi>();
-        rpc.StartListening();
-        Hello = await Api.HelloAsync(Ipc.ContractVersion, ClientKind.App, ct);
+        var rpc = Ipc.Attach(stream);
+        try
+        {
+            var api = rpc.Attach<IHostApi>();
+            rpc.StartListening();
+            await api.HelloAsync(Ipc.ContractVersion, ClientKind.App, ct);
+            return new HostSession(api, rpc.Completion, rpc);
+        }
+        catch
+        {
+            rpc.Dispose();
+            throw;
+        }
     }
 
     static void StartHost()
     {
         var path = Path.Combine(AppContext.BaseDirectory, Ipc.Executable("Witnix.Host"));
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
-    }
-
-    public ValueTask DisposeAsync()
-    {
-        rpc?.Dispose();
-        return ValueTask.CompletedTask;
     }
 }

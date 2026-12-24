@@ -81,7 +81,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// Recording and not paused (the pulsing dot).
     public bool IsCapturing => IsRecording && !IsPaused;
 
-    partial void OnIsRecordingChanged(bool value) => OnPropertyChanged(nameof(IsCapturing));
+    partial void OnIsRecordingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsCapturing));
+        if (value) HostNotice = null; // an "interrupted" notice is old news once recording again
+    }
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string RecordButtonText { get; set; } = "";
     [ObservableProperty] public partial string Elapsed { get; set; } = "00:00";
@@ -439,8 +443,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (value is not null && Selected is { } open && string.Equals(open.Folder.Directory, value.Directory, StringComparison.OrdinalIgnoreCase)) return;
         // chosen without the focus leaving the notes (a key, a link to a recording): they are saved all the same
         Selected?.SaveNotesCommand.Execute(null);
+        KeepUnsaved(Selected);
         Selected?.Detach();
-        Selected = value is null ? null : new RecordingViewModel(host, value.Directory, player, () => knownNames, () => TagFilters.Select(t => t.Name).ToList())
+        Selected = value is null ? null : Reopen(value) ?? new RecordingViewModel(host, value.Directory, player, () => knownNames, () => TagFilters.Select(t => t.Name).ToList())
         {
             Item = value,
             Wide = Wide,

@@ -19,6 +19,11 @@ public sealed class App : Application
         MacMenu.ForApp(this);
 #endif
         AvaloniaXamlLoader.Load(this);
+        // a click while the Host is away: its banner says why nothing happened, and the app stays up
+        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            if (e.Exception is HostUnavailableException) e.Handled = true;
+        };
         Tr.Instance.Changed += () =>
         {
             if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) TranslateTextMenus();
@@ -155,6 +160,7 @@ public sealed class App : Application
                     () => _ = window.TogglePauseFromTrayAsync(),
                     now.Ui,
                     Native.MeetingWindows.MeetingCenter(name));
+                MainWindow.CloseIfHostDrops(now, notice);
                 floating.Notice(notice); // the bar waits for it
                 notice.Show();
             };

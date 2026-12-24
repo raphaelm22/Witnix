@@ -1,6 +1,6 @@
 ---
 title: O app percebe quando o Host cai, avisa e se reconecta
-status: ready
+status: review
 plan: docs/specs/plan.md#33
 baseline: 0d96ceb
 ---
@@ -62,3 +62,19 @@ O usuário só descobre ao clicar em algo. O contrário já é tratado: se o app
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - `pwsh build/pack.ps1 -Step publish` sem aviso novo de trimming.
 - À mão, em perfil isolado: encerrar o `Witnix.Host` com e sem gravação, com notas em edição e com o app na bandeja.
+
+## Implementation notes
+- `HostLink` é o `IHostApi` estável (um repasse de uma linha por método); `HostSupervisor` controla a queda e as 3 tentativas
+  em 10 min; `HostConnection` só faz uma conexão. Sem proxy em tempo de execução.
+- Na queda, o `HostLink` publica um estado "ocioso": tela, bandeja, barra flutuante e janelas de pergunta reagem como a um
+  estado normal. O diálogo de descartar, o de sair e o aviso de gravação automática são fechados à parte.
+- Cliques durante a queda: a chamada falha com `HostUnavailableException`, tratada uma vez no `Dispatcher` (o aviso já diz o
+  motivo), em vez de um `try` em cada manipulador.
+- Notas, correção de frase, nomes dos falantes e nome da gravação que não chegaram ao Host são reenviados na reconexão,
+  também de gravações que deixaram de estar abertas.
+- Uma recusa do Host no `Hello` conta como outra versão: não há nova tentativa.
+- Fora: tags, substituir/desfazer/refazer texto feitos durante a queda (mostram a mensagem e voltam ao que está no arquivo);
+  aviso fora da janela para quem está só na bandeja; sair com o Host fora perde o que ainda não foi salvo; queda durante o
+  carregamento inicial cai na tela de erro de partida.
+- À mão, em perfil isolado: encerrar o `Witnix.Host` com e sem gravação, com notas em edição, com o app na bandeja e com o
+  diálogo de descartar aberto; `pwsh build/pack.ps1 -Step publish` (avisos de trimming).

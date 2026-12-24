@@ -770,5 +770,12 @@
   "storage.select_all": "Select all",
   "storage.deleting": "Deleting…",
   "player.audio_deleted": "Audio deleted on {0}",
-  "error.audio_deleted": "The audio of this meeting was deleted: it cannot be transcribed again."
+  "error.audio_deleted": "The audio of this meeting was deleted: it cannot be transcribed again.",
+  "host.lost": "Witnix's background service stopped. Reconnecting…",
+  "host.lost.recording": "Recording interrupted: Witnix's background service stopped. Reconnecting…",
+  "host.recovering": "The recording was interrupted and what was recorded is being recovered. Press Record to start again.",
+  "host.gave_up": "Witnix could not restart its background service. Try again, or quit Witnix and open it again.",
+  "host.version": "Witnix was updated while open. Quit it and open it again.",
+  "host.retry": "Try again",
+  "host.unavailable": "Witnix is reconnecting to its background service. Try again in a moment."
 }

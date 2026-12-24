@@ -459,6 +459,13 @@ public sealed partial class RecordingViewModel : ObservableObject
         var path = Folder.PathOf(RecordingFolder.NotesFile);
         notesRead = TryLoad(() => File.Exists(path) ? File.ReadAllText(path) : "", out var notes);
         if (!notesRead || notes is null) return;
+        // our own save, read before the Host answered (or after its answer was lost): the new base
+        if (sentNotes is { } sent && notes != savedNotes
+            && (sent.TrimEnd().Length == 0 ? notes.Length == 0 : notes.StartsWith(sent.TrimEnd(), StringComparison.Ordinal)))
+        {
+            savedNotes = sent;
+            sentNotes = null;
+        }
         if (Notes == savedNotes) Notes = notes;
         // typed before the file could be read: it goes after what the file has
         else if (!notesEverRead && notes.Length > 0) Notes = notes.TrimEnd() + "\n\n" + Notes;
@@ -753,14 +760,29 @@ public sealed partial class RecordingViewModel : ObservableObject
         at.IsPlaying = playing;
     }
 
+    bool renameFailed;
+
     [RelayCommand]
     async Task RenameAsync()
     {
         // only what the user changed: the box losing focus must not send back what it was shown
         // (empty, or old, when the file could not be read)
         var name = Name;
-        if (name == savedName) return;
-        await host.RenameRecordingAsync(Folder.Directory, name);
+        if (name == savedName)
+        {
+            renameFailed = false;
+            return;
+        }
+        try
+        {
+            await host.RenameRecordingAsync(Folder.Directory, name);
+        }
+        catch
+        {
+            renameFailed = true;
+            throw;
+        }
+        renameFailed = false;
         savedName = name;
     }
 
@@ -776,9 +798,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// A typed edit: saved, and undoable.
     internal async Task SaveSegmentAsync(int index, string before, string text)
     {
+        await host.EditSegmentAsync(Folder.Directory, index, text);
         undo.Push((index, before, text));
         redo.Clear();
-        await host.EditSegmentAsync(Folder.Directory, index, text);
     }
 
     async Task ApplyAsync(int index, string text)
@@ -803,15 +825,43 @@ public sealed partial class RecordingViewModel : ObservableObject
         await ApplyAsync(e.Index, e.After);
     }
 
+    // handed to the Host and not confirmed yet: it may or may not be in the file
+    string? sentNotes;
+    // one save at a time, each made from what the one before left
+    readonly SemaphoreSlim savingNotes = new(1, 1);
+
     [RelayCommand]
     async Task SaveNotesAsync()
     {
-        if (Notes == savedNotes) return;
-        if (!notesEverRead) LoadNotes();
-        if (!notesEverRead) return; // the file is replaced whole: not without what it has
-        var loaded = savedNotes; // what these notes were made from: an agent's block not in it is kept
-        SetSavedNotes(Notes);
-        await host.SaveNotesAsync(Folder.Directory, Notes, loaded);
+        await savingNotes.WaitAsync();
+        try
+        {
+            if (Notes == savedNotes) return;
+            if (!notesEverRead) LoadNotes();
+            if (!notesEverRead) return; // the file is replaced whole: not without what it has
+            var notes = sentNotes = Notes;
+            // savedNotes: what these notes were made from; an agent's block not in it is kept
+            await host.SaveNotesAsync(Folder.Directory, notes, savedNotes);
+            if (sentNotes != notes) return; // already read back from the file
+            sentNotes = null;
+            SetSavedNotes(notes);
+        }
+        finally
+        {
+            savingNotes.Release();
+        }
+    }
+
+    /// Something typed here that the Host has not taken.
+    internal bool HasUnsaved => !NotesSaved || renameFailed || Segments.Any(s => s.SaveFailed) || Speakers.Any(s => s.Unsaved);
+
+    /// Sends again what did not reach the Host.
+    internal async Task SaveUnsavedAsync()
+    {
+        if (!NotesSaved) await SaveNotesCommand.ExecuteAsync(null);
+        foreach (var s in Segments.Where(s => s.SaveFailed).ToList()) await s.CommitCommand.ExecuteAsync(null);
+        if (Speakers.Any(s => s.Unsaved)) await SaveSpeakerNamesAsync();
+        if (renameFailed) await RenameAsync();
     }
 
     [RelayCommand]

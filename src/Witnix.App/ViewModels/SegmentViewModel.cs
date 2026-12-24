@@ -81,12 +81,31 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
     async Task CommitAsync()
     {
         var text = Text.Trim();
-        if (text.Length == 0 || text == savedText) return;
-        var before = savedText;
-        savedText = text;
+        if (text == savedText) SaveFailed = false;
+        if (text.Length == 0 || text == savedText || text == sending) return;
+        sending = text;
         Edited = true;
-        await owner.SaveSegmentAsync(Index, before, text);
+        try
+        {
+            await owner.SaveSegmentAsync(Index, savedText, text);
+            savedText = text;
+            SaveFailed = false;
+        }
+        catch
+        {
+            SaveFailed = true;
+            throw;
+        }
+        finally
+        {
+            sending = null;
+        }
     }
+
+    string? sending;
+
+    /// The last correction did not reach the Host: it stays on screen and is sent again.
+    internal bool SaveFailed { get; private set; }
 
     /// A correction given up: back to the saved text.
     internal void Revert() => Text = savedText;
@@ -97,6 +116,7 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
         savedText = text;
         Text = text;
         Edited = true;
+        SaveFailed = false;
     }
 
     [RelayCommand]
@@ -213,6 +233,9 @@ public sealed partial class SpeakerViewModel : ObservableObject
     }
 
     internal void Saved() => unsaved = false;
+
+    /// Typed here and not taken by the Host yet.
+    internal bool Unsaved => unsaved;
 
     partial void OnNameChanged(string value)
     {
