@@ -1,0 +1,131 @@
+using Witnix.Core.Meetings;
+
+namespace Witnix.Core.Tests;
+
+public sealed class TeamsCallBegunTests
+{
+    static readonly DateTime T0 = new(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
+    readonly TeamsCallBegun call = new(TeamsCallBegun.DefaultUnrecognized);
+
+    bool At(double seconds, bool window, bool? stream) => call.Update(window, stream, T0.AddSeconds(seconds));
+
+    [Fact]
+    public void The_pre_join_screen_is_never_a_call()
+    {
+        foreach (var s in new[] { 0, 4, 20, 3600 })
+            Assert.False(At(s, window: false, stream: false));
+    }
+
+    [Fact]
+    public void A_window_with_call_controls_is_a_call_at_once() => Assert.True(At(0, window: true, stream: false));
+
+    [Fact]
+    public void Call_audio_open_without_a_recognized_window_is_a_call_after_20_seconds()
+    {
+        Assert.False(At(0, false, true));
+        Assert.False(At(19, false, true));
+        Assert.True(At(20, false, true));
+    }
+
+    [Fact]
+    public void Call_audio_that_closes_starts_the_count_again()
+    {
+        At(0, false, true);
+        At(10, false, false);
+        Assert.False(At(12, false, true));
+        Assert.False(At(31, false, true));
+        Assert.True(At(32, false, true));
+    }
+
+    [Fact]
+    public void Audio_that_cannot_be_read_neither_starts_nor_stops_the_count()
+    {
+        Assert.False(At(0, false, null));
+        Assert.False(At(30, false, null));
+        At(31, false, true);
+        At(40, false, null);
+        Assert.True(At(51, false, true));
+    }
+}
+
+public sealed class MeetingMicRuleTests
+{
+    static readonly DateTime T0 = new(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
+    readonly MeetingMicRule rule = new(MeetingMicRule.DefaultHold);
+
+    string? At(double seconds, params string[] held) => rule.Update(held, T0.AddSeconds(seconds));
+
+    [Fact]
+    public void Nothing_is_opened_while_the_app_has_no_microphone()
+    {
+        Assert.Null(At(0));
+        Assert.Null(At(3600));
+    }
+
+    [Fact]
+    public void The_apps_microphone_is_opened_once_held_for_3_seconds_in_a_row()
+    {
+        Assert.Null(At(0, "usb"));
+        Assert.Null(At(2.9, "usb"));
+        Assert.Equal("usb", At(3, "usb"));
+    }
+
+    [Fact]
+    public void A_release_closes_at_once_and_the_3_seconds_count_again()
+    {
+        At(0, "usb");
+        At(3, "usb");
+        Assert.Null(At(4));
+        Assert.Null(At(4.5, "usb"));
+        Assert.Null(At(7, "usb"));
+        Assert.Equal("usb", At(7.5, "usb"));
+    }
+
+    [Fact]
+    public void Another_device_is_followed_after_the_app_has_held_it()
+    {
+        At(0, "usb");
+        At(3, "usb");
+        Assert.Null(At(5, "headset"));
+        Assert.Equal("headset", At(8, "headset"));
+    }
+
+    [Fact]
+    public void The_device_in_use_is_kept_while_the_app_still_holds_it()
+    {
+        At(0, "usb");
+        At(3, "usb");
+        Assert.Equal("usb", At(10, "headset", "usb"));
+        Assert.Equal("usb", At(20, "headset", "usb"));
+    }
+}
+
+public sealed class MeetingMuteTests
+{
+    static readonly DateTime T0 = new(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
+
+    static MuteButton Button(string? name = null, int? toggle = null) => new(name, toggle, null, null);
+
+    [Theory]
+    [InlineData("Mute mic (Ctrl+Shift+M)", null, false)]
+    [InlineData("Unmute mic (Ctrl+Shift+M)", null, true)]
+    [InlineData("unmute", null, true)]
+    [InlineData("Ativar microfone", null, null)]
+    [InlineData(null, null, null)]
+    [InlineData("Unmute mic", 1, false)] // the toggle state comes first
+    [InlineData("Mute mic", 0, true)]
+    [InlineData("Unmute mic", 2, true)] // indeterminate says nothing
+    public void The_button_says_whether_the_call_is_muted(string? name, int? toggle, bool? muted) =>
+        Assert.Equal(muted, MeetingMute.Muted(Button(name, toggle)));
+
+    [Fact]
+    public void The_last_reading_holds_for_10_seconds_then_the_state_is_unknown()
+    {
+        var mute = new MeetingMute(MeetingMute.DefaultHold);
+        Assert.Null(mute.Update(null, T0));
+        Assert.True(mute.Update(true, T0.AddSeconds(1)));
+        Assert.True(mute.Update(null, T0.AddSeconds(11)));
+        Assert.Null(mute.Update(null, T0.AddSeconds(11.1)));
+        Assert.False(mute.Update(false, T0.AddSeconds(12)));
+    }
+}

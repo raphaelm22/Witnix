@@ -1,0 +1,253 @@
+using Witnix.Audio;
+using Witnix.Contracts;
+using Witnix.Core.Meetings;
+using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
+using Xunit;
+
+namespace Witnix.Host.Tests;
+
+/// The recording's microphone follows Teams': clock, devices and the mute button are all faked.
+public sealed class MeetingMicrophoneTests : IDisposable
+{
+    const string Teams = MeetingPresence.Teams;
+    readonly string home = Directory.CreateTempSubdirectory("tt-mic-").FullName;
+    readonly CancellationTokenSource exit = new();
+    readonly HostCore core;
+    readonly DateTime start = DateTime.UtcNow;
+    TimeSpan passed;
+    List<string> held = [];
+    MuteButton? button;
+    readonly List<string> opened = [];
+    Device? device;
+
+    public MeetingMicrophoneTests()
+    {
+        core = new HostCore(new AppPaths(home), new MemorySecrets(), exit)
+        {
+            CaptureSources = () => (null, [new RecordingStateTests.FakeMic()]),
+            Clocks = new Clocks(() => start + passed, () => passed),
+            MicTick = Timeout.InfiniteTimeSpan,
+            AppMicrophones = _ => held,
+            DefaultMeetingMicrophone = () => held.FirstOrDefault() ?? "default",
+            OpenMicrophone = id =>
+            {
+                opened.Add(id);
+                return device = new Device(id);
+            },
+            ReadMuteButton = windows => windows.Count > 0 ? button : null,
+        };
+        core.SaveSettings(new AppSettings
+        {
+            Output = { Directory = Path.Combine(home, "recordings") },
+            General = { AutoRecord = true, AutoRecordApps = [Teams], AutoTranscribe = false, MinRecordingLength = 0 },
+        });
+    }
+
+    public void Dispose()
+    {
+        exit.Dispose();
+        try { Directory.Delete(home, recursive: true); } catch (IOException) { }
+    }
+
+    sealed class Device(string id) : ICaptureSource
+    {
+        public string Name => id;
+        public string? DeviceId => id;
+        public int SampleRate => 48000;
+        public bool Stopped;
+        public event Action<float[]>? Samples;
+        public void Start() { }
+        public void Speak(int frames = 4800) => Samples?.Invoke(Enumerable.Repeat(0.5f, frames).ToArray());
+        public void Stop() => Stopped = true;
+        public void Dispose() { }
+    }
+
+    static readonly TeamsWindow Call = new(1, "Weekly sync | me@contoso.com | Microsoft Teams", true);
+    static MuteButton Live => new("Mute mic", null, null, null);
+    static MuteButton Muted => new("Unmute mic", null, null, null);
+
+    void Tick(double seconds = 0.25)
+    {
+        passed += TimeSpan.FromSeconds(seconds);
+        core.MeetingMic!.Tick();
+    }
+
+    void Run(double seconds)
+    {
+        for (var t = 0.0; t < seconds; t += 0.25) Tick();
+    }
+
+    Task Check(bool onMic, bool window, bool? stream, double after = 2)
+    {
+        passed += TimeSpan.FromSeconds(after);
+        var started = onMic ? new HashSet<string> { Teams } : [];
+        return core.CheckMeetingStartAsync(started, window ? [Call] : [], window ? new HashSet<nint> { 1 } : [], stream);
+    }
+
+    async Task StartInCallAsync()
+    {
+        await core.AutoStartAsync(Teams, [Call], new HashSet<nint> { 1 });
+        Assert.Equal(RecordingStatus.Recording, core.State.Recording);
+    }
+
+    /// The level of what the device says now, as it reaches the track.
+    float Said()
+    {
+        var peak = 0f;
+        void Hear(object? _, LevelUpdate l) => peak = Math.Max(peak, l.Mic);
+        core.Levels += Hear;
+        device!.Speak();
+        Thread.Sleep(150); // the meters' own timer
+        core.Levels -= Hear;
+        return peak;
+    }
+
+    [Fact]
+    public async Task Nothing_is_recorded_on_the_pre_join_screen_however_long_it_stays()
+    {
+        for (var i = 0; i < 100; i++) await Check(onMic: true, window: false, stream: false);
+        Assert.Equal(RecordingStatus.Idle, core.State.Recording);
+
+        await Check(onMic: true, window: true, stream: true);
+        Assert.Equal(RecordingStatus.Recording, core.State.Recording);
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public async Task Teams_without_the_microphone_leaves_it_closed_before_during_and_after()
+    {
+        await StartInCallAsync();
+        Assert.Equal(VoiceOff.NoMeetingMicrophone, core.State.VoiceOff);
+        Run(30);
+        Assert.Empty(opened);
+        Assert.False(core.State.MicStalled);
+
+        held = ["usb"];
+        Run(2.5);
+        Assert.Empty(opened);
+        Run(1.5);
+        Assert.Equal(["usb"], opened);
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+
+        held = [];
+        Run(1);
+        Assert.True(device!.Stopped);
+        Assert.Equal(VoiceOff.NoMeetingMicrophone, core.State.VoiceOff);
+        Run(30);
+        Assert.Equal(["usb"], opened);
+        await core.StopRecordingAsync();
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+    }
+
+    [Fact]
+    public async Task Muted_in_the_meeting_the_track_is_silent_and_the_voice_is_back_within_half_a_second()
+    {
+        held = ["usb"];
+        button = Muted;
+        await StartInCallAsync();
+        Run(4);
+        Assert.Equal(VoiceOff.MutedInMeeting, core.State.VoiceOff);
+        Assert.False(core.State.MicMuted);
+        Assert.Equal(0, Said());
+
+        button = Live;
+        Run(0.5);
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+        Assert.Equal(0.5f, Said(), 2);
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public async Task A_recording_started_by_hand_opens_its_microphone_at_once_and_follows_only_the_mute()
+    {
+        button = Muted;
+        await core.StartRecordingAsync(new StartRecording(null, null, null, CaptureSystem: false));
+        await core.CheckMeetingStartAsync(new HashSet<string>(), [Call], new HashSet<nint> { 1 }, true);
+        Tick();
+        Assert.Equal(VoiceOff.MutedInMeeting, core.State.VoiceOff);
+        Assert.Empty(opened);
+        button = null;
+        Run(9);
+        Assert.Equal(VoiceOff.MutedInMeeting, core.State.VoiceOff);
+        Run(2);
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff); // unknown: recorded
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public async Task The_users_button_records_the_voice_against_the_meetings_mute()
+    {
+        held = ["usb"];
+        button = Muted;
+        await StartInCallAsync();
+        Run(4);
+
+        core.SetMicMuted(false);
+        Run(1);
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+        Assert.Equal(0.5f, Said(), 2);
+
+        core.SetMicMuted(true);
+        Assert.True(core.State.MicMuted);
+        Assert.Equal(0, Said());
+
+        core.SetMicMuted(false); // the meeting still says muted: on again
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+        Assert.Equal(0.5f, Said(), 2);
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public async Task The_users_button_opens_the_microphone_of_a_meeting_that_has_none()
+    {
+        await StartInCallAsync();
+        Run(1);
+        core.SetMicMuted(false);
+        Run(1);
+        Assert.Equal(["default"], opened);
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+        Run(10);
+        Assert.False(device!.Stopped);
+
+        core.SetMicMuted(true);
+        Run(1);
+        Assert.True(device.Stopped);
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public async Task Muting_on_start_holds_and_turning_it_on_again_leaves_the_meetings_mute_in_charge()
+    {
+        var settings = core.Settings.Clone();
+        settings.Audio.MicMuteOnStart = true;
+        core.SaveSettings(settings);
+        held = ["usb"];
+        button = Live;
+        await StartInCallAsync();
+        Run(4);
+        Assert.True(core.State.MicMuted);
+        Assert.Equal(0, Said());
+
+        core.SetMicMuted(false);
+        Assert.Equal(0.5f, Said(), 2);
+        button = Muted;
+        Run(0.5);
+        Assert.Equal(VoiceOff.MutedInMeeting, core.State.VoiceOff);
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public async Task A_microphone_closed_through_a_pause_is_saved_aligned()
+    {
+        await StartInCallAsync();
+        var dir = core.State.RecordingDirectory!;
+        Run(2);
+        await core.SetPausedAsync(true);
+        Run(2);
+        await core.SetPausedAsync(false);
+        Run(2);
+        await core.StopRecordingAsync();
+        Assert.Equal(4, WavJoiner.Frames(Path.Combine(dir, RecordingCapture.MicFile)) / (double)AudioFile.SpeechRate, 0);
+    }
+}

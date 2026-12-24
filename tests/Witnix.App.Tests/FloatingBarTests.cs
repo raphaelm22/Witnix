@@ -252,6 +252,30 @@ public class FloatingBarTests : IDisposable
     });
 
     [Fact]
+    public Task A_voice_the_meeting_withholds_shows_the_button_muted_and_says_why() => Ui(async () =>
+    {
+        var s = await OpenAsync();
+        Minimize(s);
+        Record(s);
+        foreach (var (why, key) in new[] { (VoiceOff.MutedInMeeting, "warning.voice_muted_in_meeting"), (VoiceOff.NoMeetingMicrophone, "warning.voice_no_meeting_mic") })
+        {
+            s.Host.Raise(s.Host.State with { VoiceOff = why });
+            Run();
+            Assert.True(s.Vm.MicMuted);
+            Assert.Equal(Tr.Get(key), s.Vm.Warning);
+            Assert.Equal(Tr.Get(key), AutomationProperties.GetName(s.Bar.Bar!.FindControl<Control>("MicAlert")!));
+        }
+        Assert.DoesNotContain(s.Host.Calls, c => c.StartsWith("mute", StringComparison.Ordinal));
+
+        s.Vm.MicMuted = false; // the button turns the voice on
+        Assert.Equal("mute False", s.Host.Calls[^1]);
+        s.Host.Raise(s.Host.State with { VoiceOff = VoiceOff.None });
+        Run();
+        Assert.False(s.Vm.MicMuted);
+        Assert.Null(s.Vm.Warning);
+    });
+
+    [Fact]
     public Task The_microphone_is_muted_only_when_the_Host_says_so() => Ui(async () =>
     {
         var s = await OpenAsync();

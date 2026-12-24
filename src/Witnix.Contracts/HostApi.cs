@@ -256,7 +256,11 @@ public sealed record HostState(
     IReadOnlyList<PromptRun>? PromptRuns = null,
     IReadOnlyList<string>? PromptAsks = null,
     bool SystemStalled = false,
-    DiskWrite DiskWrite = DiskWrite.Ok);
+    DiskWrite DiskWrite = DiskWrite.Ok,
+    VoiceOff VoiceOff = VoiceOff.None);
+
+/// Why the voice is not being recorded, when it is not the user's own mute (MicMuted).
+public enum VoiceOff { None, MutedInMeeting, NoMeetingMicrophone }
 
 /// A prompt running (or waiting its turn) on a recording: Error null. Or one that failed:
 /// Error is one of PromptErrors, Detail what the tool said. One that ends well leaves the list.
