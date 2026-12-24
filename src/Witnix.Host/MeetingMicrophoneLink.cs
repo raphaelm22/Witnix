@@ -5,7 +5,8 @@ using Witnix.Core.Meetings;
 namespace Witnix.Host;
 
 /// The recording's microphone follows Teams' (MeetingMicrophone); here, what it is made of.
-sealed partial class HostCore
+/// Lock: none. The recording follows and leaves it under recordingGate.
+sealed class MeetingMicrophoneLink(Func<Clocks?> clocks, Action<Func<HostState, HostState>> update)
 {
     internal MeetingMicrophone? MeetingMic { get; private set; }
 
@@ -22,26 +23,26 @@ sealed partial class HostCore
 
     internal Func<IReadOnlySet<nint>, MuteButton?> ReadMuteButton { get; set; } = Native.MeetingWindows.ReadMuteButton;
 
-    DateTime UtcNow => Clocks?.UtcNow() ?? DateTime.UtcNow;
+    public DateTime UtcNow => clocks()?.UtcNow() ?? DateTime.UtcNow;
 
     /// The microphone of an automatic recording of a Teams meeting; null for any other.
-    SwitchedSource? MicrophoneFor(string? meetingApp)
+    public SwitchedSource? MicrophoneFor(string? meetingApp)
     {
-        var awake = Clocks?.Awake ?? (() => AwakeClock.Now);
+        var awake = clocks()?.Awake ?? (() => AwakeClock.Now);
         return meetingApp == MeetingPresence.Teams ? new SwitchedSource(awake) : null;
     }
 
-    void FollowMeetingMicrophone(RecordingSession recording, SwitchedSource? source, bool userMuted)
+    public void FollowMeetingMicrophone(RecordingSession recording, SwitchedSource? source, bool userMuted)
     {
         var parts = new MeetingMicrophoneParts(source, source is null ? null : () => AppMicrophones(MeetingPresence.Teams),
             DefaultMeetingMicrophone, OpenMicrophone, ReadMuteButton, () => UtcNow);
-        var mic = new MeetingMicrophone(parts, recording.SetMicMuted, () => Update(s => MeetingMic is { } now ? s with { VoiceOff = now.Voice } : s), userMuted);
+        var mic = new MeetingMicrophone(parts, recording.SetMicMuted, () => update(s => MeetingMic is { } now ? s with { VoiceOff = now.Voice } : s), userMuted);
         MeetingMic = mic;
         mic.Start(MicTick);
     }
 
     /// Before the tracks close: nothing is opened after this.
-    async Task LeaveMeetingMicrophoneAsync()
+    public async Task LeaveMeetingMicrophoneAsync()
     {
         if (MeetingMic is not { } mic) return;
         MeetingMic = null;
