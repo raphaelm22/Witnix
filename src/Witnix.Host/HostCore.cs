@@ -24,6 +24,8 @@ sealed partial class HostCore
     readonly MeetingMicrophoneLink microphone;
     readonly MeetingDetection meetings;
     readonly RecordingLibrary library;
+    readonly FolderOrganizer folders;
+    readonly RecordingDeletion deletion;
     readonly Lock gate = new();
     readonly SemaphoreSlim recordingGate = new(1, 1);
     RecordingSession? session;
@@ -34,9 +36,6 @@ sealed partial class HostCore
     public VoiceProfileStore VoiceProfiles { get; }
     public AppSettings Settings { get; private set; }
     public JobRunner? Runner { get; set; }
-
-    /// The Windows Recycle Bin, set by Program; tests never reach it.
-    internal IRecycleBin RecycleBin { get; set; } = new NoRecycleBin();
 
     /// Set by Program; null in tests, which then record without live transcription.
     public WorkerSupervisor? Worker { get; set; }
@@ -75,8 +74,11 @@ sealed partial class HostCore
         VoiceProfiles = new VoiceProfileStore(paths.VoiceProfiles);
         models = new(secrets, () => Settings, () => Worker, p => ModelsProgress?.Invoke(this, p));
         library = new(() => Settings, () => Worker, VoiceProfiles, () => State, () => session is not null, NotifyRecordingChanged);
+        folders = new(() => Settings, NotifyRecordingChanged);
         recovery = new(exit, recordingGate, () => Settings, Enqueue, NotifyRecordingChanged);
         prompts = new(paths, () => Settings, exit, Update, AddNotes);
+        deletion = new(() => Settings, Queue, () => State, () => Update(s => s), () => Runner, recordingGate, prompts,
+            dir => pendingStops.ContainsKey(dir), NotifyRecordingChanged);
         microphone = new(() => Clocks, Update);
         meetings = new(app, microphone, () => Settings, () => State, Update, SetError, () => session?.RecordedNow, () => microphone.UtcNow,
             (request, meetingApp, meetingName) => StartRecordingAsync(request, meetingApp, meetingName),
@@ -198,9 +200,9 @@ sealed partial class HostCore
         try
         {
             if (session is not null) throw new InvalidOperationException("Already recording.");
-            if (request.ContinueDirectory is { } continued && IsProcessing(continued))
+            if (request.ContinueDirectory is { } continued && deletion.IsProcessing(continued))
                 throw new InvalidOperationException("The recording is being transcribed: it can be continued when that ends.");
-            if (request.ContinueDirectory is { } marked) RefuseWhileAudioGoes(marked);
+            if (request.ContinueDirectory is { } marked) deletion.RefuseWhileAudioGoes(marked);
             Directory.CreateDirectory(Settings.Output.Directory);
             var meetingMic = microphone.MicrophoneFor(meetingApp);
             try
@@ -333,7 +335,7 @@ sealed partial class HostCore
             {
                 // a new recording's folder goes (a continued one stays as it was)
                 lock (live) live.Remove(current.Folder.Directory);
-                if (!current.IsContinuation) DiscardFolder(current.Folder.Directory);
+                if (!current.IsContinuation) FolderRemoval.DiscardFolder(current.Folder.Directory);
                 HostLog.Write($"recording discarded by the user: {current.Folder.Name}");
                 NotifyRecordingChanged(current.Folder.Directory);
                 return null;
@@ -365,7 +367,7 @@ sealed partial class HostCore
     void DiscardAfterFailedStop(RecordingSession current)
     {
         if (!current.IsContinuation) return; // the whole folder goes, as in any discard
-        DiscardFolder(current.CaptureDirectory);
+        FolderRemoval.DiscardFolder(current.CaptureDirectory);
         try
         {
             RecordingStore.Update(current.Folder, m => { if (m.IsContinuing) m.DropPart(); });
@@ -376,11 +378,6 @@ sealed partial class HostCore
             _ = RetryPendingStopAsync(current.Folder.Directory);
         }
     }
-
-    /// Queued or being transcribed.
-    bool IsProcessing(string dir) =>
-        string.Equals(State.CurrentJob?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase)
-        || Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
 
     /// Everything live transcription produced for the recording in progress.
     public LiveUpdate? CurrentLiveTranscript()
@@ -440,340 +437,6 @@ sealed partial class HostCore
         }
     }
 
-    public void Enqueue(string dir)
-    {
-        lock (deletingAudio)
-        {
-            RefuseWhileAudioGoes(dir);
-            // it would replace the transcript of the whole meeting with that of what is left
-            if (new RecordingFolder(dir).AudioDeleted(retry: true))
-                throw new InvalidOperationException("The recording's audio was deleted: restore it from the Recycle Bin to transcribe it again.");
-            // its tracks are not mixed yet (a stop that failed is still to be run again)
-            if (pendingStops.ContainsKey(dir) || new RecordingFolder(dir).ReadMetadata(retry: true) is { IsOpen: true })
-                throw new InvalidOperationException("The recording is not saved yet: it can be transcribed once it is.");
-            Queue.Enqueue(dir);
-        }
-        Update(s => s);
-    }
-
-    public FolderChange MoveToFolder(IReadOnlyList<string> dirs, string? folder)
-    {
-        var root = Settings.Output.Directory;
-        FolderPath? target = null;
-        var added = false;
-        if (folder is not null)
-        {
-            target = FolderPath.TryCreate(folder) ?? throw new ArgumentException("Not a folder name.", nameof(folder));
-            target = target.Resolve(FolderList.TryRead(root) ?? []);
-            // listed before any recording says it is there; the move happens even when it cannot be
-            added = TryFolderList("add", () => RecordingStore.AddFolder(root, target));
-        }
-
-        var moved = new List<FolderMove>();
-        var failed = 0;
-        foreach (var dir in dirs)
-        {
-            string? previous = null;
-            var changed = false;
-            if (!TryMove(dir, m =>
-            {
-                previous = m.StoredFolder;
-                changed = !Equals(m.Folder, target);
-                if (changed) m.Folder = target;
-            })) failed++;
-            else if (changed)
-            {
-                moved.Add(new FolderMove(dir, previous));
-                NotifyRecordingChanged(dir);
-            }
-        }
-
-        if (added && failed == dirs.Count)
-        {
-            TryFolderList("remove", () => { RecordingStore.RemoveFolders(root, [target!]); return true; });
-            added = false;
-        }
-        return new FolderChange(target?.ToString(), moved, added ? [target!.ToString()] : [], failed);
-    }
-
-    /// An empty folder, in folders.json alone. One that is there already is returned as spelled.
-    public string CreateFolder(string folder)
-    {
-        var target = FolderPath.TryCreate(folder) ?? throw new ArgumentException("Not a folder name.", nameof(folder));
-        var root = Settings.Output.Directory;
-        Directory.CreateDirectory(root);
-        target = target.Resolve(FolderList.TryRead(root) ?? []);
-        RecordingStore.AddFolder(root, target);
-        // nothing to add is also "false": what counts is that it is listed now
-        if (FolderList.TryRead(root)?.Contains(target) != true) throw new IOException($"{FolderList.FileName} could not be written.");
-        return target.ToString();
-    }
-
-    public int UndoMove(FolderChange change)
-    {
-        var target = FolderPath.Parse(change.Folder);
-        var failed = 0;
-        foreach (var (dir, previous) in change.Moved)
-        {
-            var restored = false;
-            // only what is still where the move put it: a later move is not taken back
-            if (!TryMove(dir, m =>
-            {
-                restored = Equals(m.Folder, target);
-                if (restored) m.StoredFolder = previous;
-            })) failed++;
-            else if (restored) NotifyRecordingChanged(dir);
-        }
-        var added = change.AddedFolders.Select(FolderPath.Parse).OfType<FolderPath>().ToList();
-        if (failed == 0 && added.Count > 0)
-            TryFolderList("remove", () => { RecordingStore.RemoveFolders(Settings.Output.Directory, added); return true; });
-        return failed;
-    }
-
-    /// False when the recording is gone or its metadata cannot be read or written.
-    static bool TryMove(string dir, Action<RecordingMetadata> change)
-    {
-        try
-        {
-            return RecordingStore.Update(new RecordingFolder(dir), change) is not null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            HostLog.Write($"could not move {Path.GetFileName(dir)}: {e.Message}");
-            return false;
-        }
-    }
-
-    static bool TryFolderList(string what, Func<bool> write)
-    {
-        try
-        {
-            return write();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            HostLog.Write($"could not {what} a folder in {FolderList.FileName}: {e.Message}");
-            return false;
-        }
-    }
-
-    /// To the Recycle Bin, the whole folder as it is, so that restoring it brings the recording back.
-    public DeleteResult Delete(IReadOnlyList<string> dirs)
-    {
-        var ask = new List<string>();
-        long going = 0; // past the bin's quota together, Windows would purge without a word
-        var result = DeleteEach(dirs, dir =>
-        {
-            if (Directory.Exists(dir) && !RecycleBin.CanRecycle([dir], ref going)) { ask.Add(dir); return; }
-            var gone = !Directory.Exists(dir);
-            if (gone) Queue.Complete(dir);
-            else WithJobStopped(dir, () => gone = Retrying(() => RecordingStore.Exclusive(() => RecycleBin.Recycle(dir))));
-            if (gone) HostLog.Write($"recording deleted: {Path.GetFileName(dir)}");
-            else ask.Add(dir);
-        });
-        return result with { NeedsConfirmation = ask };
-    }
-
-    /// For good: only for what the user confirmed as such.
-    public DeleteResult DeletePermanently(IReadOnlyList<string> dirs) => DeleteEach(dirs, dir =>
-    {
-        // nothing goes while something holds a file: the recording stays whole
-        WithJobStopped(dir, () =>
-        {
-            if (Directory.Exists(dir)) Retrying(() => EnsureNotHeld(Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)));
-            DeleteFolder(dir);
-            return true;
-        });
-        HostLog.Write($"recording deleted for good: {Path.GetFileName(dir)}");
-    });
-
-    /// One that fails is reported and the others go on.
-    DeleteResult DeleteEach(IReadOnlyList<string> dirs, Action<string> delete)
-    {
-        var errors = new List<string>();
-        foreach (var dir in dirs)
-        {
-            if (string.Equals(dir, State.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) continue; // still recording
-            if (!IsRecordingFolder(dir))
-            {
-                HostLog.Write($"refused to delete {dir}: not a recording folder");
-                errors.Add($"{dir}: not a recording folder");
-                continue;
-            }
-            try { delete(dir); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                HostLog.Write($"could not delete {Path.GetFileName(dir)}: {e.Message}");
-                errors.Add($"{Path.GetFileName(dir)}: {e.Message}");
-            }
-            NotifyRecordingChanged(dir); // gone or not, the list shows what is on disk
-        }
-        Update(s => s);
-        return new([], errors);
-    }
-
-    /// Deleting takes only a recording's folder, directly inside the recordings one.
-    bool IsRecordingFolder(string dir) =>
-        Path.IsPathFullyQualified(dir)
-        && Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)) is var full
-        && Path.GetFileName(full).StartsWith(RecordingFolder.Prefix, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(Path.GetDirectoryName(full), Path.TrimEndingDirectorySeparator(Path.GetFullPath(Settings.Output.Directory)), StringComparison.OrdinalIgnoreCase);
-
-    /// Runs `delete` with the recording's job cancelled and off the queue. Unless it says the
-    /// folder is gone, a job that was running or waiting goes back to the queue.
-    internal void WithJobStopped(string dir, Func<bool> delete)
-    {
-        var queued = Queue.Snapshot().Contains(dir, StringComparer.OrdinalIgnoreCase);
-        if (string.Equals(dir, State.CurrentJob?.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) Runner?.CancelCurrent();
-        // only what is queued: a removal the queue remembers would outlive a delete that fails
-        if (queued) Queue.Complete(dir);
-        CancelPrompt(dir);
-        DismissPromptAsk(dir);
-        var gone = false;
-        try
-        {
-            gone = delete();
-            // and what only the file has, when it could not be read yet
-            if (gone) Queue.Complete(dir);
-        }
-        finally
-        {
-            if (!gone && queued) Queue.Enqueue(dir);
-        }
-    }
-
-    /// What still has a file open (the player, a scanner) often lets go a moment later.
-    static T Retrying<T>(Func<T> action)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try { return action(); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 9)
-            {
-                Thread.Sleep(200);
-            }
-        }
-    }
-
-    static bool EnsureNotHeld(IEnumerable<string> files)
-    {
-        foreach (var file in files)
-            new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None).Dispose();
-        return true;
-    }
-
-    /// Deletes a recording's folder. Its files go first, one by one (a read-only mark is cleared),
-    /// and what still has one open (the player, a scanner) a moment later. A folder inside a
-    /// synced one (OneDrive) can be refused for a while after its files are gone, as the sync
-    /// client holds it: it is then empty, so no longer a recording, and is removed again later.
-    static void DeleteFolder(string dir)
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            try
-            {
-                DeleteFiles(dir);
-                break;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 9)
-            {
-                Thread.Sleep(200);
-            }
-        }
-        if (TryRemove(dir)) return;
-        HostLog.Write($"{Path.GetFileName(dir)} is empty but the folder is held (a sync client?): removing it later");
-        RemoveLater(dir);
-    }
-
-    // the folders still to be removed: one taken again by a new part is not, whatever was planned
-    static readonly HashSet<string> removing = new(StringComparer.OrdinalIgnoreCase);
-
-    static void RemoveLater(string dir) =>
-        _ = RemoveLater(dir, [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)]);
-
-    internal static Task RemoveLater(string dir, TimeSpan[] waits)
-    {
-        lock (removing) removing.Add(dir);
-        return Task.Run(async () =>
-        {
-            foreach (var wait in waits)
-            {
-                await Task.Delay(wait);
-                lock (removing)
-                {
-                    if (!removing.Contains(dir)) return;
-                    if (!TryRemove(dir)) continue;
-                    removing.Remove(dir);
-                }
-                HostLog.Write($"{Path.GetFileName(dir)}: folder removed");
-                return;
-            }
-            lock (removing) removing.Remove(dir);
-            HostLog.Write($"{Path.GetFileName(dir)}: the empty folder could not be removed; delete it by hand");
-        });
-    }
-
-    /// The folder, empty, for a new capture. A discarded part's has the same name: what is left
-    /// of it goes now (throws while something holds it), and is not removed later.
-    internal static void TakeFolder(string dir)
-    {
-        lock (removing)
-        {
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-            removing.Remove(dir);
-            Directory.CreateDirectory(dir);
-        }
-    }
-
-    /// A discarded recording's folder: it never fails the discard. What stays (a file something
-    /// still holds) is removed later; without its metadata it is already off the list.
-    internal static void DiscardFolder(string dir)
-    {
-        try
-        {
-            DeleteFolder(dir);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            HostLog.Write($"discarded {Path.GetFileName(dir)}, but part of it is held ({e.Message}): removing it later");
-            RemoveLater(dir);
-        }
-    }
-
-    /// Left in a discarded continued part's folder until everything else in it is gone.
-    internal const string DiscardedMark = "discarded";
-
-    static void DeleteFiles(string dir)
-    {
-        if (!Directory.Exists(dir)) return;
-        // the metadata first: whatever happens next, the folder is no longer a recording
-        RecordingStore.Delete(dir);
-        var mark = Path.Combine(dir, DiscardedMark);
-        foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
-        {
-            if (string.Equals(file, mark, StringComparison.OrdinalIgnoreCase)) continue;
-            File.SetAttributes(file, FileAttributes.Normal);
-            File.Delete(file);
-        }
-        File.Delete(mark);
-    }
-
-    /// Removes the folder (and any empty ones in it); false if it is refused.
-    static bool TryRemove(string dir)
-    {
-        try
-        {
-            // a recursive delete could take the mark and then fail on a held track
-            if (File.Exists(Path.Combine(dir, DiscardedMark))) DeleteFiles(dir);
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
-    }
-
     /// How long a Stop goes on trying to write what a failing disk has not taken, for all tracks.
     internal TimeSpan CloseLimit { get; set; } = ChunkWriter.DefaultCloseLimit;
     internal TimeSpan ShutdownCloseLimit { get; set; } = TimeSpan.FromSeconds(2);
@@ -806,6 +469,22 @@ sealed partial class HostCore
     }
 
     public CancellationToken Exiting => exit.Token;
+
+    internal IRecycleBin RecycleBin { get => deletion.RecycleBin; set => deletion.RecycleBin = value; }
+    public void Enqueue(string dir) => deletion.Enqueue(dir);
+    public DeleteResult Delete(IReadOnlyList<string> dirs) => deletion.Delete(dirs);
+    public DeleteResult DeletePermanently(IReadOnlyList<string> dirs) => deletion.DeletePermanently(dirs);
+    public DeleteResult DeleteAudio(IReadOnlyList<string> dirs) => deletion.DeleteAudio(dirs);
+    public DeleteResult DeleteAudioPermanently(IReadOnlyList<string> dirs) => deletion.DeleteAudioPermanently(dirs);
+    internal void WithJobStopped(string dir, Func<bool> delete) => deletion.WithJobStopped(dir, delete);
+    internal static Task RemoveLater(string dir, TimeSpan[] waits) => FolderRemoval.RemoveLater(dir, waits);
+    internal static void TakeFolder(string dir) => FolderRemoval.TakeFolder(dir);
+    public FolderChange MoveToFolder(IReadOnlyList<string> dirs, string? folder) => folders.MoveToFolder(dirs, folder);
+    public string CreateFolder(string folder) => folders.CreateFolder(folder);
+    public int UndoMove(FolderChange change) => folders.UndoMove(change);
+    public FolderTreeChange RelocateFolder(string folder, string destination, bool merge) => folders.RelocateFolder(folder, destination, merge);
+    public FolderTreeChange RemoveFolder(string folder) => folders.RemoveFolder(folder);
+    public FolderUndo UndoFolderChange(FolderTreeChange change) => folders.UndoFolderChange(change);
 
     public Task<string?> GetSelfSpeakerAsync(string dir, CancellationToken ct) => library.GetSelfSpeakerAsync(dir, ct);
     public Task<IReadOnlyList<SearchHit>> SearchAsync(string query, bool semantic, CancellationToken ct) => library.SearchAsync(query, semantic, ct);

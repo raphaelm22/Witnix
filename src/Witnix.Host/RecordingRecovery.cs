@@ -131,7 +131,7 @@ sealed class RecordingRecovery(CancellationTokenSource exit, SemaphoreSlim recor
     public void MarkDiscarded(string partDir)
     {
         discardedParts.Add(partDir);
-        try { File.WriteAllBytes(Path.Combine(partDir, HostCore.DiscardedMark), []); }
+        try { File.WriteAllBytes(Path.Combine(partDir, FolderRemoval.DiscardedMark), []); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             HostLog.Write($"the discard of {Path.GetFileName(partDir)} could not be noted on disk: {e.Message}");
@@ -143,7 +143,7 @@ sealed class RecordingRecovery(CancellationTokenSource exit, SemaphoreSlim recor
     internal void RecoverPart(RecordingFolder rec, Core.Recordings.RecordingMetadata meta)
     {
         var partDir = RecordingSession.PartDirectory(rec, meta.Parts.Count);
-        if (discardedParts.Contains(partDir) || File.Exists(Path.Combine(partDir, HostCore.DiscardedMark)))
+        if (discardedParts.Contains(partDir) || File.Exists(Path.Combine(partDir, FolderRemoval.DiscardedMark)))
         {
             RecordingSession.TryDelete(partDir);
             RecordingStore.Update(rec, m => m.DropPart());

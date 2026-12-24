@@ -109,7 +109,7 @@ sealed class RecordingSession : IAsyncDisposable
             if (!folder.CanBeContinued(retry: true)) throw new InvalidOperationException("Only a recording with WAV audio can be continued.");
             WavJoiner.DeleteLeftovers(folder.Directory);
             partDir = PartDirectory(folder, metadata.Parts.Count + 1);
-            HostCore.TakeFolder(partDir); // one may be left, by a crash before any audio or a discard
+            FolderRemoval.TakeFolder(partDir); // one may be left, by a crash before any audio or a discard
             dir = partDir;
             offset = Length(folder) / (double)AudioFile.SpeechRate;
         }
@@ -333,7 +333,7 @@ sealed class RecordingSession : IAsyncDisposable
 
     internal static void TryDelete(string dir)
     {
-        HostCore.DiscardFolder(dir); // metadata first, and what a sync client holds is removed later
+        FolderRemoval.DiscardFolder(dir); // metadata first, and what a sync client holds is removed later
     }
 
     public async ValueTask DisposeAsync()
