@@ -614,26 +614,58 @@ sealed partial class HostCore
         using var lease = await Worker.AcquireAsync(ct);
         var api = lease.Api;
         var q = await api.EmbedAsync([query], ct);
-        var all = new List<(string, int, double, string, float[])>();
-        foreach (var dir in TranscribedRecordings())
+        return await RankAsync(TranscribedRecordings().ToList(), q.ModelId, q.Vectors[0], async texts => (await api.EmbedAsync(texts, ct)).Vectors, ct);
+    }
+
+    /// Recordings read ahead for a search; one at a time while recording, to leave it the disk.
+    const int SearchReaders = 4;
+
+    /// The best segments for a query vector, one recording at a time: only the best so far are
+    /// held, never the library's texts and vectors together.
+    internal async Task<List<SearchHit>> RankAsync(IReadOnlyList<string> dirs, string modelId, float[] query,
+        Func<List<string>, Task<IReadOnlyList<float[]>>> embed, CancellationToken ct)
+    {
+        var best = new List<SearchHit>();
+        var readers = session is null ? Math.Clamp(Environment.ProcessorCount, 1, SearchReaders) : 1;
+        foreach (var batch in dirs.Chunk(readers))
         {
-            var rec = new RecordingFolder(dir);
-            // not read is not empty: an empty one would throw the recording's cache away
-            if (rec.ReadTranscript(retry: true)?.Segments is not { } segs) continue;
-            var cache = EmbeddingCache.Load(rec, q.ModelId);
-            var hashes = segs.Select(s => EmbeddingCache.Hash(s.Text)).ToList();
-            var missing = hashes.Select((h, i) => (h, i)).Where(x => !cache.ContainsKey(x.h)).ToList();
-            if (missing.Count > 0)
+            ct.ThrowIfCancellationRequested();
+            var reading = batch.Select(dir => Task.Run(() => ReadForSearch(dir, modelId), ct)).ToArray();
+            // taken in the order listed, which is the order that settles ties
+            foreach (var read in await Task.WhenAll(reading))
             {
-                var vectors = await api.EmbedAsync(missing.Select(m => segs[m.i].Text).ToList(), ct);
-                for (var k = 0; k < missing.Count; k++) cache[missing[k].h] = vectors.Vectors[k];
+                if (read is not var (rec, segs, hashes, cache)) continue;
+                var missing = hashes.Select((h, i) => (h, i)).Where(x => !cache.ContainsKey(x.h)).ToList();
+                if (missing.Count > 0)
+                {
+                    var vectors = await embed(missing.Select(m => segs[m.i].Text).ToList());
+                    for (var k = 0; k < missing.Count; k++) cache[missing[k].h] = vectors[k];
+                }
+                // keep only the current segments' vectors: edits drop the old ones
+                var current = hashes.Distinct().ToDictionary(h => h, h => cache[h], StringComparer.Ordinal);
+                if (missing.Count > 0 || current.Count != cache.Count) EmbeddingCache.Save(rec, modelId, current);
+                best = TranscriptSearch.Best(best, TranscriptSearch.Semantic(
+                    segs.Select((s, i) => (rec.Directory, i, s.Start, s.Text, current[hashes[i]])), query));
             }
-            // keep only the current segments' vectors: edits drop the old ones
-            var current = hashes.Distinct().ToDictionary(h => h, h => cache[h], StringComparer.Ordinal);
-            if (missing.Count > 0 || current.Count != cache.Count) EmbeddingCache.Save(rec, q.ModelId, current);
-            for (var i = 0; i < segs.Count; i++) all.Add((dir, i, segs[i].Start, segs[i].Text, current[hashes[i]]));
         }
-        return TranscriptSearch.Semantic(all, q.Vectors[0]);
+        return best;
+    }
+
+    /// What a search reads of a recording; null when its transcript cannot be read. Not read is
+    /// not empty: an empty one would throw the recording's cache away.
+    static (RecordingFolder Rec, IReadOnlyList<Transcript.Segment> Segments, List<string> Hashes, Dictionary<string, float[]> Cache)? ReadForSearch(string dir, string modelId)
+    {
+        var rec = new RecordingFolder(dir);
+        try
+        {
+            if (rec.ReadTranscript(retry: true)?.Segments is not { } segs) return null;
+            return (rec, segs, segs.Select(s => EmbeddingCache.Hash(s.Text)).ToList(), EmbeddingCache.Load(rec, modelId));
+        }
+        // JSON that is not a transcript, as in the text search
+        catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException or InvalidCastException)
+        {
+            return null;
+        }
     }
 
     public void SaveSpeakerNames(string dir, IReadOnlyDictionary<string, string> names)
