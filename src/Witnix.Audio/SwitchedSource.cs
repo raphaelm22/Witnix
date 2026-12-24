@@ -132,6 +132,13 @@ public sealed class SwitchedSource(Func<TimeSpan> now) : ICaptureSource
                 }
     }
 
+    /// The silence owed up to this moment, while no device is delivering.
+    public void CatchUp()
+    {
+        lock (gate)
+            if (running && gap) FillUpTo(now() - startedAt, 0);
+    }
+
     // with gate held
     void FillUpTo(TimeSpan elapsed, int coming) =>
         Silence.Emit((long)Math.Round(elapsed.TotalSeconds * SampleRate) - coming - delivered, SampleRate, Emit);

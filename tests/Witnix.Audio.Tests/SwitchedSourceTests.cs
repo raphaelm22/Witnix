@@ -134,4 +134,39 @@ public sealed class SwitchedSourceTests : IDisposable
         var mic = WavJoiner.Frames(files["mic"]);
         Assert.InRange((mic - WavJoiner.Frames(files["system"])) / (double)AudioFile.SpeechRate, -0.1, 0.1);
     }
+
+    [Fact]
+    public async Task Pauses_and_a_suspension_with_the_microphone_closing_and_opening_leave_the_tracks_aligned()
+    {
+        var system = new Device(48000, () => now);
+        var capture = new RecordingCapture(dir);
+        capture.Start(system, [source]);
+        void Run(double seconds)
+        {
+            Pass(seconds);
+            source.Tick();
+            system.Deliver();
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            var device = new Device(16000, () => now);
+            source.Open(() => device);
+            Run(1);
+            device.Deliver();
+            capture.SetPaused(true);
+            source.Close(); // closes in the pause
+            Run(1);
+            Pass(0.24); // the next tick is about to come
+            system.Deliver();
+            capture.SetPaused(false);
+            Run(1);
+        }
+        // the computer suspended with it closed: the awake clock stood still
+        Run(1);
+
+        var files = await capture.StopAsync();
+
+        var difference = (WavJoiner.Frames(files["mic"]) - WavJoiner.Frames(files["system"])) / (double)AudioFile.SpeechRate;
+        Assert.InRange(difference, -0.1, 0.1);
+    }
 }

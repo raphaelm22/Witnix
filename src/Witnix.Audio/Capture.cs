@@ -16,6 +16,10 @@ public interface ICaptureSource : IDisposable
 
     /// The audio device captured now (it can change while recording), when there is one.
     string? DeviceId => null;
+
+    /// Delivers now what would only be delivered later (the silence of a closed device), for a
+    /// pause, which drops samples by when they arrive.
+    void CatchUp() { }
 }
 
 /// What the capture has to say about devices, for the Host's log.
@@ -47,7 +51,15 @@ public sealed class TrackRecorder : IAsyncDisposable
 
     /// Paused: what the device delivers is dropped, so the paused time is not in the file; the
     /// device stays open, so resuming is instant.
-    public bool Paused { get => paused; set => paused = value; }
+    public bool Paused
+    {
+        get => paused;
+        set
+        {
+            source.CatchUp(); // what is due before the change goes on this side of it
+            paused = value;
+        }
+    }
     volatile bool paused;
 
     public event Action<TrackLevel>? Level;
