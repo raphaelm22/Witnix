@@ -16,6 +16,7 @@ sealed partial class HostCore
 {
     readonly CancellationTokenSource exit;
     readonly ISecretStore secrets;
+    readonly AppPresence app;
     readonly Lock gate = new();
     readonly SemaphoreSlim recordingGate = new(1, 1);
     RecordingSession? session;
@@ -59,6 +60,7 @@ sealed partial class HostCore
     {
         this.exit = exit;
         this.secrets = secrets;
+        app = new(exit);
         Paths = paths;
         Directory.CreateDirectory(paths.OwnDir);
         Settings = LoadOrImportSettings();
@@ -496,13 +498,6 @@ sealed partial class HostCore
         teamsCall = new(TeamsCallBegun.DefaultUnrecognized);
         return false;
     }
-
-    /// Whether the app's window process is running; set by Program (tests leave it null). The
-    /// MCP server can start the Host on its own, and a meeting is never recorded unseen.
-    public Func<bool>? UiRunning { get; set; }
-
-    /// Starts the app in the tray, its window hidden; set by Program (tests leave it null).
-    public Action? OpenUiInTray { get; set; }
 
     internal async Task AutoStartAsync(string app, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows)
     {
@@ -1387,37 +1382,14 @@ sealed partial class HostCore
 
     public CancellationToken Exiting => exit.Token;
 
-    int uiConnections;
-    readonly Queue<DateTime> uiRelaunches = new();
-
-    /// Starts the UI again; set by Program (tests leave it null).
-    public Action? RelaunchUi { get; set; }
-
-    /// The wait before the UI is started again (tests shorten it).
-    internal TimeSpan RelaunchDelay { get; set; } = TimeSpan.FromSeconds(2);
-
-    internal Func<TimeSpan, Task> RelaunchWait { get; set; } = Task.Delay;
-    internal Task Relaunching { get; private set; } = Task.CompletedTask;
-
-    public void UiConnected() => Interlocked.Increment(ref uiConnections);
-
-    /// A UI that went away without saying goodbye crashed: it is started again (at most 3 times
-    /// in 10 minutes, so a UI that cannot start does not loop), and the recording goes on.
-    public void UiDisconnected(bool cleanly)
-    {
-        if (Interlocked.Decrement(ref uiConnections) > 0 || cleanly || exit.IsCancellationRequested || RelaunchUi is null) return;
-        lock (uiRelaunches)
-        {
-            while (uiRelaunches.Count > 0 && DateTime.UtcNow - uiRelaunches.Peek() > TimeSpan.FromMinutes(10)) uiRelaunches.Dequeue();
-            if (uiRelaunches.Count >= 3) return;
-            uiRelaunches.Enqueue(DateTime.UtcNow);
-        }
-        Relaunching = RelaunchWait(RelaunchDelay).ContinueWith(_ =>
-        {
-            // the app may have reconnected by itself meanwhile
-            if (Volatile.Read(ref uiConnections) <= 0) RelaunchUi?.Invoke();
-        }, TaskScheduler.Default);
-    }
+    public Action? RelaunchUi { get => app.RelaunchUi; set => app.RelaunchUi = value; }
+    internal TimeSpan RelaunchDelay { get => app.RelaunchDelay; set => app.RelaunchDelay = value; }
+    internal Func<TimeSpan, Task> RelaunchWait { get => app.RelaunchWait; set => app.RelaunchWait = value; }
+    internal Task Relaunching => app.Relaunching;
+    public Func<bool>? UiRunning { get => app.UiRunning; set => app.UiRunning = value; }
+    public Action? OpenUiInTray { get => app.OpenUiInTray; set => app.OpenUiInTray = value; }
+    public void UiConnected() => app.UiConnected();
+    public void UiDisconnected(bool cleanly) => app.UiDisconnected(cleanly);
 
     /// Recordings the Host was writing when it died: their provisional metadata has no end.
     /// Listed before anything can start a recording, so that the list never holds a live one.
