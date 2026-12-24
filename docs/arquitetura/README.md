@@ -557,7 +557,7 @@ O Core não referencia nada de plataforma. Só o Host conhece o Windows, e o Pla
   - O Host percebe o pipe caído, ou um lote que passa do timeout (3x a duração de áudio do lote, no mínimo 60 s).
   - Ele mata o processo, sobe outro e reenvia o job uma vez, forçando a CPU.
   - Se falhar de novo, o job é marcado como falho, o áudio fica preservado e o usuário pode reprocessar.
-- **A transcrição ao vivo falha:** a gravação é transcrita inteira no job normal.
+- **A transcrição ao vivo falha:** a perda do Worker (cancelar um job, watchdog, queda) não a encerra: o passo seguinte pede outro Worker e segue do último trecho. Após 3 perdas seguidas, ou outro erro, ela para, e o job normal transcreve só o que faltou.
 - **A GPU falha:** o Worker usa o fallback de CPU do mesmo motor (ADR-08) e registra a troca.
 - **A UI cai:** o Host continua gravando e relança a UI.
 - **O Host cai.**

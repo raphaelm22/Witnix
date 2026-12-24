@@ -9,7 +9,7 @@ namespace Witnix.Host;
 /// Runs one job at a time: transcribe → diarize → save, against the Worker. The job is bound to
 /// its recording folder, never to whatever the UI shows. A Worker that dies or stops reporting
 /// progress is killed and restarted, and the job is tried once more on the CPU; a second failure
-/// fails the job, with the audio safe on disk.
+/// fails the job, with the audio safe on disk. An error with a file fails it at once.
 sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 {
     /// No progress for this long means a hung driver: the Worker is killed. (A first GPU
@@ -121,9 +121,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         }
     }
 
-    static bool IsWorkerFailure(Exception e) =>
-        e is ConnectionLostException or ObjectDisposedException or TimeoutException or IOException
-        || (e is OperationCanceledException);
+    // a cancel nobody asked for is the Worker's too
+    static bool IsWorkerFailure(Exception e) => e is WorkerLostException or TimeoutException or OperationCanceledException;
 
     async Task<string?> RunJobAsync(string dir, bool forceCpu, CancellationToken ct)
     {
@@ -302,13 +301,13 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         return SelfSpeaker.Pick(segments, labels, side.Select(l => l == "You").ToList());
     }
 
-    /// What live transcription covered: nothing when there was none or it failed (then the job
-    /// transcribes everything). A retry after a Worker failure starts from scratch too.
+    /// What live transcription covered, even when it gave up: a step cut short is never applied.
+    /// Nothing when there was none. A retry after a Worker failure starts from scratch.
     async Task<(IReadOnlyList<TranscriptSegment>, long)> LiveResultAsync(string dir)
     {
         if (core.TakeLive(dir) is not { } live) return ([], 0);
         await live.Running;
-        return live.Failed is null ? live.Result : ([], 0);
+        return live.Result;
     }
 
     internal static Device DeviceFor(AppSettings settings) => settings.Transcription.Device switch
@@ -337,9 +336,13 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         {
             return await call(hung.Token);
         }
-        catch (OperationCanceledException) when (hung.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (Exception) when (hung.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             throw new TimeoutException($"The Worker made no progress for {Watchdog.TotalMinutes:0} minutes and was restarted.");
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && WorkerLostException.Is(e))
+        {
+            throw new WorkerLostException(e);
         }
     }
 

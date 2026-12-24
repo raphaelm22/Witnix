@@ -44,6 +44,11 @@ sealed partial class HostCore
         }
     }
 
+    internal void AddLive(string dir, LiveTranscription run)
+    {
+        lock (live) live[dir] = run;
+    }
+
     public event EventHandler<HostState>? StateChanged;
     public event EventHandler<LevelUpdate>? Levels;
     public event EventHandler<string>? RecordingChanged;
@@ -225,7 +230,7 @@ sealed partial class HostCore
             }
             if (Worker is not { } w) throw new InvalidOperationException("Live transcription is not available.");
             if (current is { Stopped: false }) return;
-            var resume = current is { Failed: null } ? current.Snapshot : null;
+            var resume = current?.Snapshot; // what a run that gave up had done counts too
             var run = new LiveTranscription(dir, session.CaptureDirectory, session.Offset, ct => w.AcquireAsync(ct),
                 Settings.Transcription.ModelLanguage(), JobRunner.DeviceFor(Settings), resume, Settings.Transcription.Model);
             run.Updated += u => LiveTranscript?.Invoke(this, u);

@@ -1,6 +1,6 @@
 ---
 title: Cancelar uma transcrição não interrompe a que está ao vivo, e erro de arquivo não vira erro de GPU
-status: ready
+status: review
 plan: docs/specs/plan.md#37
 baseline: 0d96ceb
 ---
@@ -56,3 +56,12 @@ O job e a transcrição ao vivo usam o mesmo Worker.
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Teste com o Worker real usa a GPU: perguntar ao autor antes.
+
+## Implementation notes
+- `WorkerLostException` sai de `AcquireAsync` e `Watched`. Só ela, o tempo esgotado e um cancelamento que ninguém pediu levam à tentativa na CPU.
+- Ao vivo: até 2 perdas seguidas são toleradas, a 3ª marca `Failed`. O resultado concluído é usado pelo job, e religar o ao vivo também continua dele.
+- Modelo ou idioma trocados não descartam o resultado ao vivo hoje, e isso não mudou.
+- A retentativa na CPU continua transcrevendo tudo, sem o resultado ao vivo, como antes.
+- O "para e avisa" é o que já existia: `LiveTranscribing` volta a falso e vai para o log.
+- Seams de teste: `WorkerSupervisor.StandIn`, o intervalo de `LiveTranscription` e `HostCore.AddLive`.
+- Não verificado: Worker real (usa GPU).
