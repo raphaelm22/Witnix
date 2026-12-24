@@ -52,14 +52,19 @@ public sealed class MeetingMute(TimeSpan hold)
     bool? last;
     DateTime at;
 
-    /// Only the English names are sure: they say what the button would do. Which property tells
-    /// in the other languages, and whether the toggle's "on" is live or muted, was not verified
-    /// in a real meeting yet: taken the wrong way it would silence the user while they speak, so
-    /// it is unknown (null), and logged by who reads the button.
+    // names that say what the button would do, in English and Portuguese: no other reading
+    static readonly string[] TurnsOn = ["Unmute", "Desativar mudo", "Desativar o mudo", "Ativar microfone", "Ativar o microfone", "Ativar som", "Ativar o som"];
+    static readonly string[] TurnsOff = ["Mute", "Ativar mudo", "Ativar o mudo", "Desativar microfone", "Desativar o microfone", "Desativar som", "Desativar o som"];
+
+    /// By the button's name, when it is an action. Any other name (a state such as "Mudo",
+    /// another language) and the toggle, whose "on" may be live or muted, were not verified in a
+    /// real meeting: taken the wrong way they would silence the user while they speak, so they
+    /// are unknown (null), and logged by who reads the button.
     public static bool? Muted(MuteButton button) =>
-        button.Name?.StartsWith("Unmute", StringComparison.OrdinalIgnoreCase) == true ? true
-        : button.Name?.StartsWith("Mute", StringComparison.OrdinalIgnoreCase) == true ? false
-        : null;
+        Says(TurnsOn, button.Name) ? true : Says(TurnsOff, button.Name) ? false : null;
+
+    static bool Says(string[] actions, string? name) =>
+        name is not null && actions.Any(a => name.StartsWith(a, StringComparison.OrdinalIgnoreCase));
 
     public bool? Update(bool? reading, DateTime now)
     {

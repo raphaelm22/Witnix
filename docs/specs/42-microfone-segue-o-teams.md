@@ -75,10 +75,10 @@ baseline: 6693bfd
 - macOS: a regra do microfone vale (o Core Audio diz quem o usa); o mudo não é lido (`ReadMuteButton` devolve null).
 
 Não verificado (precisa de reunião real):
-- Que o botão é `microphone-button` e qual propriedade diz "mudo" fora do inglês. Hoje só os nomes em inglês decidem
-  (`MeetingMute.Muted`); no resto o estado é desconhecido e a voz é gravada. O sentido do toggle não é usado: lido ao contrário,
-  silenciaria o usuário enquanto fala. O log traz as propriedades lidas a cada mudança. **Sem essa conferência, a regra 3 não
-  funciona com o Teams em português.**
+- Que o botão é `microphone-button` e o texto exato dele. Decidem os nomes que dizem uma ação, em inglês e em português
+  (`MeetingMute.Muted`: "Ativar mudo", "Desativar mudo" e variações com microfone e som). Qualquer outro nome ou idioma é
+  desconhecido, e a voz é gravada. O sentido do toggle não é usado: lido ao contrário, silenciaria o usuário enquanto fala. O log
+  traz as propriedades lidas a cada mudança (`meeting microphone button:`). O usuário decidiu seguir sem essa conferência.
 - A leitura por UI Automation (`GetCurrentPropertyValue`) e o comportamento do elemento com a janela minimizada.
 - WASAPI real abrindo e fechando no meio da gravação; que o Teams não perde o microfone.
 - macOS em execução: só compilado; os dispositivos por processo do Core Audio não foram conferidos.

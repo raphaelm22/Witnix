@@ -110,10 +110,17 @@ public sealed class MeetingMuteTests
     [InlineData("Mute mic (Ctrl+Shift+M)", null, false)]
     [InlineData("Unmute mic (Ctrl+Shift+M)", null, true)]
     [InlineData("unmute", null, true)]
-    [InlineData("Ativar microfone", null, null)]
+    [InlineData("Desativar mudo (Ctrl+Shift+M)", null, true)]
+    [InlineData("Ativar mudo (Ctrl+Shift+M)", null, false)]
+    [InlineData("Ativar o microfone", null, true)]
+    [InlineData("Desativar microfone", null, false)]
+    [InlineData("Ativar o som", null, true)]
+    [InlineData("Desativar o som", null, false)]
+    [InlineData("Mudo", null, null)] // the state or the action?
+    [InlineData("Microfone", null, null)]
     [InlineData(null, null, null)]
-    [InlineData("Ativar microfone", 0, null)] // what the toggle means is not known
-    [InlineData("Ativar microfone", 1, null)]
+    [InlineData("Micrófono", 0, null)] // what the toggle means is not known
+    [InlineData("Micrófono", 1, null)]
     [InlineData("Unmute mic", 1, true)]
     [InlineData("Mute mic", 0, false)]
     public void The_button_says_whether_the_call_is_muted(string? name, int? toggle, bool? muted) =>
