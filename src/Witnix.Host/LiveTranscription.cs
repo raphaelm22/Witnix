@@ -5,8 +5,8 @@ namespace Witnix.Host;
 
 /// Transcription while recording (#139 in the Python app): every 10 s, the Worker transcribes the
 /// speech that has settled in the growing track files. After Stop only the tail is left, so the
-/// transcript is ready seconds after Stop instead of minutes. Any failure just turns it off for
-/// this recording: the job then transcribes everything, as it would without it.
+/// transcript is ready seconds after Stop instead of minutes. Losing the Worker does not end it;
+/// any other failure turns it off for this recording: the job then transcribes what it left.
 /// It is turned on by hand (a button, or the MCP server on the user's behalf), since it keeps
 /// the Worker and its models in memory for the whole meeting; turned on late, the first step
 /// catches up from the start of the recording.
@@ -58,6 +58,7 @@ sealed class LiveTranscription
 
     readonly string captureDirectory;
     readonly double offset;
+    readonly TimeSpan poll;
 
     /// captureDirectory: where the tracks grow (a continued part's folder); offset: where they
     /// start in the recording, so the segments carry the recording's times. DoneUntil stays in
@@ -65,8 +66,9 @@ sealed class LiveTranscription
     /// (turned off, then on again), so nothing is transcribed twice.
     public LiveTranscription(string recordingDirectory, string captureDirectory, double offset,
         Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, Progress? resumeFrom = null,
-        string? whisperModel = null)
+        string? whisperModel = null, TimeSpan? poll = null)
     {
+        this.poll = poll ?? Poll;
         RecordingDirectory = recordingDirectory;
         this.captureDirectory = captureDirectory;
         this.offset = offset;
@@ -85,31 +87,27 @@ sealed class LiveTranscription
     {
     }
 
+    /// Losses of the Worker in a row before giving up: one is what a cancelled job costs.
+    const int MaxLosses = 3;
+
     async Task LoopAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, string? whisperModel)
     {
-        using var tick = new PeriodicTimer(Poll);
+        using var tick = new PeriodicTimer(poll);
+        var losses = 0;
         try
         {
             while (await tick.WaitForNextTickAsync(stop.Token))
             {
-                using var lease = await worker(stop.Token);
-                var api = lease.Api;
-                var status = await api.GetModelsStatusAsync(device, whisperModel, stop.Token);
-                if (!status.TranscriptionReady) continue; // not downloaded yet: the job will do it all
-                var mics = new[] { RecordingCapture.MicFile, RecordingCapture.Mic1RawFile, RecordingCapture.Mic2RawFile }
-                    .Select(f => Path.Combine(captureDirectory, f)).Where(File.Exists).ToList();
-                var system = Path.Combine(captureDirectory, RecordingCapture.SystemFile);
-                var r = await api.LiveTranscribeAsync(new LiveRequest(mics, File.Exists(system) ? system : null, doneUntil, peak, language, device, whisperModel), stop.Token);
-                var added = offset == 0 ? r.Segments : r.Segments.Select(s => s with { Start = s.Start + offset, End = s.End + offset }).ToList();
-                int from;
-                lock (segments)
+                try
                 {
-                    from = segments.Count;
-                    segments.AddRange(added);
-                    doneUntil = r.DoneUntil;
-                    peak = r.Peak;
+                    await StepAsync(worker, language, device, whisperModel);
+                    losses = 0;
                 }
-                if (added.Count > 0) Updated?.Invoke(new LiveUpdate(RecordingDirectory, from, added));
+                // the next step asks for another Worker and goes on from DoneUntil
+                catch (Exception e) when (!stop.IsCancellationRequested && IsLoss(e) && ++losses < MaxLosses)
+                {
+                    HostLog.Write("live transcription: the Worker was lost, carrying on: " + e.Message);
+                }
             }
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
@@ -117,6 +115,30 @@ sealed class LiveTranscription
         {
             Failed = e;
         }
+    }
+
+    static bool IsLoss(Exception e) => e is WorkerLostException or OperationCanceledException || WorkerLostException.Is(e);
+
+    async Task StepAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, string? whisperModel)
+    {
+        using var lease = await worker(stop.Token);
+        var api = lease.Api;
+        var status = await api.GetModelsStatusAsync(device, whisperModel, stop.Token);
+        if (!status.TranscriptionReady) return; // not downloaded yet: the job will do it all
+        var mics = new[] { RecordingCapture.MicFile, RecordingCapture.Mic1RawFile, RecordingCapture.Mic2RawFile }
+            .Select(f => Path.Combine(captureDirectory, f)).Where(File.Exists).ToList();
+        var system = Path.Combine(captureDirectory, RecordingCapture.SystemFile);
+        var r = await api.LiveTranscribeAsync(new LiveRequest(mics, File.Exists(system) ? system : null, doneUntil, peak, language, device, whisperModel), stop.Token);
+        var added = offset == 0 ? r.Segments : r.Segments.Select(s => s with { Start = s.Start + offset, End = s.End + offset }).ToList();
+        int from;
+        lock (segments)
+        {
+            from = segments.Count;
+            segments.AddRange(added);
+            doneUntil = r.DoneUntil;
+            peak = r.Peak;
+        }
+        if (added.Count > 0) Updated?.Invoke(new LiveUpdate(RecordingDirectory, from, added));
     }
 
     /// At Stop: no new step starts and the one in flight stops at its next batch. A step cut

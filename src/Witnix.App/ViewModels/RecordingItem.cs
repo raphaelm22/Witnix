@@ -197,6 +197,10 @@ public sealed partial class RecordingItem(string directory) : ListEntry
 
     [ObservableProperty] public partial bool IsRecording { get; set; }
 
+    /// Left open in its file while the Host is recording something else, or nothing: the
+    /// recording was interrupted. Set by the main view, which knows the Host's state.
+    internal bool Interrupted { get; set; }
+
     /// Its check box, while several are being selected.
     [ObservableProperty] public partial bool IsChecked { get; set; }
 
@@ -302,7 +306,7 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         DurationSeconds = meta.Duration ?? 0;
         StoppedAt = meta.IsOpen ? null : meta.StoppedAt;
         Parts = meta.Parts.Count;
-        IsRecording = meta.IsOpen;
+        IsRecording = meta.IsOpen && !Interrupted;
         if (!Tags.SequenceEqual(meta.Tags)) Tags = meta.Tags;
         // an unnamed recording has the time in its title already
         var parts = new List<string>();
@@ -310,7 +314,7 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         if (!meta.IsOpen) parts.Add(FormatDuration(DurationSeconds));
         if (Parts > 1) parts.Add(Tr.Plural("recording.parts", Parts));
         Subtitle = string.Join(" · ", parts);
-        Status = meta.IsOpen ? Tr.Get("status.recording")
+        Status = meta.IsOpen ? Tr.Get(Interrupted ? "status.interrupted" : "status.recording")
             : HasTranscript ? ""
             : Tr.Get("status.no_transcript");
         Describe();

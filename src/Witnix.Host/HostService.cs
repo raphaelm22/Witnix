@@ -28,12 +28,15 @@ sealed class HostService : IHostApi, IDisposable
     public event EventHandler<LiveUpdate>? LiveTranscript;
     public event EventHandler<WorkerProgress>? ModelsProgress;
 
-    public Task<HostHello> HelloAsync(int contractVersion, CancellationToken ct = default)
+    public Task<HostHello> HelloAsync(int contractVersion, ClientKind client = ClientKind.Tool, CancellationToken ct = default)
     {
         if (contractVersion != Ipc.ContractVersion)
             throw new Ipc.VersionMismatchException(Ipc.ContractVersion, contractVersion);
-        isUi = true;
-        core.UiConnected();
+        if (client == ClientKind.App && !isUi)
+        {
+            isUi = true;
+            core.UiConnected();
+        }
         return Task.FromResult(new HostHello(Ipc.ContractVersion, AppVersion, Environment.ProcessId));
     }
 
@@ -79,6 +82,9 @@ sealed class HostService : IHostApi, IDisposable
 
     public Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default) =>
         Task.Run(() => core.EditSegment(recordingDirectory, index, text), ct);
+
+    public Task EditSegmentsAsync(string recordingDirectory, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default) =>
+        Task.Run(() => core.EditSegments(recordingDirectory, edits), ct);
 
     public Task SaveNotesAsync(string recordingDirectory, string notes, string? loaded = null, CancellationToken ct = default) =>
         Task.Run(() => core.SaveNotes(recordingDirectory, notes, loaded), ct);

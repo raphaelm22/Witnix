@@ -11,16 +11,27 @@ namespace Witnix.Core.VoiceProfiles;
 /// moves a voice when it is renamed and drops it cleanly. The file is re-read on every call,
 /// so another instance's edits are never overwritten with stale data. A file that cannot be read
 /// throws (IOException, UnauthorizedAccessException) and stays as it is: every operation here
-/// may, and none of them is for the UI thread.
+/// may, and none of them is for the UI thread. One instance per file writes it: each read and
+/// write back happens under its lock.
 public sealed class VoiceProfileStore(string path)
 {
     const int StoreVersion = 1;
 
+    readonly Lock gate = new();
+
     public string Path { get; } = path;
+
+    /// Set by tests, to change the file between SetRecording's read and its write.
+    internal Action? Saving { get; set; }
 
     public sealed record Contribution(string Recording, string Speaker, string Name, string Model, double[] Embedding);
 
     public List<Contribution> Load()
+    {
+        lock (gate) return ReadFile();
+    }
+
+    List<Contribution> ReadFile()
     {
         var node = JsonFile.Read(Path);
         if (node is null)
@@ -46,6 +57,7 @@ public sealed class VoiceProfileStore(string path)
     public bool SetRecording(string recordingId, IReadOnlyDictionary<string, (string Name, double[] Vector)> namedSpeakers,
         string modelId = VoiceMatching.EmbeddingModelId)
     {
+        using var held = gate.EnterScope();
         var contributions = Load();
         var kept = contributions.Where(c => c.Recording != recordingId).ToList();
         var added = new List<Contribution>();
@@ -57,6 +69,7 @@ public sealed class VoiceProfileStore(string path)
         }
         var old = contributions.Where(c => c.Recording == recordingId);
         if (Key(old).SequenceEqual(Key(added))) return false;
+        Saving?.Invoke();
         Save([.. kept, .. added]);
         return true;
     }
@@ -87,12 +100,16 @@ public sealed class VoiceProfileStore(string path)
 
     public void DeleteProfile(string name)
     {
+        using var held = gate.EnterScope();
         var contributions = Load();
         var kept = contributions.Where(c => c.Name != name).ToList();
         if (kept.Count != contributions.Count) Save(kept);
     }
 
-    public void Clear() => Save([]);
+    public void Clear()
+    {
+        lock (gate) Save([]);
+    }
 
     void Save(List<Contribution> contributions)
     {

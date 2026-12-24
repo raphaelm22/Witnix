@@ -16,6 +16,10 @@ public interface ICaptureSource : IDisposable
 
     /// The audio device captured now (it can change while recording), when there is one.
     string? DeviceId => null;
+
+    /// Delivers now what would only be delivered later (the silence of a closed device), for a
+    /// pause, which drops samples by when they arrive.
+    void CatchUp() { }
 }
 
 /// What the capture has to say about devices, for the Host's log.
@@ -47,7 +51,15 @@ public sealed class TrackRecorder : IAsyncDisposable
 
     /// Paused: what the device delivers is dropped, so the paused time is not in the file; the
     /// device stays open, so resuming is instant.
-    public bool Paused { get => paused; set => paused = value; }
+    public bool Paused
+    {
+        get => paused;
+        set
+        {
+            source.CatchUp(); // what is due before the change goes on this side of it
+            paused = value;
+        }
+    }
     volatile bool paused;
 
     public event Action<TrackLevel>? Level;
@@ -57,7 +69,7 @@ public sealed class TrackRecorder : IAsyncDisposable
         this.source = source;
         this.track = track;
         this.isMicrophone = isMicrophone;
-        Writer = new ChunkWriter(path, AudioFile.SpeechRate, held);
+        Writer = new ChunkWriter(path, AudioFile.SpeechRate, held, keepTrying: true);
         source.Samples += OnSamples;
     }
 
@@ -89,12 +101,15 @@ public sealed class TrackRecorder : IAsyncDisposable
         Level?.Invoke(new TrackLevel(track, peak));
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => CloseAsync(default);
+
+    /// The source is stopped before the first wait. giveUp: see ChunkWriter.CloseAsync.
+    public async ValueTask CloseAsync(CancellationToken giveUp)
     {
         try { source.Stop(); } catch (Exception) { /* a device unplugged mid-recording must not lose the other tracks */ }
         source.Samples -= OnSamples;
         if (resampler is not null) Writer.Put(resampler.Flush());
-        await Writer.DisposeAsync();
+        await Writer.CloseAsync(giveUp);
         source.Dispose();
     }
 }
@@ -126,7 +141,23 @@ public sealed class RecordingCapture : IAsyncDisposable
     /// A microphone stopped delivering audio (it is being reopened meanwhile).
     public bool MicStalled => mics.Any(m => m.Stalled);
 
+    /// The system audio stopped coming (its device is being reopened meanwhile).
+    public bool SystemStalled => system?.Stalled ?? false;
+
+    /// A track's file cannot be written: its audio waits for the disk.
+    public bool WriteFailing => Tracks.Any(t => t.Writer.Failing);
+
+    /// A track dropped audio it could not write.
+    public bool AudioLost => Tracks.Any(t => t.Writer.Lost);
+
+    /// The length of the longest track on disk.
+    public double SecondsOnDisk => Tracks.Select(t => t.Writer.FramesWritten).DefaultIfEmpty(0).Max() / (double)AudioFile.SpeechRate;
+
     public event Action<TrackLevel>? Level;
+
+    /// When it fires, Stop gives up on a track whose writes are still failing (without it, each
+    /// track's own limit).
+    public CancellationToken GiveUp { get; set; }
 
     public void Start(ICaptureSource? systemSource, IReadOnlyList<ICaptureSource> micSources)
     {
@@ -184,25 +215,81 @@ public sealed class RecordingCapture : IAsyncDisposable
     /// end is left out of every track (what was captured after the meeting was over).
     public async Task<Dictionary<string, string>> StopAsync(TimeSpan cut = default)
     {
-        foreach (var t in Tracks.ToList())
-        {
-            try { await t.DisposeAsync(); } catch (Exception) { }
-        }
+        // together: the sources all stop now, and the waits for a failing disk do not add up
+        await Task.WhenAll(Tracks.Select(CloseAsync).ToList());
         if (cut > TimeSpan.Zero) Cut(cut);
+        return FinishTracks(directory);
+    }
+
+    async Task CloseAsync(TrackRecorder t)
+    {
+        try { await t.CloseAsync(GiveUp); }
+        catch (Exception e) { CaptureLog.Write?.Invoke($"closing {Path.GetFileName(t.Writer.Path)} failed: {e.Message}"); }
+    }
+
+    /// The tracks a capture left in a folder, made into the recording's files: two microphones
+    /// into mic_audio.wav, then everything into combined_audio.wav. Stop does it, and so does
+    /// recovery over what a crash left, so it can be run again over its own work. A track that
+    /// is not a WAV is left out and stays where it is; a disk that refuses throws.
+    public static Dictionary<string, string> FinishTracks(string directory)
+    {
+        foreach (var file in new[] { MicFile, Mic1RawFile, Mic2RawFile, SystemFile })
+            CompleteHeader(Path.Combine(directory, file));
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var mic = Path.Combine(directory, MicFile);
-        if (mics.Count == 2)
+        var raw = new[] { Mic1RawFile, Mic2RawFile }.Select(f => Path.Combine(directory, f)).Where(IsTrack).ToList();
+        // mic_audio.wav is put there whole: when it is there, the raw tracks are already in it
+        if (raw.Count > 0 && !IsTrack(mic))
         {
-            var raw = new[] { Path.Combine(directory, Mic1RawFile), Path.Combine(directory, Mic2RawFile) };
-            if (WavMixer.Mix(raw, mic, WavMixer.Normalize.IfClipping))
-                foreach (var r in raw) File.Delete(r);
+            // a lone one only changes name: a copy could be lost to a power cut, its original already deleted
+            if (raw.Count == 1) File.Move(raw[0], mic, overwrite: true);
+            else WavMixer.Mix(raw, mic, WavMixer.Normalize.IfClipping);
         }
-        if (File.Exists(mic)) files["mic"] = mic;
+        if (IsTrack(mic))
+        {
+            foreach (var r in raw.Where(File.Exists))
+                if (WavJoiner.Frames(r) <= WavJoiner.Frames(mic)) File.Delete(r);
+            files["mic"] = mic;
+        }
         var sys = Path.Combine(directory, SystemFile);
-        if (File.Exists(sys)) files["system"] = sys;
+        if (IsTrack(sys)) files["system"] = sys;
         var combined = Path.Combine(directory, CombinedFile);
         if (WavMixer.Mix(files.Values.ToList(), combined, WavMixer.Normalize.Always)) files["combined"] = combined;
         return files;
+    }
+
+    /// A crash leaves a track's header up to a few seconds behind its audio: it is brought up
+    /// to what is in the file, so that the mix holds all of it.
+    static void CompleteHeader(string path)
+    {
+        if (!IsTrack(path)) return;
+        using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var frames = WavJoiner.Frames(path);
+        var head = new byte[44];
+        f.ReadExactly(head);
+        // only the capture's own 44-byte header, a last half sample aside
+        if (f.Length - head.Length - frames * 2 is not (0 or 1)) return;
+        var complete = WavJoiner.Header(frames);
+        if (head.AsSpan().SequenceEqual(complete)) return;
+        using var output = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        output.Write(complete);
+    }
+
+    /// True for a track file as the capture writes them.
+    public static bool IsTrack(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            WavJoiner.Frames(path);
+            return true;
+        }
+        // the second is a header cut short in the middle of a chunk
+        catch (Exception e) when (e is InvalidDataException or ArgumentOutOfRangeException)
+        {
+            CaptureLog.Write?.Invoke($"{path} is not readable audio and was left out: {e.Message}");
+            return false;
+        }
     }
 
     // the tracks end together, so the same moment is as far from the end of the longest one
@@ -210,7 +297,8 @@ public sealed class RecordingCapture : IAsyncDisposable
     {
         var tracks = Tracks.Where(t => File.Exists(t.Writer.Path)).ToList();
         if (tracks.Count == 0) return;
-        var keep = tracks.Max(t => t.Writer.FramesWritten) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
+        // of all of them, so that a cut run again, a track already mixed away, cuts no further
+        var keep = Tracks.Max(t => t.Writer.FramesCaptured) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
         foreach (var t in tracks) ChunkWriter.Truncate(t.Writer.Path, keep);
     }
 

@@ -81,7 +81,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// Recording and not paused (the pulsing dot).
     public bool IsCapturing => IsRecording && !IsPaused;
 
-    partial void OnIsRecordingChanged(bool value) => OnPropertyChanged(nameof(IsCapturing));
+    partial void OnIsRecordingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsCapturing));
+        if (value) HostNotice = null; // an "interrupted" notice is old news once recording again
+    }
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string RecordButtonText { get; set; } = "";
     [ObservableProperty] public partial string Elapsed { get; set; } = "00:00";
@@ -439,8 +443,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (value is not null && Selected is { } open && string.Equals(open.Folder.Directory, value.Directory, StringComparison.OrdinalIgnoreCase)) return;
         // chosen without the focus leaving the notes (a key, a link to a recording): they are saved all the same
         Selected?.SaveNotesCommand.Execute(null);
+        KeepUnsaved(Selected);
         Selected?.Detach();
-        Selected = value is null ? null : new RecordingViewModel(host, value.Directory, player, () => knownNames, () => TagFilters.Select(t => t.Name).ToList())
+        Selected = value is null ? null : Reopen(value) ?? new RecordingViewModel(host, value.Directory, player, () => knownNames, () => TagFilters.Select(t => t.Name).ToList())
         {
             Item = value,
             Wide = Wide,
@@ -581,7 +586,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         var wasAutoStartedBy = lastState?.AutoStartedBy;
         lastState = s;
         applyingMute = true; // the Host's own word: not to be sent back to it
-        MicMuted = s.MicMuted;
+        MicMuted = s.MicMuted || s.VoiceOff != VoiceOff.None; // the button turns it on either way
         applyingMute = false;
         MeetingName = s.MeetingName;
         if (s.AutoStartedBy is { } app && app != wasAutoStartedBy) AutoRecordingStarted?.Invoke(app, s.MeetingName);
@@ -623,7 +628,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             if (!live.HasLines) Live = null;
         }
 
-        Warning = s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : null;
+        Warning = s.DiskWrite == DiskWrite.Retrying ? Tr.Get("warning.disk_retrying")
+            : s.DiskWrite == DiskWrite.Lost ? Tr.Get(s.RecordingDirectory is null ? "warning.disk_lost_saved" : "warning.disk_lost")
+            : s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemStalled ? Tr.Get("warning.system_stalled")
+            : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : VoiceOffText(s.VoiceOff);
         Error = s.LastError;
         MeetingEnd = s.MeetingEnd;
         UpdateMeetingEndText();
@@ -653,19 +661,29 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         await TrySaveSettingsAsync(settings);
     }
 
-    /// Nothing is heard from the microphone: it stopped, or was muted here.
+    static string? VoiceOffText(VoiceOff why) => why switch
+    {
+        VoiceOff.MutedInMeeting => Tr.Get("warning.voice_muted_in_meeting"),
+        VoiceOff.NoMeetingMicrophone => Tr.Get("warning.voice_no_meeting_mic"),
+        _ => null,
+    };
+
+    /// Nothing is heard from the microphone: it stopped, or was muted here or in the meeting.
     public bool MicAlert => IsRecording && (MicMuted || lastState?.MicStalled == true);
 
-    public string MicAlertText => Tr.Get(MicMuted ? "bar.mic.muted" : "warning.mic_stalled");
+    public string MicAlertText => VoiceOffText(lastState?.VoiceOff ?? VoiceOff.None) ?? Tr.Get(MicMuted ? "bar.mic.muted" : "warning.mic_stalled");
 
-    /// Nothing has come from the system audio.
-    public bool SystemAlert => IsRecording && lastState?.SystemAudioSilent == true;
+    /// Nothing has come from the system audio, or it stopped coming.
+    public bool SystemAlert => IsRecording && (lastState?.SystemStalled == true || lastState?.SystemAudioSilent == true);
+
+    public string SystemAlertText => Tr.Get(lastState?.SystemStalled == true ? "warning.system_stalled" : "warning.system_silent");
 
     void NotifyAlerts()
     {
         OnPropertyChanged(nameof(MicAlert));
         OnPropertyChanged(nameof(MicAlertText));
         OnPropertyChanged(nameof(SystemAlert));
+        OnPropertyChanged(nameof(SystemAlertText));
     }
 
     /// Tries again what was held. With nothing new in it, only the row is updated; the open view
@@ -715,13 +733,18 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         foreach (var r in Recordings)
         {
             r.MeetingName = MeetingNameOf(r.Directory);
+            r.Interrupted = !IsBeingRecorded(r);
             var running = string.Equals(lastState.CurrentJob?.RecordingDirectory, r.Directory, StringComparison.OrdinalIgnoreCase);
             var queued = lastState.QueuedJobs.Any(q => string.Equals(q, r.Directory, StringComparison.OrdinalIgnoreCase));
             if (running) r.SetWorking(Tr.Get("status.processing"));
             else if (queued) r.SetWorking(Tr.Get("status.queued"));
             else r.Show();
         }
-        if (Selected is { } open) open.MeetingName = MeetingNameOf(open.Folder.Directory);
+        if (Selected is { } open)
+        {
+            open.MeetingName = MeetingNameOf(open.Folder.Directory);
+            open.SetEmptyMessage();
+        }
     }
 
     /// The meeting's name read so far, for the recording in progress; null for any other.

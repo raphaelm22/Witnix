@@ -119,6 +119,11 @@ public static class TranscriptSearch
             .Take(SemanticTop)
             .ToList();
 
+    /// The best of two sets of hits, as Semantic over both would give: equal scores keep the
+    /// order they came in, those of `best` first.
+    public static List<SearchHit> Best(IEnumerable<SearchHit> best, IEnumerable<SearchHit> more) =>
+        best.Concat(more).OrderByDescending(h => h.Score).Take(SemanticTop).ToList();
+
     static double Dot(float[] a, float[] b)
     {
         double s = 0;

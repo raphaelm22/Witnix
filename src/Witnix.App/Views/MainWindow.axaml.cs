@@ -19,7 +19,12 @@ public sealed partial class MainWindow : Window
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     // the playhead and the highlighted line follow the audio
     readonly DispatcherTimer playback = new() { Interval = TimeSpan.FromMilliseconds(100) };
-    HostConnection? connection;
+    // the view models hold the link; the supervisor puts a connection behind it
+    internal readonly HostLink link = new();
+    internal HostSupervisor? supervisor;
+
+    /// How long quitting waits (tests take it over).
+    internal Func<TimeSpan, Task> QuitDelay { get; set; } = Task.Delay;
     PlayerAdapter? player;
     // made when connecting: Velopack needs the app's startup hook, which tests do not run
     Updates? updates;
@@ -50,12 +55,12 @@ public sealed partial class MainWindow : Window
         // restored from the Recycle Bin meanwhile?
         Activated += async (_, _) => await (Vm?.ReloadIfFoldersChangedAsync() ?? Task.CompletedTask);
         Closing += OnClosing;
-        Closed += async (_, _) =>
+        Closed += (_, _) =>
         {
             clock.Stop();
             playback.Stop();
             player?.Dispose();
-            if (connection is not null) await connection.DisposeAsync();
+            supervisor?.Dispose();
         };
         clock.Tick += (_, _) => Vm?.Tick();
         clock.Start();
@@ -422,18 +427,20 @@ public sealed partial class MainWindow : Window
         if (DataContext is not null) return; // built with its view model (tests, previews)
         try
         {
-            connection = new HostConnection();
-            await connection.ConnectAsync();
+            supervisor = new HostSupervisor(link, HostConnection.ConnectAsync);
+            await supervisor.StartAsync();
+            if (quitting || leaving) return; // quit while connecting: its Host was told to exit
             player = new PlayerAdapter();
-            var vm = new MainViewModel(connection.Api!, a => Dispatcher.UIThread.Post(a), player);
+            var vm = new MainViewModel(link, a => Dispatcher.UIThread.Post(a), player);
             DataContext = vm;
             Watch(vm);
+            Follow(supervisor, vm);
             await vm.LoadAsync();
             FitPanels(); // the widths kept from last time, now that the settings are read
             var settings = await vm.GetSettingsAsync();
             MainViewModel.ApplyLook(settings);
             ShowLoaded();
-            if (!settings.Ui.SetupDone && IsVisible) _ = Dispatcher.UIThread.InvokeAsync(() => FirstRunAsync(vm, connection.Api!));
+            if (!settings.Ui.SetupDone && IsVisible) _ = Dispatcher.UIThread.InvokeAsync(() => FirstRunAsync(vm, link));
             var updates = this.updates = new Updates(settings.Ui.BetaUpdates);
             var updateVm = vm.Updates = new UpdateViewModel(updates, () => _ = QuitAsync(restart: true), a => Dispatcher.UIThread.Post(a));
             // in the background: the window is usable while it checks
@@ -447,6 +454,22 @@ public sealed partial class MainWindow : Window
         {
             Content = new TextBlock { Text = Tr.Format("error.start", e.Message), Margin = new Avalonia.Thickness(24), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         }
+    }
+
+    static void Follow(HostSupervisor supervisor, MainViewModel vm)
+    {
+        supervisor.Lost += vm.OnHostLost;
+        supervisor.Restored += async () => await vm.OnHostRestoredAsync();
+        supervisor.Failed += vm.OnHostFailed;
+        vm.RetryHost = supervisor.Retry;
+    }
+
+    /// A dialog about the recording in progress closes when the Host, and so the recording, is gone.
+    internal static void CloseIfHostDrops(MainViewModel vm, Window dialog)
+    {
+        void Close() => dialog.Close();
+        vm.HostDropped += Close;
+        dialog.Closed += (_, _) => vm.HostDropped -= Close;
     }
 
     /// The guide, on first run. Someone who already has the models (an update from a version
@@ -486,6 +509,7 @@ public sealed partial class MainWindow : Window
     }
 
     bool quitting;
+    bool leaving; // past every question, waiting for the Host to be let go
 
     /// Raised when recording starts or stops (the tray shows it).
     public event Action<bool>? RecordingChanged;
@@ -573,18 +597,16 @@ public sealed partial class MainWindow : Window
         if (Vm?.IsRecording == true)
         {
             e.Cancel = true;
-            _ = QuitAsync();
+            _ = QuitAsync(osShutdown: true);
             return;
         }
         quitting = true;
-        if (connection?.Api is { } api)
+        _ = supervisor?.StopAsync();
+        try
         {
-            try
-            {
-                Task.Run(() => api.ShutdownAsync()).Wait(TimeSpan.FromSeconds(3));
-            }
-            catch (AggregateException) { /* the Host is gone already */ }
+            Task.Run(() => link.ShutdownAsync()).Wait(TimeSpan.FromSeconds(3));
         }
+        catch (AggregateException) { /* the Host is gone already */ }
         updates?.ApplyOnExit(false);
     }
 
@@ -599,27 +621,51 @@ public sealed partial class MainWindow : Window
             Hide();
             return;
         }
-        _ = QuitAsync();
+        _ = QuitAsync(osShutdown: e.CloseReason == WindowCloseReason.OSShutdown);
     }
 
     /// Quitting stops the Host too (pending jobs stay queued on disk and resume next time). A
     /// recording in progress is stopped and saved first, after asking.
-    async Task QuitAsync(bool restart = false)
+    internal async Task QuitAsync(bool restart = false, bool osShutdown = false)
     {
+        // Windows is closing everything: no new Host from before the question on
+        if (osShutdown) _ = supervisor?.StopAsync();
         if (Vm?.IsRecording == true)
         {
             ShowFromTray();
-            var ok = await new ConfirmWindow(Tr.Get("quit.title"), Tr.Get("quit.recording"), Tr.Get("quit.confirm")).ShowDialog<bool>(this);
-            if (!ok) return;
-        }
-        if (connection?.Api is { } api)
-        {
-            try
+            var confirm = new ConfirmWindow(Tr.Get("quit.title"), Tr.Get("quit.recording"), Tr.Get("quit.confirm"));
+            CloseIfHostDrops(Vm, confirm);
+            if (!await confirm.ShowDialog<bool>(this))
             {
-                await api.ShutdownAsync();
+                supervisor?.Resume();
+                return;
             }
-            catch (Exception) { /* the Host is gone already */ }
         }
+        // never in the way of a shutdown
+        else if (!osShutdown && Vm is { HasUnsavedText: true } unsaved)
+        {
+            // a Host that does not answer is not waited for long
+            if (link.Connected) await Task.WhenAny(unsaved.SaveBeforeQuitAsync(), QuitDelay(TimeSpan.FromSeconds(10)));
+            if (unsaved.HasUnsavedText)
+            {
+                ShowFromTray();
+                var why = Tr.Get(link.Connected ? "quit.unsaved_failed" : "quit.unsaved");
+                if (!await new ConfirmWindow(Tr.Get("quit.title"), why, Tr.Get("quit.anyway")).ShowDialog<bool>(this)) return;
+            }
+        }
+        leaving = true;
+        // no reconnection from here on. An attempt under way is waited for, as long as it can
+        // take (30 s for the pipe, 30 s for the Hello), so that no Host it started is left
+        if (supervisor?.StopAsync() is { IsCompleted: false } attempt)
+        {
+            if (!osShutdown) Hide();
+            await Task.WhenAny(attempt, QuitDelay(TimeSpan.FromSeconds(osShutdown ? 5 : 65)));
+        }
+        try
+        {
+            await link.ShutdownAsync();
+        }
+        catch (Exception) { /* the Host is gone already */ }
         updates?.ApplyOnExit(restart);
         quitting = true;
         Close();
@@ -653,7 +699,7 @@ public sealed partial class MainWindow : Window
             window.Close();
         };
         await window.ShowDialog(this);
-        if (guide && connection?.Api is { } host) await ShowSetupAsync(vm, host, await vm.GetSettingsAsync());
+        if (guide && supervisor is not null) await ShowSetupAsync(vm, link, await vm.GetSettingsAsync());
     }
 
     /// The box correcting a sentence: Enter saves, Esc gives up.
@@ -685,7 +731,9 @@ public sealed partial class MainWindow : Window
         var message = rec.PartPending && rec.HasTranscript
             ? Tr.Format("discard.part", live.Elapsed)
             : Tr.Format("discard.message", live.Elapsed);
-        if (await new DiscardWindow(message).ShowDialog<bool>(this)) await vm.DiscardRecordingAsync();
+        var dialog = new DiscardWindow(message);
+        CloseIfHostDrops(vm, dialog);
+        if (await dialog.ShowDialog<bool>(this)) await vm.DiscardRecordingAsync();
     }
 
     /// Deletes every selected recording (Ctrl/Shift+click selects several), after asking.

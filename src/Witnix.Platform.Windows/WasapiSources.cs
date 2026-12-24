@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -29,6 +28,20 @@ public static class AudioDevices
             .ToList();
     }
 
+    /// False for a device that is unplugged, disabled or gone.
+    internal static bool IsActive(string id)
+    {
+        try
+        {
+            using var d = Get(id, DataFlow.Render);
+            return d.State == DeviceState.Active;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+    }
+
     internal static MMDevice Get(string? id, DataFlow flow)
     {
         using var e = new MMDeviceEnumerator();
@@ -36,9 +49,9 @@ public static class AudioDevices
     }
 }
 
-/// A microphone (WASAPI shared mode). follow: see WasapiSource.
-public sealed class MicrophoneSource(string? deviceId, Func<string?, string?>? follow = null)
-    : WasapiSource(deviceId, DataFlow.Capture, loopback: false, follow);
+/// A microphone (WASAPI shared mode). follow, fallback: see WasapiSource.
+public sealed class MicrophoneSource(string? deviceId, Func<string?, string?>? follow = null, bool fallback = true)
+    : WasapiSource(deviceId, DataFlow.Capture, loopback: false, follow, fallback);
 
 /// Everything an output device plays (WASAPI loopback, post-mix). It captures the call audio
 /// that conferencing apps exclude from per-app capture. follow: see WasapiSource.
@@ -56,29 +69,37 @@ public sealed class LoopbackSource(string? deviceId, Func<string?, string?>? fol
 /// A microphone delivers packets all the time, even silent ones. When they stop (WASAPI ended
 /// the stream: the device was reset, reconfigured or taken over by another app), the device is
 /// reopened every couple of seconds until it works again; the gap becomes silence, so the track
-/// stays aligned.
+/// stays aligned. A loopback stream that ends is reopened the same way (no packets is normal for
+/// it, so only the end counts). A device that is gone gives way to the default one.
+///
+/// The clock is the time the computer was awake: a suspension leaves no gap to fill.
 ///
 /// follow: asked every 2 s which device to capture now, given the current one (a meeting app's
 /// own device, which changes when a headset connects); a different answer moves the capture to
 /// it, the gap becoming silence. Without it, a source opened on the default device (null) moves
-/// with Windows' default; one opened on a chosen device stays on it.
-public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopback, Func<string?, string?>? follow = null) : ICaptureSource
+/// with Windows' default; one opened on a chosen device stays on it (while a chosen output is
+/// unplugged it moves with the default, and goes back to it when it returns).
+///
+/// fallback false: the default device never takes over one that is gone.
+public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopback, Func<string?, string?>? follow = null, bool fallback = true) : ICaptureSource
 {
-    const long StallMs = 3000;
-
     readonly Func<string?, string?>? follow = follow
-        ?? (deviceId is null ? _ => AppAudioDevices.Default(flow == DataFlow.Capture) : null);
+        ?? (deviceId is null ? _ => AppAudioDevices.Default(flow == DataFlow.Capture)
+            : loopback ? _ => DeviceChoice.Output(deviceId, AudioDevices.IsActive, () => AppAudioDevices.Default(capture: false))
+            : null);
     string? currentId = deviceId;
     Timer? followTimer;
 
     WasapiRecorder? recorder;
-    readonly Stopwatch clock = new();
+    readonly StreamHealth health = new(loopback, () => AwakeClock.Now);
+    TimeSpan startedAt;
+    TimeSpan Elapsed => AwakeClock.Now - startedAt;
+    int streams; // the current one: an older stream's end says nothing about it
     readonly Lock gate = new();
     readonly Lock restartGate = new();
     long delivered;
-    long lastPacketMs;
     bool resumed;
-    volatile bool running, ended;
+    volatile bool running;
     Timer? gapTimer;
 
     public string Name { get; private set; } = "";
@@ -86,7 +107,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
     public int SampleRate { get; private set; }
     public event Action<float[]>? Samples;
 
-    public bool Stalled => running && !loopback && (ended || clock.ElapsedMilliseconds - Interlocked.Read(ref lastPacketMs) > StallMs);
+    public bool Stalled => running && health.Stalled;
 
     public void Start()
     {
@@ -95,11 +116,13 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         Name = device.FriendlyName;
         using (var client = device.CreateAudioClient()) SampleRate = client.MixFormat.SampleRate;
         delivered = 0;
-        clock.Restart();
+        startedAt = AwakeClock.Now;
+        health.Opening();
         running = true;
         try
         {
             recorder = OpenAndStart(device);
+            health.Opened();
         }
         catch (Exception e)
         {
@@ -113,7 +136,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
 
     int following;
     string? refusedId;
-    long refusedAtMs;
+    TimeSpan refusedAt;
 
     void Follow()
     {
@@ -130,7 +153,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
                 return;
             }
             if (want is null || want == currentId) return;
-            if (want == refusedId && clock.ElapsedMilliseconds - refusedAtMs < 30_000) return;
+            if (want == refusedId && Elapsed - refusedAt < TimeSpan.FromSeconds(30)) return;
             CaptureLog.Write?.Invoke($"{Name}: following the device in use");
             Reopen(want);
         }
@@ -186,33 +209,23 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         if (loopback) builder = builder.WithLoopbackCapture();
         var r = builder.Build();
         r.DataAvailable += OnData;
+        var stream = Interlocked.Increment(ref streams);
         r.RecordingStopped += (_, _) =>
         {
-            if (!running) return;
-            ended = true;
+            if (!running || stream != Volatile.Read(ref streams)) return;
+            health.Ended();
             CaptureLog.Write?.Invoke($"{Name}: the stream ended by itself");
         };
         return r;
     }
 
-    long lastAttemptMs = -10_000;
-
     void Watch()
     {
         if (!running) return;
-        if (loopback)
-        {
-            FillUpTo(clock.Elapsed, slackSeconds: 0.2);
-            return;
-        }
-        if (!Stalled) return;
-        // silence for the time without audio, then a new attempt every 2 s
-        FillUpTo(clock.Elapsed, slackSeconds: 0.5);
-        if (clock.ElapsedMilliseconds - lastAttemptMs >= 2000)
-        {
-            lastAttemptMs = clock.ElapsedMilliseconds;
-            Reopen(currentId);
-        }
+        // silence for the time without audio (a loopback's is normal), then a new attempt every 2 s
+        if (loopback) FillUpTo(Elapsed, slackSeconds: 0.2);
+        else if (Stalled) FillUpTo(Elapsed, slackSeconds: 0.5);
+        if (health.TakeReopen()) Reopen(currentId);
     }
 
     void Reopen(string? id)
@@ -221,7 +234,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         {
             if (!running) return;
             if (id == currentId)
-                CaptureLog.Write?.Invoke($"{Name}: no audio for {(clock.ElapsedMilliseconds - Interlocked.Read(ref lastPacketMs)) / 1000.0:0.0} s, reopening the device");
+                CaptureLog.Write?.Invoke($"{Name}: no audio for {health.Quiet.TotalSeconds:0.0} s, reopening the device");
             try
             {
                 if (recorder is not null)
@@ -241,17 +254,24 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
                 try
                 {
                     device = AudioDevices.Get(id, flow);
+                    // an unplugged device is still found by its id
+                    if (id is not null && device.State != DeviceState.Active)
+                    {
+                        device.Dispose();
+                        if (!fallback) throw new InvalidOperationException("the device is gone");
+                        device = AudioDevices.Get(null, flow);
+                    }
                 }
-                catch (Exception) when (id is not null)
+                catch (Exception) when (id is not null && fallback)
                 {
                     device = AudioDevices.Get(null, flow); // unplugged: the default device takes over
                 }
                 using (device)
                 {
                     lock (gate) resumed = true;
-                    ended = false;
-                    Interlocked.Exchange(ref lastPacketMs, clock.ElapsedMilliseconds); // give it time to deliver
+                    health.Opening();
                     recorder = OpenAndStart(device);
+                    health.Opened();
                     CaptureLog.Write?.Invoke($"{Name}: reopened as {device.FriendlyName}");
                     currentId = device.ID;
                     Name = device.FriendlyName;
@@ -259,8 +279,9 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
             }
             catch (Exception e)
             {
+                health.Ended();
                 CaptureLog.Write?.Invoke($"{Name}: reopening failed: {e.Message}");
-                if (id != currentId) (refusedId, refusedAtMs) = (id, clock.ElapsedMilliseconds); // not again for a while
+                if (id != currentId) (refusedId, refusedAt) = (id, Elapsed); // not again for a while
             }
         }
     }
@@ -275,14 +296,14 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
             : (flags & AudioClientBufferFlags.Silent) != 0
                 ? new float[buffer.Length / format.BlockAlign]
                 : RawSamples.ToMono(buffer, format);
-        Interlocked.Exchange(ref lastPacketMs, clock.ElapsedMilliseconds);
+        health.Packet();
         lock (gate)
         {
             if (loopback || resumed)
             {
                 // packets resumed after a pause: the silence in between goes before them
-                var expected = (long)(clock.Elapsed.TotalSeconds * SampleRate) - mono.Length;
-                if (expected - delivered > SampleRate / 10) Emit(new float[expected - delivered]);
+                var missing = (long)(Elapsed.TotalSeconds * SampleRate) - mono.Length - delivered;
+                if (missing > SampleRate / 10) Silence.Emit(missing, SampleRate, Emit);
                 resumed = false;
             }
             Emit(mono);
@@ -294,7 +315,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
         lock (gate)
         {
             var expected = (long)((elapsed.TotalSeconds - slackSeconds) * SampleRate);
-            if (expected > delivered) Emit(new float[expected - delivered]);
+            Silence.Emit(expected - delivered, SampleRate, Emit);
         }
     }
 
@@ -324,7 +345,7 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
             }
         }
         // the silent tail up to Stop (a microphone that died before it, too)
-        if (loopback || stalled) FillUpTo(clock.Elapsed, slackSeconds: 0);
+        if (loopback || stalled) FillUpTo(Elapsed, slackSeconds: 0);
     }
 
     public void Dispose()

@@ -3,13 +3,20 @@ using System.Globalization;
 using Witnix.Contracts;
 using Witnix.Core.Ai;
 using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
 
 namespace Witnix.Host;
 
 /// The prompts run on a meeting by the user's AI tool: one at a time, apart from the
 /// transcription queue, and never taken up again after the Host exits.
-sealed partial class HostCore
+/// Lock: promptsGate protects the runs, the asks and the tasks. Taken under it: the state's lock
+/// (publishing, so StateChanged can be raised under it). promptTurn gives a run its turn and is
+/// never waited for under promptsGate.
+sealed class MeetingPrompts(AppPaths paths, Func<AppSettings> settings, CancellationTokenSource exit,
+    Action<Func<HostState, HostState>> update, Action<string, string?, string, string> addNotes)
 {
+    AppSettings Settings => settings();
+
     /// Tests point it at a fake tool.
     internal Func<IReadOnlyList<string>> AiSearchDirectories = AiTools.CurrentSearchDirectories;
     internal TimeSpan PromptTimeout = TimeSpan.FromMinutes(10);
@@ -132,7 +139,7 @@ sealed partial class HostCore
                 var notice = (Settings.Ui.Language ?? CultureInfo.CurrentUICulture.Name).StartsWith("pt", StringComparison.OrdinalIgnoreCase)
                     ? "[O resultado foi cortado: passou do limite das notas.]"
                     : "[The result was cut: it went past the notes' limit.]";
-                AddNotes(dir, prompt.Name, tool!, AiPrompts.Fit(result!.Text!, notice, MeetingNotes.MaxText));
+                addNotes(dir, prompt.Name, tool!, AiPrompts.Fit(result!.Text!, notice, MeetingNotes.MaxText));
                 HostLog.Write($"prompt done: {Path.GetFileName(dir)}");
             }
         }
@@ -174,7 +181,7 @@ sealed partial class HostCore
         var input = AiPrompts.Input(prompt.Text, transcript.ToText(rec.ReadSpeakerNames(retry: true)),
             File.Exists(notesFile) ? await File.ReadAllTextAsync(notesFile, ct) : "");
         // a folder of its own, empty: nothing of a project is picked up from where it runs
-        var work = Directory.CreateDirectory(Path.Combine(Paths.OwnDir, "ai")).FullName;
+        var work = Directory.CreateDirectory(Path.Combine(paths.OwnDir, "ai")).FullName;
         try
         {
             var (code, output, error) = await AiProcess.RunAsync(tool.Path, tool.Tool.Arguments, input, work, PromptTimeout, ct);
@@ -201,7 +208,7 @@ sealed partial class HostCore
         {
             var runs = prompts.Select(p => p.Run).ToList();
             var asks = promptAsks.ToList();
-            Update(s => s with { PromptRuns = runs, PromptAsks = asks });
+            update(s => s with { PromptRuns = runs, PromptAsks = asks });
         }
     }
 

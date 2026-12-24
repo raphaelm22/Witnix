@@ -9,7 +9,7 @@ namespace Witnix.Host;
 /// Runs one job at a time: transcribe → diarize → save, against the Worker. The job is bound to
 /// its recording folder, never to whatever the UI shows. A Worker that dies or stops reporting
 /// progress is killed and restarted, and the job is tried once more on the CPU; a second failure
-/// fails the job, with the audio safe on disk.
+/// fails the job, with the audio safe on disk. An error with a file fails it at once.
 sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 {
     /// No progress for this long means a hung driver: the Worker is killed. (A first GPU
@@ -70,7 +70,15 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
                 currentJob = null;
                 currentDir = null;
                 // a cancelled job was taken off by who cancelled it, and may be queued again since
-                if (!job.IsCancellationRequested) core.Queue.Complete(dir);
+                // nothing here may end the loop: no other recording would be transcribed
+                try
+                {
+                    if (!job.IsCancellationRequested) core.Queue.Complete(dir);
+                }
+                catch (Exception e)
+                {
+                    HostLog.Write($"job not taken off the queue: {Path.GetFileName(dir)}: {e}");
+                }
                 core.SetJob(null);
             }
         }
@@ -113,9 +121,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         }
     }
 
-    static bool IsWorkerFailure(Exception e) =>
-        e is ConnectionLostException or ObjectDisposedException or TimeoutException or IOException
-        || (e is OperationCanceledException);
+    // a cancel nobody asked for is the Worker's too
+    static bool IsWorkerFailure(Exception e) => e is WorkerLostException or TimeoutException or OperationCanceledException;
 
     async Task<string?> RunJobAsync(string dir, bool forceCpu, CancellationToken ct)
     {
@@ -160,17 +167,14 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         var pending = rec.LoadMetadata()?.TranscribeFrom;
         var earlier = pending is null ? null : rec.ReadTranscript(retry: true);
         var from = earlier is null ? 0 : pending!.Value;
-        var firstNew = earlier?.Segments.Count(s => s.Start < from) ?? 0;
 
         // 1) transcription: the text is saved and shown before diarization starts. With live
         //    transcription, only the tail after what it covered is left.
         core.SetJob(new JobState(dir, JobStages.Transcribing, 0, 0, null));
         var (liveSegments, doneUntil) = await LiveResultAsync(dir);
         var t = await Watched(c => api.TranscribeAsync(new TranscribeRequest(audio, from + doneUntil / 16000.0, settings.Transcription.ModelLanguage(), device, settings.Transcription.Model), c), ct);
-        var transcript = Transcript.Create(earlier?.Language is { Length: > 0 } lang ? lang : settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds);
-        foreach (var s in earlier?.Segments.Take(firstNew) ?? []) transcript.Append(s);
-        foreach (var s in liveSegments.Concat(t.Segments)) transcript.Add(s.Start, s.End, s.Text);
-        rec.SaveTranscript(transcript);
+        var (transcript, firstNew) = SaveText(rec, earlier, from, settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
+            liveSegments.Concat(t.Segments));
         core.NotifyRecordingChanged(dir);
 
         // 2) speakers, for every new segment: live ones too
@@ -228,31 +232,59 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         }
 
         // 3) speakers onto the transcript as it is now: edits made meanwhile are kept
-        var current = rec.ReadTranscript(retry: true) ?? transcript;
-        var segs = current.Segments;
-        if (segs.Count == labels.Length)
-            for (var i = firstNew; i < labels.Length; i++) segs[i].Speaker = labels[i];
-        if (voices is not null && settings.Diarization.VoiceProfiles)
-        {
-            note = ApplyVoices(rec, voices, core.VoiceProfiles) ?? note;
-        }
-        rec.SaveTranscript(current);
+        note = SaveSpeakers(rec, transcript, labels, firstNew, settings.Diarization.VoiceProfiles ? voices : null, core.VoiceProfiles) ?? note;
         if (pending is not null) RecordingStore.Update(rec, m => m.TranscribeFrom = null);
         core.NotifyRecordingChanged(dir);
         return note;
     }
 
+    /// Saves the new text. For a continued part (`earlier` is what was there when it started)
+    /// only what comes from `from` on is replaced: the rest is read again now, with the
+    /// corrections made while the new part was transcribed. Returns how many segments were kept.
+    internal static (Transcript Transcript, int Kept) SaveText(RecordingFolder rec, Transcript? earlier, double from,
+        string language, double duration, IEnumerable<TranscriptSegment> fresh, Action? midway = null) => RecordingStore.Exclusive(() =>
+    {
+        var before = earlier is null ? null : rec.LoadTranscript() ?? earlier;
+        midway?.Invoke(); // tests: an edit made between the read and the write
+        var transcript = Transcript.Create(before?.Language is { Length: > 0 } known ? known : language, duration);
+        var kept = before?.Segments.Where(s => s.Start < from).ToList() ?? [];
+        foreach (var s in kept) transcript.Append(s);
+        foreach (var s in fresh) transcript.Add(s.Start, s.End, s.Text);
+        RecordingStore.SaveTranscript(rec, transcript);
+        return (transcript, kept.Count);
+    });
+
+    /// Puts the speakers of the new segments on the transcript as it is on disk, and names the
+    /// known voices. Returns what went wrong with the voices, or null.
+    internal static string? SaveSpeakers(RecordingFolder rec, Transcript transcribed, IReadOnlyList<string> labels, int firstNew,
+        IReadOnlyDictionary<string, double[]>? voices, VoiceProfileStore store, Action? midway = null) => RecordingStore.Exclusive(() =>
+    {
+        var current = rec.LoadTranscript() ?? transcribed;
+        midway?.Invoke(); // tests: an edit made between the read and the write
+        var segs = current.Segments;
+        if (segs.Count == labels.Count)
+            for (var i = firstNew; i < labels.Count; i++) segs[i].Speaker = labels[i];
+        var note = voices is null ? null : ApplyVoices(rec, voices, store);
+        RecordingStore.SaveTranscript(rec, current);
+        return note;
+    });
+
     /// Keeps the recording's voices and names the known ones. Returns what went wrong, or null:
-    /// held voice profiles never cost the job its transcript. (An IOException escaping here
-    /// would read as a Worker failure.)
-    internal static string? ApplyVoices(RecordingFolder rec, IReadOnlyDictionary<string, double[]> voices, VoiceProfileStore store)
+    /// held voice profiles never cost the job its transcript.
+    internal static string? ApplyVoices(RecordingFolder rec, IReadOnlyDictionary<string, double[]> voices, VoiceProfileStore store,
+        Action? midway = null)
     {
         Exception? failed = null;
         try
         {
-            var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.ReadSpeakerNames(retry: true), store,
-                trainingFailed: e => failed = e);
-            rec.WriteSpeakerNames(names);
+            RecordingStore.Exclusive(() =>
+            {
+                // not read is not empty: saved over that, the names typed would be lost
+                var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.LoadSpeakerNames(), store,
+                    trainingFailed: e => failed = e);
+                midway?.Invoke(); // tests: a name typed between the read and the write
+                RecordingStore.WriteSpeakerNames(rec, names);
+            });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -273,13 +305,13 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         return SelfSpeaker.Pick(segments, labels, side.Select(l => l == "You").ToList());
     }
 
-    /// What live transcription covered: nothing when there was none or it failed (then the job
-    /// transcribes everything). A retry after a Worker failure starts from scratch too.
+    /// What live transcription covered, even when it gave up: a step cut short is never applied.
+    /// Nothing when there was none. A retry after a Worker failure starts from scratch.
     async Task<(IReadOnlyList<TranscriptSegment>, long)> LiveResultAsync(string dir)
     {
         if (core.TakeLive(dir) is not { } live) return ([], 0);
         await live.Running;
-        return live.Failed is null ? live.Result : ([], 0);
+        return live.Result;
     }
 
     internal static Device DeviceFor(AppSettings settings) => settings.Transcription.Device switch
@@ -296,21 +328,25 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     {
         using var hung = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lastProgress = DateTime.UtcNow;
-        using var timer = new Timer(_ =>
+        using var timer = new Timer(HostLog.Guarded("watchdog", () =>
         {
             if (DateTime.UtcNow - lastProgress > Watchdog)
             {
                 hung.Cancel();
                 worker.Kill();
             }
-        }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+        }), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
         try
         {
             return await call(hung.Token);
         }
-        catch (OperationCanceledException) when (hung.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (Exception) when (hung.IsCancellationRequested && !ct.IsCancellationRequested)
         {
             throw new TimeoutException($"The Worker made no progress for {Watchdog.TotalMinutes:0} minutes and was restarted.");
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && WorkerLostException.Is(e))
+        {
+            throw new WorkerLostException(e);
         }
     }
 

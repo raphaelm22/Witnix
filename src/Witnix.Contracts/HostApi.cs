@@ -10,8 +10,10 @@ namespace Witnix.Contracts;
 [StreamJsonRpc.JsonRpcContract, PolyType.GenerateShape(IncludeMethods = PolyType.MethodShapeFlags.PublicInstance)]
 public partial interface IHostApi
 {
-    /// First call on every connection. Throws when the contract versions differ.
-    Task<HostHello> HelloAsync(int contractVersion, CancellationToken ct = default);
+    /// First call on every connection. Throws when the contract versions differ. A client that
+    /// does not say what it is is a tool: an unknown one must never make the app's window open.
+    /// The kind is optional so that an older client still reaches the version check.
+    Task<HostHello> HelloAsync(int contractVersion, ClientKind client = ClientKind.Tool, CancellationToken ct = default);
 
     Task<HostState> GetStateAsync(CancellationToken ct = default);
 
@@ -55,6 +57,9 @@ public partial interface IHostApi
 
     /// Replaces one segment's text, keeping the first original as original_text.
     Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default);
+
+    /// As EditSegmentAsync for many segments at once: one save and one RecordingChanged.
+    Task EditSegmentsAsync(string recordingDirectory, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default);
 
     /// The notes as the user left them. `loaded` is what the app last read from the file (or
     /// saved): a block an agent added that it had not read yet is kept, one it had read and the
@@ -201,6 +206,14 @@ public sealed record HostHello(int ContractVersion, string AppVersion, int Proce
 /// Errors: one message per recording that could not be deleted, which stays as it was.
 public sealed record DeleteResult(IReadOnlyList<string> NeedsConfirmation, IReadOnlyList<string> Errors);
 
+/// Who is on the other end of a connection to the Host: the app, which is started again when it
+/// crashes, or a tool (the MCP server an AI tool runs), which comes and goes.
+public enum ClientKind { Tool, App }
+
+/// How the recording's audio is reaching the disk. Retrying: writing fails and the audio waits
+/// in memory. Lost: some was dropped; it stays after Stop, about the recording just saved.
+public enum DiskWrite { Ok, Retrying, Lost }
+
 public enum RecordingStatus { Idle, Recording, Stopping }
 
 /// Stage is one of JobStages; the UI shows it in its language.
@@ -221,6 +234,7 @@ public static class JobStages
 /// PausedAtUtc: when the recording was paused, null while it records; PausedSeconds: the time
 /// paused before that (the time recorded is now - RecordingStartedUtc - both).
 /// MicMuted: the microphone of the recording in progress is muted.
+/// MicStalled, SystemStalled: that side stopped delivering audio and is being reopened.
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -240,7 +254,13 @@ public sealed record HostState(
     double PausedSeconds = 0,
     bool MicMuted = false,
     IReadOnlyList<PromptRun>? PromptRuns = null,
-    IReadOnlyList<string>? PromptAsks = null);
+    IReadOnlyList<string>? PromptAsks = null,
+    bool SystemStalled = false,
+    DiskWrite DiskWrite = DiskWrite.Ok,
+    VoiceOff VoiceOff = VoiceOff.None);
+
+/// Why the voice is not being recorded, when it is not the user's own mute (MicMuted).
+public enum VoiceOff { None, MutedInMeeting, NoMeetingMicrophone }
 
 /// A prompt running (or waiting its turn) on a recording: Error null. Or one that failed:
 /// Error is one of PromptErrors, Detail what the tool said. One that ends well leaves the list.
@@ -320,3 +340,6 @@ public enum CheckLevel { Ok, Warning, Error }
 /// A system check as text keys the UI translates: Key names the check ("check.mic"), Detail is
 /// the key of what was found, with Args for its placeholders (device names, paths).
 public sealed record StatusCheck(string Key, CheckLevel Level, string Detail, IReadOnlyList<string> Args);
+
+/// The new text of one segment, by its position in the transcript.
+public sealed record SegmentEdit(int Index, string Text);

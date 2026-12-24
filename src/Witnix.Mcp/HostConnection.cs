@@ -62,7 +62,7 @@ sealed class HostConnection : ISemanticSearch, ILiveTranscripts, INotesWriter, I
             rpc = Ipc.Attach(stream);
             var attached = rpc.Attach<IHostApi>();
             rpc.StartListening();
-            await attached.HelloAsync(Ipc.ContractVersion, ct);
+            await attached.HelloAsync(Ipc.ContractVersion, ClientKind.Tool, ct);
             return api = attached;
         }
         finally

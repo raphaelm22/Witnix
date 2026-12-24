@@ -71,8 +71,8 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
         SpeakerAvatar = speaker?.AvatarColor ?? Brushes.Transparent;
         IsMe = speaker?.IsMe == true;
         Edited = edited;
-        // a box with unsaved typing keeps it
-        if (Text == savedText) Text = text;
+        // a box with unsaved typing keeps it, and so does one gone back while a send is pending
+        if (Text == savedText && sending is null) Text = text;
         savedText = text;
     }
 
@@ -81,22 +81,48 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
     async Task CommitAsync()
     {
         var text = Text.Trim();
-        if (text.Length == 0 || text == savedText) return;
-        var before = savedText;
-        savedText = text;
+        if (text == savedText && sending is null) SaveFailed = false;
+        // compared with what the file is going to have: a send on its way counts
+        if (text.Length == 0 || text == (sending ?? savedText)) return;
+        sending = text;
         Edited = true;
-        await owner.SaveSegmentAsync(Index, before, text);
+        try
+        {
+            await owner.SaveSegmentAsync(Index, () => savedText, text);
+            savedText = text;
+            if (sending == text) SaveFailed = false;
+        }
+        catch
+        {
+            if (sending == text) SaveFailed = true; // a later send speaks for itself
+            throw;
+        }
+        finally
+        {
+            if (sending == text) sending = null;
+        }
     }
+
+    // the newest text on its way to the Host
+    string? sending;
+
+    /// The last correction did not reach the Host: it stays on screen and is sent again.
+    internal bool SaveFailed { get; private set; }
+
+    /// Typed and not sent yet.
+    internal bool Typed => Text.Trim() is { Length: > 0 } typed && typed != savedText;
 
     /// A correction given up: back to the saved text.
     internal void Revert() => Text = savedText;
 
-    /// Text changed from outside the box (undo, replace): shown and taken as saved.
-    internal void SetTextSaved(string text)
+    /// Text changed from outside the box (undo, replace) and taken by the Host: shown, unless
+    /// something else was typed since `shown`.
+    internal void SetTextSaved(string text, string shown)
     {
         savedText = text;
-        Text = text;
+        if (Text == shown) Text = text;
         Edited = true;
+        SaveFailed = false;
     }
 
     [RelayCommand]
@@ -212,7 +238,14 @@ public sealed partial class SpeakerViewModel : ObservableObject
         loading = false;
     }
 
-    internal void Saved() => unsaved = false;
+    /// The Host took `sent`: what was typed after it is still to be saved.
+    internal void Saved(string sent)
+    {
+        if (Name == sent) unsaved = false;
+    }
+
+    /// Typed here and not taken by the Host yet.
+    internal bool Unsaved => unsaved;
 
     partial void OnNameChanged(string value)
     {

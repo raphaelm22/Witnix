@@ -94,8 +94,10 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public void RaiseLevels(LevelUpdate l) => Levels?.Invoke(this, l);
     public void RaiseLive(LiveUpdate u) => LiveTranscript?.Invoke(this, u);
 
-    public Task<HostHello> HelloAsync(int v, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
-    public Task<HostState> GetStateAsync(CancellationToken ct = default) => Task.FromResult(State);
+    public Task<HostHello> HelloAsync(int v, ClientKind client = ClientKind.Tool, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
+    public Exception? StateError;
+    public Task<HostState> GetStateAsync(CancellationToken ct = default) =>
+        StateError is { } e ? Task.FromException<HostState>(e) : Task.FromResult(State);
     public AudioDevices Devices = new([new("mic1", "Microfone (Headset)", true)], [new("out1", "Alto-falantes", true)]);
     public Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default) => Task.FromResult(Devices);
     public Task<IReadOnlyList<AudioAppInfo>> ListAppsAsync(CancellationToken ct = default) =>
@@ -126,10 +128,20 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task SaveSpeakerNamesAsync(string d, IReadOnlyDictionary<string, string> n, CancellationToken ct = default)
     {
         Calls.Add("names " + string.Join(",", n.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}")));
-        return Task.CompletedTask;
+        return NamesSave?.Invoke() ?? Task.CompletedTask;
     }
-    public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
-    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
+    /// What a names save or a correction does before it answers.
+    public Func<Task>? NamesSave;
+    public Func<string, Task>? SegmentSave;
+    public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return SegmentSave?.Invoke(t) ?? Task.CompletedTask; }
+    public Task EditSegmentsAsync(string d, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default)
+    {
+        Calls.Add("edits " + string.Join("; ", edits.Select(e => $"{e.Index} {e.Text}")));
+        return SegmentSave?.Invoke(edits[0].Text) ?? Task.CompletedTask;
+    }
+    /// What a notes save does before it answers (held, fails, writes the file).
+    public Func<string, Task>? NotesSave;
+    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return NotesSave?.Invoke(n) ?? Task.CompletedTask; }
     public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
     public IReadOnlyList<AiToolInfo> AiTools = [new("claude-code", "Claude Code")];
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default) => Task.FromResult(AiTools);
@@ -272,7 +284,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.FromResult(Check);
     }
     public Task SetHuggingFaceTokenAsync(string? t, CancellationToken ct = default) { Calls.Add("token"); return Task.CompletedTask; }
-    public Task ShutdownAsync(CancellationToken ct = default) => Task.CompletedTask;
+    public int Shutdowns;
+    public Task ShutdownAsync(CancellationToken ct = default) { Shutdowns++; return Task.CompletedTask; }
 
     public event EventHandler<WorkerProgress>? ModelsProgress;
     public ModelsStatus Models = new([new("whisper", false, 1_500_000_000, false), new("vad", true, 1_000_000, false),
@@ -600,7 +613,8 @@ public class MainWindowTests : IDisposable
         Assert.StartsWith("Bom dia! Do meu lado", rec.Segments[1].Text);
         await rec.RedoCommand.ExecuteAsync(null);
         Assert.StartsWith("Olá! Do meu lado", rec.Segments[1].Text);
-        Assert.Equal(4, host.Calls.Count(c => c.StartsWith("edit ")));
+        Assert.Single(host.Calls, c => c.StartsWith("edits ")); // replace all: one call
+        Assert.Equal(2, host.Calls.Count(c => c.StartsWith("edit "))); // undo and redo: one segment each
         window.Close();
     });
 
