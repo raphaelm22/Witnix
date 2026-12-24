@@ -187,9 +187,10 @@ sealed partial class HostCore
                 throw new InvalidOperationException("The recording is being transcribed: it can be continued when that ends.");
             if (request.ContinueDirectory is { } marked) RefuseWhileAudioGoes(marked);
             Directory.CreateDirectory(Settings.Output.Directory);
+            var meetingMic = MicrophoneFor(meetingApp);
             try
             {
-                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l), meetingApp, CaptureSources, Clocks);
+                session = RecordingSession.Start(Settings.Output.Directory, request, l => Levels?.Invoke(this, l), meetingApp, CaptureSources, Clocks, meetingMic);
             }
             catch (Exception e)
             {
@@ -200,14 +201,14 @@ sealed partial class HostCore
             session.SetMicGain((float)Settings.Audio.MicGain);
             // live transcription waits to be asked for (a button, or the MCP server for the user):
             // it keeps the Worker and its models in memory for the whole meeting
-            if (Settings.Audio.MicMuteOnStart) session.SetMicMuted(true);
+            FollowMeetingMicrophone(session, meetingMic, Settings.Audio.MicMuteOnStart);
             if (session.IsContinuation) NotifyRecordingChanged(session.Folder.Directory);
             autoStarted = false;
             meetingGoneAt = null;
             meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
             var name = meetingName?.Invoke();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, SystemStalled = false, DiskWrite = DiskWrite.Ok, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart });
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, SystemStalled = false, DiskWrite = DiskWrite.Ok, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart, VoiceOff = MeetingMic!.Voice });
         }
         finally
         {
@@ -269,6 +270,7 @@ sealed partial class HostCore
             Update(s => s with { Recording = RecordingStatus.Stopping });
             var current = session;
             session = null;
+            await LeaveMeetingMicrophoneAsync();
             LiveTranscription? liveRun;
             lock (live) live.TryGetValue(current.Folder.Directory, out liveRun);
             liveRun?.Stop();
@@ -311,7 +313,7 @@ sealed partial class HostCore
                 // named before the app hears of the stop: its title does not go back to the date
                 // for a moment (the app shows the meeting's name until then)
                 if (kept) NameAfterMeeting(current.Folder, meetingTitle?.Best);
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false,
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false, VoiceOff = VoiceOff.None,
                     DiskWrite = !discard && current.DiskWrite == DiskWrite.Lost ? DiskWrite.Lost : DiskWrite.Ok });
                 meetingWatcher = null;
                 meetingGoneAt = null;
@@ -420,8 +422,11 @@ sealed partial class HostCore
     public async Task CheckMeetingStartAsync(IReadOnlySet<string> meetingsStarted, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows, bool? teamsStream)
     {
         var s = State;
+        var now = UtcNow;
+        var callBegun = teamsCall.Update(callWindows.Count > 0, teamsStream, now);
         if (s.Recording == RecordingStatus.Recording)
         {
+            if (MeetingMic is { } mic) mic.CallWindows = callWindows;
             startWatcher?.Recording();
             pendingStart = null;
             stoppedCall.Recording(teamsWindows, callWindows);
@@ -431,7 +436,7 @@ sealed partial class HostCore
                 title.Sample(teamsWindows, callWindows);
                 if (title.Best != s.MeetingName) Update(st => st with { MeetingName = title.Best });
             }
-            if (autoStarted && s.AutoStartedBy is { } by && meetingSwitch?.Update(teamsWindows, teamsStream, DateTime.UtcNow) == true)
+            if (autoStarted && s.AutoStartedBy is { } by && meetingSwitch?.Update(teamsWindows, teamsStream, now) == true)
             {
                 HostLog.Write($"another {by} meeting started: automatic recording split");
                 await StopAtMeetingEndAsync();
@@ -446,7 +451,7 @@ sealed partial class HostCore
             pendingStart = null;
             return;
         }
-        if (stoppedCall.Holds(teamsWindows, teamsStream, DateTime.UtcNow) && meetingsStarted.Contains(MeetingPresence.Teams))
+        if (stoppedCall.Holds(teamsWindows, teamsStream, now) && meetingsStarted.Contains(MeetingPresence.Teams))
         {
             // the call the recording stopped in, still going on: Continue records more of it
             if (!holdingLogged) HostLog.Write("the Teams call the recording stopped in goes on: not recording it again until it is left");
@@ -454,21 +459,21 @@ sealed partial class HostCore
             meetingsStarted = meetingsStarted.Where(a => a != MeetingPresence.Teams).ToHashSet(StringComparer.Ordinal);
         }
         startWatcher ??= new MeetingStartWatcher(MeetingStartWatcher.DefaultHold);
-        var now = DateTime.UtcNow;
-        if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, now) is { } started) pendingStart = (started, new MeetingMicWait(MeetingMicWait.DefaultLimit));
-        if (pendingStart is not var (app, wait)) return;
+        if (startWatcher.Update(meetingsStarted, Settings.General.AutoRecordApps, now) is { } started) pendingStart = started;
+        if (pendingStart is not { } app) return;
         if (!meetingsStarted.Contains(app))
         {
-            pendingStart = null; // it was a ring or a notification, not a call
+            // it was a ring or a notification, not a call; or the pre-join screen let go for a
+            // moment, and the watcher starts afresh to see the call when it comes
+            pendingStart = null;
+            startWatcher = null;
             return;
         }
-        // A Teams call is seen by its sound, before it is answered: opening the microphone now
-        // can leave Teams' own stream silent for the other side (a USB speakerphone, as seen).
-        // So Teams gets the microphone first; a listen-only meeting never takes it, and is
-        // recorded all the same after the wait.
-        if (!wait.Ready(app != MeetingPresence.Teams || AppOnMicrophone(app), now))
+        // Teams must be on the microphone before Witnix: nothing starts on the "ready to join?"
+        // screen, however long it stays
+        if (app == MeetingPresence.Teams && !callBegun)
         {
-            if (!waitingLogged) HostLog.Write($"meeting seen in {app}: waiting for it to take the microphone before recording");
+            if (!waitingLogged) HostLog.Write($"meeting seen in {app}: waiting for the call before recording");
             waitingLogged = true;
             return;
         }
@@ -477,11 +482,9 @@ sealed partial class HostCore
         await AutoStartAsync(app, teamsWindows, callWindows);
     }
 
-    (string App, MeetingMicWait Wait)? pendingStart;
+    TeamsCallBegun teamsCall = new(TeamsCallBegun.DefaultUnrecognized);
+    string? pendingStart;
     bool waitingLogged;
-
-    /// Whether the app has the microphone open now; tests replace it.
-    public Func<string, bool> AppOnMicrophone { get; set; } = app => Native.AppAudioDevices.InUse(app, capture: true).Count > 0;
 
     /// The meeting check is only needed while recording (the end, the name, a switch) or to
     /// start recording automatically; idle with that off, it does not run.
@@ -490,6 +493,7 @@ sealed partial class HostCore
         if (State.Recording != RecordingStatus.Idle || Settings.General.AutoRecord) return true;
         startWatcher = null; // what it was seeing is forgotten: it starts afresh
         stoppedCall = new(MeetingSwitchWatcher.DefaultHold);
+        teamsCall = new(TeamsCallBegun.DefaultUnrecognized);
         return false;
     }
 
@@ -518,6 +522,7 @@ sealed partial class HostCore
                 return meetingTitle?.Best;
             });
             autoStarted = true;
+            if (MeetingMic is { } mic) mic.CallWindows = callWindows;
             meetingSwitch = app == MeetingPresence.Teams && MeetingSwitchWatcher.CallWindow(teamsWindows) is { } call
                 ? new MeetingSwitchWatcher(call.Handle, MeetingSwitchWatcher.DefaultHold, call.Title) : null;
             HostLog.Write($"meeting started in {app}: recording automatically");
@@ -609,8 +614,9 @@ sealed partial class HostCore
     public void SetMicMuted(bool muted)
     {
         if (session is not { } s) return;
-        s.SetMicMuted(muted);
-        Update(st => st with { MicMuted = muted });
+        if (MeetingMic is { } mic) mic.SetUserMuted(muted);
+        else s.SetMicMuted(muted);
+        Update(st => st with { MicMuted = muted, VoiceOff = MeetingMic?.Voice ?? VoiceOff.None });
     }
 
     /// Pauses or resumes the recording. A meeting that ends while paused stops it as usual.

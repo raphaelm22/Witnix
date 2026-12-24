@@ -88,8 +88,10 @@ sealed class RecordingSession : IAsyncDisposable
 
     /// meetingApp: a meeting app (MeetingApps name) whose microphone and output the recording
     /// follows while it runs (an automatic recording), when the app moves to another device.
+    /// meetingMic: the microphone when the meeting decides when it is open, in place of the first.
     public static RecordingSession Start(string recordingsDir, StartRecording request, Action<LevelUpdate> levels, string? meetingApp = null,
-        Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? sources = null, Clocks? clocks = null)
+        Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? sources = null, Clocks? clocks = null,
+        ICaptureSource? meetingMic = null)
     {
         clocks ??= new Clocks(() => DateTime.UtcNow, () => AwakeClock.Now);
         var now = DateTime.Now;
@@ -122,6 +124,7 @@ sealed class RecordingSession : IAsyncDisposable
 
         var perApp = request.CaptureSystem && request.AppProcessIds is { Count: > 0 } && PerAppSupported;
         var (system, mics) = sources?.Invoke() ?? Devices(request, perApp, meetingApp);
+        if (meetingMic is not null) mics[0] = meetingMic;
 
         var capture = new RecordingCapture(dir);
         try

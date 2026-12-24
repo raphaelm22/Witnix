@@ -194,6 +194,8 @@
   "auto_record.pause": "Pausar",
   "warning.system_silent": "Nenhum áudio do sistema chegou até agora. Se for uma chamada, confira a saída de áudio escolhida.",
   "warning.mic_stalled": "O microfone parou de mandar áudio. Tentando reconectar a cada 2 s; se continuar, confira o microfone no Windows ou no app da reunião.",
+  "warning.voice_muted_in_meeting": "Você está mudo na reunião: sua voz não está sendo gravada.",
+  "warning.voice_no_meeting_mic": "O Teams está sem microfone: sua voz não está sendo gravada.",
   "warning.system_stalled": "O áudio do sistema parou. Tentando reconectar a cada 2 s; o microfone continua sendo gravado. Confira a saída de áudio.",
   "warning.disk_retrying": "Não está dando para gravar o áudio no disco. Tentando de novo; nada se perdeu até agora. Confira o espaço livre e a unidade.",
   "warning.disk_lost": "Não está dando para gravar o áudio no disco e parte dele está se perdendo. Pare a gravação e confira o espaço livre e a unidade.",

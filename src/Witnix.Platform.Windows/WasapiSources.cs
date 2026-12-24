@@ -49,9 +49,9 @@ public static class AudioDevices
     }
 }
 
-/// A microphone (WASAPI shared mode). follow: see WasapiSource.
-public sealed class MicrophoneSource(string? deviceId, Func<string?, string?>? follow = null)
-    : WasapiSource(deviceId, DataFlow.Capture, loopback: false, follow);
+/// A microphone (WASAPI shared mode). follow, fallback: see WasapiSource.
+public sealed class MicrophoneSource(string? deviceId, Func<string?, string?>? follow = null, bool fallback = true)
+    : WasapiSource(deviceId, DataFlow.Capture, loopback: false, follow, fallback);
 
 /// Everything an output device plays (WASAPI loopback, post-mix). It captures the call audio
 /// that conferencing apps exclude from per-app capture. follow: see WasapiSource.
@@ -79,7 +79,9 @@ public sealed class LoopbackSource(string? deviceId, Func<string?, string?>? fol
 /// it, the gap becoming silence. Without it, a source opened on the default device (null) moves
 /// with Windows' default; one opened on a chosen device stays on it (while a chosen output is
 /// unplugged it moves with the default, and goes back to it when it returns).
-public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopback, Func<string?, string?>? follow = null) : ICaptureSource
+///
+/// fallback false: the default device never takes over one that is gone.
+public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopback, Func<string?, string?>? follow = null, bool fallback = true) : ICaptureSource
 {
     readonly Func<string?, string?>? follow = follow
         ?? (deviceId is null ? _ => AppAudioDevices.Default(flow == DataFlow.Capture)
@@ -256,10 +258,11 @@ public abstract class WasapiSource(string? deviceId, DataFlow flow, bool loopbac
                     if (id is not null && device.State != DeviceState.Active)
                     {
                         device.Dispose();
+                        if (!fallback) throw new InvalidOperationException("the device is gone");
                         device = AudioDevices.Get(null, flow);
                     }
                 }
-                catch (Exception) when (id is not null)
+                catch (Exception) when (id is not null && fallback)
                 {
                     device = AudioDevices.Get(null, flow); // unplugged: the default device takes over
                 }

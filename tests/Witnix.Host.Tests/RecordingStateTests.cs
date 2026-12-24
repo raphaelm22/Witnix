@@ -66,6 +66,7 @@ public sealed class RecordingStateTests : IDisposable
     [Fact]
     public async Task An_automatic_recording_says_who_started_it_from_the_first_state()
     {
+        core.MicTick = Timeout.InfiniteTimeSpan; // no device is asked about
         await core.AutoStartAsync("Microsoft Teams", [], new HashSet<nint>());
         var first = published.First(s => s.Recording == RecordingStatus.Recording);
         Assert.Equal("Microsoft Teams", first.AutoStartedBy);

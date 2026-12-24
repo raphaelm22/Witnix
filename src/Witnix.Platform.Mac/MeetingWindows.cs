@@ -19,6 +19,9 @@ public static class MeetingWindows
     public static List<TeamsWindow> Teams(bool checkCalls) =>
         Windows(TeamsBundles, checkCalls ? HangUpId : null).Where(w => w.Title.Length > 0).ToList();
 
+    /// Not read on macOS: the meeting's mute is unknown there, and the voice recorded.
+    public static MuteButton? ReadMuteButton(IReadOnlySet<nint> windows) => null;
+
     static List<TeamsWindow> Windows(string bundles, string? callElement) =>
         Native.List(Native.AppWindows(bundles, callElement), e => new TeamsWindow((nint)e.GetProperty("id").GetUInt32(), e.Text("title"), e.Flag("call")));
 

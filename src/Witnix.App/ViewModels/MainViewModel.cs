@@ -586,7 +586,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         var wasAutoStartedBy = lastState?.AutoStartedBy;
         lastState = s;
         applyingMute = true; // the Host's own word: not to be sent back to it
-        MicMuted = s.MicMuted;
+        MicMuted = s.MicMuted || s.VoiceOff != VoiceOff.None; // the button turns it on either way
         applyingMute = false;
         MeetingName = s.MeetingName;
         if (s.AutoStartedBy is { } app && app != wasAutoStartedBy) AutoRecordingStarted?.Invoke(app, s.MeetingName);
@@ -631,7 +631,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         Warning = s.DiskWrite == DiskWrite.Retrying ? Tr.Get("warning.disk_retrying")
             : s.DiskWrite == DiskWrite.Lost ? Tr.Get(s.RecordingDirectory is null ? "warning.disk_lost_saved" : "warning.disk_lost")
             : s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemStalled ? Tr.Get("warning.system_stalled")
-            : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : null;
+            : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : VoiceOffText(s.VoiceOff);
         Error = s.LastError;
         MeetingEnd = s.MeetingEnd;
         UpdateMeetingEndText();
@@ -661,10 +661,17 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         await TrySaveSettingsAsync(settings);
     }
 
-    /// Nothing is heard from the microphone: it stopped, or was muted here.
+    static string? VoiceOffText(VoiceOff why) => why switch
+    {
+        VoiceOff.MutedInMeeting => Tr.Get("warning.voice_muted_in_meeting"),
+        VoiceOff.NoMeetingMicrophone => Tr.Get("warning.voice_no_meeting_mic"),
+        _ => null,
+    };
+
+    /// Nothing is heard from the microphone: it stopped, or was muted here or in the meeting.
     public bool MicAlert => IsRecording && (MicMuted || lastState?.MicStalled == true);
 
-    public string MicAlertText => Tr.Get(MicMuted ? "bar.mic.muted" : "warning.mic_stalled");
+    public string MicAlertText => VoiceOffText(lastState?.VoiceOff ?? VoiceOff.None) ?? Tr.Get(MicMuted ? "bar.mic.muted" : "warning.mic_stalled");
 
     /// Nothing has come from the system audio, or it stopped coming.
     public bool SystemAlert => IsRecording && (lastState?.SystemStalled == true || lastState?.SystemAudioSilent == true);

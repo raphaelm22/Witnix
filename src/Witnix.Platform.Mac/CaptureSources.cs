@@ -6,8 +6,8 @@ using Witnix.Audio;
 namespace Witnix.Platform.Mac;
 
 /// A microphone, through Core Audio. follow: see MacSource.
-public sealed class MicrophoneSource(string? deviceId, Func<string?, string?>? follow = null)
-    : MacSource(deviceId, follow ?? (deviceId is null ? _ => AppAudioDevices.Default(capture: true) : null))
+public sealed class MicrophoneSource(string? deviceId, Func<string?, string?>? follow = null, bool fallback = true)
+    : MacSource(deviceId, follow ?? (deviceId is null ? _ => AppAudioDevices.Default(capture: true) : null), fallback: fallback)
 {
     bool asked;
 
@@ -70,7 +70,7 @@ public sealed class ProcessLoopbackSource(IReadOnlyList<int> processIds, string 
 /// follow: asked every 2 s which device to capture now, given the current one; a different answer
 /// moves the capture to it. The stream's rate is the one of the first start (the resampler after
 /// it is set up for that): another device's is converted to it.
-public abstract unsafe class MacSource(string? deviceId, Func<string?, string?>? follow, bool followsDefault = true) : ICaptureSource
+public abstract unsafe class MacSource(string? deviceId, Func<string?, string?>? follow, bool followsDefault = true, bool fallback = true) : ICaptureSource
 {
     const long StallMs = 3000;
 
@@ -254,7 +254,7 @@ public abstract unsafe class MacSource(string? deviceId, Func<string?, string?>?
             var before = currentId;
             Close();
             lock (gate) gap = true;
-            foreach (var candidate in id is null ? [null] : new[] { id, null }) // unplugged: the default takes over
+            foreach (var candidate in id is null ? [null] : fallback ? new[] { id, null } : [id]) // unplugged: the default takes over
             {
                 try
                 {
