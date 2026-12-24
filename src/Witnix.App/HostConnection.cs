@@ -13,7 +13,7 @@ static class HostConnection
     public static Task<HostSession> ConnectAsync(CancellationToken ct = default) =>
         ConnectAsync(Ipc.HostPipeName(), Ipc.HostMutexName(), StartHost, ct);
 
-    public static async Task<HostSession> ConnectAsync(string pipeName, string mutexName, Action startHost, CancellationToken ct = default)
+    public static async Task<HostSession> ConnectAsync(string pipeName, string mutexName, Action startHost, CancellationToken ct = default, TimeSpan? helloLimit = null)
     {
         var stream = await Ipc.TryConnectToHostAsync(pipeName, mutexName, ct);
         if (stream is null)
@@ -26,7 +26,8 @@ static class HostConnection
         {
             var api = rpc.Attach<IHostApi>();
             rpc.StartListening();
-            await api.HelloAsync(Ipc.ContractVersion, ClientKind.App, ct);
+            // a Host that accepts and never answers would leave the app "reconnecting" for ever
+            await api.HelloAsync(Ipc.ContractVersion, ClientKind.App, ct).WaitAsync(helloLimit ?? TimeSpan.FromSeconds(30), ct);
             return new HostSession(api, rpc.Completion, rpc);
         }
         catch

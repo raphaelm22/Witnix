@@ -9,7 +9,7 @@ namespace Witnix.App.Tests;
 
 /// The Host drops: the app says so, clears what it showed as recording, reconnects a limited
 /// number of times and saves what was typed meanwhile. No Host process is started.
-public sealed class HostReconnectTests : IDisposable
+public sealed partial class HostReconnectTests : IDisposable
 {
     readonly string root = Directory.CreateTempSubdirectory("tt-drop-").FullName;
 
@@ -40,6 +40,7 @@ public sealed class HostReconnectTests : IDisposable
         public int Tries;
         public Exception? Fails;
         public TaskCompletionSource? Gate;
+        public Action<FakeHost>? OnConnect;
         public DateTime Now = new(2026, 12, 24, 10, 0, 0);
 
         public async Task<HostSession> Connect(CancellationToken ct)
@@ -48,6 +49,7 @@ public sealed class HostReconnectTests : IDisposable
             if (Gate is { } gate) await gate.Task;
             if (Fails is { } e) throw e;
             var next = (Host: new FakeHost(root), Drop: new TaskCompletionSource());
+            OnConnect?.Invoke(next.Host);
             Connected.Add(next);
             return new HostSession(next.Host, next.Drop.Task, new CancellationTokenSource());
         }

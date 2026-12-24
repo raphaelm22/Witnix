@@ -20,8 +20,11 @@ public sealed partial class MainWindow : Window
     // the playhead and the highlighted line follow the audio
     readonly DispatcherTimer playback = new() { Interval = TimeSpan.FromMilliseconds(100) };
     // the view models hold the link; the supervisor puts a connection behind it
-    readonly HostLink link = new();
-    HostSupervisor? supervisor;
+    internal readonly HostLink link = new();
+    internal HostSupervisor? supervisor;
+
+    /// How long quitting waits (tests take it over).
+    internal Func<TimeSpan, Task> QuitDelay { get; set; } = Task.Delay;
     PlayerAdapter? player;
     // made when connecting: Velopack needs the app's startup hook, which tests do not run
     Updates? updates;
@@ -426,6 +429,7 @@ public sealed partial class MainWindow : Window
         {
             supervisor = new HostSupervisor(link, HostConnection.ConnectAsync);
             await supervisor.StartAsync();
+            if (quitting || leaving) return; // quit while connecting: its Host was told to exit
             player = new PlayerAdapter();
             var vm = new MainViewModel(link, a => Dispatcher.UIThread.Post(a), player);
             DataContext = vm;
@@ -505,6 +509,7 @@ public sealed partial class MainWindow : Window
     }
 
     bool quitting;
+    bool leaving; // past every question, waiting for the Host to be let go
 
     /// Raised when recording starts or stops (the tray shows it).
     public event Action<bool>? RecordingChanged;
@@ -592,7 +597,7 @@ public sealed partial class MainWindow : Window
         if (Vm?.IsRecording == true)
         {
             e.Cancel = true;
-            _ = QuitAsync();
+            _ = QuitAsync(osShutdown: true);
             return;
         }
         quitting = true;
@@ -616,23 +621,40 @@ public sealed partial class MainWindow : Window
             Hide();
             return;
         }
-        _ = QuitAsync();
+        _ = QuitAsync(osShutdown: e.CloseReason == WindowCloseReason.OSShutdown);
     }
 
     /// Quitting stops the Host too (pending jobs stay queued on disk and resume next time). A
     /// recording in progress is stopped and saved first, after asking.
-    async Task QuitAsync(bool restart = false)
+    internal async Task QuitAsync(bool restart = false, bool osShutdown = false)
     {
+        // Windows is closing everything: no new Host from before the question on
+        if (osShutdown) _ = supervisor?.StopAsync();
         if (Vm?.IsRecording == true)
         {
             ShowFromTray();
             var confirm = new ConfirmWindow(Tr.Get("quit.title"), Tr.Get("quit.recording"), Tr.Get("quit.confirm"));
             CloseIfHostDrops(Vm, confirm);
-            var ok = await confirm.ShowDialog<bool>(this);
-            if (!ok) return;
+            if (!await confirm.ShowDialog<bool>(this))
+            {
+                supervisor?.Resume();
+                return;
+            }
         }
-        // no reconnection from here on; an attempt under way is waited for, so no Host is left
-        if (supervisor is not null) await Task.WhenAny(supervisor.StopAsync(), Task.Delay(TimeSpan.FromSeconds(5)));
+        // never in the way of a shutdown
+        else if (!osShutdown && !link.Connected && Vm?.HasUnsavedText == true)
+        {
+            ShowFromTray();
+            if (!await new ConfirmWindow(Tr.Get("quit.title"), Tr.Get("quit.unsaved"), Tr.Get("quit.anyway")).ShowDialog<bool>(this)) return;
+        }
+        leaving = true;
+        // no reconnection from here on. An attempt under way is waited for, as long as it can
+        // take (30 s for the pipe, 30 s for the Hello), so that no Host it started is left
+        if (supervisor?.StopAsync() is { IsCompleted: false } attempt)
+        {
+            if (!osShutdown) Hide();
+            await Task.WhenAny(attempt, QuitDelay(TimeSpan.FromSeconds(osShutdown ? 5 : 65)));
+        }
         try
         {
             await link.ShutdownAsync();

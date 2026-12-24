@@ -57,7 +57,11 @@ sealed class HostLink : IHostApi
         catch (Exception e) when (Dropped(e)) { throw new HostUnavailableException(e); }
     }
 
-    static bool Dropped(Exception e) => e is ConnectionLostException or ObjectDisposedException;
+    // an IOException here is the pipe breaking under a write: the Host's own come wrapped, as
+    // RemoteInvocationException
+    static bool Dropped(Exception e) => e is ConnectionLostException or ObjectDisposedException or IOException;
+
+    public bool Connected => current is not null;
 
     public Task<HostHello> HelloAsync(int contractVersion, ClientKind client = ClientKind.Tool, CancellationToken ct = default) =>
         Call(h => h.HelloAsync(contractVersion, client, ct));

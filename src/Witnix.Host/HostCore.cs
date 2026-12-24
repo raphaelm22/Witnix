@@ -1390,6 +1390,9 @@ sealed partial class HostCore
     /// The wait before the UI is started again (tests shorten it).
     internal TimeSpan RelaunchDelay { get; set; } = TimeSpan.FromSeconds(2);
 
+    internal Func<TimeSpan, Task> RelaunchWait { get; set; } = Task.Delay;
+    internal Task Relaunching { get; private set; } = Task.CompletedTask;
+
     public void UiConnected() => Interlocked.Increment(ref uiConnections);
 
     /// A UI that went away without saying goodbye crashed: it is started again (at most 3 times
@@ -1403,7 +1406,11 @@ sealed partial class HostCore
             if (uiRelaunches.Count >= 3) return;
             uiRelaunches.Enqueue(DateTime.UtcNow);
         }
-        _ = Task.Delay(RelaunchDelay).ContinueWith(_ => RelaunchUi?.Invoke(), TaskScheduler.Default);
+        Relaunching = RelaunchWait(RelaunchDelay).ContinueWith(_ =>
+        {
+            // the app may have reconnected by itself meanwhile
+            if (Volatile.Read(ref uiConnections) <= 0) RelaunchUi?.Invoke();
+        }, TaskScheduler.Default);
     }
 
     /// Recordings the Host was writing when it died: their provisional metadata has no end.

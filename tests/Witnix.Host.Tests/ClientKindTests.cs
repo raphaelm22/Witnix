@@ -83,6 +83,18 @@ public sealed class ClientKindTests : IDisposable
     }
 
     [Fact]
+    public async Task An_app_that_is_back_before_the_wait_ends_is_not_opened_again()
+    {
+        var wait = new TaskCompletionSource();
+        core.RelaunchWait = _ => wait.Task;
+        (await Connected(ClientKind.App)).Dispose();
+        await Connected(ClientKind.App);
+        wait.SetResult();
+        await core.Relaunching;
+        Assert.Equal(0, opened);
+    }
+
+    [Fact]
     public async Task A_client_that_leaves_before_its_hello_does_not_count()
     {
         await Connected(ClientKind.Tool);
