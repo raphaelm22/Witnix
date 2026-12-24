@@ -107,6 +107,22 @@ public sealed class RecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_lone_microphone_is_renamed_and_never_copied_then_deleted()
+    {
+        // a copy still in memory at a power cut, with the original already gone, loses the microphone
+        var rec = Open("recording_20261224_100000");
+        await Tone(rec.PathOf(RecordingCapture.Mic2RawFile), 0.3f);
+        using (var same = new FileStream(rec.PathOf(RecordingCapture.Mic2RawFile), FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+        {
+            RecordingCapture.FinishTracks(rec.Directory);
+            same.Seek(0, SeekOrigin.End);
+            same.Write([1, 2]); // goes where the file went
+        }
+
+        Assert.Equal(44 + 16000 * 2 + 2, new FileInfo(rec.PathOf(RecordingCapture.MicFile)).Length);
+    }
+
+    [Fact]
     public async Task Microphones_already_mixed_are_not_added_again()
     {
         var core = Core();

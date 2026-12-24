@@ -204,10 +204,15 @@ public sealed class RecordingCapture : IAsyncDisposable
         var mic = Path.Combine(directory, MicFile);
         var raw = new[] { Mic1RawFile, Mic2RawFile }.Select(f => Path.Combine(directory, f)).Where(IsTrack).ToList();
         // mic_audio.wav is put there whole: when it is there, the raw tracks are already in it
-        if (raw.Count > 0 && !IsTrack(mic)) WavMixer.Mix(raw, mic, WavMixer.Normalize.IfClipping);
+        if (raw.Count > 0 && !IsTrack(mic))
+        {
+            // a lone one only changes name: a copy could be lost to a power cut, its original already deleted
+            if (raw.Count == 1) File.Move(raw[0], mic, overwrite: true);
+            else WavMixer.Mix(raw, mic, WavMixer.Normalize.IfClipping);
+        }
         if (IsTrack(mic))
         {
-            foreach (var r in raw)
+            foreach (var r in raw.Where(File.Exists))
                 if (WavJoiner.Frames(r) <= WavJoiner.Frames(mic)) File.Delete(r);
             files["mic"] = mic;
         }
