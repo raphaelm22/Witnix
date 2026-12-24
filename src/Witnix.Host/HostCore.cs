@@ -631,10 +631,13 @@ sealed partial class HostCore
         Func<List<string>, Task<IReadOnlyList<float[]>>> embed, CancellationToken ct)
     {
         var best = new List<SearchHit>();
-        var readers = session is null ? Math.Clamp(Environment.ProcessorCount, 1, SearchReaders) : 1;
-        foreach (var batch in dirs.Chunk(readers))
+        for (var next = 0; next < dirs.Count;)
         {
             ct.ThrowIfCancellationRequested();
+            // asked each time: a recording may start in the middle of the search
+            var readers = session is null ? Math.Clamp(Environment.ProcessorCount, 1, SearchReaders) : 1;
+            var batch = dirs.Skip(next).Take(readers).ToArray();
+            next += batch.Length;
             var reading = batch.Select(dir => Task.Run(() => ReadForSearch(dir, modelId), ct)).ToArray();
             // taken in the order listed, which is the order that settles ties
             foreach (var read in await Task.WhenAll(reading))

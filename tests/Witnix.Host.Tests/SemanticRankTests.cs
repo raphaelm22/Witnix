@@ -1,3 +1,4 @@
+using Witnix.Contracts;
 using Witnix.Core.Recordings;
 using Witnix.Core.Search;
 using Witnix.Core.Settings;
@@ -100,6 +101,36 @@ public sealed class SemanticRankTests : IDisposable
         }, cancel.Token));
 
         Assert.InRange(calls, 1, 4); // no more than what was read ahead
+    }
+
+    [Fact]
+    public async Task A_recording_that_starts_during_a_search_gets_the_disk()
+    {
+        Assert.SkipWhen(Environment.ProcessorCount < 2, "one processor reads one at a time anyway");
+        var recordings = Enumerable.Range(0, 12).Select(r => Recording(r, [($"{r}", 0f)], cached: false)).ToList();
+        var core = Core();
+        core.SaveSettings(new AppSettings { Output = { Directory = Path.Combine(home, "recordings") } });
+        core.CaptureSources = () => (null, [new RecordingStateTests.FakeMic()]);
+        var embedded = new List<string>();
+
+        await core.RankAsync(recordings.Select(r => r.Directory).ToList(), "m", Query, async texts =>
+        {
+            if (embedded.Count == 0) await core.StartRecordingAsync(new StartRecording(null, null, null, CaptureSystem: false));
+            embedded.AddRange(texts);
+            // the next one changes now: read one at a time, the search sees it as it is after this
+            var next = embedded.Count;
+            if (next < recordings.Count)
+            {
+                var t = Transcript.Create("pt", 1);
+                t.Add(0, 1, "later " + next, "SPEAKER_00");
+                recordings[next].WriteTranscript(t);
+            }
+            return await Embed(texts);
+        }, TestContext.Current.CancellationToken);
+        await core.StopRecordingAsync();
+
+        // the first batch (4 at most) was read before the recording started
+        Assert.All(embedded.Skip(4), text => Assert.StartsWith("later", text));
     }
 
     [Fact]
