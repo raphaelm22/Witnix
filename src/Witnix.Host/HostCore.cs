@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Witnix.Audio;
 using Witnix.Contracts;
+using Witnix.Core.Ai;
 using Witnix.Core.IO;
 using Witnix.Core.Meetings;
 using Witnix.Core.Search;
@@ -19,6 +20,7 @@ sealed partial class HostCore
     readonly AppPresence app;
     readonly ModelsAndDiagnostics models;
     readonly RecordingRecovery recovery;
+    readonly MeetingPrompts prompts;
     readonly Lock gate = new();
     readonly SemaphoreSlim recordingGate = new(1, 1);
     RecordingSession? session;
@@ -70,6 +72,7 @@ sealed partial class HostCore
         VoiceProfiles = new VoiceProfileStore(paths.VoiceProfiles);
         models = new(secrets, () => Settings, () => Worker, p => ModelsProgress?.Invoke(this, p));
         recovery = new(exit, recordingGate, () => Settings, Enqueue, NotifyRecordingChanged);
+        prompts = new(paths, () => Settings, exit, Update, AddNotes);
         state = state with { QueuedJobs = Queue.Snapshot() };
     }
 
@@ -1200,10 +1203,19 @@ sealed partial class HostCore
 
     public CancellationToken Exiting => exit.Token;
 
+    internal Func<IReadOnlyList<string>> AiSearchDirectories { get => prompts.AiSearchDirectories; set => prompts.AiSearchDirectories = value; }
+    internal TimeSpan PromptTimeout { get => prompts.PromptTimeout; set => prompts.PromptTimeout = value; }
+    public IReadOnlyList<AiToolInfo> ListAiTools() => prompts.ListAiTools();
+    public void MeetingTranscribed(string dir) => prompts.MeetingTranscribed(dir);
+    public void RunPrompt(string dir, AiPrompt prompt) => prompts.RunPrompt(dir, prompt);
+    public void CancelPrompt(string dir) => prompts.CancelPrompt(dir);
+    public void DismissPromptAsk(string dir) => prompts.DismissPromptAsk(dir);
+    public Task PromptsDone() => prompts.PromptsDone();
+    internal static bool BringsNewText(RecordingFolder rec) => MeetingPrompts.BringsNewText(rec);
+
     internal Action<RecordingFolder>? Recovering { get => recovery.Recovering; set => recovery.Recovering = value; }
     public Task RecoverAsync() => recovery.RecoverAsync();
     internal static Task AfterRecoveryAsync(Task recovery, Func<Task> jobs) => RecordingRecovery.AfterRecoveryAsync(recovery, jobs);
-    internal void FinishFromDisk(RecordingFolder rec, RecordingMetadata meta) => recovery.FinishFromDisk(rec, meta);
 
     public Action? RelaunchUi { get => app.RelaunchUi; set => app.RelaunchUi = value; }
     internal TimeSpan RelaunchDelay { get => app.RelaunchDelay; set => app.RelaunchDelay = value; }
