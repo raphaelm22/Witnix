@@ -282,6 +282,33 @@ public sealed class MeetingMicrophoneTests : IDisposable
         await core.StopRecordingAsync();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Muted_expires_when_reading_the_button_or_the_devices_throws(bool devices)
+    {
+        var failing = false;
+        var read = core.ReadMuteButton;
+        core.ReadMuteButton = windows => failing && !devices && windows.Count > 0 ? throw new UnauthorizedAccessException() : read(windows);
+        core.AppMicrophones = _ => failing && devices ? throw new InvalidOperationException() : held;
+        held = ["usb"];
+        button = Muted;
+        await StartInCallAsync();
+        Run(4);
+        Assert.Equal(VoiceOff.MutedInMeeting, core.State.VoiceOff);
+
+        failing = true;
+        if (devices) button = null;
+        for (var i = 0; i < 44; i++)
+        {
+            try { Tick(); }
+            catch (InvalidOperationException) { } // the timer's guard logs it
+        }
+
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+        await core.StopRecordingAsync();
+    }
+
     [Fact]
     public async Task Muted_in_the_meeting_the_track_is_silent_and_the_voice_is_back_within_half_a_second()
     {

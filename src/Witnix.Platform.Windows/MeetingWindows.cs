@@ -163,9 +163,9 @@ public static partial class MeetingWindows
                 Marshal.ReleaseComObject(window);
             }
         }
-        catch (COMException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
-            return null; // the window closed meanwhile
+            return null; // the window closed meanwhile; .NET gives some HRESULTs other types than COMException
         }
     }
 
@@ -180,7 +180,7 @@ public static partial class MeetingWindows
             return new MuteButton(button.GetCurrentPropertyValue(NamePropertyId) as string, toggle,
                 button.GetCurrentPropertyValue(ItemStatusPropertyId) as string, button.GetCurrentPropertyValue(HelpTextPropertyId) as string);
         }
-        catch (COMException)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
             return null; // the element is gone
         }

@@ -74,8 +74,14 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
     public void Tick()
     {
         var now = parts.UtcNow();
-        if (parts.Source is { } source) LookAfterDevice(source, now);
-        ReadMute(now);
+        try
+        {
+            if (parts.Source is { } source) LookAfterDevice(source, now);
+        }
+        finally
+        {
+            ReadMute(now);
+        }
     }
 
     void LookAfterDevice(SwitchedSource source, DateTime now)
@@ -102,7 +108,16 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
         }
         try
         {
-            var button = parts.ReadMuteButton(callWindows);
+            MuteButton? button = null;
+            try
+            {
+                button = parts.ReadMuteButton(callWindows);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // unknown, which lets the last answer expire
+                HostLog.Write($"reading the mute button failed: {e.GetType().Name}: {e.Message}");
+            }
             if (button is not null && button != logged)
             {
                 logged = button;
