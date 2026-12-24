@@ -180,6 +180,57 @@ public class HostResilienceTests : IDisposable
         Assert.Equal([dir, "other"], queue.Snapshot());
     }
 
+    static TimeSpan Time(Action action)
+    {
+        var sw = Stopwatch.StartNew();
+        action();
+        return sw.Elapsed;
+    }
+
+    static readonly TimeSpan AtOnce = TimeSpan.FromMilliseconds(500);
+
+    [Fact]
+    public void A_held_jobs_file_keeps_no_caller_waiting()
+    {
+        var path = Path.Combine(home, "jobs.json");
+        File.WriteAllText(path, "[\"a\"]");
+        using var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var queue = new JobQueue(path);
+
+        // long enough to meet a retry in the middle of its second of waiting
+        var sw = Stopwatch.StartNew();
+        var worst = TimeSpan.Zero;
+        for (var i = 0; sw.Elapsed < TimeSpan.FromSeconds(2.5); i++)
+        {
+            var took = Time(() => { queue.Enqueue("b" + i % 3); queue.Snapshot(); queue.Complete("b" + i % 3); });
+            if (took > worst) worst = took;
+            Thread.Sleep(20);
+        }
+
+        Assert.True(worst < AtOnce, $"a caller waited {worst.TotalMilliseconds:0} ms");
+    }
+
+    [Fact]
+    public async Task The_jobs_are_read_while_another_change_is_written()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "only Windows refuses to replace an open file");
+        var path = Path.Combine(home, "jobs.json");
+        var queue = new JobQueue(path);
+        queue.Enqueue("a");
+        var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var writing = Later.Run(0, () => queue.Enqueue("b"));
+        Thread.Sleep(200); // inside its second of waiting for the file
+
+        var took = Time(() => queue.Snapshot());
+        var enqueued = Time(() => queue.Enqueue("c"));
+        await writing;
+        held.Dispose();
+
+        Assert.True(took < AtOnce && enqueued < AtOnce, $"waited {took.TotalMilliseconds:0} and {enqueued.TotalMilliseconds:0} ms");
+        // and the last write is the newest
+        await Until(() => new JobQueue(path).Snapshot() is ["a", "b", "c"], "jobs.json was not rewritten");
+    }
+
     [Fact]
     public void A_timer_callback_that_throws_is_logged_and_runs_again()
     {
