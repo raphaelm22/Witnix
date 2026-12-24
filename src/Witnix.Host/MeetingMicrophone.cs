@@ -56,9 +56,8 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
         {
             try
             {
-                var held = parts.Held!();
-                rule.Update(held, parts.UtcNow());
-                pending = held is { Count: > 0 };
+                rule.Update(parts.Held!(), parts.UtcNow());
+                pending = rule.Waiting;
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
@@ -185,8 +184,7 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
         // asking who holds the microphone walks every process and session: every other tick
         if (ticks++ % 2 == 0)
         {
-            var held = parts.Held!();
-            var kept = rule.Update(held, now);
+            var kept = rule.Update(parts.Held!(), now);
             bool on;
             lock (state) on = overridden;
             // an opened one that stopped delivering (unplugged) is asked about again
@@ -194,7 +192,7 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
             lock (state)
             {
                 wanted = want;
-                if (held is not null) pending = want is null && held.Count > 0;
+                pending = want is null && rule.Waiting;
             }
         }
         if (wanted is null)

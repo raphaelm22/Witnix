@@ -30,16 +30,25 @@ public sealed class MeetingMicRule(TimeSpan hold, TimeSpan again)
 {
     public static readonly TimeSpan DefaultHold = TimeSpan.FromSeconds(3);
     public static readonly TimeSpan DefaultAgain = TimeSpan.FromSeconds(1);
-    readonly HashSet<string> given = new(StringComparer.Ordinal);
+    /// How long a reading that fails leaves all as it was. After that the app holds nothing: on a
+    /// computer with a device that always fails, it would never be seen to let go.
+    public static readonly TimeSpan UnreadLimit = TimeSpan.FromSeconds(2);
 
+    readonly HashSet<string> given = new(StringComparer.Ordinal);
     readonly Dictionary<string, DateTime> since = new(StringComparer.Ordinal);
     string? current;
+    DateTime? unread;
 
-    /// held: the devices the app is capturing from now; null when that could not be read, and
-    /// all stays as it was. Returns the one to capture, or null.
+    /// The app holds a device, not yet for long enough.
+    public bool Waiting => current is null && since.Count > 0;
+
+    /// held: the devices the app is capturing from now; null when that could not be read.
+    /// Returns the one to capture, or null.
     public string? Update(IReadOnlyList<string>? held, DateTime now)
     {
-        if (held is null) return current;
+        if (held is not null) unread = null;
+        else if (now - (unread ??= now) < UnreadLimit) return current;
+        else held = [];
         foreach (var gone in since.Keys.Where(d => !held.Contains(d)).ToList()) since.Remove(gone);
         foreach (var device in held) since.TryAdd(device, now);
         if (current is not null && since.ContainsKey(current)) return current;

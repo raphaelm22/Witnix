@@ -106,6 +106,20 @@ public sealed class MeetingMicRuleTests
     }
 
     [Fact]
+    public void Readings_that_go_on_failing_do_not_keep_the_microphone()
+    {
+        At(0, "usb");
+        Assert.Equal("usb", At(3, "usb"));
+        Assert.Equal("usb", rule.Update(null, T0.AddSeconds(4)));
+        Assert.Equal("usb", rule.Update(null, T0.AddSeconds(5.5)));
+        Assert.Null(rule.Update(null, T0.AddSeconds(6)));
+        Assert.False(rule.Waiting);
+        Assert.Null(At(7, "usb"));
+        Assert.True(rule.Waiting);
+        Assert.Equal("usb", At(8, "usb"));
+    }
+
+    [Fact]
     public void Another_device_is_followed_after_the_app_has_held_it()
     {
         At(0, "usb");

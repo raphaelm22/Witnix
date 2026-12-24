@@ -237,6 +237,32 @@ public sealed class MeetingMicrophoneTests : IDisposable
     }
 
     [Fact]
+    public async Task A_late_stop_of_a_paused_recording_cuts_nothing()
+    {
+        var hang = new Hang();
+        await StartInCallAsync();
+        var dir = core.State.RecordingDirectory!;
+        Run(10);
+        await core.SetPausedAsync(true);
+        var duration = passed;
+        core.AppMicrophones = _ =>
+        {
+            hang.Wait();
+            return [];
+        };
+        var late = TickAside();
+        Assert.True(hang.Entered.Wait(TimeSpan.FromSeconds(10), Ct));
+
+        var stop = core.StopRecordingAsync();
+        passed += TimeSpan.FromSeconds(5); // while it waits
+        await stop.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.Equal(duration.TotalSeconds, WavJoiner.Frames(Path.Combine(dir, RecordingCapture.MicFile)) / (double)AudioFile.SpeechRate, 1);
+        hang.LetGo.Set();
+        await late;
+    }
+
+    [Fact]
     public async Task A_hung_read_of_the_mute_button_keeps_neither_the_microphone_nor_the_stop()
     {
         var hang = new Hang();

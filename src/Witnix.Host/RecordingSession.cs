@@ -306,7 +306,8 @@ sealed class RecordingSession : IAsyncDisposable
         var utc = stopAsked!.Value;
         overrun ??= utcNow() - utc;
         var cut = keepSeconds is { } keep ? Math.Max(0, Recorded(utc) - keep) : 0;
-        var late = overrun > TimeSpan.FromSeconds(0.25) ? overrun.Value : TimeSpan.Zero;
+        // paused, the tracks did not go on
+        var late = overrun > TimeSpan.FromSeconds(0.25) && pausedAtUtc is null ? overrun.Value : TimeSpan.Zero;
         var files = await capture.StopAsync(TimeSpan.FromSeconds(cut) + late);
         var duration = cut > 0 ? keepSeconds!.Value : Recorded(utc);
         var stoppedAt = utc.ToLocalTime() - TimeSpan.FromSeconds(cut);
