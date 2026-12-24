@@ -10,6 +10,9 @@ public static class WavMixer
 {
     public enum Normalize { Always, IfClipping }
 
+    /// Set by tests, to fail a mix with its file half written (given the file's path).
+    internal static Action<string>? Writing { get; set; }
+
     const int BlockFrames = 1 << 16;
 
     /// Mixes 16-bit mono WAVs of the same rate into dest. Returns false when no input exists.
@@ -57,6 +60,7 @@ public static class WavMixer
 
             using var output = new FileStream(tmp, FileMode.Create, FileAccess.Write);
             output.Write(WavJoiner.Header(length, rate));
+            Writing?.Invoke(tmp);
             var bytes = new byte[BlockFrames * 2];
             for (long at = 0; at < length; at += BlockFrames)
             {

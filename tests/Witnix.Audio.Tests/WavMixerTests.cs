@@ -113,6 +113,33 @@ public sealed class WavMixerTests : IDisposable
     }
 
     [Fact]
+    public void A_second_pass_that_fails_removes_its_file_and_keeps_the_destination()
+    {
+        var dest = Path.Combine(dir, "out.wav");
+        File.WriteAllText(dest, "before");
+        var inputs = new[] { Track("a.wav", 10, 0.5), Track("b.wav", 10, 0.5) };
+        var begun = false;
+        WavMixer.Writing = tmp =>
+        {
+            if (tmp != dest + ".tmp") return; // another test's mix
+            begun = File.Exists(tmp);
+            throw new IOException("disk full");
+        };
+        try
+        {
+            Assert.Throws<IOException>(() => WavMixer.Mix(inputs, dest, WavMixer.Normalize.Always));
+        }
+        finally
+        {
+            WavMixer.Writing = null;
+        }
+
+        Assert.True(begun);
+        Assert.False(File.Exists(dest + ".tmp"));
+        Assert.Equal("before", File.ReadAllText(dest));
+    }
+
+    [Fact]
     public void An_hour_is_mixed_without_holding_it()
     {
         var inputs = new[] { Track("a.wav", 16000 * 3600, 0.3), Track("b.wav", 16000 * 3600, 0.3, 2) };
