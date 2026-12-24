@@ -68,11 +68,24 @@ baseline: 6693bfd
   ligar com o Teams ao vivo (ex.: `MicMuteOnStart`) deixa o mudo do Teams valendo.
 - Ligado numa reunião sem microfone, abre o do Teams se houver, senão o padrão para chamadas.
 - O microfone aberto pela regra não cai no padrão quando o dispositivo some (`fallback: false`).
-- Toda gravação automática do Teams mostra "Teams sem microfone" nos primeiros 3 s.
+- Nos primeiros 3 s, com o Teams já no microfone, nada é dado como retido (`VoiceOff.None`, clique é mudo comum); "Teams sem
+  microfone" só aparece quando ele não o tem.
 - Na tela, além do botão e do alerta da barra flutuante, o motivo aparece na faixa de aviso da janela (menor prioridade). O botão da
   janela aparece desligado quando o Teams retém a voz; nenhum dos quatro arquivos reservados foi tocado.
 - O `metadata.json` de uma gravação assim tem `mic_device` = "meeting microphone".
 - macOS: a regra do microfone vale (o Core Audio diz quem o usa); o mudo não é lido (`ReadMuteButton` devolve null).
+
+Correções da validação independente:
+- Pausa: `ICaptureSource.CatchUp` entrega o silêncio devido antes de `TrackRecorder.Paused` mudar.
+- Parar: a hora da parada vale desde o pedido (`RecordingSession.AskStop`), e o excesso das faixas é cortado; espera-se o tick do
+  dispositivo por no máximo 1 s (`MeetingMicrophone.LeaveLimit`). `SwitchedSource.Open` não segura trava enquanto o dispositivo
+  abre. O botão de mudo é lido à parte: leitura presa não impede soltar o microfone, e "mudo" expira em 10 s.
+- Leitura dos microfones que falhou é `null` e mantém o estado; dispositivo já usado na gravação volta em 1 s. No macOS, lista de
+  processos vazia conta como falha (o código nativo não informa o erro).
+- Várias chamadas: lê o botão de todas; mudo só quando todas as lidas dizem mudo (`MeetingMute.Overall`).
+- Teams esperando a chamada não segura a reunião de outro app. Áudio do Teams ilegível conta como aberto, salvo se a última leitura
+  disse que não havia.
+- App: sair pela mão salva antes o que falta e pergunta se sobrar; cada salvamento é tentado, mesmo que outro falhe.
 
 Não verificado (precisa de reunião real):
 - Que o botão é `microphone-button` e o texto exato dele. Decidem os nomes que dizem uma ação, em inglês e em português
