@@ -52,17 +52,14 @@ public sealed class MeetingMute(TimeSpan hold)
     bool? last;
     DateTime at;
 
-    /// Which property tells, in every language of Teams, is not verified in a real meeting yet:
-    /// this is the only place that guesses it. The toggle is taken as the microphone itself
-    /// (on: live), else the English names; null is unknown.
-    public static bool? Muted(MuteButton button) => button.ToggleState switch
-    {
-        0 => true,
-        1 => false,
-        _ when button.Name?.StartsWith("Unmute", StringComparison.OrdinalIgnoreCase) == true => true,
-        _ when button.Name?.StartsWith("Mute", StringComparison.OrdinalIgnoreCase) == true => false,
-        _ => null,
-    };
+    /// Only the English names are sure: they say what the button would do. Which property tells
+    /// in the other languages, and whether the toggle's "on" is live or muted, was not verified
+    /// in a real meeting yet: taken the wrong way it would silence the user while they speak, so
+    /// it is unknown (null), and logged by who reads the button.
+    public static bool? Muted(MuteButton button) =>
+        button.Name?.StartsWith("Unmute", StringComparison.OrdinalIgnoreCase) == true ? true
+        : button.Name?.StartsWith("Mute", StringComparison.OrdinalIgnoreCase) == true ? false
+        : null;
 
     public bool? Update(bool? reading, DateTime now)
     {

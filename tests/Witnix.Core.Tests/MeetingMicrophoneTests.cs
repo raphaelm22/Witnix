@@ -112,9 +112,10 @@ public sealed class MeetingMuteTests
     [InlineData("unmute", null, true)]
     [InlineData("Ativar microfone", null, null)]
     [InlineData(null, null, null)]
-    [InlineData("Unmute mic", 1, false)] // the toggle state comes first
-    [InlineData("Mute mic", 0, true)]
-    [InlineData("Unmute mic", 2, true)] // indeterminate says nothing
+    [InlineData("Ativar microfone", 0, null)] // what the toggle means is not known
+    [InlineData("Ativar microfone", 1, null)]
+    [InlineData("Unmute mic", 1, true)]
+    [InlineData("Mute mic", 0, false)]
     public void The_button_says_whether_the_call_is_muted(string? name, int? toggle, bool? muted) =>
         Assert.Equal(muted, MeetingMute.Muted(Button(name, toggle)));
 

@@ -74,8 +74,8 @@ sealed class RecordingSession : IAsyncDisposable
         // the meters get at most 20 updates a second, whatever the device packet rate
         levelTimer = new Timer(HostLog.Guarded("levels", () =>
         {
-            levels(new LevelUpdate(micPeak, systemPeak));
-            micPeak = systemPeak = 0;
+            // taken and cleared at once: a peak that comes in between is for the next update
+            levels(new LevelUpdate(Interlocked.Exchange(ref micPeak, 0), Interlocked.Exchange(ref systemPeak, 0)));
         }), null, 50, 50);
     }
 

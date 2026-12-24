@@ -95,10 +95,18 @@ public sealed class MeetingMicrophoneTests : IDisposable
     float Said()
     {
         var peak = 0f;
-        void Hear(object? _, LevelUpdate l) => peak = Math.Max(peak, l.Mic);
+        var spoken = false;
+        using var updates = new SemaphoreSlim(0);
+        void Hear(object? _, LevelUpdate l)
+        {
+            peak = Math.Max(peak, l.Mic);
+            if (Volatile.Read(ref spoken)) updates.Release();
+        }
         core.Levels += Hear;
         device!.Speak();
-        Thread.Sleep(150); // the meters' own timer
+        Volatile.Write(ref spoken, true);
+        // the meters' own timer: the first update may have been under way already
+        for (var i = 0; i < 2; i++) Assert.True(updates.Wait(TimeSpan.FromSeconds(20)));
         core.Levels -= Hear;
         return peak;
     }
