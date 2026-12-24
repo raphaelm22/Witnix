@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -880,13 +881,22 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// The same, counting what was typed in a box not left yet.
     internal bool HasUnsavedText => HasUnsaved || Name != savedName || Segments.Any(s => s.Typed);
 
-    /// Sends again what did not reach the Host.
-    internal async Task SaveUnsavedAsync()
+    /// Sends again what did not reach the Host; typed: also what is in a box not left yet. Each
+    /// is tried, whatever happens to the others, and the first failure is thrown at the end.
+    internal async Task SaveUnsavedAsync(bool typed = false)
     {
-        if (!NotesSaved) await SaveNotesCommand.ExecuteAsync(null);
-        foreach (var s in Segments.Where(s => s.SaveFailed).ToList()) await s.CommitCommand.ExecuteAsync(null);
-        if (Speakers.Any(s => s.Unsaved)) await SaveSpeakerNamesAsync();
-        if (renameFailed) await RenameAsync();
+        ExceptionDispatchInfo? failed = null;
+        async Task Try(Func<Task> save)
+        {
+            try { await save(); }
+            catch (Exception e) { failed ??= ExceptionDispatchInfo.Capture(e); }
+        }
+
+        if (!NotesSaved) await Try(() => SaveNotesCommand.ExecuteAsync(null));
+        foreach (var s in Segments.Where(s => s.SaveFailed || typed && s.Typed).ToList()) await Try(() => s.CommitCommand.ExecuteAsync(null));
+        if (Speakers.Any(s => s.Unsaved)) await Try(SaveSpeakerNamesAsync);
+        if (renameFailed || typed) await Try(RenameAsync); // nothing is sent when the name is as saved
+        failed?.Throw();
     }
 
     [RelayCommand]

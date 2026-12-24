@@ -139,15 +139,27 @@ public sealed partial class MainViewModel
     /// Whether something typed here would be lost by quitting.
     internal bool HasUnsavedText => kept.Values.Append(Selected).OfType<RecordingViewModel>().Any(v => v.HasUnsavedText);
 
+    /// Before quitting: everything typed is sent. What could not be is left for the question.
+    internal async Task SaveBeforeQuitAsync()
+    {
+        try
+        {
+            if (await SaveKeptAsync(typed: true) is { } failed) Error = failed;
+        }
+        catch (Exception e) when (e is HostUnavailableException or OperationCanceledException)
+        {
+        }
+    }
+
     /// The last error, if a save failed. A view is kept until nothing of it is left to save.
-    async Task<string?> SaveKeptAsync()
+    async Task<string?> SaveKeptAsync(bool typed = false)
     {
         string? failed = null;
         foreach (var view in kept.Values.Append(Selected).OfType<RecordingViewModel>().Distinct().ToList())
         {
             try
             {
-                if (Directory.Exists(view.Folder.Directory)) await view.SaveUnsavedAsync();
+                if (Directory.Exists(view.Folder.Directory)) await view.SaveUnsavedAsync(typed);
             }
             catch (Exception e) when (e is not (HostUnavailableException or OperationCanceledException))
             {

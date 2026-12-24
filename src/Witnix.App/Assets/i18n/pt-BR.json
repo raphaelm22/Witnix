@@ -162,6 +162,7 @@
   "quit.title": "Sair",
   "quit.recording": "Há uma gravação em andamento. Parar, salvar e sair?",
   "quit.unsaved": "Parte do que você digitou ainda não foi salva, e o Witnix não está conseguindo falar com o serviço. Sair e perder esse texto?",
+  "quit.unsaved_failed": "Parte do que você digitou não pôde ser salva. Sair e perder esse texto?",
   "quit.anyway": "Sair mesmo assim",
   "quit.confirm": "Parar e sair",
   "delete.title": "Excluir",

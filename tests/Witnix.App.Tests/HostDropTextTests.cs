@@ -321,6 +321,60 @@ public sealed partial class HostReconnectTests
     });
 
     [Fact]
+    public Task Notes_that_fail_do_not_keep_the_rest_from_being_saved() => Ui(async () =>
+    {
+        var (_, host, view) = OpenView();
+        host.NotesSave = _ => Task.FromException(new InvalidOperationException("disk full"));
+        host.SegmentSave = _ => Down();
+        view.Segments[0].Text = "boa tarde";
+        await Assert.ThrowsAsync<HostUnavailableException>(() => view.Segments[0].CommitCommand.ExecuteAsync(null));
+        host.SegmentSave = null;
+        view.Speakers[0].Name = "Ana";
+        view.Name = "Reunião";
+        view.Notes = "nota";
+
+        var failed = await Assert.ThrowsAsync<InvalidOperationException>(() => view.SaveUnsavedAsync(typed: true));
+
+        Assert.Equal("disk full", failed.Message);
+        Assert.Contains("edit 0 boa tarde", host.Calls[2..]);
+        Assert.Contains("rename Reunião", host.Calls);
+        Assert.False(view.Speakers[0].Unsaved);
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Quitting_by_hand_saves_what_is_unsaved_and_asks_only_about_what_is_left(bool fails) => Ui(async () =>
+    {
+        MakeRecording("recording_20261212_100000");
+        var (vm, hosts, supervisor) = await OpenAsync();
+        vm.SelectedItem = vm.Recordings.Single();
+        var window = new MainWindow { DataContext = vm, supervisor = supervisor };
+        window.link.Attach(hosts.Current); // the window's own link: the Host is there
+        window.Show();
+        if (fails) hosts.Current.NotesSave = _ => Task.FromException(new InvalidOperationException("disk full"));
+        vm.Selected!.Notes = "não salvo";
+        vm.Selected.Segments[0].Text = "digitado sem sair da caixa";
+
+        var quitting = window.QuitAsync();
+        Pump();
+
+        Assert.Contains("notes não salvo", hosts.Current.Calls);
+        Assert.Contains("edit 0 digitado sem sair da caixa", hosts.Current.Calls);
+        if (fails)
+        {
+            Press(Assert.Single(window.OwnedWindows), Tr.Get("common.cancel"));
+            await quitting;
+            Assert.Equal(0, hosts.Current.Shutdowns);
+        }
+        else
+        {
+            await quitting;
+            Assert.Equal(1, hosts.Current.Shutdowns);
+        }
+    });
+
+    [Fact]
     public Task Quitting_with_text_the_host_never_took_asks_first() => Ui(async () =>
     {
         MakeRecording("recording_20261212_100000");

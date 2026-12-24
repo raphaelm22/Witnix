@@ -162,6 +162,7 @@
   "quit.title": "Quit",
   "quit.recording": "A recording is in progress. Stop, save and quit?",
   "quit.unsaved": "Some of what you typed is not saved yet, and Witnix cannot reach its background service. Quit and lose it?",
+  "quit.unsaved_failed": "Some of what you typed could not be saved. Quit and lose it?",
   "quit.anyway": "Quit anyway",
   "quit.confirm": "Stop and quit",
   "delete.title": "Delete",

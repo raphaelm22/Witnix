@@ -642,10 +642,16 @@ public sealed partial class MainWindow : Window
             }
         }
         // never in the way of a shutdown
-        else if (!osShutdown && !link.Connected && Vm?.HasUnsavedText == true)
+        else if (!osShutdown && Vm is { HasUnsavedText: true } unsaved)
         {
-            ShowFromTray();
-            if (!await new ConfirmWindow(Tr.Get("quit.title"), Tr.Get("quit.unsaved"), Tr.Get("quit.anyway")).ShowDialog<bool>(this)) return;
+            // a Host that does not answer is not waited for long
+            if (link.Connected) await Task.WhenAny(unsaved.SaveBeforeQuitAsync(), QuitDelay(TimeSpan.FromSeconds(10)));
+            if (unsaved.HasUnsavedText)
+            {
+                ShowFromTray();
+                var why = Tr.Get(link.Connected ? "quit.unsaved_failed" : "quit.unsaved");
+                if (!await new ConfirmWindow(Tr.Get("quit.title"), why, Tr.Get("quit.anyway")).ShowDialog<bool>(this)) return;
+            }
         }
         leaving = true;
         // no reconnection from here on. An attempt under way is waited for, as long as it can
