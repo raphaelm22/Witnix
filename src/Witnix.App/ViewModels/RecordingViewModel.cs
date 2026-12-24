@@ -802,7 +802,6 @@ public sealed partial class RecordingViewModel : ObservableObject
         foreach (var (speaker, name) in sent) speaker.Saved(name);
     }
 
-    /// A typed edit: saved, and undoable.
     // corrections reach the Host one at a time, in the order they were made
     readonly SemaphoreSlim savingSegments = new(1, 1);
 
@@ -813,6 +812,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         finally { savingSegments.Release(); }
     }
 
+    /// A typed edit: saved, and undoable.
     internal Task SaveSegmentAsync(int index, Func<string> before, string text) => InTurn(async () =>
     {
         var had = before(); // what the sends ahead of this one left
