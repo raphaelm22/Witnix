@@ -1,6 +1,6 @@
 ---
 title: A busca por significado não carrega a biblioteca inteira na memória
-status: ready
+status: review
 plan: docs/specs/plan.md#38
 baseline: 0d96ceb
 ---
@@ -44,3 +44,8 @@ A cada busca por significado, o Host junta os vetores e os textos de todas as gr
 
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
+
+## Implementation notes
+- `HostCore.RankAsync` pontua por gravação e guarda só os 20 melhores (`TranscriptSearch.Best`).
+- Leitura de 4 em 4 (1 durante uma gravação). Medido com 200 x 600 trechos, só a leitura: 1,8 s em série, 0,47 s com 4.
+- O teste de memória usa 30 x 500 trechos (limite de 10 MB); o conjunto inteiro da evidência não foi remedido.

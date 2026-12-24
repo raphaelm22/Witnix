@@ -1,6 +1,6 @@
 ---
 title: Terminar uma gravação longa sem ocupar gigabytes de memória
-status: ready
+status: review
 plan: docs/specs/plan.md#36
 baseline: 0d96ceb
 ---
@@ -48,3 +48,9 @@ arquivo completo ele substitui o destino, como hoje.
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Medir a memória com `GC.GetTotalAllocatedBytes` num teste de 1 h sintética.
+
+## Implementation notes
+- A saída segue a leitura de antes (`ReadWav`): o tamanho do cabeçalho, quando há um, vale.
+- Como isso perderia os últimos segundos depois de uma queda, `FinishTracks` completa o cabeçalho das faixas antes de mixar.
+- Todas as faixas vazias agora geram um WAV só com cabeçalho (antes: `FileNotFoundException`).
+- Medido em 1 h, 2 faixas: menos de 5 MB alocados; 1,2 a 1,4 s contra 0,9 a 1,1 s da versão em memória.

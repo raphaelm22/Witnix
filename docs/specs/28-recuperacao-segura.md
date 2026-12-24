@@ -1,6 +1,6 @@
 ---
 title: Uma gravação interrompida nunca impede o Witnix de abrir, nem perde os microfones
-status: ready
+status: review
 plan: docs/specs/plan.md#28
 baseline: 0d96ceb
 ---
@@ -62,3 +62,13 @@ Ao abrir, o Host recupera as gravações que uma queda deixou sem fim. Hoje isso
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Cobertura das linhas alteradas em Core/Host ≥80%.
 - À mão: gravar com dois microfones, encerrar o `Witnix.Host` pelo Gerenciador de Tarefas, abrir de novo e ouvir o resultado.
+
+## Implementation notes
+- `RecordingCapture.FinishTracks(dir)` (Audio) é a rotina única "faixas em disco -> arquivos", usada no Stop e na recuperação.
+- Para o item 35: `HostCore.FinishFromDisk(rec, meta)` fecha uma gravação aberta (nova ou parte continuada). Quem chama segura o
+  `recordingGate`. Marca `recovered` e usa a data da pasta como fim; se o Stop com falha precisar de outro fim, passar por parâmetro.
+- A fila de jobs só começa depois da recuperação (como antes); o pipe não espera.
+- `WavMixer` passou a copiar a faixa única por `.tmp`, para `mic_audio.wav` só existir completo.
+- Faixa ilegível de parte continuada é movida para a pasta da gravação (`part_N_<arquivo>`) antes de a pasta da parte sair.
+- Fora: gravações já recuperadas sem os microfones; `stopped_at` da recuperação continua como antes (data da pasta, depois da mixagem).
+- Não verificado: a ordem em `Program.cs` não tem teste (só `RecoverAsync`), teste à mão com o Gerenciador de Tarefas e cobertura.

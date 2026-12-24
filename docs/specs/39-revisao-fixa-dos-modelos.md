@@ -1,6 +1,6 @@
 ---
 title: Todo modelo baixado tem revisão e hash fixados no código
-status: ready
+status: review
 plan: docs/specs/plan.md#39
 baseline: 0d96ceb
 ---
@@ -47,3 +47,10 @@ comentário dá e o código não cumpre.
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Um download real do PLDA num perfil vazio, por quem tem o token.
+
+## Implementation notes
+- Revisão `3533c8cf8e369892e6b79ff1bf80f7b0286a54ee`; hashes conferidos entre os metadados públicos do Hugging Face e a cópia já
+  baixada nesta máquina.
+- Qualquer snapshot do cache do Hugging Face serve, desde que o hash confira; cópia diferente é ignorada e baixada de novo (pede token).
+- Corrigido junto: com hash errado, o `.part` era apagado ainda aberto e, no Windows, sobrava com erro de "arquivo em uso".
+- Não verificado: download real do PLDA com token num perfil vazio.
