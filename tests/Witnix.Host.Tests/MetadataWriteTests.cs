@@ -162,7 +162,7 @@ public sealed class MetadataWriteTests : IDisposable
         var rec = await CrashedAsync(continued: true);
         var core = Core();
 
-        var joining = core.TryJoinPendingPartAsync(rec.Directory);
+        var joining = core.TryFinishPendingAsync(rec.Directory);
         Organize(core, rec.Directory);
 
         Assert.True(await joining);
@@ -201,7 +201,7 @@ public sealed class MetadataWriteTests : IDisposable
         // saves: the delete lands between its read of the metadata and its write
         RecordingStore.Update(Stopped(), _ =>
         {
-            joining = core.TryJoinPendingPartAsync(rec.Directory);
+            joining = core.TryFinishPendingAsync(rec.Directory);
             Assert.True(SpinWait.SpinUntil(() => Joined(combined), TimeSpan.FromSeconds(30)));
             if (wholeFolder) core.DeletePermanently([rec.Directory]);
             else RecordingStore.Delete(rec.Directory);
@@ -265,7 +265,7 @@ public sealed class MetadataWriteTests : IDisposable
         var core = Core();
         Organize(core, rec.Directory);
 
-        Assert.True(await core.TryJoinPendingPartAsync(rec.Directory));
+        Assert.True(await core.TryFinishPendingAsync(rec.Directory));
 
         AssertOrganized(rec.Directory);
         var meta = rec.ReadMetadata()!;
@@ -353,7 +353,7 @@ public sealed class MetadataWriteTests : IDisposable
         var core = Core();
         using (new FileStream(rec.PathOf(RecordingFolder.MetadataFile), FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.False(await core.TryJoinPendingPartAsync(rec.Directory));
+            Assert.False(await core.TryFinishPendingAsync(rec.Directory));
             await core.RecoverAsync(); // skipped, not a crash
         }
         Assert.True(rec.ReadMetadata()!.IsContinuing);

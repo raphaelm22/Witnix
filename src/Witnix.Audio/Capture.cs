@@ -257,7 +257,8 @@ public sealed class RecordingCapture : IAsyncDisposable
     {
         var tracks = Tracks.Where(t => File.Exists(t.Writer.Path)).ToList();
         if (tracks.Count == 0) return;
-        var keep = tracks.Max(t => t.Writer.FramesWritten) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
+        // of all of them, so that a cut run again, a track already mixed away, cuts no further
+        var keep = Tracks.Max(t => t.Writer.FramesWritten) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
         foreach (var t in tracks) ChunkWriter.Truncate(t.Writer.Path, keep);
     }
 
