@@ -21,6 +21,7 @@ public sealed class DiskFailureTests : IDisposable
             CaptureSources = () => (null, [mic]),
             Clocks = new Clocks(() => DateTime.UtcNow + passed, () => passed),
         };
+        core.CloseLimit = TimeSpan.FromMilliseconds(200);
         core.SaveSettings(new AppSettings { Output = { Directory = Path.Combine(home, "recordings") }, General = { MinRecordingLength = 0, AutoTranscribe = false } });
     }
 
@@ -68,6 +69,55 @@ public sealed class DiskFailureTests : IDisposable
         await core.StartRecordingAsync(new StartRecording(null, null, null, CaptureSystem: false));
         Assert.Equal(DiskWrite.Ok, core.State.DiskWrite);
         await core.StopRecordingAsync();
+    }
+
+    /// A recording whose writes are refused from here on, until the handle's region is unlocked.
+    async Task<(string Path, FileStream Other, long At)> FailingRecordingAsync()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "file region locks");
+        await core.StartRecordingAsync(new StartRecording(null, null, null, CaptureSystem: false));
+        var path = Path.Combine(core.State.RecordingDirectory!, RecordingCapture.MicFile);
+        mic.Emit(1);
+        await Until(() => new FileInfo(path).Length > 30_000);
+        var other = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var at = other.Length + 100_000;
+        if (OperatingSystem.IsWindows()) other.Lock(at, 1L << 30);
+        mic.Emit(10);
+        await Until(() => core.State.DiskWrite == DiskWrite.Retrying);
+        return (path, other, at);
+    }
+
+    [Fact]
+    public async Task A_stop_waits_for_a_file_about_to_be_free()
+    {
+        core.CloseLimit = TimeSpan.FromHours(1);
+        var (path, other, at) = await FailingRecordingAsync();
+        using var _ = other;
+
+        var stopping = core.StopRecordingAsync();
+        await Task.Delay(100, Ct);
+        Assert.False(stopping.IsCompleted);
+        if (OperatingSystem.IsWindows()) other.Unlock(at, 1L << 30);
+        await stopping;
+
+        Assert.Equal(DiskWrite.Ok, core.State.DiskWrite);
+        Assert.Equal(44 + 11 * 2L * AudioFile.SpeechRate, new FileInfo(path).Length);
+    }
+
+    [Fact]
+    public async Task Quitting_cuts_short_a_stop_waiting_for_the_disk()
+    {
+        core.CloseLimit = TimeSpan.FromHours(1);
+        core.ShutdownCloseLimit = TimeSpan.FromMilliseconds(100);
+        var (_, other, _) = await FailingRecordingAsync();
+        using var held = other;
+
+        var stopping = core.StopRecordingAsync();
+        await core.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        await stopping;
+
+        Assert.True(exit.IsCancellationRequested);
+        Assert.Equal(DiskWrite.Lost, core.State.DiskWrite);
     }
 
     sealed class Mic : ICaptureSource

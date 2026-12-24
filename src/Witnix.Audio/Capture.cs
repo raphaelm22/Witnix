@@ -89,12 +89,15 @@ public sealed class TrackRecorder : IAsyncDisposable
         Level?.Invoke(new TrackLevel(track, peak));
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => CloseAsync(default);
+
+    /// The source is stopped before the first wait. giveUp: see ChunkWriter.CloseAsync.
+    public async ValueTask CloseAsync(CancellationToken giveUp)
     {
         try { source.Stop(); } catch (Exception) { /* a device unplugged mid-recording must not lose the other tracks */ }
         source.Samples -= OnSamples;
         if (resampler is not null) Writer.Put(resampler.Flush());
-        await Writer.DisposeAsync();
+        await Writer.CloseAsync(giveUp);
         source.Dispose();
     }
 }
@@ -139,6 +142,10 @@ public sealed class RecordingCapture : IAsyncDisposable
     public double SecondsOnDisk => Tracks.Select(t => t.Writer.FramesWritten).DefaultIfEmpty(0).Max() / (double)AudioFile.SpeechRate;
 
     public event Action<TrackLevel>? Level;
+
+    /// When it fires, Stop gives up on a track whose writes are still failing (without it, each
+    /// track's own limit).
+    public CancellationToken GiveUp { get; set; }
 
     public void Start(ICaptureSource? systemSource, IReadOnlyList<ICaptureSource> micSources)
     {
@@ -196,13 +203,16 @@ public sealed class RecordingCapture : IAsyncDisposable
     /// end is left out of every track (what was captured after the meeting was over).
     public async Task<Dictionary<string, string>> StopAsync(TimeSpan cut = default)
     {
-        foreach (var t in Tracks.ToList())
-        {
-            try { await t.DisposeAsync(); }
-            catch (Exception e) { CaptureLog.Write?.Invoke($"closing {Path.GetFileName(t.Writer.Path)} failed: {e.Message}"); }
-        }
+        // together: the sources all stop now, and the waits for a failing disk do not add up
+        await Task.WhenAll(Tracks.Select(CloseAsync).ToList());
         if (cut > TimeSpan.Zero) Cut(cut);
         return FinishTracks(directory);
+    }
+
+    async Task CloseAsync(TrackRecorder t)
+    {
+        try { await t.CloseAsync(GiveUp); }
+        catch (Exception e) { CaptureLog.Write?.Invoke($"closing {Path.GetFileName(t.Writer.Path)} failed: {e.Message}"); }
     }
 
     /// The tracks a capture left in a folder, made into the recording's files: two microphones

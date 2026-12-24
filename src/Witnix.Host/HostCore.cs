@@ -272,6 +272,13 @@ sealed partial class HostCore
             liveRun?.Stop();
             var kept = false;
             double? keep = null;
+            using var giveUp = new CancellationTokenSource();
+            lock (gate)
+            {
+                closingTracks = giveUp;
+                giveUp.CancelAfter(quitting ? ShutdownCloseLimit : CloseLimit);
+            }
+            current.GiveUp = giveUp.Token;
             try
             {
                 keep = cutAfterMeeting && !discard ? meetingGoneAt : null;
@@ -296,6 +303,7 @@ sealed partial class HostCore
             }
             finally
             {
+                lock (gate) closingTracks = null;
                 // named before the app hears of the stop: its title does not go back to the date
                 // for a moment (the app shows the meeting's name until then)
                 if (kept) NameAfterMeeting(current.Folder, meetingTitle?.Best);
@@ -1284,10 +1292,23 @@ sealed partial class HostCore
         }
     }
 
+    /// How long a Stop goes on trying to write what a failing disk has not taken, for all tracks.
+    internal TimeSpan CloseLimit { get; set; } = ChunkWriter.DefaultCloseLimit;
+    internal TimeSpan ShutdownCloseLimit { get; set; } = TimeSpan.FromSeconds(2);
+    // under gate
+    CancellationTokenSource? closingTracks;
+    bool quitting;
+
     /// Ends the Host whatever Stop does: what it could not save is on disk, and the next start
     /// finishes it. Retries still waiting are not waited for.
     public async Task ShutdownAsync()
     {
+        // an OS shutdown gives little time, to a stop already waiting for the disk too
+        lock (gate)
+        {
+            quitting = true;
+            closingTracks?.CancelAfter(ShutdownCloseLimit);
+        }
         try
         {
             await StopRecordingAsync();

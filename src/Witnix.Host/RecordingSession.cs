@@ -208,6 +208,9 @@ sealed class RecordingSession : IAsyncDisposable
         return saved is not null;
     }
 
+    /// When it fires, Stop gives up on tracks whose writes are still failing.
+    public CancellationToken GiveUp { set => capture.GiveUp = value; }
+
     public void SetMicMuted(bool muted) => capture.SetMicMuted(muted);
 
     public DateTime? PausedAtUtc => pausedAtUtc;

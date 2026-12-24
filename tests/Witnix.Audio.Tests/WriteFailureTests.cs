@@ -155,4 +155,41 @@ public sealed class WriteFailureTests : IDisposable
         Assert.False(w.Lost);
         Assert.Equal(Header + Block, new FileInfo(Track).Length);
     }
+
+    sealed class Source : ICaptureSource
+    {
+        public volatile bool Stopped;
+        public string Name => "fake";
+        public int SampleRate => Rate;
+        public event Action<float[]>? Samples;
+        public void Start() => Samples?.Invoke(Second(0.25f));
+        public void Play() => Samples?.Invoke(Second(0.5f));
+        public void Stop() => Stopped = true;
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task The_tracks_close_together_so_their_waits_do_not_add_up()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "file region locks");
+        var (system, mic) = (new Source(), new Source());
+        var capture = new RecordingCapture(dir);
+        capture.Start(system, [mic]);
+        await Until(() => capture.Tracks.All(t => t.Writer.FramesWritten >= Rate));
+        var locks = capture.Tracks.Select(t => new Refusal(t.Writer.Path, new FileInfo(t.Writer.Path).Length, 1L << 30)).ToList();
+        system.Play();
+        mic.Play();
+        using var giveUp = new CancellationTokenSource();
+
+        capture.GiveUp = giveUp.Token;
+
+        var stopping = capture.StopAsync();
+
+        Assert.True(system.Stopped);
+        Assert.True(mic.Stopped);
+        Assert.False(stopping.IsCompleted);
+        foreach (var l in locks) l.Dispose();
+        await stopping;
+        Assert.False(capture.AudioLost);
+    }
 }
