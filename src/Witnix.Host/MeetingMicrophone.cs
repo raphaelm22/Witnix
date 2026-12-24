@@ -36,6 +36,9 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
     volatile IReadOnlySet<nint> callWindows = new HashSet<nint>();
     Timer? timer;
 
+    /// The microphone opened by the meeting's rule; null for one opened as chosen.
+    internal SwitchedSource? Source => parts.Source;
+
     /// Why the voice is not being recorded, the user's own mute aside.
     public VoiceOff Voice => user ? VoiceOff.None : voice;
 
@@ -156,15 +159,20 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
             var want = held ?? (on ? opened ?? parts.DefaultDevice() : null);
             lock (state) wanted = want;
         }
-        if (wanted != opened && (wanted is null || now - failedAt >= RetryOpening))
+        if (wanted is null)
         {
-            if (wanted is not { } device)
+            // also one that did not open: it is no longer missed
+            if (opened is not null || source.Stalled)
             {
                 source.Close();
                 opened = null;
                 HostLog.Write("meeting microphone closed: the meeting app let go of it");
             }
-            else if (left) return;
+        }
+        else if (wanted != opened && now - failedAt >= RetryOpening)
+        {
+            var device = wanted;
+            if (left) return;
             else if (source.Open(() => parts.Open(device)))
             {
                 opened = device;

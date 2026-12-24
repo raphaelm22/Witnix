@@ -56,6 +56,7 @@ public sealed class MeetingMicrophoneTests : IDisposable
         public string? DeviceId => id;
         public int SampleRate => 48000;
         public bool Stopped;
+        public bool Stalled { get; set; }
         public event Action<float[]>? Samples;
         public void Start() { }
         public void Speak(int frames = 4800) => Samples?.Invoke(Enumerable.Repeat(0.5f, frames).ToArray());
@@ -247,6 +248,38 @@ public sealed class MeetingMicrophoneTests : IDisposable
         hang.LetGo.Set();
         await late;
         Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+    }
+
+    [Fact]
+    public async Task A_microphone_that_would_not_open_is_no_longer_stalled_once_teams_lets_go()
+    {
+        core.OpenMicrophone = _ => throw new InvalidOperationException("in use");
+        held = ["usb"];
+        await StartInCallAsync();
+        var source = core.MeetingMic!.Source!;
+        Run(4);
+        Assert.True(source.Stalled);
+        held = [];
+        Run(1);
+        Assert.False(source.Stalled);
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public async Task The_microphone_the_user_turned_on_goes_to_the_default_when_it_is_unplugged()
+    {
+        var standard = "usb";
+        core.DefaultMeetingMicrophone = () => standard;
+        await StartInCallAsync();
+        core.SetMicMuted(false);
+        Run(1);
+        Assert.Equal(["usb"], opened);
+
+        (standard, device!.Stalled) = ("built-in", true);
+        Run(1);
+
+        Assert.Equal(["usb", "built-in"], opened);
+        await core.StopRecordingAsync();
     }
 
     [Fact]
