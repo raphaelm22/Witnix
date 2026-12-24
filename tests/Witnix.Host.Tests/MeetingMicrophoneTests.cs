@@ -310,6 +310,27 @@ public sealed class MeetingMicrophoneTests : IDisposable
     }
 
     [Fact]
+    public async Task While_only_the_hold_time_is_missing_a_click_is_an_ordinary_mute()
+    {
+        held = ["usb"];
+        button = Live;
+        await StartInCallAsync();
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+        Run(1);
+        Assert.Equal(VoiceOff.None, core.State.VoiceOff);
+        Assert.Empty(opened);
+
+        core.SetMicMuted(true);
+        core.SetMicMuted(false);
+        Run(4);
+        button = Muted;
+        Run(0.5);
+
+        Assert.Equal(VoiceOff.MutedInMeeting, core.State.VoiceOff);
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
     public async Task Muted_in_the_meeting_the_track_is_silent_and_the_voice_is_back_within_half_a_second()
     {
         held = ["usb"];

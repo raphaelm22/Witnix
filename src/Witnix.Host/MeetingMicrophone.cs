@@ -25,6 +25,7 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
     readonly MeetingMicRule rule = new(MeetingMicRule.DefaultHold, MeetingMicRule.DefaultAgain);
     readonly MeetingMute mute = new(MeetingMute.DefaultHold);
     bool user = userMuted, overridden;
+    bool pending; // the app holds a microphone, not yet for long enough: nothing is withheld
     volatile bool left;
     bool? inMeeting;
     string? wanted, opened;
@@ -50,11 +51,27 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
 
     public void Start(TimeSpan period)
     {
+        // asked at once: the first state already knows whether the app holds one
+        if (parts.Source is not null)
+        {
+            try
+            {
+                var held = parts.Held!();
+                rule.Update(held, parts.UtcNow());
+                pending = held is { Count: > 0 };
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                HostLog.Write("asking for the meeting app's microphones failed: " + e.Message);
+            }
+        }
         Apply();
         if (period != Timeout.InfiniteTimeSpan) timer = new Timer(HostLog.Guarded("meeting microphone", Tick), null, period, period);
     }
 
-    bool Withheld => inMeeting == true || parts.Source is not null && wanted is null;
+    bool NoMicrophone => parts.Source is not null && wanted is null && !pending;
+
+    bool Withheld => inMeeting == true || NoMicrophone;
 
     /// The user's own button. On while the meeting withholds the voice, it stays on against the
     /// meeting until turned off or the recording ends.
@@ -168,12 +185,17 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
         // asking who holds the microphone walks every process and session: every other tick
         if (ticks++ % 2 == 0)
         {
-            var held = rule.Update(parts.Held!(), now);
+            var held = parts.Held!();
+            var kept = rule.Update(held, now);
             bool on;
             lock (state) on = overridden;
             // an opened one that stopped delivering (unplugged) is asked about again
-            var want = held ?? (!on ? null : opened is not null && !source.Stalled ? opened : parts.DefaultDevice());
-            lock (state) wanted = want;
+            var want = kept ?? (!on ? null : opened is not null && !source.Stalled ? opened : parts.DefaultDevice());
+            lock (state)
+            {
+                wanted = want;
+                if (held is not null) pending = want is null && held.Count > 0;
+            }
         }
         if (wanted is null)
         {
@@ -203,7 +225,7 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
     void Apply()
     {
         voice = overridden ? VoiceOff.None
-            : parts.Source is not null && wanted is null ? VoiceOff.NoMeetingMicrophone
+            : NoMicrophone ? VoiceOff.NoMeetingMicrophone
             : inMeeting == true ? VoiceOff.MutedInMeeting : VoiceOff.None;
         silence(user || !overridden && inMeeting == true);
     }
