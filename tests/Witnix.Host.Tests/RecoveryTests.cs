@@ -199,4 +199,23 @@ public sealed class RecoveryTests : IDisposable
 
         Assert.Single(seen);
     }
+
+    [Fact]
+    public async Task Audio_past_what_a_tracks_header_says_is_recovered_too()
+    {
+        var core = Core();
+        var rec = Open("recording_20261224_100000");
+        foreach (var file in new[] { RecordingCapture.Mic1RawFile, RecordingCapture.Mic2RawFile })
+        {
+            await Tone(rec.PathOf(file), 0.3f);
+            using var f = new FileStream(rec.PathOf(file), FileMode.Open);
+            f.Position = 40;
+            f.Write(BitConverter.GetBytes(16000)); // half a second: the crash came before the header's next update
+        }
+
+        await core.RecoverAsync();
+
+        Assert.Equal(16000, AudioFile.ReadWav(rec.PathOf(RecordingCapture.CombinedFile)).Samples.Length);
+        Assert.False(File.Exists(rec.PathOf(RecordingCapture.Mic1RawFile)));
+    }
 }

@@ -198,6 +198,8 @@ public sealed class RecordingCapture : IAsyncDisposable
     /// is not a WAV is left out and stays where it is; a disk that refuses throws.
     public static Dictionary<string, string> FinishTracks(string directory)
     {
+        foreach (var file in new[] { MicFile, Mic1RawFile, Mic2RawFile, SystemFile })
+            CompleteHeader(Path.Combine(directory, file));
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var mic = Path.Combine(directory, MicFile);
         var raw = new[] { Mic1RawFile, Mic2RawFile }.Select(f => Path.Combine(directory, f)).Where(IsTrack).ToList();
@@ -214,6 +216,23 @@ public sealed class RecordingCapture : IAsyncDisposable
         var combined = Path.Combine(directory, CombinedFile);
         if (WavMixer.Mix(files.Values.ToList(), combined, WavMixer.Normalize.Always)) files["combined"] = combined;
         return files;
+    }
+
+    /// A crash leaves a track's header up to a few seconds behind its audio: it is brought up
+    /// to what is in the file, so that the mix holds all of it.
+    static void CompleteHeader(string path)
+    {
+        if (!IsTrack(path)) return;
+        using var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var frames = WavJoiner.Frames(path);
+        var head = new byte[44];
+        f.ReadExactly(head);
+        // only the capture's own 44-byte header, a last half sample aside
+        if (f.Length - head.Length - frames * 2 is not (0 or 1)) return;
+        var complete = WavJoiner.Header(frames);
+        if (head.AsSpan().SequenceEqual(complete)) return;
+        using var output = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        output.Write(complete);
     }
 
     /// True for a track file as the capture writes them.
