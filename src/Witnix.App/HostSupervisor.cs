@@ -21,7 +21,7 @@ sealed class HostSupervisor(HostLink link, Func<CancellationToken, Task<HostSess
     readonly Func<TimeSpan, CancellationToken, Task> delay = delay ?? Task.Delay;
     readonly Func<DateTime> utcNow = utcNow ?? (() => DateTime.UtcNow);
     readonly List<DateTime> attempts = [];
-    readonly CancellationTokenSource stop = new();
+    CancellationTokenSource stop = new();
     HostSession? session;
     Task reconnecting = Task.CompletedTask;
 
@@ -31,7 +31,15 @@ sealed class HostSupervisor(HostLink link, Func<CancellationToken, Task<HostSess
     public event Action<HostFailure>? Failed;
 
     /// The first connection: its failure is the caller's to show.
-    public async Task StartAsync()
+    public Task StartAsync()
+    {
+        // Stop waits for it, as for any other attempt
+        var first = ConnectFirstAsync();
+        reconnecting = first;
+        return first;
+    }
+
+    async Task ConnectFirstAsync()
     {
         var first = await connect(CancellationToken.None);
         if (stop.IsCancellationRequested) await ShutDownAsync(first);
@@ -54,6 +62,16 @@ sealed class HostSupervisor(HostLink link, Func<CancellationToken, Task<HostSess
         return reconnecting;
     }
 
+    /// Quitting was called off (a shutdown that did not happen): supervision goes on, and a
+    /// drop seen meanwhile is handled now.
+    public void Resume()
+    {
+        if (!stop.IsCancellationRequested) return;
+        stop = new();
+        if (session is { Completion.IsCompleted: true } dead) Drop(dead);
+        else if (session is null && reconnecting.IsCompleted) reconnecting = ReconnectAsync();
+    }
+
     public void Dispose()
     {
         stop.Cancel();
@@ -73,6 +91,11 @@ sealed class HostSupervisor(HostLink link, Func<CancellationToken, Task<HostSess
         // however it ended, and back on the caller's thread
         await watched.Completion.ContinueWith(_ => { }, TaskScheduler.Default);
         if (stop.IsCancellationRequested || session != watched) return;
+        Drop(watched);
+    }
+
+    void Drop(HostSession watched)
+    {
         session = null;
         watched.Connection.Dispose();
         Lost?.Invoke();
@@ -96,8 +119,12 @@ sealed class HostSupervisor(HostLink link, Func<CancellationToken, Task<HostSess
                 attempts.Add(utcNow());
                 // not cancelled by Stop: a Host already started is reached, to be told to exit
                 var next = await connect(CancellationToken.None);
-                if (stop.IsCancellationRequested) await ShutDownAsync(next);
-                else Adopt(next, restored: true);
+                if (stop.IsCancellationRequested)
+                {
+                    await ShutDownAsync(next);
+                    continue; // over, unless resumed while that one was told to exit
+                }
+                Adopt(next, restored: true);
                 return;
             }
             catch (RemoteRpcException e) when (e is not ConnectionLostException)

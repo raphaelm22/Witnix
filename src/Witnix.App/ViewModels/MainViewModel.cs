@@ -726,13 +726,18 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         foreach (var r in Recordings)
         {
             r.MeetingName = MeetingNameOf(r.Directory);
+            r.Interrupted = !IsBeingRecorded(r);
             var running = string.Equals(lastState.CurrentJob?.RecordingDirectory, r.Directory, StringComparison.OrdinalIgnoreCase);
             var queued = lastState.QueuedJobs.Any(q => string.Equals(q, r.Directory, StringComparison.OrdinalIgnoreCase));
             if (running) r.SetWorking(Tr.Get("status.processing"));
             else if (queued) r.SetWorking(Tr.Get("status.queued"));
             else r.Show();
         }
-        if (Selected is { } open) open.MeetingName = MeetingNameOf(open.Folder.Directory);
+        if (Selected is { } open)
+        {
+            open.MeetingName = MeetingNameOf(open.Folder.Directory);
+            open.SetEmptyMessage();
+        }
     }
 
     /// The meeting's name read so far, for the recording in progress; null for any other.

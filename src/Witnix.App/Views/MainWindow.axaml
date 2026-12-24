@@ -1034,7 +1034,7 @@
               <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Caution}" />
               <TextBlock Grid.Column="1" Text="{Binding HostNotice}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
               <Button Grid.Column="2" Content="{l:T host.retry}" IsVisible="{Binding CanRetryHost}" Command="{Binding RetryHostConnectionCommand}" />
-              <Button Grid.Column="3" Classes="ghost icononly" Command="{Binding DismissHostNoticeCommand}">
+              <Button Grid.Column="3" Classes="ghost icononly" Command="{Binding DismissHostNoticeCommand}" IsVisible="{Binding !CanRetryHost}">
                 <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
               </Button>
             </Grid>

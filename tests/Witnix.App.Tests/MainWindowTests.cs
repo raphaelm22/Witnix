@@ -95,7 +95,9 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public void RaiseLive(LiveUpdate u) => LiveTranscript?.Invoke(this, u);
 
     public Task<HostHello> HelloAsync(int v, ClientKind client = ClientKind.Tool, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
-    public Task<HostState> GetStateAsync(CancellationToken ct = default) => Task.FromResult(State);
+    public Exception? StateError;
+    public Task<HostState> GetStateAsync(CancellationToken ct = default) =>
+        StateError is { } e ? Task.FromException<HostState>(e) : Task.FromResult(State);
     public AudioDevices Devices = new([new("mic1", "Microfone (Headset)", true)], [new("out1", "Alto-falantes", true)]);
     public Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default) => Task.FromResult(Devices);
     public Task<IReadOnlyList<AudioAppInfo>> ListAppsAsync(CancellationToken ct = default) =>
@@ -126,13 +128,16 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task SaveSpeakerNamesAsync(string d, IReadOnlyDictionary<string, string> n, CancellationToken ct = default)
     {
         Calls.Add("names " + string.Join(",", n.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}")));
-        return Task.CompletedTask;
+        return NamesSave?.Invoke() ?? Task.CompletedTask;
     }
-    public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
+    /// What a names save or a correction does before it answers.
+    public Func<Task>? NamesSave;
+    public Func<string, Task>? SegmentSave;
+    public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return SegmentSave?.Invoke(t) ?? Task.CompletedTask; }
     public Task EditSegmentsAsync(string d, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default)
     {
         Calls.Add("edits " + string.Join("; ", edits.Select(e => $"{e.Index} {e.Text}")));
-        return Task.CompletedTask;
+        return SegmentSave?.Invoke(edits[0].Text) ?? Task.CompletedTask;
     }
     /// What a notes save does before it answers (held, fails, writes the file).
     public Func<string, Task>? NotesSave;

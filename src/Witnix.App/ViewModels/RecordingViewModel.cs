@@ -22,7 +22,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     public RecordingFolder Folder { get; }
 
     /// Running a prompt on this recording.
-    public RecordingPromptViewModel? Prompt { get; init; }
+    public RecordingPromptViewModel? Prompt { get; set; }
 
     /// Every segment, in order.
     public ObservableCollection<SegmentViewModel> Segments { get; } = [];
@@ -401,7 +401,7 @@ public sealed partial class RecordingViewModel : ObservableObject
             return;
         }
         HasTranscript = transcript is not null;
-        EmptyMessage = IsOpen ? Tr.Get("conversation.recording") : Tr.Get("conversation.empty");
+        SetEmptyMessage();
         if (transcript is null)
         {
             Segments.Clear();
@@ -454,17 +454,23 @@ public sealed partial class RecordingViewModel : ObservableObject
         SetDetails(started, meta?.Duration, segs.Sum(s => SegmentViewModel.Words(s.Text)));
     }
 
+    partial void OnItemChanged(RecordingItem? value) => SetEmptyMessage();
+
+    internal void SetEmptyMessage() => EmptyMessage = Tr.Get(!IsOpen ? "conversation.empty"
+        : Item is { Interrupted: true } ? "conversation.interrupted" : "conversation.recording");
+
     void LoadNotes()
     {
         var path = Folder.PathOf(RecordingFolder.NotesFile);
         notesRead = TryLoad(() => File.Exists(path) ? File.ReadAllText(path) : "", out var notes);
         if (!notesRead || notes is null) return;
         // our own save, read before the Host answered (or after its answer was lost): the new base
-        if (sentNotes is { } sent && notes != savedNotes
-            && (sent.TrimEnd().Length == 0 ? notes.Length == 0 : notes.StartsWith(sent.TrimEnd(), StringComparison.Ordinal)))
+        // Of several the longest that fits: a shorter one may be only its start
+        if (notes != savedNotes && sentNotes.Where(s => s.TrimEnd().Length == 0 ? notes.Length == 0 : notes.StartsWith(s.TrimEnd(), StringComparison.Ordinal))
+                .MaxBy(s => s.Length) is { } sent)
         {
             savedNotes = sent;
-            sentNotes = null;
+            sentNotes.RemoveRange(0, sentNotes.LastIndexOf(sent) + 1); // it and those before it are settled
         }
         if (Notes == savedNotes) Notes = notes;
         // typed before the file could be read: it goes after what the file has
@@ -790,43 +796,58 @@ public sealed partial class RecordingViewModel : ObservableObject
     {
         if (!namesRead) LoadNames(); // the rows the user did not type get their names from it
         if (!namesRead) return; // all names are saved at once: without the others, they would be lost
-        var names = Speakers.Where(s => s.Name.Trim().Length > 0).ToDictionary(s => s.Label, s => s.Name.Trim(), StringComparer.Ordinal);
+        var sent = Speakers.Select(s => (Speaker: s, s.Name)).ToList();
+        var names = sent.Where(s => s.Name.Trim().Length > 0).ToDictionary(s => s.Speaker.Label, s => s.Name.Trim(), StringComparer.Ordinal);
         await host.SaveSpeakerNamesAsync(Folder.Directory, names);
-        foreach (var sp in Speakers) sp.Saved();
+        foreach (var (speaker, name) in sent) speaker.Saved(name);
     }
 
     /// A typed edit: saved, and undoable.
-    internal async Task SaveSegmentAsync(int index, string before, string text)
+    // corrections reach the Host one at a time, in the order they were made
+    readonly SemaphoreSlim savingSegments = new(1, 1);
+
+    async Task InTurn(Func<Task> send)
     {
-        await host.EditSegmentAsync(Folder.Directory, index, text);
-        undo.Push((index, before, text));
-        redo.Clear();
+        await savingSegments.WaitAsync();
+        try { await send(); }
+        finally { savingSegments.Release(); }
     }
 
+    internal Task SaveSegmentAsync(int index, Func<string> before, string text) => InTurn(async () =>
+    {
+        var had = before(); // what the sends ahead of this one left
+        await host.EditSegmentAsync(Folder.Directory, index, text);
+        undo.Push((index, had, text));
+        redo.Clear();
+    });
+
+    /// Screen and stacks change once the Host has the text: a failure leaves both as they were.
     async Task ApplyAsync(int index, string text)
     {
-        Segments[index].SetTextSaved(text);
+        var segment = Segments[index];
+        var shown = segment.Text;
         await host.EditSegmentAsync(Folder.Directory, index, text);
+        segment.SetTextSaved(text, shown);
     }
 
     [RelayCommand]
-    async Task UndoAsync()
+    Task UndoAsync() => InTurn(async () =>
     {
-        if (!undo.TryPop(out var e)) return;
-        redo.Push(e);
+        if (!undo.TryPeek(out var e)) return;
         await ApplyAsync(e.Index, e.Before);
-    }
+        redo.Push(undo.Pop());
+    });
 
     [RelayCommand]
-    async Task RedoAsync()
+    Task RedoAsync() => InTurn(async () =>
     {
-        if (!redo.TryPop(out var e)) return;
-        undo.Push(e);
+        if (!redo.TryPeek(out var e)) return;
         await ApplyAsync(e.Index, e.After);
-    }
+        undo.Push(redo.Pop());
+    });
 
-    // handed to the Host and not confirmed yet: it may or may not be in the file
-    string? sentNotes;
+    // handed to the Host and not confirmed yet, oldest first: each may or may not be in the file
+    readonly List<string> sentNotes = [];
     // one save at a time, each made from what the one before left
     readonly SemaphoreSlim savingNotes = new(1, 1);
 
@@ -839,11 +860,12 @@ public sealed partial class RecordingViewModel : ObservableObject
             if (Notes == savedNotes) return;
             if (!notesEverRead) LoadNotes();
             if (!notesEverRead) return; // the file is replaced whole: not without what it has
-            var notes = sentNotes = Notes;
+            var notes = Notes;
+            sentNotes.Add(notes);
             // savedNotes: what these notes were made from; an agent's block not in it is kept
             await host.SaveNotesAsync(Folder.Directory, notes, savedNotes);
-            if (sentNotes != notes) return; // already read back from the file
-            sentNotes = null;
+            if (!sentNotes.Contains(notes)) return; // already read back from the file
+            sentNotes.Clear();
             SetSavedNotes(notes);
         }
         finally
@@ -854,6 +876,9 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// Something typed here that the Host has not taken.
     internal bool HasUnsaved => !NotesSaved || renameFailed || Segments.Any(s => s.SaveFailed) || Speakers.Any(s => s.Unsaved);
+
+    /// The same, counting what was typed in a box not left yet.
+    internal bool HasUnsavedText => HasUnsaved || Name != savedName || Segments.Any(s => s.Typed);
 
     /// Sends again what did not reach the Host.
     internal async Task SaveUnsavedAsync()
@@ -905,9 +930,9 @@ public sealed partial class RecordingViewModel : ObservableObject
         var replaced = ReplaceIn(Found.Text);
         if (replaced != Found.Text)
         {
-            var before = Found.Text;
-            Found.SetTextSaved(replaced);
-            await SaveSegmentAsync(Found.Index, before, replaced);
+            var (segment, before) = (Found, Found.Text);
+            await SaveSegmentAsync(segment.Index, () => before, replaced);
+            segment.SetTextSaved(replaced, before);
         }
         FindNext();
     }
@@ -917,21 +942,27 @@ public sealed partial class RecordingViewModel : ObservableObject
     {
         if (FindText.Length == 0) return;
         var edits = new List<Contracts.SegmentEdit>();
-        var undoing = new List<(int, string, string)>();
+        var undoing = new List<(SegmentViewModel Segment, string Before, string After)>();
         foreach (var s in Segments.ToList())
         {
             var replaced = ReplaceIn(s.Text);
             if (replaced == s.Text) continue;
-            undoing.Add((s.Index, s.Text, replaced));
-            s.SetTextSaved(replaced);
+            undoing.Add((s, s.Text, replaced));
             edits.Add(new(s.Index, replaced));
         }
         if (edits.Count > 0)
         {
-            await host.EditSegmentsAsync(Folder.Directory, edits);
-            // undone one segment at a time, as typed corrections are, and only what was saved
-            foreach (var e in undoing) undo.Push(e);
-            redo.Clear();
+            await InTurn(async () =>
+            {
+                await host.EditSegmentsAsync(Folder.Directory, edits);
+                // undone one segment at a time, as typed corrections are, and only what was saved
+                foreach (var (segment, before, after) in undoing)
+                {
+                    segment.SetTextSaved(after, before);
+                    undo.Push((segment.Index, before, after));
+                }
+                redo.Clear();
+            });
         }
         FindStatus = Tr.Plural("find.replaced", edits.Count);
     }
