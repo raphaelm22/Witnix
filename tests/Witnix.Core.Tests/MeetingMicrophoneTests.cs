@@ -38,13 +38,27 @@ public sealed class TeamsCallBegunTests
     }
 
     [Fact]
-    public void Audio_that_cannot_be_read_neither_starts_nor_stops_the_count()
+    public void Audio_that_cannot_be_read_does_not_stop_the_count()
     {
-        Assert.False(At(0, false, null));
-        Assert.False(At(30, false, null));
         At(31, false, true);
         At(40, false, null);
-        Assert.True(At(51, false, true));
+        Assert.True(At(51, false, null));
+    }
+
+    [Fact]
+    public void Audio_that_can_never_be_read_still_starts_the_recording_after_20_seconds()
+    {
+        Assert.False(At(0, false, null));
+        Assert.False(At(19, false, null));
+        Assert.True(At(20, false, null));
+    }
+
+    [Fact]
+    public void Audio_that_cannot_be_read_after_none_was_open_does_not_count()
+    {
+        At(0, false, false);
+        At(10, false, null);
+        Assert.False(At(40, false, null));
     }
 }
 

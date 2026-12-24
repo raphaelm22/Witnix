@@ -9,13 +9,16 @@ public sealed class TeamsCallBegun(TimeSpan unrecognized)
     public static readonly TimeSpan DefaultUnrecognized = TimeSpan.FromSeconds(20);
 
     DateTime? open;
+    bool none; // the last reading there was said no stream
 
-    /// teamsStream: whether Teams has a call audio stream open (null: it could not be read).
+    /// teamsStream: whether Teams has a call audio stream open (null: it could not be read, which
+    /// counts as open unless the last reading said there was none).
     public bool Update(bool callWindow, bool? teamsStream, DateTime now)
     {
-        if (teamsStream == true) open ??= now;
-        else if (teamsStream == false) open = null;
-        return callWindow || teamsStream != false && now - open >= unrecognized;
+        if (teamsStream is { } read) none = !read;
+        if (none) open = null;
+        else open ??= now;
+        return callWindow || now - open >= unrecognized;
     }
 }
 
