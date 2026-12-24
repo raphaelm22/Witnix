@@ -1,4 +1,4 @@
-namespace Witnix.Audio.Tests;
+﻿namespace Witnix.Audio.Tests;
 
 /// A disk that stops taking a track's audio. Another handle's lock over a region of the file
 /// refuses writes there, as a full disk does (Windows only).
@@ -99,7 +99,8 @@ public sealed class WriteFailureTests : IDisposable
     {
         var locks = new List<IDisposable>();
         var w = await FailingAfterOneSecond(Writer(), locks);
-        await w.DisposeAsync();
+        using var giveUp = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await w.CloseAsync(giveUp.Token);
         locks[0].Dispose();
         Assert.True(w.Lost);
         Assert.Equal(Rate, OnDisk().Length);
@@ -122,5 +123,36 @@ public sealed class WriteFailureTests : IDisposable
         await w.DisposeAsync();
         Assert.False(w.Lost);
         Assert.Equal(2 * Rate, OnDisk().Length);
+    }
+
+    [Fact]
+    public async Task Closing_while_it_fails_waits_for_the_file_to_be_free_again()
+    {
+        var locks = new List<IDisposable>();
+        var w = await FailingAfterOneSecond(Writer(), locks);
+        w.Put(Second(0.75f));
+        var closing = w.DisposeAsync().AsTask();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.False(closing.IsCompleted);
+        locks[0].Dispose();
+        await closing;
+        Assert.False(w.Lost);
+        Assert.Equal(3 * Rate, OnDisk().Length);
+    }
+
+    [Fact]
+    public async Task A_refused_final_header_loses_no_audio()
+    {
+        var w = Writer();
+        w.Put(Second(0.25f));
+        await Until(() => w.FramesWritten == Rate);
+        using (new Refusal(Track, 0, Header))
+        {
+            using var giveUp = new CancellationTokenSource();
+            await giveUp.CancelAsync();
+            await w.CloseAsync(giveUp.Token);
+        }
+        Assert.False(w.Lost);
+        Assert.Equal(Header + Block, new FileInfo(Track).Length);
     }
 }

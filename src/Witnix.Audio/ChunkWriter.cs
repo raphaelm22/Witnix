@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using System.Threading.Channels;
 
 namespace Witnix.Audio;
@@ -10,11 +10,14 @@ namespace Witnix.Audio;
 ///
 /// keepTrying (a recording's track): a write that fails (disk full, drive gone, file held) is
 /// tried again while the audio waits, up to MaxBacklog; past that the track is lost, what comes
-/// after is dropped and the file stays valid up to there. Without it a failure ends the writer,
-/// and DisposeAsync throws it.
+/// after is dropped and the file stays valid up to there. Closing goes on trying for a while,
+/// as the file may be free a moment later. Without it a failure ends the writer, and
+/// DisposeAsync throws it.
 public sealed class ChunkWriter : IAsyncDisposable
 {
     public static readonly TimeSpan FlushInterval = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan DefaultCloseLimit = TimeSpan.FromSeconds(10);
+    static readonly TimeSpan CloseRetryDelay = TimeSpan.FromMilliseconds(200);
     const int HeaderSize = 44;
 
     readonly Channel<float[]> queue = Channel.CreateUnbounded<float[]>(new UnboundedChannelOptions { SingleReader = true });
@@ -26,6 +29,7 @@ public sealed class ChunkWriter : IAsyncDisposable
     readonly bool keepTrying;
     readonly TaskCompletionSource closing = new(TaskCreationOptions.RunContinuationsAsynchronously);
     volatile bool failing, lost;
+    CancellationToken giveUp; // set before `closing`: when it fires, a closing writer stops trying
 
     public string Path { get; }
     public int SampleRate { get; }
@@ -44,6 +48,8 @@ public sealed class ChunkWriter : IAsyncDisposable
 
     /// How much audio waits for a failing disk (5 min at 16 kHz is 19 MB).
     public TimeSpan MaxBacklog { get; init; } = TimeSpan.FromMinutes(5);
+
+    public TimeSpan CloseLimit { get; init; } = DefaultCloseLimit;
 
     /// held: queued audio waits for Release (so leading silence can be decided first).
     public ChunkWriter(string path, int sampleRate, bool held = false, bool keepTrying = false)
@@ -79,12 +85,12 @@ public sealed class ChunkWriter : IAsyncDisposable
     async Task WriteLoopAsync()
     {
         await released.Task;
-        if (prepadFrames > 0) await PersistAsync(() => WritePcm(new float[prepadFrames]));
+        if (prepadFrames > 0) await PersistAudioAsync(() => WritePcm(new float[prepadFrames]));
         var lastHeader = DateTime.UtcNow;
         while (await queue.Reader.WaitToReadAsync())
         {
             while (queue.Reader.TryRead(out var chunk))
-                if (await PersistAsync(() => WritePcm(chunk))) Interlocked.Add(ref backlog, -chunk.Length);
+                if (await PersistAudioAsync(() => WritePcm(chunk))) Interlocked.Add(ref backlog, -chunk.Length);
             if (DateTime.UtcNow - lastHeader >= FlushInterval)
             {
                 await PersistAsync(UpdateHeader);
@@ -95,13 +101,21 @@ public sealed class ChunkWriter : IAsyncDisposable
         if (lost) Seal();
     }
 
+    // only audio that could not be written is lost; a header can be completed from the file
+    async Task<bool> PersistAudioAsync(Action write)
+    {
+        if (await PersistAsync(write)) return true;
+        lost = true;
+        return false;
+    }
+
     /// Does the write, trying again until it works. False when it was given up: the track is
-    /// lost, or it is closing and this was the last attempt.
+    /// lost, or it is closing and the time to try ran out.
     async Task<bool> PersistAsync(Action write)
     {
         while (!lost)
         {
-            var last = closing.Task.IsCompleted;
+            var last = closing.Task.IsCompleted && giveUp.IsCancellationRequested;
             try
             {
                 write();
@@ -117,16 +131,17 @@ public sealed class ChunkWriter : IAsyncDisposable
                     CaptureLog.Write?.Invoke($"{Name}: writing failed, trying again: {e.Message}");
                     TryFinishHeader(); // what is on disk stays readable meanwhile
                 }
-                if (last) Lose();
-                else await Task.WhenAny(closing.Task, Task.Delay(RetryDelay));
+                if (last) return false;
+                if (!closing.Task.IsCompleted) await Task.WhenAny(closing.Task, Task.Delay(RetryDelay));
+                else
+                    await ((Task)Task.Delay(RetryDelay < CloseRetryDelay ? RetryDelay : CloseRetryDelay, giveUp))
+                        .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
         return false;
     }
 
     string Name => System.IO.Path.GetFileName(Path);
-
-    void Lose() => lost = true;
 
     // the file is left as long as its header says, without the block written by halves
     void Seal()
@@ -183,10 +198,15 @@ public sealed class ChunkWriter : IAsyncDisposable
         file.Write(h);
     }
 
+    public ValueTask DisposeAsync() => CloseAsync(default);
+
     /// Writes what is queued, finalizes the header and closes. A track that received nothing
-    /// is deleted, so "no data" never shows up as an empty file.
-    public async ValueTask DisposeAsync()
+    /// is deleted, so "no data" never shows up as an empty file. A write that is failing is
+    /// tried until `giveUp` fires (without one, for CloseLimit).
+    public async ValueTask CloseAsync(CancellationToken giveUp)
     {
+        using var limit = giveUp.CanBeCanceled ? null : new CancellationTokenSource(CloseLimit);
+        this.giveUp = limit?.Token ?? giveUp;
         queue.Writer.TryComplete();
         closing.TrySetResult();
         released.TrySetResult();
