@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using StreamJsonRpc;
@@ -159,7 +160,10 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
                 process.WaitForExit(10_000);
             }
         }
-        catch (InvalidOperationException) { }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException)
+        {
+            HostLog.Write("the Worker could not be stopped: " + e.Message);
+        }
     }
 
     public async Task StopAsync()

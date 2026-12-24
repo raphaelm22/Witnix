@@ -21,6 +21,7 @@ var home = args.SkipWhile(a => a != "--home").Skip(1).FirstOrDefault();
 using var exit = new CancellationTokenSource();
 var paths = new AppPaths(home);
 HostLog.Init(paths.Logs);
+HostLog.Hook();
 Witnix.Audio.CaptureLog.Write = m => HostLog.Write("capture: " + m);
 HostLog.Write($"host started, version {HostService.AppVersion}");
 #if MACOS
@@ -55,7 +56,7 @@ core.UiRunning = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtensi
 
 await core.RecoverAsync();
 var jobs = runner.RunAsync(exit.Token);
-using var silentCheck = new Timer(_ => core.RefreshSilentWarning(), null, 1000, 1000);
+using var silentCheck = new Timer(HostLog.Guarded("silent warning", core.RefreshSilentWarning), null, 1000, 1000);
 var meetingCheck = Task.Run(async () =>
 {
     using var tick = new PeriodicTimer(TimeSpan.FromSeconds(2));
@@ -118,7 +119,8 @@ var meetingCheck = Task.Run(async () =>
     catch (OperationCanceledException) { }
 });
 
-await Ipc.ServeAsync<IHostApi>(Ipc.HostPipeName(), () => new HostService(core), exit.Token);
+await Ipc.ServeAsync<IHostApi>(Ipc.HostPipeName(), () => new HostService(core), exit.Token,
+    e => HostLog.Write("the pipe keeps failing: " + e.Message));
 await jobs;
 await core.PromptsDone(); // the exit stops what is running
 return 0;

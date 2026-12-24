@@ -70,7 +70,15 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
                 currentJob = null;
                 currentDir = null;
                 // a cancelled job was taken off by who cancelled it, and may be queued again since
-                if (!job.IsCancellationRequested) core.Queue.Complete(dir);
+                // nothing here may end the loop: no other recording would be transcribed
+                try
+                {
+                    if (!job.IsCancellationRequested) core.Queue.Complete(dir);
+                }
+                catch (Exception e)
+                {
+                    HostLog.Write($"job not taken off the queue: {Path.GetFileName(dir)}: {e}");
+                }
                 core.SetJob(null);
             }
         }
@@ -296,14 +304,14 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     {
         using var hung = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lastProgress = DateTime.UtcNow;
-        using var timer = new Timer(_ =>
+        using var timer = new Timer(HostLog.Guarded("watchdog", () =>
         {
             if (DateTime.UtcNow - lastProgress > Watchdog)
             {
                 hung.Cancel();
                 worker.Kill();
             }
-        }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+        }), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
         try
         {
             return await call(hung.Token);
