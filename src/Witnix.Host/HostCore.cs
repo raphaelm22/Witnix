@@ -44,6 +44,11 @@ sealed partial class HostCore
         }
     }
 
+    internal void AddLive(string dir, LiveTranscription run)
+    {
+        lock (live) live[dir] = run;
+    }
+
     public event EventHandler<HostState>? StateChanged;
     public event EventHandler<LevelUpdate>? Levels;
     public event EventHandler<string>? RecordingChanged;
@@ -225,7 +230,7 @@ sealed partial class HostCore
             }
             if (Worker is not { } w) throw new InvalidOperationException("Live transcription is not available.");
             if (current is { Stopped: false }) return;
-            var resume = current is { Failed: null } ? current.Snapshot : null;
+            var resume = current?.Snapshot; // what a run that gave up had done counts too
             var run = new LiveTranscription(dir, session.CaptureDirectory, session.Offset, ct => w.AcquireAsync(ct),
                 Settings.Transcription.ModelLanguage(), JobRunner.DeviceFor(Settings), resume, Settings.Transcription.Model);
             run.Updated += u => LiveTranscript?.Invoke(this, u);
@@ -671,31 +676,41 @@ sealed partial class HostCore
     public void SaveSpeakerNames(string dir, IReadOnlyDictionary<string, string> names)
     {
         var rec = new RecordingFolder(dir);
-        rec.WriteSpeakerNames(names);
-        if (rec.ReadTranscript(retry: true) is { } t) rec.SaveTranscript(t);
-        // only names the user typed train voice profiles (untouched auto-fills never do)
-        try
+        // together with the profiles they train: a job naming speakers does not come in between
+        RecordingStore.Exclusive(() =>
         {
-            if (Settings.Diarization.VoiceProfiles) RecordingVoices.TrainFromNames(rec, names, VoiceProfiles);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // the names are saved; the profiles learn them the next time one is saved here
-            HostLog.Write($"voice profiles not updated from {rec.Name}: {e.Message}");
-        }
+            RecordingStore.WriteSpeakerNames(rec, names);
+            if (rec.ReadTranscript(retry: true) is { } t) RecordingStore.SaveTranscript(rec, t);
+            // only names the user typed train voice profiles (untouched auto-fills never do)
+            try
+            {
+                if (Settings.Diarization.VoiceProfiles) RecordingVoices.TrainFromNames(rec, names, VoiceProfiles);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // the names are saved; the profiles learn them the next time one is saved here
+                HostLog.Write($"voice profiles not updated from {rec.Name}: {e.Message}");
+            }
+        });
         NotifyRecordingChanged(dir);
     }
 
-    public void EditSegment(string dir, int index, string text)
+    public void EditSegment(string dir, int index, string text) => EditSegments(dir, [new SegmentEdit(index, text)]);
+
+    /// All of them or none, saved once: an index out of range changes nothing.
+    public void EditSegments(string dir, IReadOnlyList<SegmentEdit> edits)
     {
-        var rec = new RecordingFolder(dir);
-        var t = rec.ReadTranscript(retry: true) ?? throw new FileNotFoundException("The recording has no transcript.");
-        var segments = t.Segments;
-        if (index < 0 || index >= segments.Count) throw new ArgumentOutOfRangeException(nameof(index));
-        var s = segments[index];
-        if (s.OriginalText is null && s.Text != text) s.OriginalText = s.Text;
-        s.Text = text;
-        rec.SaveTranscript(t);
+        RecordingStore.EditTranscript(new RecordingFolder(dir), t =>
+        {
+            var segments = t.Segments;
+            if (edits.Any(e => e.Index < 0 || e.Index >= segments.Count)) throw new ArgumentOutOfRangeException(nameof(edits));
+            foreach (var (index, text) in edits)
+            {
+                var s = segments[index];
+                if (s.OriginalText is null && s.Text != text) s.OriginalText = s.Text;
+                s.Text = text;
+            }
+        });
         NotifyRecordingChanged(dir);
     }
 

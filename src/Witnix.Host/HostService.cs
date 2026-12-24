@@ -80,6 +80,9 @@ sealed class HostService : IHostApi, IDisposable
     public Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default) =>
         Task.Run(() => core.EditSegment(recordingDirectory, index, text), ct);
 
+    public Task EditSegmentsAsync(string recordingDirectory, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default) =>
+        Task.Run(() => core.EditSegments(recordingDirectory, edits), ct);
+
     public Task SaveNotesAsync(string recordingDirectory, string notes, string? loaded = null, CancellationToken ct = default) =>
         Task.Run(() => core.SaveNotes(recordingDirectory, notes, loaded), ct);
 

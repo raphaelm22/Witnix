@@ -11,7 +11,7 @@ public static class Ipc
 {
     /// Bumped on any breaking change to IHostApi or IWorkerApi. The three executables ship in
     /// one package, so a mismatch means a half-applied update: the connection is refused.
-    public const int ContractVersion = 22;
+    public const int ContractVersion = 23;
 
     /// The Host's pipe, one per Windows user (pipe names are machine-wide).
     /// On macOS it is a socket in the app's folder: a plain name would go to $TMPDIR, which an
@@ -113,21 +113,38 @@ public static class Ipc
     /// Serves one target per connection until ct is cancelled. Each connection gets its own
     /// target from the factory, and is dropped when the client disconnects. The target is
     /// described by the contract's generated shape, not by reflection (NativeAOT).
-    public static async Task ServeAsync<TContract>(string pipeName, Func<TContract> targetFactory, CancellationToken ct)
+    /// A client that gives up while connecting costs only that connection: the loop goes on.
+    /// Only the first pipe failing to be created ends it. `failing` hears of failures that
+    /// keep coming.
+    public static async Task ServeAsync<TContract>(string pipeName, Func<TContract> targetFactory, CancellationToken ct,
+        Action<Exception>? failing = null)
         where TContract : class, PolyType.IShapeable<TContract>
     {
         var metadata = RpcTargetMetadata.FromShape<TContract>();
+        var served = false;
+        var failures = 0;
         while (!ct.IsCancellationRequested)
         {
-            var stream = CreateServerStream(pipeName);
+            NamedPipeServerStream? stream = null;
             try
             {
+                stream = CreateServerStream(pipeName);
+                served = true;
                 await stream.WaitForConnectionAsync(ct);
+                failures = 0;
             }
             catch (OperationCanceledException)
             {
-                await stream.DisposeAsync();
+                if (stream is not null) await stream.DisposeAsync();
                 break;
+            }
+            catch (Exception e) when (served && e is IOException or UnauthorizedAccessException)
+            {
+                if (stream is not null) await stream.DisposeAsync();
+                if (++failures == 20) failing?.Invoke(e);
+                // no tight loop on one that keeps failing
+                if (failures > 3) await Task.Delay(Math.Min(10 * failures, 500), CancellationToken.None);
+                continue;
             }
             var target = targetFactory();
             var rpc = Attach(stream);

@@ -638,7 +638,7 @@ Vale para o Windows. O macOS está no ADR-18.
   - Ele mata o processo, sobe outro e reenvia o job uma vez, forçando a CPU.
   - Se falhar de novo, o job é marcado como falho, o áudio fica preservado e o usuário pode reprocessar.
   - Erro de arquivo não gera nova tentativa: o job falha na hora.
-- **A transcrição ao vivo perde o Worker:** ela pede outro e segue do último trecho transcrito (ADR-05). Se parar após 3 falhas seguidas, o job transcreve só o que faltou.
+- **A transcrição ao vivo perde o Worker:** ela pede outro e segue do último trecho transcrito (ADR-05). Após 3 perdas seguidas, ou outro erro, ela para, e o job transcreve só o que faltou.
 - **A GPU falha:** o Worker usa a CPU (ADR-08, ADR-16) e registra a troca.
 - **O disco recusa o áudio:** a escrita é repetida a cada 2 s, com até 5 min de áudio guardados em memória por faixa, e a tela avisa. Passado o limite, a faixa para onde estava. As outras continuam.
 - **O som do sistema para (Windows):** o Host reabre a captura, como faz com o microfone, e avisa enquanto ela não volta.

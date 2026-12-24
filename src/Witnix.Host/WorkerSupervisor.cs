@@ -1,9 +1,18 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using StreamJsonRpc;
 using Witnix.Contracts;
 
 namespace Witnix.Host;
+
+/// The Worker itself was lost (it died, was killed, or its pipe broke), as opposed to a call it
+/// answered with an error, or a file of the Host's own: only this is worth trying again.
+sealed class WorkerLostException(Exception inner) : Exception("The transcription engine stopped: " + inner.Message, inner)
+{
+    /// Whether `e`, thrown by talking to the Worker, means that.
+    public static bool Is(Exception e) => e is ConnectionLostException or ObjectDisposedException or IOException;
+}
 
 /// Starts the Worker, proves to it who we are, and starts it again when it died. Killing the
 /// process is also how a job is cancelled: OpenVINO cannot stop in the middle of a batch.
@@ -20,6 +29,9 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
 
     public TimeSpan IdleTimeout { get; init; } = TimeSpan.FromSeconds(45);
 
+    /// Tests stand in for the Worker process: each call starts a new one, which Kill disposes.
+    internal Func<IWorkerApi>? StandIn { get; init; }
+
     /// The running Worker for one use (a job, a live step, a search), started when needed.
     /// Disposing the lease returns it.
     public async Task<Lease> AcquireAsync(CancellationToken ct = default)
@@ -29,6 +41,11 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
         try
         {
             return new Lease(this, await EnsureRunningAsync(ct));
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && (WorkerLostException.Is(e) || e is TimeoutException))
+        {
+            Release();
+            throw new WorkerLostException(e);
         }
         catch
         {
@@ -86,7 +103,7 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
     /// The current Worker's progress events, across restarts.
     public event EventHandler<WorkerProgress>? Progress;
 
-    bool Alive => process is { HasExited: false } && rpc is { IsDisposed: false } && Api is not null;
+    bool Alive => StandIn is not null ? Api is not null : process is { HasExited: false } && rpc is { IsDisposed: false } && Api is not null;
 
     /// The running Worker, started (again) when needed.
     public async Task<IWorkerApi> EnsureRunningAsync(CancellationToken ct = default)
@@ -119,6 +136,11 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
     async Task<WorkerHello> StartCoreAsync(CancellationToken ct)
     {
         await StopAsync();
+        if (StandIn is { } start)
+        {
+            Api = start();
+            return new WorkerHello(Ipc.ContractVersion, "stand-in", 0);
+        }
         var pipe = Ipc.NewWorkerPipeName();
         var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var psi = new ProcessStartInfo(workerPath)
@@ -150,6 +172,12 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
     /// Kills the Worker at once. Used for cancel and for a Worker that stopped answering.
     public void Kill()
     {
+        if (StandIn is not null)
+        {
+            (Api as IDisposable)?.Dispose();
+            Api = null;
+            return;
+        }
         try
         {
             if (process is { HasExited: false })
@@ -159,7 +187,10 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
                 process.WaitForExit(10_000);
             }
         }
-        catch (InvalidOperationException) { }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException)
+        {
+            HostLog.Write("the Worker could not be stopped: " + e.Message);
+        }
     }
 
     public async Task StopAsync()

@@ -1,6 +1,6 @@
 ---
 title: Um erro passageiro não derruba o Host nem para a fila de transcrições
-status: ready
+status: review
 plan: docs/specs/plan.md#31
 baseline: 0d96ceb
 ---
@@ -67,3 +67,10 @@ Pela leitura do código:
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`
 - Cobertura das linhas alteradas em Core/Host ≥80%.
+
+## Implementation notes
+- `ServeAsync`: só o primeiro pipe que não pode ser criado é fatal. Após 3 falhas seguidas, espera crescente até 500 ms. A 20ª falha seguida vai para o log (parâmetro opcional `failing`).
+- `JobQueue`: `Save` que falha é refeito na próxima mudança e a cada 1 s. Se o arquivo seguir preso na abertura, o Host abre com a fila vazia e junta os jobs do disco (à frente) quando conseguir ler.
+- `HostLog.Guarded` protege os callbacks de `Timer` de `Program.cs`, do watchdog e da fila.
+- Ficou de fora: o `levelTimer` de `RecordingSession.cs` (arquivo em mudança em outra frente) segue sem proteção.
+- Sem teste automático: `Kill` com acesso negado, e uma exceção não tratada de verdade (só o tratador é testado).
