@@ -331,6 +331,21 @@ public sealed class MeetingMicrophoneTests : IDisposable
     }
 
     [Fact]
+    public async Task The_end_of_a_recording_lets_go_of_the_call_windows_buttons()
+    {
+        var asked = new List<int>();
+        core.ReadMuteButton = windows =>
+        {
+            asked.Add(windows.Count);
+            return null;
+        };
+        await StartInCallAsync();
+        Run(1);
+        await core.StopRecordingAsync();
+        Assert.Equal(0, asked[^1]);
+    }
+
+    [Fact]
     public async Task Muted_in_the_meeting_the_track_is_silent_and_the_voice_is_back_within_half_a_second()
     {
         held = ["usb"];

@@ -150,6 +150,17 @@ public sealed class MeetingMuteTests
     public void The_button_says_whether_the_call_is_muted(string? name, int? toggle, bool? muted) =>
         Assert.Equal(muted, MeetingMute.Muted(Button(name, toggle)));
 
+    [Theory]
+    [InlineData(new[] { "Unmute mic", "Mute mic" }, false)]
+    [InlineData(new[] { "Unmute mic", "Unmute mic" }, true)]
+    [InlineData(new[] { "Unmute mic", "Micrófono" }, null)]
+    [InlineData(new[] { "Mute mic", "Micrófono" }, false)]
+    public void With_several_calls_it_is_muted_only_when_all_say_so(string[] names, bool? muted) =>
+        Assert.Equal(muted, MeetingMute.Muted(MeetingMute.Overall(names.Select(n => Button(n)).ToList())!.Value));
+
+    [Fact]
+    public void No_button_read_says_nothing() => Assert.Null(MeetingMute.Overall([]));
+
     [Fact]
     public void The_last_reading_holds_for_10_seconds_then_the_state_is_unknown()
     {

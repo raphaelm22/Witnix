@@ -118,33 +118,56 @@ public static partial class MeetingWindows
 
     const string MicrophoneId = "microphone-button";
     static IUIAutomationCondition? microphone;
-    static (nint Window, IUIAutomationElement Button)? muteButton;
+    static readonly Dictionary<nint, IUIAutomationElement> muteButtons = [];
+    static readonly Lock readingMute = new();
     static long searchAt;
 
-    /// The microphone button of one of these call windows, as UI Automation says it now; null
-    /// when none is found. The element is kept and read again, so that a call to this is cheap:
-    /// it is searched for at most once a second. Not to be called from two threads at once.
+    /// Whether these call windows are muted, by their microphone buttons as UI Automation says
+    /// them now (MeetingMute.Overall); null when none is found. The elements are kept and read
+    /// again, so that a call to this is cheap: they are searched for at most once a second. Those
+    /// of windows not asked about are let go, all of them with no window. Null while a read on
+    /// another thread is under way.
     public static MuteButton? ReadMuteButton(IReadOnlySet<nint> windows)
     {
-        if (muteButton is { } kept)
+        if (!readingMute.TryEnter()) return null;
+        try
         {
-            if (windows.Contains(kept.Window) && !IsIconic(kept.Window) && Read(kept.Button) is { } read) return read;
-            Marshal.ReleaseComObject(kept.Button);
-            muteButton = null;
-        }
-        if (windows.Count == 0 || Environment.TickCount64 < searchAt) return null;
-        searchAt = Environment.TickCount64 + 1000;
-        foreach (var hwnd in windows)
-        {
-            if (IsIconic(hwnd) || Find(hwnd) is not { } button) continue;
-            if (Read(button) is { } read)
+            foreach (var gone in muteButtons.Keys.Where(w => !windows.Contains(w) || IsIconic(w)).ToList()) LetGo(gone);
+            var search = Environment.TickCount64 >= searchAt;
+            var buttons = new List<MuteButton>();
+            foreach (var hwnd in windows)
             {
-                muteButton = (hwnd, button);
-                return read;
+                if (IsIconic(hwnd)) continue;
+                if (muteButtons.TryGetValue(hwnd, out var kept))
+                {
+                    if (Read(kept) is { } read)
+                    {
+                        buttons.Add(read);
+                        continue;
+                    }
+                    LetGo(hwnd);
+                }
+                if (!search) continue;
+                searchAt = Environment.TickCount64 + 1000;
+                if (Find(hwnd) is not { } button) continue;
+                if (Read(button) is { } found)
+                {
+                    muteButtons[hwnd] = button;
+                    buttons.Add(found);
+                }
+                else Marshal.ReleaseComObject(button);
             }
-            Marshal.ReleaseComObject(button);
+            return MeetingMute.Overall(buttons);
         }
-        return null;
+        finally
+        {
+            readingMute.Exit();
+        }
+    }
+
+    static void LetGo(nint window)
+    {
+        if (muteButtons.Remove(window, out var button)) Marshal.ReleaseComObject(button);
     }
 
     static IUIAutomationElement? Find(nint hwnd)

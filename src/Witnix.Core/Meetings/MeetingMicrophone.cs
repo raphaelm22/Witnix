@@ -73,6 +73,11 @@ public sealed class MeetingMute(TimeSpan hold)
     public static bool? Muted(MuteButton button) =>
         Says(TurnsOn, button.Name) ? true : Says(TurnsOff, button.Name) ? false : null;
 
+    /// The one of several call windows' buttons that speaks for all (two calls, one on hold):
+    /// muted only when every one of them says muted. Null when there is none.
+    public static MuteButton? Overall(IReadOnlyList<MuteButton> buttons) =>
+        buttons.Count == 0 ? null : buttons.OrderBy(b => Muted(b) switch { false => 0, null => 1, true => 2 }).First();
+
     static bool Says(string[] actions, string? name) =>
         name is not null && actions.Any(a => name.StartsWith(a, StringComparison.OrdinalIgnoreCase));
 
