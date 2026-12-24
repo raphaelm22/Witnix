@@ -156,7 +156,8 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
             var held = rule.Update(parts.Held!(), now);
             bool on;
             lock (state) on = overridden;
-            var want = held ?? (on ? opened ?? parts.DefaultDevice() : null);
+            // an opened one that stopped delivering (unplugged) is asked about again
+            var want = held ?? (!on ? null : opened is not null && !source.Stalled ? opened : parts.DefaultDevice());
             lock (state) wanted = want;
         }
         if (wanted is null)
