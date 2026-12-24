@@ -75,6 +75,20 @@ public sealed class CaptureRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task The_cut_after_the_meeting_leaves_out_a_suspension_with_the_meeting_open()
+    {
+        await core.StartRecordingAsync(Both);
+        var dir = core.State.RecordingDirectory!;
+        await core.CheckMeetingEndAsync(() => new HashSet<string> { "Teams" });
+        Record(60);
+        Suspend(TimeSpan.FromHours(1));
+        await core.CheckMeetingEndAsync(() => new HashSet<string>()); // the first thing to run on waking
+        Record(40);
+        await core.AnswerMeetingEndAsync(keepRecording: false);
+        Assert.Equal(60, new RecordingFolder(dir).ReadMetadata()!.Duration.GetValueOrDefault(), 1);
+    }
+
+    [Fact]
     public async Task A_suspension_while_paused_is_one_pause()
     {
         await core.StartRecordingAsync(Both);

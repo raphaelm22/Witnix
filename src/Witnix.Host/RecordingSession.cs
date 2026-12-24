@@ -222,8 +222,15 @@ sealed class RecordingSession : IAsyncDisposable
     public double Recorded(DateTime utcNow) =>
         (utcNow - StartedUtc - pausedFor - (pausedAtUtc is { } p ? utcNow - p : TimeSpan.Zero)).TotalSeconds;
 
-    /// Recorded so far, by the session's own clock.
-    public double RecordedNow => Recorded(utcNow());
+    /// Recorded so far, by the session's own clock. A suspension not yet seen is counted out first.
+    public double RecordedNow
+    {
+        get
+        {
+            CheckSuspension();
+            return Recorded(utcNow());
+        }
+    }
 
     /// A suspension is a pause: nothing was captured, so it is out of the duration, and what
     /// comes after is a new stretch. Seen by comparing the clocks, so called every second.
