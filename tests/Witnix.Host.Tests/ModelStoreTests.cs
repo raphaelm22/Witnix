@@ -83,11 +83,33 @@ public sealed class ModelStoreTests : IDisposable
     }
 
     [Fact]
-    public void Files_that_do_not_match_are_not_taken_for_the_model()
+    public void Files_of_our_own_folder_that_do_not_match_are_not_taken_for_the_model()
     {
-        var plda = Directory.CreateDirectory(Path.Combine(home, "hub", "models--pyannote--speaker-diarization-community-1", "snapshots", "abc", "plda")).FullName;
-        File.WriteAllText(Path.Combine(plda, "xvec_transform.npz"), "other");
-        File.WriteAllText(Path.Combine(plda, "plda.npz"), "other");
+        Plda(Own);
+
+        Assert.Null(Store(_ => Body("")).PldaPaths);
+    }
+
+    [Fact]
+    public async Task The_python_apps_snapshot_is_accepted_without_a_token()
+    {
+        var plda = Plda(Snapshot);
+        Plda(Own);
+        var log = new List<string>();
+        var store = Store(_ => Body(""));
+        store.Log = log.Add;
+
+        await store.EnsurePldaAsync(null, _ => { }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(Path.Combine(plda, "plda.npz"), Path.GetFullPath(store.PldaPaths!.Value.Plda));
+        Assert.Single(log);
+        Assert.Empty(requested);
+    }
+
+    [Fact]
+    public void An_incomplete_snapshot_is_not_accepted()
+    {
+        File.Delete(Path.Combine(Plda(Snapshot), "plda.npz"));
 
         Assert.Null(Store(_ => Body("")).PldaPaths);
     }

@@ -51,6 +51,8 @@ comentário dá e o código não cumpre.
 ## Implementation notes
 - Revisão `3533c8cf8e369892e6b79ff1bf80f7b0286a54ee`; hashes conferidos entre os metadados públicos do Hugging Face e a cópia já
   baixada nesta máquina.
-- Qualquer snapshot do cache do Hugging Face serve, desde que o hash confira; cópia diferente é ignorada e baixada de novo (pede token).
+- Cópia com o hash fixado tem preferência (qualquer snapshot do cache do Hugging Face ou a pasta do Witnix). Sem nenhuma, um
+  snapshot do cache do Hugging Face com os dois arquivos legíveis é aceito como antes, com uma linha no stderr do Worker (que o
+  Host não grava no log). A pasta do Witnix só vale com o hash fixado. Arquivo preso ou link quebrado conta como não usável.
 - Corrigido junto: com hash errado, o `.part` era apagado ainda aberto e, no Windows, sobrava com erro de "arquivo em uso".
 - Não verificado: download real do PLDA com token num perfil vazio.
