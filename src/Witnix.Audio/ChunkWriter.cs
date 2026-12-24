@@ -11,7 +11,8 @@ namespace Witnix.Audio;
 /// keepTrying (a recording's track): a write that fails (disk full, drive gone, file held) is
 /// tried again while the audio waits, up to MaxBacklog; past that the track is lost, what comes
 /// after is dropped and the file stays valid up to there. Closing goes on trying for a while,
-/// as the file may be free a moment later. Without it a failure ends the writer, and
+/// as the file may be free a moment later. After a few failures in a row the file is opened
+/// again: the handle of a drive that dropped stays bad when it comes back. Without it a failure ends the writer, and
 /// DisposeAsync throws it.
 public sealed class ChunkWriter : IAsyncDisposable
 {
@@ -19,11 +20,14 @@ public sealed class ChunkWriter : IAsyncDisposable
     public static readonly TimeSpan DefaultCloseLimit = TimeSpan.FromSeconds(10);
     static readonly TimeSpan CloseRetryDelay = TimeSpan.FromMilliseconds(200);
     const int HeaderSize = 44;
+    const int ReopenAfter = 3; // failures in a row
+    const FileShare Share = FileShare.Read | FileShare.Delete;
 
     readonly Channel<float[]> queue = Channel.CreateUnbounded<float[]>(new UnboundedChannelOptions { SingleReader = true });
     readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly Task writing;
-    readonly FileStream file;
+    FileStream? file; // null after it was closed to be opened again
+    int failures; // in a row
     int prepadFrames;
     long frames, offered, backlog; // on disk; given to Put; queued and not yet on disk
     readonly bool keepTrying;
@@ -57,7 +61,7 @@ public sealed class ChunkWriter : IAsyncDisposable
         this.keepTrying = keepTrying;
         Path = path;
         SampleRate = sampleRate;
-        file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, bufferSize: 0);
+        file = new FileStream(path, FileMode.Create, FileAccess.Write, Share, bufferSize: 0);
         WriteHeader(0);
         if (!held) released.SetResult();
         writing = Task.Run(WriteLoopAsync);
@@ -121,6 +125,7 @@ public sealed class ChunkWriter : IAsyncDisposable
                 write();
                 if (failing) CaptureLog.Write?.Invoke($"{Name}: writing again");
                 failing = false;
+                failures = 0;
                 return true;
             }
             catch (Exception e) when (keepTrying && e is IOException or UnauthorizedAccessException)
@@ -132,6 +137,7 @@ public sealed class ChunkWriter : IAsyncDisposable
                     TryFinishHeader(); // what is on disk stays readable meanwhile
                 }
                 if (last) return false;
+                if (++failures % ReopenAfter == 0) Close();
                 if (!closing.Task.IsCompleted) await Task.WhenAny(closing.Task, Task.Delay(RetryDelay));
                 else
                     await ((Task)Task.Delay(RetryDelay < CloseRetryDelay ? RetryDelay : CloseRetryDelay, giveUp))
@@ -147,9 +153,31 @@ public sealed class ChunkWriter : IAsyncDisposable
     void Seal()
     {
         CaptureLog.Write?.Invoke($"{Name}: audio lost, the file stops at {(double)FramesWritten / SampleRate:0} s");
-        try { file.SetLength(HeaderSize + FramesWritten * 2); }
+        try { Opened().SetLength(HeaderSize + FramesWritten * 2); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         TryFinishHeader();
+    }
+
+    /// The file, opened again if it was closed. Never created or cut: one that is gone, or holds
+    /// less than was written, is not the track any more.
+    FileStream Opened()
+    {
+        if (file is not null) return file;
+        var opened = new FileStream(Path, FileMode.Open, FileAccess.Write, Share, bufferSize: 0);
+        if (opened.Length < HeaderSize + FramesWritten * 2)
+        {
+            opened.Dispose();
+            throw new IOException($"{Name} is shorter than what was written to it");
+        }
+        return file = opened;
+    }
+
+    void Close()
+    {
+        var closed = file;
+        file = null;
+        try { closed?.Dispose(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a dead handle
     }
 
     void TryFinishHeader()
@@ -167,15 +195,16 @@ public sealed class ChunkWriter : IAsyncDisposable
             BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(i * 2), (short)Math.Round(v * 32767f));
         }
         // from where the audio ends, so a block written by halves does not shift what follows
-        file.Position = HeaderSize + FramesWritten * 2;
-        file.Write(bytes);
+        var f = Opened();
+        f.Position = HeaderSize + FramesWritten * 2;
+        f.Write(bytes);
         Interlocked.Add(ref frames, samples.Length);
     }
 
     void UpdateHeader()
     {
         WriteHeader(FramesWritten);
-        file.Flush(flushToDisk: true);
+        Opened().Flush(flushToDisk: true);
     }
 
     void WriteHeader(long frameCount)
@@ -194,8 +223,9 @@ public sealed class ChunkWriter : IAsyncDisposable
         BinaryPrimitives.WriteInt16LittleEndian(h[34..], 16);
         "data"u8.CopyTo(h[36..]);
         BinaryPrimitives.WriteUInt32LittleEndian(h[40..], (uint)Math.Min(uint.MaxValue, data));
-        file.Position = 0;
-        file.Write(h);
+        var f = Opened();
+        f.Position = 0;
+        f.Write(h);
     }
 
     public ValueTask DisposeAsync() => CloseAsync(default);
@@ -216,7 +246,7 @@ public sealed class ChunkWriter : IAsyncDisposable
         }
         finally
         {
-            await file.DisposeAsync();
+            Close();
         }
         if (FramesWritten == 0 && (prepadFrames == 0 || lost)) File.Delete(Path);
     }

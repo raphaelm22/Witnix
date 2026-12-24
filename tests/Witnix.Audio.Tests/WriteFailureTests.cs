@@ -156,6 +156,57 @@ public sealed class WriteFailureTests : IDisposable
         Assert.Equal(Header + Block, new FileInfo(Track).Length);
     }
 
+    /// As a drive that drops and comes back: the writer's handle goes on refusing (it is left on
+    /// the old file, locked), and `put` leaves at the path what there is to open.
+    async Task<(ChunkWriter Writer, IDisposable Lock)> HandleGoneStale(Action<string> put)
+    {
+        var locks = new List<IDisposable>();
+        var w = Writer();
+        w.Put(Second(0.25f));
+        await Until(() => w.FramesWritten == Rate);
+        var bytes = new byte[Header + Block];
+        using (var reading = new FileStream(Track, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) reading.ReadExactly(bytes);
+        locks.Add(new Refusal(Track, Header + Block, 1L << 30));
+        File.Move(Track, Track + ".old");
+        File.WriteAllBytes(Track + ".copy", bytes);
+        w.Put(Second(0.5f));
+        await Until(() => w.Failing);
+        put(Track + ".copy");
+        return (w, locks[0]);
+    }
+
+    [Fact]
+    public async Task A_handle_that_went_bad_is_opened_again_and_nothing_is_lost()
+    {
+        var (w, held) = await HandleGoneStale(copy => File.Move(copy, Track));
+        using var _ = held;
+        await Until(() => w.FramesWritten == 2 * Rate);
+        await w.DisposeAsync();
+        Assert.False(w.Lost);
+        var samples = OnDisk();
+        Assert.Equal(2 * Rate, samples.Length);
+        Assert.Equal([0.25f, 0.5f], new[] { samples[0], samples[Rate] }.Select(x => MathF.Round(x, 2)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(Header + 10)]
+    public async Task A_file_that_is_gone_or_shorter_is_not_written_over(int? length)
+    {
+        var (w, held) = await HandleGoneStale(copy =>
+        {
+            if (length is { } n) File.WriteAllBytes(Track, File.ReadAllBytes(copy)[..n]);
+        });
+        using var _ = held;
+        await Task.Delay(Retry * 15, TestContext.Current.CancellationToken);
+        Assert.True(w.Failing);
+        using var giveUp = new CancellationTokenSource();
+        await giveUp.CancelAsync();
+        await w.CloseAsync(giveUp.Token);
+        Assert.True(w.Lost);
+        Assert.Equal(length, File.Exists(Track) ? (int)new FileInfo(Track).Length : null);
+    }
+
     sealed class Source : ICaptureSource
     {
         public volatile bool Stopped;
