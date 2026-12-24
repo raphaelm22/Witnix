@@ -83,11 +83,19 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
         }
     }
 
+    /// False for a file that is missing or cannot be read (held, a link to nothing): it is not
+    /// usable, and the next copy is looked at.
     static bool Matches(string path, string sha256)
     {
-        if (!File.Exists(path)) return false;
-        using var file = File.OpenRead(path);
-        return Convert.ToHexStringLower(SHA256.HashData(file)) == sha256;
+        try
+        {
+            using var file = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA256.HashData(file)) == sha256;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// What transcribing on `device` with `whisperModel` (a WhisperModels id) needs, then the

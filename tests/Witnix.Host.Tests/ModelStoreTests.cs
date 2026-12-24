@@ -92,6 +92,39 @@ public sealed class ModelStoreTests : IDisposable
         Assert.Null(Store(_ => Body("")).PldaPaths);
     }
 
+    string Plda(string root)
+    {
+        var plda = Directory.CreateDirectory(Path.Combine(home, root, "plda")).FullName;
+        File.WriteAllText(Path.Combine(plda, "xvec_transform.npz"), "other");
+        File.WriteAllText(Path.Combine(plda, "plda.npz"), "other");
+        return plda;
+    }
+
+    static readonly string Snapshot = Path.Combine("hub", "models--pyannote--speaker-diarization-community-1", "snapshots", "abc");
+    static readonly string Own = Path.Combine("models", "community-1");
+
+    [Fact]
+    public void A_held_file_is_not_usable_and_fails_nothing()
+    {
+        var plda = Plda(Own);
+        using var held = new FileStream(Path.Combine(plda, "plda.npz"), FileMode.Open, FileAccess.Read, FileShare.None);
+        using var other = new FileStream(Path.Combine(plda, "xvec_transform.npz"), FileMode.Open, FileAccess.Read, FileShare.None);
+
+        Assert.Null(Store(_ => Body("")).PldaPaths);
+    }
+
+    [Fact]
+    public void A_broken_link_is_not_usable_and_fails_nothing()
+    {
+        var plda = Plda(Snapshot);
+        var file = Path.Combine(plda, "xvec_transform.npz");
+        File.Delete(file);
+        try { File.CreateSymbolicLink(file, Path.Combine(home, "gone")); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Assert.Skip("no right to create links here"); }
+
+        Assert.Null(Store(_ => Body("")).PldaPaths);
+    }
+
     [Fact]
     public async Task A_file_without_a_hash_and_the_wrong_size_is_discarded()
     {
