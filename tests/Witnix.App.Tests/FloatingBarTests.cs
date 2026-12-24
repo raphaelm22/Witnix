@@ -234,6 +234,14 @@ public class FloatingBarTests : IDisposable
         Assert.Equal(Tr.Get("warning.system_stalled"), AutomationProperties.GetName(s.Bar.Bar!.FindControl<Control>("SystemAlert")!));
         Assert.Equal(Tr.Get("warning.system_stalled"), s.Vm.Warning);
 
+        s.Host.Raise(s.Host.State with { DiskWrite = DiskWrite.Retrying });
+        Run();
+        Assert.Equal(Tr.Get("warning.disk_retrying"), s.Vm.Warning);
+        s.Host.Raise(s.Host.State with { DiskWrite = DiskWrite.Lost });
+        Run();
+        Assert.Equal(Tr.Get("warning.disk_lost"), s.Vm.Warning);
+        s.Host.Raise(s.Host.State with { DiskWrite = DiskWrite.Ok });
+
         s.Host.Raise(s.Host.State with { MicStalled = false, SystemAudioSilent = false, SystemStalled = false });
         Run();
         s.Vm.MicMuted = true; // muted in the main window: nothing is heard either

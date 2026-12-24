@@ -623,7 +623,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             if (!live.HasLines) Live = null;
         }
 
-        Warning = s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemStalled ? Tr.Get("warning.system_stalled")
+        Warning = s.DiskWrite == DiskWrite.Retrying ? Tr.Get("warning.disk_retrying")
+            : s.DiskWrite == DiskWrite.Lost ? Tr.Get(s.RecordingDirectory is null ? "warning.disk_lost_saved" : "warning.disk_lost")
+            : s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemStalled ? Tr.Get("warning.system_stalled")
             : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : null;
         Error = s.LastError;
         MeetingEnd = s.MeetingEnd;

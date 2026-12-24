@@ -207,6 +207,10 @@ public sealed record DeleteResult(IReadOnlyList<string> NeedsConfirmation, IRead
 /// crashes, or a tool (the MCP server an AI tool runs), which comes and goes.
 public enum ClientKind { Tool, App }
 
+/// How the recording's audio is reaching the disk. Retrying: writing fails and the audio waits
+/// in memory. Lost: some was dropped; it stays after Stop, about the recording just saved.
+public enum DiskWrite { Ok, Retrying, Lost }
+
 public enum RecordingStatus { Idle, Recording, Stopping }
 
 /// Stage is one of JobStages; the UI shows it in its language.
@@ -248,7 +252,8 @@ public sealed record HostState(
     bool MicMuted = false,
     IReadOnlyList<PromptRun>? PromptRuns = null,
     IReadOnlyList<string>? PromptAsks = null,
-    bool SystemStalled = false);
+    bool SystemStalled = false,
+    DiskWrite DiskWrite = DiskWrite.Ok);
 
 /// A prompt running (or waiting its turn) on a recording: Error null. Or one that failed:
 /// Error is one of PromptErrors, Detail what the tool said. One that ends well leaves the list.

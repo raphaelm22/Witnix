@@ -57,7 +57,7 @@ public sealed class TrackRecorder : IAsyncDisposable
         this.source = source;
         this.track = track;
         this.isMicrophone = isMicrophone;
-        Writer = new ChunkWriter(path, AudioFile.SpeechRate, held);
+        Writer = new ChunkWriter(path, AudioFile.SpeechRate, held, keepTrying: true);
         source.Samples += OnSamples;
     }
 
@@ -129,6 +129,15 @@ public sealed class RecordingCapture : IAsyncDisposable
     /// The system audio stopped coming (its device is being reopened meanwhile).
     public bool SystemStalled => system?.Stalled ?? false;
 
+    /// A track's file cannot be written: its audio waits for the disk.
+    public bool WriteFailing => Tracks.Any(t => t.Writer.Failing);
+
+    /// A track dropped audio it could not write.
+    public bool AudioLost => Tracks.Any(t => t.Writer.Lost);
+
+    /// The length of the longest track on disk.
+    public double SecondsOnDisk => Tracks.Select(t => t.Writer.FramesWritten).DefaultIfEmpty(0).Max() / (double)AudioFile.SpeechRate;
+
     public event Action<TrackLevel>? Level;
 
     public void Start(ICaptureSource? systemSource, IReadOnlyList<ICaptureSource> micSources)
@@ -189,7 +198,8 @@ public sealed class RecordingCapture : IAsyncDisposable
     {
         foreach (var t in Tracks.ToList())
         {
-            try { await t.DisposeAsync(); } catch (Exception) { }
+            try { await t.DisposeAsync(); }
+            catch (Exception e) { CaptureLog.Write?.Invoke($"closing {Path.GetFileName(t.Writer.Path)} failed: {e.Message}"); }
         }
         if (cut > TimeSpan.Zero) Cut(cut);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -197,15 +207,29 @@ public sealed class RecordingCapture : IAsyncDisposable
         if (mics.Count == 2)
         {
             var raw = new[] { Path.Combine(directory, Mic1RawFile), Path.Combine(directory, Mic2RawFile) };
-            if (WavMixer.Mix(raw, mic, WavMixer.Normalize.IfClipping))
+            if (Mix(raw, mic, WavMixer.Normalize.IfClipping))
                 foreach (var r in raw) File.Delete(r);
         }
         if (File.Exists(mic)) files["mic"] = mic;
         var sys = Path.Combine(directory, SystemFile);
         if (File.Exists(sys)) files["system"] = sys;
         var combined = Path.Combine(directory, CombinedFile);
-        if (WavMixer.Mix(files.Values.ToList(), combined, WavMixer.Normalize.Always)) files["combined"] = combined;
+        if (Mix(files.Values.ToList(), combined, WavMixer.Normalize.Always)) files["combined"] = combined;
         return files;
+    }
+
+    // a disk that already lost audio may well refuse the mix: the tracks are saved without it
+    bool Mix(IReadOnlyList<string> tracks, string dest, WavMixer.Normalize normalize)
+    {
+        try
+        {
+            return WavMixer.Mix(tracks, dest, normalize);
+        }
+        catch (Exception e) when (AudioLost && e is IOException or UnauthorizedAccessException)
+        {
+            CaptureLog.Write?.Invoke($"mixing {Path.GetFileName(dest)} failed: {e.Message}");
+            return false;
+        }
     }
 
     // the tracks end together, so the same moment is as far from the end of the longest one
@@ -213,7 +237,7 @@ public sealed class RecordingCapture : IAsyncDisposable
     {
         var tracks = Tracks.Where(t => File.Exists(t.Writer.Path)).ToList();
         if (tracks.Count == 0) return;
-        var keep = tracks.Max(t => t.Writer.FramesWritten) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
+        var keep = tracks.Max(t => t.Writer.FramesCaptured) - (long)(cut.TotalSeconds * AudioFile.SpeechRate);
         foreach (var t in tracks) ChunkWriter.Truncate(t.Writer.Path, keep);
     }
 

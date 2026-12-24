@@ -200,7 +200,7 @@ sealed partial class HostCore
             meetingSwitch = null;
             meetingTitle = new MeetingTitleTracker();
             var name = meetingName?.Invoke();
-            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart });
+            Update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, SystemStalled = false, DiskWrite = DiskWrite.Ok, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart });
         }
         finally
         {
@@ -285,7 +285,8 @@ sealed partial class HostCore
                 // named before the app hears of the stop: its title does not go back to the date
                 // for a moment (the app shows the meeting's name until then)
                 if (kept) NameAfterMeeting(current.Folder);
-                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false });
+                Update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false,
+                    DiskWrite = !discard && current.DiskWrite == DiskWrite.Lost ? DiskWrite.Lost : DiskWrite.Ok });
                 meetingWatcher = null;
                 meetingGoneAt = null;
             }
@@ -579,6 +580,7 @@ sealed partial class HostCore
         s.CheckSuspension();
         if (s.PausedSeconds != State.PausedSeconds)
             Update(st => st.RecordingDirectory == s.Folder.Directory ? st with { PausedSeconds = s.PausedSeconds } : st);
+        if (s.DiskWrite != State.DiskWrite) Update(st => st.RecordingDirectory == s.Folder.Directory ? st with { DiskWrite = s.DiskWrite } : st);
         if (s.SystemStalled != State.SystemStalled)
         {
             HostLog.Write(s.SystemStalled ? "warning: the system audio stopped" : "the system audio is back");

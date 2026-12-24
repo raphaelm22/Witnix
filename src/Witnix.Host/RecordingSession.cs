@@ -42,6 +42,7 @@ sealed class RecordingSession : IAsyncDisposable
     public bool SystemSilent => capture.SystemSilent;
     public bool MicStalled => capture.MicStalled;
     public bool SystemStalled => capture.SystemStalled;
+    public DiskWrite DiskWrite => capture.AudioLost ? DiskWrite.Lost : capture.WriteFailing ? DiskWrite.Retrying : DiskWrite.Ok;
 
     ICaptureSource? micSource, systemSource;
 
@@ -274,12 +275,15 @@ sealed class RecordingSession : IAsyncDisposable
         var files = await capture.StopAsync(TimeSpan.FromSeconds(cut));
         var duration = cut > 0 ? keepSeconds!.Value : Recorded(utcNow());
         var stoppedAt = utcNow().ToLocalTime() - TimeSpan.FromSeconds(cut);
+        // too short is judged by the time recorded: a disk that failed early must not get the rest deleted
+        var recorded = duration;
+        if (capture.AudioLost) duration = Math.Min(duration, capture.SecondsOnDisk);
         // a stretch resumed after the cut has nothing left in the audio
         var kept = stretches.Where((s, i) => i == 0 || s.Offset < duration).ToList();
         if (cut > 0) HostLog.Write($"{Folder.Name}: {cut:0} s after the meeting ended left out");
         if (partDirectory is not null)
         {
-            if ((minSeconds > 0 && duration < minSeconds) || files.Count == 0)
+            if ((minSeconds > 0 && recorded < minSeconds) || files.Count == 0)
             {
                 TryDelete(partDirectory); // too short to keep: the recording stays as it was
                 RecordingStore.Update(Folder, m => m.DropPart(), metadata);
@@ -290,7 +294,7 @@ sealed class RecordingSession : IAsyncDisposable
             HostLog.Write($"recording continued and stopped: {Folder.Name}, part {saved!.Parts.Count} {duration:0} s, {saved.Duration:0} s in all");
             return true;
         }
-        if (minSeconds > 0 && duration < minSeconds)
+        if (minSeconds > 0 && recorded < minSeconds)
         {
             TryDelete(Folder.Directory);
             return false;
