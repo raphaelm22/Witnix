@@ -6,6 +6,7 @@ using Witnix.Core.Settings;
 namespace Witnix.Host.Tests;
 
 /// What the Host does at start with the recordings a crash left without an end.
+[Collection("HostLog")]
 public sealed class RecoveryTests : IDisposable
 {
     readonly string home = Directory.CreateTempSubdirectory("tt-recover-").FullName;

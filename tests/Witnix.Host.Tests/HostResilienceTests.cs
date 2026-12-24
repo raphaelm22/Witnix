@@ -7,6 +7,7 @@ using Witnix.Core.Settings;
 namespace Witnix.Host.Tests;
 
 /// A passing error must not end the Host nor stop the queue of transcriptions.
+[Collection("HostLog")]
 public class HostResilienceTests : IDisposable
 {
     readonly string home = Directory.CreateTempSubdirectory("tt-resilience-").FullName;
