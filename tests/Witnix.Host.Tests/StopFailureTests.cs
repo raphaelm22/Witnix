@@ -284,6 +284,42 @@ public sealed class StopFailureTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_taken_by_a_new_part_is_not_removed_by_the_discard_before_it()
+    {
+        var part = Path.Combine(home, "part_2");
+        Directory.CreateDirectory(part);
+        File.WriteAllText(Path.Combine(part, "mic_audio.wav"), "discarded");
+        var removal = HostCore.RemoveLater(part, [TimeSpan.FromMilliseconds(300)]);
+
+        HostCore.TakeFolder(part);
+        Assert.Empty(Directory.GetFiles(part));
+        File.WriteAllText(Path.Combine(part, "mic_audio.wav"), "new");
+        await removal;
+
+        Assert.Equal("new", File.ReadAllText(Path.Combine(part, "mic_audio.wav")));
+    }
+
+    [Fact]
+    public async Task A_new_part_after_a_discarded_one_is_recovered_as_any_other()
+    {
+        NoScheduledRetries();
+        var rec = await RecordAsync();
+        await core.StopRecordingAsync();
+        var more = new StartRecording("mic", null, null, CaptureSystem: false, ContinueDirectory: rec.Directory);
+        await core.StartRecordingAsync(more);
+        await core.DiscardRecordingAsync();
+        await core.StartRecordingAsync(more);
+        using (HoldMetadata(rec))
+            await core.ShutdownAsync();
+
+        using var again = new CancellationTokenSource();
+        await new HostCore(new AppPaths(home), new MemorySecrets(), again).RecoverAsync();
+
+        Assert.False(rec.ReadMetadata()!.IsOpen);
+        Assert.Equal(2 * AudioFile.SpeechRate, WavJoiner.Frames(rec.PathOf(RecordingCapture.CombinedFile)));
+    }
+
+    [Fact]
     public async Task A_recording_whose_stop_is_pending_is_not_queued_for_transcription()
     {
         NoScheduledRetries();

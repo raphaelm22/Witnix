@@ -196,6 +196,7 @@ sealed partial class HostCore
                 HostLog.Write($"recording failed to start, 0x{e.GetBaseException().HResult:X8}: {e.Message}");
                 throw;
             }
+            discardedParts.Remove(session.CaptureDirectory); // a new part, in the folder of one discarded before
             session.SetMicGain((float)Settings.Audio.MicGain);
             // live transcription waits to be asked for (a button, or the MCP server for the user):
             // it keeps the Worker and its models in memory for the whole meeting
@@ -1246,16 +1247,45 @@ sealed partial class HostCore
         RemoveLater(dir);
     }
 
+    // the folders still to be removed: one taken again by a new part is not, whatever was planned
+    static readonly HashSet<string> removing = new(StringComparer.OrdinalIgnoreCase);
+
     static void RemoveLater(string dir) =>
-        _ = Task.Run(async () =>
+        _ = RemoveLater(dir, [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10)]);
+
+    internal static Task RemoveLater(string dir, TimeSpan[] waits)
+    {
+        lock (removing) removing.Add(dir);
+        return Task.Run(async () =>
         {
-            foreach (var wait in new[] { 5, 30, 120, 600 })
+            foreach (var wait in waits)
             {
-                await Task.Delay(TimeSpan.FromSeconds(wait));
-                if (TryRemove(dir)) { HostLog.Write($"{Path.GetFileName(dir)}: folder removed"); return; }
+                await Task.Delay(wait);
+                lock (removing)
+                {
+                    if (!removing.Contains(dir)) return;
+                    if (!TryRemove(dir)) continue;
+                    removing.Remove(dir);
+                }
+                HostLog.Write($"{Path.GetFileName(dir)}: folder removed");
+                return;
             }
+            lock (removing) removing.Remove(dir);
             HostLog.Write($"{Path.GetFileName(dir)}: the empty folder could not be removed; delete it by hand");
         });
+    }
+
+    /// The folder, empty, for a new capture. A discarded part's has the same name: what is left
+    /// of it goes now (throws while something holds it), and is not removed later.
+    internal static void TakeFolder(string dir)
+    {
+        lock (removing)
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            removing.Remove(dir);
+            Directory.CreateDirectory(dir);
+        }
+    }
 
     /// A discarded recording's folder: it never fails the discard. What stays (a file something
     /// still holds) is removed later; without its metadata it is already off the list.

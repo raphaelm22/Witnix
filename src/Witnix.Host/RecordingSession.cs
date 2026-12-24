@@ -107,8 +107,7 @@ sealed class RecordingSession : IAsyncDisposable
             if (!folder.CanBeContinued(retry: true)) throw new InvalidOperationException("Only a recording with WAV audio can be continued.");
             WavJoiner.DeleteLeftovers(folder.Directory);
             partDir = PartDirectory(folder, metadata.Parts.Count + 1);
-            if (Directory.Exists(partDir)) Directory.Delete(partDir, recursive: true); // left by a crash before any audio
-            Directory.CreateDirectory(partDir);
+            HostCore.TakeFolder(partDir); // one may be left, by a crash before any audio or a discard
             dir = partDir;
             offset = Length(folder) / (double)AudioFile.SpeechRate;
         }

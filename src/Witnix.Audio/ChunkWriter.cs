@@ -1,4 +1,4 @@
-﻿using System.Buffers.Binary;
+using System.Buffers.Binary;
 using System.Threading.Channels;
 
 namespace Witnix.Audio;
