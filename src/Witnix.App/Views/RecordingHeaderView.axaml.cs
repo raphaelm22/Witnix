@@ -5,7 +5,7 @@ using Avalonia.Interactivity;
 
 namespace Witnix.App.Views;
 
-/// The selected recording's state, name, when, tags and who spoke, with its menu.
+/// The selected recording's folder, name, when and tags, with what can be done with it.
 public sealed partial class RecordingHeaderView : UserControl
 {
     // kept from when the view is shown: a box can lose focus after it was taken out of the window
@@ -64,6 +64,11 @@ public sealed partial class RecordingHeaderView : UserControl
     async void OnDelete(object? sender, RoutedEventArgs e)
     {
         if (window is not null) await window.DeleteOpenAsync();
+    }
+
+    async void OnDiscard(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.DiscardAsync();
     }
 
     void OnPromptsOpening(object? sender, EventArgs e) => (DataContext as ViewModels.RecordingViewModel)?.Prompt?.Refresh();

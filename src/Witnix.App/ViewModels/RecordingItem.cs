@@ -207,6 +207,9 @@ public sealed partial class RecordingItem(string directory) : ListEntry
     /// Queued or being transcribed now.
     [ObservableProperty] public partial bool IsWorking { get; set; }
 
+    /// Being transcribed now: not only in the queue.
+    [ObservableProperty] public partial bool IsRunning { get; set; }
+
     /// Stopped, with a transcript.
     [ObservableProperty] public partial bool HasTranscript { get; set; }
 
@@ -250,21 +253,18 @@ public sealed partial class RecordingItem(string directory) : ListEntry
     partial void OnIsRecordingChanged(bool value) => OnPropertyChanged(nameof(NeedsText));
     partial void OnIsWorkingChanged(bool value) => OnPropertyChanged(nameof(NeedsText));
 
-    /// What the header's badge says: the status, or "Transcribed".
-    public string Badge => HasStatus ? Status : Tr.Get("badge.done");
-
     partial void OnStatusChanged(string value)
     {
         OnPropertyChanged(nameof(HasStatus));
         OnPropertyChanged(nameof(NeedsText));
-        OnPropertyChanged(nameof(Badge));
     }
 
     /// Queued or processing: set by the main view from the Host's state.
-    internal void SetWorking(string status)
+    internal void SetWorking(string status, bool running)
     {
         Status = status;
         IsWorking = true;
+        IsRunning = running;
     }
 
     /// Null when the folder is not a recording (no metadata).
@@ -295,7 +295,7 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         var name = meta?.Name ?? MeetingName;
         Title = name ?? Tr.Format("recording.list_title", time);
         FullTitle = name ?? DefaultTitle(StartedAt);
-        IsWorking = false;
+        IsWorking = IsRunning = false;
         HasTranscript = data.HasTranscript;
         if (meta is null) // never read: there is nothing else to say yet
         {
@@ -318,7 +318,6 @@ public sealed partial class RecordingItem(string directory) : ListEntry
             : HasTranscript ? ""
             : Tr.Get("status.no_transcript");
         Describe();
-        OnPropertyChanged(nameof(Badge));
     }
 
     void Describe()

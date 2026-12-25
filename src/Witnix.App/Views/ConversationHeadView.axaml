@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Witnix.App.ViewModels"
+             xmlns:l="using:Witnix.App.Localization"
+             xmlns:v="using:Witnix.App.Views"
+             xmlns:t="using:Witnix.App.Theming"
+             x:Class="Witnix.App.Views.ConversationHeadView"
+             x:DataType="vm:RecordingViewModel">
+  <!-- the styles used here are the window's (MainWindow.axaml) -->
+  <Panel>
+    <Border Classes="splithead talk">
+      <StackPanel>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" Height="36">
+          <!-- in a narrow window the views' tabs are in its place (MainWindow.axaml) -->
+          <TextBlock Text="{l:T tab.conversation}" Classes="panetitle" IsVisible="{Binding !ShowTabs}" />
+          <!-- by words; the people under it filter too -->
+          <Border Grid.Column="1" x:Name="FilterField" Classes="filterbox" Classes.filtering="{Binding HasFilter}" IsVisible="{Binding ShowTranscript}">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+              <v:IconView Data="{StaticResource Icon.filter}" Foreground="{DynamicResource TextFaint}" />
+              <TextBox Grid.Column="1" x:Name="FilterBox" Classes="flat" Text="{Binding Filter}" PlaceholderText="{l:T filter.placeholder}" FontSize="13"
+                       MinHeight="0" Padding="8,0" VerticalContentAlignment="Center" KeyDown="OnFilterKey" />
+              <TextBlock Grid.Column="2" x:Name="FilterCount" Text="{Binding FilterCount}" Classes="mono" VerticalAlignment="Center" Margin="0,0,4,0"
+                         AutomationProperties.LiveSetting="Polite" IsVisible="{Binding HasFilter}" />
+              <Button Grid.Column="3" Classes="ghost icononly" Width="24" Height="24" Command="{Binding ClearFilterCommand}" t:Motion.Enter="Fade" IsVisible="{Binding HasFilter}"
+                      ToolTip.Tip="{l:T filter.clear}" AutomationProperties.Name="{l:T filter.clear}">
+                <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
+              </Button>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- who is in it, or what stands in their place: one row, so nothing under it moves -->
+        <Panel MinHeight="36">
+          <v:OverflowRow x:Name="People" Margin="-2,4,0,4" VerticalAlignment="Top" IsVisible="{Binding ShowVoices}">
+            <ItemsControl ItemsSource="{Binding Speakers}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SpeakerViewModel">
+                  <StackPanel Orientation="Horizontal" Spacing="1">
+                    <!-- a click shows only theirs; the arrow beside it names them -->
+                    <Button Classes="voice" Classes.on="{Binding IsFilter}" Command="{Binding OnlyCommand}" ToolTip.Tip="{Binding FilterTip}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border Classes="avatar small" Background="{Binding Color}">
+                          <TextBlock Text="{Binding Initials}" />
+                        </Border>
+                        <TextBlock VerticalAlignment="Center"><Run Text="{Binding FirstName, Mode=OneWay}" />  <Run Text="{Binding PercentText, Mode=OneWay}" Foreground="{DynamicResource TextFaint}" FontWeight="Normal" FontFeatures="tnum" /></TextBlock>
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="voice-more" ToolTip.Tip="{l:T speaker.chip.tip}" AutomationProperties.Name="{l:T speaker.chip.tip}">
+                      <v:IconView Data="{StaticResource Icon.chevron-down}" Width="12" Height="12" />
+                      <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft">
+                          <StackPanel Width="240">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                              <Border Classes="avatar" Width="36" Height="36" CornerRadius="18" Background="{Binding Color}">
+                                <TextBlock Text="{Binding Initials}" FontSize="13" />
+                              </Border>
+                              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="15" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding StatsText}" Classes="muted num" LineHeight="16" />
+                              </StackPanel>
+                            </Grid>
+                            <StackPanel Spacing="4" Margin="0,12,0,0" IsVisible="{Binding CanBeNamed}">
+                              <TextBlock Text="{l:T speaker.name}" Classes="muted" FontWeight="Medium" LineHeight="16" />
+                              <AutoCompleteBox Text="{Binding Name, Mode=TwoWay}" ItemsSource="{Binding KnownNames}" FilterMode="Contains" MinimumPrefixLength="1" MinHeight="36"
+                                               AutomationProperties.Name="{l:T speaker.name}" />
+                              <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0" IsVisible="{Binding RecognisedByVoice}">
+                                <v:IconView Data="{StaticResource Icon.voice-check}" Foreground="{DynamicResource Good}" />
+                                <TextBlock Text="{l:T speaker.recognised}" Foreground="{DynamicResource Good}" FontSize="12" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </StackPanel>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,12,0,0">
+                              <Button Classes="subtle" Padding="8,0" Command="{Binding OnlyCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                                <Panel>
+                                  <TextBlock Text="{l:T speaker.only}" IsVisible="{Binding !IsFilter}" />
+                                  <TextBlock Text="{l:T speaker.all}" IsVisible="{Binding IsFilter}" />
+                                </Panel>
+                              </Button>
+                              <Button Grid.Column="1" Classes="subtle" Padding="8,0" Command="{Binding NextTurnCommand}" Content="{l:T speaker.next_turn}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                            </Grid>
+                          </StackPanel>
+                        </Flyout>
+                      </Button.Flyout>
+                    </Button>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </v:OverflowRow>
+
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowLive}">
+            <v:IconView Data="{StaticResource Icon.speakers}" Foreground="{DynamicResource TextMuted}" />
+            <TextBlock Text="{l:T live.speakers_later}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <Panel IsVisible="{Binding ShowNobody}">
+            <!-- being transcribed, or waiting for it: what is done, and that nothing has to wait for it -->
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Item.IsWorking, FallbackValue=False}">
+              <Panel>
+                <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Item.IsRunning, FallbackValue=False}" Foreground="{DynamicResource Accent}" IsVisible="{Binding Item.IsRunning, FallbackValue=False}" />
+                <v:IconView Data="{StaticResource Icon.clock}" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding !Item.IsRunning, FallbackValue=False}" />
+              </Panel>
+              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Item.IsRunning, FallbackValue=False}">
+                <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobStage, FallbackValue=''}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobPercent, FallbackValue=''}" Classes="num" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="{l:T status.queued}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding !Item.IsRunning, FallbackValue=False}" />
+              <TextBlock Text="{l:T conversation.usable}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" Margin="4,0,0,0" />
+            </StackPanel>
+            <TextBlock Text="{l:T speaker.nobody}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" IsVisible="{Binding !Item.IsWorking, FallbackValue=True}" />
+          </Panel>
+        </Panel>
+      </StackPanel>
+    </Border>
+    <!-- how far it is, on the line under the header; with a transcript already there too, as it is made again -->
+    <ProgressBar Classes="headline" VerticalAlignment="Bottom" IsVisible="{Binding Item.IsRunning, FallbackValue=False}"
+                 Value="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobProgress, FallbackValue=0}"
+                 IsIndeterminate="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobIndeterminate, FallbackValue=False}" />
+  </Panel>
+</UserControl>

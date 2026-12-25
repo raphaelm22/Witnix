@@ -20,7 +20,6 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
     [ObservableProperty] public partial string SpeakerName { get; set; } = "";
     [ObservableProperty] public partial string Initials { get; set; } = "";
     [ObservableProperty] public partial IBrush SpeakerColor { get; set; } = Brushes.Gray;
-    [ObservableProperty] public partial IBrush SpeakerAvatar { get; set; } = Brushes.Transparent;
     [ObservableProperty] public partial string Text { get; set; } = "";
     [ObservableProperty] public partial bool Edited { get; set; }
 
@@ -33,12 +32,20 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
     /// The find bar's current hit.
     [ObservableProperty] public partial bool IsFound { get; set; }
 
+    /// Gone to from the notes, until the audio moves on: the eye finds it.
+    [ObservableProperty] public partial bool IsHinted { get; set; }
+
+    /// A time in the notes points here.
+    [ObservableProperty] public partial bool IsNoted { get; set; }
+
     /// The turn this sentence is shown in.
     internal TurnViewModel? Turn { get; set; }
 
     partial void OnIsCurrentChanged(bool value) => Turn?.Refresh();
     partial void OnIsPlayingChanged(bool value) => Turn?.Refresh();
     partial void OnIsFoundChanged(bool value) => Turn?.Refresh();
+    partial void OnIsHintedChanged(bool value) => Turn?.Refresh();
+    partial void OnIsNotedChanged(bool value) => Turn?.Refresh();
     partial void OnEditedChanged(bool value) => Turn?.Refresh();
 
     /// The person recording: "you" next to the name.
@@ -57,8 +64,6 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
         Turn?.Refresh();
     }
 
-    internal static int Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-
     internal void SetFromDisk(double start, double end, SpeakerViewModel? speaker, string text, bool edited)
     {
         Start = start;
@@ -68,7 +73,6 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
         SpeakerName = speaker?.DisplayName ?? "";
         Initials = speaker?.Initials ?? "";
         SpeakerColor = speaker?.Color ?? Brushes.Gray;
-        SpeakerAvatar = speaker?.AvatarColor ?? Brushes.Transparent;
         IsMe = speaker?.IsMe == true;
         Edited = edited;
         // a box with unsaved typing keeps it, and so does one gone back while a send is pending
@@ -143,7 +147,7 @@ public sealed partial class SpeakerViewModel : ObservableObject
     bool loading;
     bool unsaved; // typed here and not sent to the Host yet
 
-    public SpeakerViewModel(RecordingViewModel owner, string label, string name, IBrush color, IBrush avatarColor)
+    public SpeakerViewModel(RecordingViewModel owner, string label, string name, IBrush color)
     {
         this.owner = owner;
         Label = label;
@@ -151,7 +155,6 @@ public sealed partial class SpeakerViewModel : ObservableObject
         Name = name;
         loading = false;
         Color = color;
-        AvatarColor = avatarColor;
     }
 
     public string Label { get; }
@@ -162,11 +165,11 @@ public sealed partial class SpeakerViewModel : ObservableObject
     public bool CanBeNamed => Label != "Unknown";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(Initials), nameof(FilterTip))]
+    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(FirstName), nameof(Initials), nameof(FilterTip))]
     public partial string Name { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(Initials), nameof(FilterTip))]
+    [NotifyPropertyChangedFor(nameof(DisplayName), nameof(FirstName), nameof(Initials), nameof(FilterTip))]
     public partial bool IsMe { get; set; }
 
     [ObservableProperty] public partial bool RecognisedByVoice { get; set; }
@@ -174,19 +177,18 @@ public sealed partial class SpeakerViewModel : ObservableObject
     /// The conversation shows only this person's turns.
     [ObservableProperty] public partial bool IsFilter { get; set; }
 
-    [ObservableProperty] public partial IBrush AvatarColor { get; set; }
-
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TurnsText))]
+    [NotifyPropertyChangedFor(nameof(StatsText))]
     public partial int Turns { get; set; }
 
-    public string TurnsText => Tr.Plural("speaker.turns", Turns);
+    /// "42 falas · 34% do tempo".
+    public string StatsText => Tr.Format("speaker.stats", Tr.Plural("speaker.turns", Turns), Percent);
 
     /// How long they talked, and that as a share of everyone's talk.
     internal double Seconds { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PercentText))]
+    [NotifyPropertyChangedFor(nameof(PercentText), nameof(StatsText))]
     public partial int Percent { get; set; }
 
     public string PercentText => Percent + "%";
@@ -195,6 +197,9 @@ public sealed partial class SpeakerViewModel : ObservableObject
 
     /// The name, or what stands for it: "Person 3" for SPEAKER_02, "Me", "Remote", "No speaker".
     public string DisplayName => Name.Trim() is { Length: > 0 } n ? n : Placeholder(Label, IsMe);
+
+    /// What the chip has room for: "Ana" for "Ana Souza", as long as nobody else here is "Ana".
+    public string FirstName => Name.Trim().Length > 0 ? owner.ShortNameOf(this) : DisplayName;
 
     public string Initials => Label == "Unknown" ? "?" : InitialsOf(DisplayName);
 
@@ -225,8 +230,9 @@ public sealed partial class SpeakerViewModel : ObservableObject
     internal void RefreshTexts()
     {
         OnPropertyChanged(nameof(DisplayName));
+        OnPropertyChanged(nameof(FirstName));
         OnPropertyChanged(nameof(Initials));
-        OnPropertyChanged(nameof(TurnsText));
+        OnPropertyChanged(nameof(StatsText));
         OnPropertyChanged(nameof(FilterTip));
     }
 

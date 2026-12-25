@@ -677,7 +677,7 @@ public class MainWindowTests : IDisposable
         Assert.All(rec.Segments, s => Assert.True(s.StartsTurn && s.EndsTurn)); // every segment changes speaker here
         Assert.Equal("sexta-feira, 23 de outubro de 2026", rec.DateText);
         Assert.Equal("10:00 · 42 min", rec.TimeText);
-        Assert.Equal("Transcrita", rec.Item!.Badge);
+        Assert.Equal("", rec.Item!.Status); // what is as it should be takes no badge
         Assert.Equal(["Produto"], rec.Tags.Select(t => t.Name));
         Assert.True(rec.Player.HasAudio);
         Assert.NotNull(rec.Player.Peaks);
@@ -939,8 +939,7 @@ public class MainWindowTests : IDisposable
         rec.Player.Tick();
         Assert.True(bruno.IsPlaying && bruno.IsCurrent);
         Assert.True(rec.Segments[3].IsCurrent);
-        var current = paragraphs[1].Inlines!.OfType<Avalonia.Controls.Documents.Run>().Where(r => r.Background is not null).Select(r => r.Text);
-        Assert.Equal(["Subi o PR ontem à noite."], current); // the sentence playing is tinted
+        Assert.Equal(["Subi o PR ontem à noite."], paragraphs[1].On("AccentSoft")); // the sentence playing is tinted
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, "conversation-turns");
 
@@ -1078,8 +1077,7 @@ public class MainWindowTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         var para = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TurnText>().Single();
         Assert.True(para.TextLayout.TextLines.Count > 6);
-        string? Hovered() => para.Inlines!.OfType<Avalonia.Controls.Documents.Run>()
-            .SingleOrDefault(r => ReferenceEquals(r.Background, Themes.Brush("SurfaceHover")))?.Text;
+        string? Hovered() => para.On("SurfaceHover").SingleOrDefault();
 
         foreach (var y in new[] { 120.0, 112.0 }) // a line's middle, and the gap above its letters
         {
@@ -1142,7 +1140,7 @@ public class MainWindowTests : IDisposable
     {
         var (window, vm, _) = await OpenAsync();
         var rec = vm.Selected!;
-        Assert.Equal("55 palavras", rec.CountsText);
+        Assert.False(rec.HasFilter);
 
         rec.Filter = "CACHE";
         Assert.Equal([3], rec.Shown.Select(s => s.Index));
@@ -1151,10 +1149,10 @@ public class MainWindowTests : IDisposable
         rec.Filter = "";
         rec.Speakers.Single(s => s.Label == "SPEAKER_00").OnlyCommand.Execute(null);
         Assert.Equal([0, 2, 4], rec.Shown.Select(s => s.Index));
-        Assert.Equal([true, false, false], rec.Shown.Select(s => s.StartsTurn)); // one person: one card
-        Assert.Single(rec.Turns);
-        Assert.Equal([false, false, true], rec.Shown.Select(s => s.EndsTurn));
-        Assert.Equal("Só Ana", rec.SpeakerFilterText);
+        Assert.All(rec.Shown, s => Assert.True(s.StartsTurn && s.EndsTurn)); // what others said between them is only out of sight
+        Assert.Equal(3, rec.Turns.Count);
+        Assert.Equal("3 de 5", rec.FilterCount);
+        Assert.True(rec.Speakers.Single(s => s.Label == "SPEAKER_00").IsFilter);
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, "conversation-filtered");
 
@@ -1210,7 +1208,7 @@ public class MainWindowTests : IDisposable
         window.Width = 1250;
         Dispatcher.UIThread.RunJobs();
         Assert.True(vm.Wide);
-        Assert.True(1250 - 300 - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+        Assert.True(1250 - 300 - vm.Selected.NotesPanelWidth >= UiSettings.MinConversationWidth);
         window.Width = 1600;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(500, vm.Selected.NotesPanelWidth);
@@ -1227,9 +1225,9 @@ public class MainWindowTests : IDisposable
         var side = body.ColumnDefinitions[0].Width.Value;
         Assert.True(side <= UiSettings.MaxSidebarWidth);
         Assert.InRange(vm.Selected!.NotesPanelWidth, UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth); // not a number: the default, as much as fits
-        Assert.True(1200 - side - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+        Assert.True(1200 - side - vm.Selected.NotesPanelWidth >= UiSettings.MinConversationWidth);
         // a wide screen: the notes as wide as the window allows, the conversation keeping its least
-        Assert.Equal(2560 - 240 - 78 - UiSettings.MinConversationWidth, UiSettings.NotesLimit(2560, 240));
+        Assert.Equal(2560 - 240 - UiSettings.MinConversationWidth, UiSettings.NotesLimit(2560, 240));
         Assert.Equal(UiSettings.MinNotesWidth, UiSettings.NotesLimit(700, 240));
         window.Close();
     });
@@ -1342,7 +1340,7 @@ public class MainWindowTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         var notesView = window.FindDescendant<MarkdownView>("NotesView")!;
         var panel = notesView.FindAncestorOfType<Border>(includeSelf: false)!;
-        while (!panel.Classes.Contains("panel")) panel = panel.FindAncestorOfType<Border>()!;
+        while (!panel.Classes.Contains("notes")) panel = panel.FindAncestorOfType<Border>()!;
         var scroller = notesView.FindAncestorOfType<ScrollViewer>()!;
         var right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
         Assert.InRange(panel.Bounds.Width - right, 0, 6);                     // the scroll bar at the edge

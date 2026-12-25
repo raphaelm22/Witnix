@@ -45,11 +45,9 @@ public static class Themes
         Changed?.Invoke();
     }
 
-    /// The color of the i-th speaker in the current theme: the name and the avatar's initials.
-    public static IBrush SpeakerBrush(int index) => Brush("Speaker" + Slot(index));
-
-    /// The faint tint of that color, behind the initials.
-    public static IBrush SpeakerAvatarBrush(int index) => Brush("SpeakerSoft" + Slot(index));
+    /// The color of the i-th speaker in the current theme (the avatar, and their stretches of the
+    /// timeline); below zero, of what nobody was found to have said.
+    public static IBrush SpeakerBrush(int index) => Brush(index < 0 ? "SpeakerUnknown" : "Speaker" + Slot(index));
 
     static int Slot(int index) => ((index % SpeakerColors) + SpeakerColors) % SpeakerColors;
 

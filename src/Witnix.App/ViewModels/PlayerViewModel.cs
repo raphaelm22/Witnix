@@ -5,7 +5,7 @@ using Witnix.Audio;
 
 namespace Witnix.App.ViewModels;
 
-/// The bar above the conversation: play and pause, 15 s back and forward, the speed, and the
+/// The audio, at the bottom of the recording: play and pause, 15 s back and forward, the speed, and the
 /// whole recording's waveform to click anywhere in. Shares the app's one audio output.
 public sealed partial class PlayerViewModel : ObservableObject
 {
@@ -56,9 +56,13 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsPlaying { get; set; }
 
-    [ObservableProperty] public partial double Speed { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SpeedText))]
+    public partial double Speed { get; set; }
 
-    /// 1x, 1.25x, 1.5x, 2x: the one in use is highlighted.
+    public string SpeedText => SpeedOption.Name(Speed);
+
+    /// 1×, 1.25×, 1.5×, 2×: the one in use is checked.
     public IReadOnlyList<SpeedOption> SpeedOptions { get; }
 
     public double Progress => Duration > 0 ? Math.Clamp(Position / Duration, 0, 1) : 0;
@@ -114,22 +118,16 @@ public sealed partial class PlayerViewModel : ObservableObject
     [RelayCommand]
     void Forward() => Jump(15);
 
-    void Jump(double seconds)
-    {
-        var to = Math.Clamp(Position + seconds, 0, Duration);
-        if (IsPlaying) PlayFrom(to);
-        else
-        {
-            SetPosition(to);
-            owner.Follow(Position);
-        }
-    }
+    void Jump(double seconds) => GoTo(Position + seconds);
 
     /// A click on the waveform: 0 is the start, 1 the end.
     [RelayCommand]
-    void Seek(double fraction)
+    void Seek(double fraction) => GoTo(Math.Clamp(fraction, 0, 1) * Duration);
+
+    /// Goes there, playing or paused as it was.
+    internal void GoTo(double seconds)
     {
-        var to = Math.Clamp(fraction, 0, 1) * Duration;
+        var to = Math.Clamp(seconds, 0, Duration);
         if (IsPlaying) PlayFrom(to);
         else
         {
@@ -195,11 +193,14 @@ public sealed partial class PlayerViewModel : ObservableObject
     }
 }
 
-/// A speed button under the player.
+/// A speed in the player's menu.
 public sealed partial class SpeedOption(double value, Action<double> choose) : ObservableObject
 {
     public double Value { get; } = value;
-    public string Label { get; } = value.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture) + "x";
+    public string Label => Name(Value);
+
+    /// "1×", "1,25×".
+    internal static string Name(double speed) => speed.ToString("0.##", Localization.Tr.Culture) + "×";
 
     [ObservableProperty] public partial bool IsActive { get; set; }
 

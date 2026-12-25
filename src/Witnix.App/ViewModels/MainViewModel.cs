@@ -103,6 +103,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [ObservableProperty] public partial string JobText { get; set; } = "";
     [ObservableProperty] public partial string JobDetail { get; set; } = "";
     [ObservableProperty] public partial double JobProgress { get; set; }
+
+    /// What is being done, and how much of it ("42%"), for the recording it is done to.
+    [ObservableProperty] public partial string JobStage { get; set; } = "";
+    [ObservableProperty] public partial string JobPercent { get; set; } = "";
     [ObservableProperty] public partial bool JobIndeterminate { get; set; }
     [ObservableProperty] public partial bool HasJob { get; set; }
     [ObservableProperty] public partial string? Error { get; set; }
@@ -716,14 +720,15 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             JobText = $"{Tr.Get("stage." + j.Stage)}{count}{device}";
             JobDetail = s.QueuedJobs.Count > 1 ? $"{name} · {Tr.Plural("job.queued", s.QueuedJobs.Count - 1)}" : name;
             JobProgress = j.Total > 0 ? 100.0 * j.Done / j.Total : 0;
+            JobStage = Tr.Get("stage." + j.Stage);
+            JobPercent = j.Total > 0 ? $"{100 * j.Done / j.Total}%" : "";
             JobIndeterminate = j.Total <= 0;
         }
         else
         {
             JobText = s.QueuedJobs.Count > 0 ? Tr.Plural("job.queued", s.QueuedJobs.Count) : "";
             JobDetail = "";
-            JobProgress = 0;
-            JobIndeterminate = false;
+            // the bar stays as it was: its card is on the way out
         }
     }
 
@@ -736,8 +741,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             r.Interrupted = !IsBeingRecorded(r);
             var running = string.Equals(lastState.CurrentJob?.RecordingDirectory, r.Directory, StringComparison.OrdinalIgnoreCase);
             var queued = lastState.QueuedJobs.Any(q => string.Equals(q, r.Directory, StringComparison.OrdinalIgnoreCase));
-            if (running) r.SetWorking(Tr.Get("status.processing"));
-            else if (queued) r.SetWorking(Tr.Get("status.queued"));
+            if (running || queued) r.SetWorking(Tr.Get(running ? "status.processing" : "status.queued"), running);
             else r.Show();
         }
         if (Selected is { } open)
@@ -1078,7 +1082,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [ObservableProperty] public partial double NotesWidthLimit { get; set; } = double.PositiveInfinity; // until the window is measured
 
     /// The notes' width as dragged, as much of it as the window allows.
-    double NotesWidth => UiSettings.Fit(settings.Ui.NotesWidth, UiSettings.DefaultNotesWidth, UiSettings.MinNotesWidth, NotesWidthLimit);
+    double NotesWidth => UiSettings.Fit(settings.Ui.NotesWidth == UiSettings.OldDefaultNotesWidth ? UiSettings.DefaultNotesWidth : settings.Ui.NotesWidth, UiSettings.DefaultNotesWidth, UiSettings.MinNotesWidth, NotesWidthLimit);
 
     partial void OnNotesWidthLimitChanged(double value)
     {
@@ -1089,6 +1093,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public async Task SaveNotesWidthAsync(double width)
     {
         width = Math.Round(width);
+        // as with the sidebar's: the old default means "never chosen"
+        if (width == UiSettings.OldDefaultNotesWidth) width++;
         if (Math.Abs(settings.Ui.NotesWidth - width) < 1) return;
         settings.Ui.NotesWidth = width;
         await TrySaveSettingsAsync(settings);

@@ -42,7 +42,7 @@ public sealed partial class HostReconnectTests
         await Until(() => !vm.IsRecording);
 
         Assert.False(item.IsRecording);
-        Assert.Equal(Tr.Get("status.interrupted"), item.Badge);
+        Assert.Equal(Tr.Get("status.interrupted"), item.Status);
         Assert.Equal(Tr.Get("conversation.interrupted"), vm.Selected!.EmptyMessage);
     });
 

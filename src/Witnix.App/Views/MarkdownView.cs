@@ -7,6 +7,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Markdig;
 using Markdig.Extensions.Tables;
@@ -88,12 +89,12 @@ public sealed class MarkdownView : StackPanel
         .Build();
 
     // the editor's measures: the lines are as high as the font makes them, and these are around the blocks
-    const double TextSize = 14, CodeSize = 0.93, Gap = 14, GapOverHeading = 21, GapInList = 3, Indent = 24, GapAfterMarker = 5;
+    const double TextSize = 15, CodeSize = 0.93, Gap = TextSize, GapOverHeading = TextSize * 1.5, GapInList = 3 * Scale, Indent = 24 * Scale, GapAfterMarker = 5 * Scale, Scale = TextSize / 14;
 
     /// A piece of a text block's text, what it copies as, and where it is in the Markdown, from
     /// Source to SourceEnd; exact when it is the same characters there, so any one of them maps.
     /// A time that plays has its place in the audio, a link where it leads.
-    sealed record Piece(int Start, int Length, int Source, int SourceEnd, bool Exact, string Text, double? Seconds = null, Uri? Link = null);
+    sealed record Piece(int Start, int Length, int Source, int SourceEnd, bool Exact, string Text, double? Seconds = null, Uri? Link = null, Run? Run = null);
 
     /// What one text block is being built from: its pieces, and the length of its text so far.
     sealed class Built(SelectableTextBlock block)
@@ -106,9 +107,9 @@ public sealed class MarkdownView : StackPanel
         public bool InLink;
         public Uri? Link;
 
-        public void Add(int length, int source, int sourceEnd, bool exact, string text, double? seconds = null)
+        public void Add(int length, int source, int sourceEnd, bool exact, string text, double? seconds = null, Run? run = null)
         {
-            Pieces.Add(new Piece(Length, length, source, sourceEnd, exact, text, seconds, Link));
+            Pieces.Add(new Piece(Length, length, source, sourceEnd, exact, text, seconds, Link, run));
             Length += length;
         }
     }
@@ -162,6 +163,7 @@ public sealed class MarkdownView : StackPanel
         anchor = caret = null;
         pressed = null;
         hovered = null;
+        Light(null);
         Fill(this, Markdig.Markdown.Parse(Markdown ?? "", Pipeline));
     }
 
@@ -200,7 +202,7 @@ public sealed class MarkdownView : StackPanel
 
     Control Block(Block block) => block switch
     {
-        HeadingBlock h => Text(h.Inline, size: h.Level switch { 1 => 20, 2 => 17, 3 => 15, _ => TextSize }, weight: FontWeight.Bold),
+        HeadingBlock h => Text(h.Inline, size: h.Level == 1 ? 20 : TextSize, weight: FontWeight.Bold),
         ParagraphBlock p when AgentHeading(p) is { } title => AgentTitle(title, p),
         ParagraphBlock p when ImagesOnly(p) is { Count: > 0 } images => Pictures(images),
         ParagraphBlock { Inline.FirstChild: TaskList task } p => Task(task, p),
@@ -315,21 +317,28 @@ public sealed class MarkdownView : StackPanel
     Grid Task(TaskList task, ParagraphBlock p)
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-        row.Children.Add(Themed(new TaskBox(task.Checked), "Text"));
+        row.Children.Add(Themed(new TaskBox(this, task.Checked), task.Checked ? "Accent" : "TextFaint"));
         var text = Text(p.Inline);
+        if (task.Checked) // done: there to be found, not to be read again
+        {
+            Themed(text, "TextFaint");
+            text.TextDecorations = TextDecorations.Strikethrough;
+        }
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
         return row;
     }
 
-    /// The box of a task and the space after it, drawn as the editor does; read aloud as its character.
+    /// The box of a task and the space after it, as big as the editor's; read aloud as its character.
     sealed class TaskBox : TextBlock
     {
         const double Side = TextSize * 0.9;
+        readonly MarkdownView view;
         readonly bool done;
 
-        public TaskBox(bool done)
+        public TaskBox(MarkdownView view, bool done)
         {
+            this.view = view;
             this.done = done;
             Text = done ? "☑" : "☐";
         }
@@ -349,8 +358,10 @@ public sealed class MarkdownView : StackPanel
             using var space = Space();
             var at = new Point(0, space.Baseline - Side * 0.85);
             var pen = new Pen(Foreground, Side / 11);
-            context.DrawRectangle(pen, new Rect(at, new Size(Side, Side)).Deflate(Side / 11), (float)(Side / 6));
+            var box = new RoundedRect(new Rect(at, new Size(Side, Side)).Deflate(Side / 22), Side / 4);
+            context.DrawRectangle(done ? Foreground : null, pen, box);
             if (!done) return;
+            pen = new Pen(view.Brush("OnAccent"), Side / 9, lineCap: PenLineCap.Round);
             context.DrawLine(pen, Inside(0.26, 0.52), Inside(0.44, 0.70));
             context.DrawLine(pen, Inside(0.44, 0.70), Inside(0.76, 0.30));
 
@@ -360,9 +371,9 @@ public sealed class MarkdownView : StackPanel
 
     Border Quote(QuoteBlock q) => Themed(new Border
     {
-        Margin = new Thickness(2, 0, 0, 0),
-        BorderThickness = new Thickness(3, 0, 0, 0),
-        Padding = new Thickness(11, 0, 0, 0),
+        Margin = new Thickness(2 * Scale, 0, 0, 0),
+        BorderThickness = new Thickness(3 * Scale, 0, 0, 0),
+        Padding = new Thickness(11 * Scale, 0, 0, 0),
         Child = Fill(new StackPanel(), q),
     }, "HairlineStrong", Border.BorderBrushProperty);
 
@@ -381,7 +392,7 @@ public sealed class MarkdownView : StackPanel
             built.Add(line.Length, lines[i].Position, lines[i].Position + line.Length, exact: true, line);
         }
         Register(text, built.Pieces);
-        return Themed(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Child = text }, "SurfaceHover", Border.BackgroundProperty);
+        return Themed(new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(8 * Scale), Child = text }, "SurfaceHover", Border.BackgroundProperty);
     }
 
     /// A line in the middle of an empty line of text.
@@ -408,7 +419,7 @@ public sealed class MarkdownView : StackPanel
                 foreach (var b in cell) content.Children.Add(b is ParagraphBlock p ? Text(p.Inline, weight: row.IsHeader ? FontWeight.Bold : FontWeight.Normal) : Block(b));
                 if (cell.Count == 0) content.Children.Add(EmptyLine());
                 // each border is over the one of the cell before: see TablePanel
-                var border = Themed(new Border { BorderThickness = new Thickness(1), Padding = new Thickness(8, 3, 9, 4), Child = content }, "HairlineStrong", Border.BorderBrushProperty);
+                var border = Themed(new Border { BorderThickness = new Thickness(1), Padding = new Thickness(9 * Scale - 1, 4 * Scale - 1, 9 * Scale, 4 * Scale), Child = content }, "HairlineStrong", Border.BorderBrushProperty);
                 if (row.IsHeader) Themed(border, "SurfaceHover", Border.BackgroundProperty);
                 Grid.SetRow(border, r);
                 Grid.SetColumn(border, c);
@@ -509,9 +520,72 @@ public sealed class MarkdownView : StackPanel
         return block;
     }
 
+    /// Text with the times in it that play each on a chip, which takes no room of its own: the
+    /// letters stay where the editor has them.
+    sealed class TimedText(MarkdownView view) : SelectableTextBlock
+    {
+        static readonly Thickness around = new(2, 0);
+
+        protected override Type StyleKeyOverride => typeof(SelectableTextBlock);
+
+        protected override void RenderTextLayout(DrawingContext context, Point origin)
+        {
+            foreach (var piece in view.pieces.GetValueOrDefault(this) ?? [])
+            {
+                if (piece.Seconds is null) continue;
+                var fill = view.Brush(view.IsLit(this, piece) ? "Accent" : "AccentSoft");
+                foreach (var r in TextLayout.HitTestTextRange(piece.Start, piece.Length))
+                    context.DrawRectangle(fill, null, new RoundedRect(r.Translate(origin).Inflate(around), 4));
+            }
+            base.RenderTextLayout(context, origin);
+        }
+    }
+
+    IBrush? Brush(string key) => this.TryFindResource(key, ActualThemeVariant, out var found) ? found as IBrush : null;
+
+    /// The time under the pointer, or the one just gone to.
+    bool IsLit(SelectableTextBlock block, Piece piece) => lit?.Piece == piece && lit?.Block == block || hovered?.Piece == piece && hovered?.Block == block;
+
+    (SelectableTextBlock Block, Piece Piece)? lit;
+    IDisposable? unlight;
+
+    /// Where the notes say a time comes into sight, and its chip lights up for a moment.
+    public void ShowTime(double seconds)
+    {
+        foreach (var block in texts)
+            foreach (var piece in pieces[block])
+            {
+                if (piece.Seconds != seconds) continue;
+                Light((block, piece));
+                unlight = DispatcherTimer.RunOnce(() => Light(null), TimeSpan.FromSeconds(1.6));
+                if (Parent is not ScrollViewer scroll || block.TranslatePoint(block.TextLayout.HitTestTextPosition(piece.Start).TopLeft, scroll) is not { } at) return;
+                const double edge = 24;
+                if (at.Y < edge || at.Y + TextSize > scroll.Viewport.Height - edge) Theming.Motion.ScrollTo(scroll, scroll.Offset.Y + at.Y - scroll.Viewport.Height / 3);
+                return;
+            }
+    }
+
+    void Light((SelectableTextBlock Block, Piece Piece)? time)
+    {
+        unlight?.Dispose();
+        unlight = null;
+        var was = lit;
+        lit = time;
+        if (was is { } old) Paint(old.Block, old.Piece);
+        if (lit is { } now) Paint(now.Block, now.Piece);
+    }
+
+    /// A time's letters over its chip, lit or not.
+    void Paint(SelectableTextBlock block, Piece piece)
+    {
+        if (piece.Run is not { } run) return;
+        Themed(run, IsLit(block, piece) ? "OnAccent" : "Accent");
+        block.InvalidateVisual();
+    }
+
     SelectableTextBlock Text(ContainerInline? inline, double size = TextSize, FontWeight? weight = null)
     {
-        var block = Themed(new SelectableTextBlock { FontSize = size, FontWeight = weight ?? FontWeight.Normal, TextWrapping = TextWrapping.Wrap }, "Text");
+        var block = Themed<SelectableTextBlock>(new TimedText(this) { FontSize = size, FontWeight = weight ?? FontWeight.Normal, TextWrapping = TextWrapping.Wrap }, "Text");
         if (inline is not null)
         {
             var built = new Built(block);
@@ -560,7 +634,7 @@ public sealed class MarkdownView : StackPanel
                     var part = text[from..to];
                     var run = new Run(part);
                     target.Add(seconds is null ? run : Themed(run, "Accent"));
-                    built.Add(part.Length, source + (exact ? from : 0), exact ? source + to : l.Span.End + 1, exact, part, seconds);
+                    built.Add(part.Length, source + (exact ? from : 0), exact ? source + to : l.Span.End + 1, exact, part, seconds, seconds is null ? null : run);
                 }
             case LineBreakInline br:
                 target.Add(new LineBreak());
@@ -701,8 +775,11 @@ public sealed class MarkdownView : StackPanel
             old.Block.ClearValue(CursorProperty);
             ToolTip.SetTip(old.Block, null);
         }
+        var was = hovered;
         hovered = over;
+        if (was is { } left) Paint(left.Block, left.Piece);
         if (over is not var (block, piece)) return;
+        Paint(block, piece);
         block.Cursor = Hand;
         ToolTip.SetTip(block, piece.Link is { } link ? link.ToString() : Tr.Format("notes.time.tip", piece.Text));
     }

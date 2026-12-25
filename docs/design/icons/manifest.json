@@ -470,6 +470,413 @@
         "minutes"
       ],
       "component": "NotesIcon"
+    },
+    {
+      "name": "update",
+      "label": "Check for updates",
+      "group": "settings",
+      "tags": [
+        "refresh",
+        "version",
+        "sync"
+      ],
+      "component": "UpdateIcon"
+    },
+    {
+      "name": "panel",
+      "label": "Fold the sidebar",
+      "group": "navigation",
+      "tags": [
+        "sidebar",
+        "rail",
+        "toggle"
+      ],
+      "component": "PanelIcon"
+    },
+    {
+      "name": "plus",
+      "label": "Add",
+      "group": "actions",
+      "tags": [
+        "new",
+        "create"
+      ],
+      "component": "PlusIcon"
+    },
+    {
+      "name": "chevron-right",
+      "label": "Folded",
+      "group": "navigation",
+      "tags": [
+        "closed",
+        "next",
+        "arrow"
+      ],
+      "component": "ChevronRightIcon"
+    },
+    {
+      "name": "expand",
+      "label": "Expand to the whole view",
+      "group": "actions",
+      "tags": [
+        "maximize",
+        "larger"
+      ],
+      "component": "ExpandIcon"
+    },
+    {
+      "name": "collapse",
+      "label": "Back from the whole view",
+      "group": "actions",
+      "tags": [
+        "minimize",
+        "smaller"
+      ],
+      "component": "CollapseIcon"
+    },
+    {
+      "name": "eye",
+      "label": "Show",
+      "group": "actions",
+      "tags": [
+        "visible",
+        "view"
+      ],
+      "component": "EyeIcon"
+    },
+    {
+      "name": "eye-off",
+      "label": "Hide",
+      "group": "actions",
+      "tags": [
+        "hidden",
+        "invisible"
+      ],
+      "component": "EyeOffIcon"
+    },
+    {
+      "name": "edit",
+      "label": "Edit",
+      "group": "actions",
+      "tags": [
+        "rename",
+        "pencil",
+        "write"
+      ],
+      "component": "EditIcon"
+    },
+    {
+      "name": "undo",
+      "label": "Undo",
+      "group": "actions",
+      "tags": [
+        "back",
+        "revert"
+      ],
+      "component": "UndoIcon"
+    },
+    {
+      "name": "redo",
+      "label": "Redo",
+      "group": "actions",
+      "tags": [
+        "again",
+        "forward"
+      ],
+      "component": "RedoIcon"
+    },
+    {
+      "name": "export",
+      "label": "Export",
+      "group": "actions",
+      "tags": [
+        "download",
+        "save as"
+      ],
+      "component": "ExportIcon"
+    },
+    {
+      "name": "copy",
+      "label": "Copy",
+      "group": "actions",
+      "tags": [
+        "duplicate",
+        "clipboard"
+      ],
+      "component": "CopyIcon"
+    },
+    {
+      "name": "folder",
+      "label": "Folder",
+      "group": "navigation",
+      "tags": [
+        "directory",
+        "group"
+      ],
+      "component": "FolderIcon"
+    },
+    {
+      "name": "camera",
+      "label": "Take a screenshot",
+      "group": "recording",
+      "tags": [
+        "picture",
+        "capture"
+      ],
+      "component": "CameraIcon"
+    },
+    {
+      "name": "trash",
+      "label": "Delete",
+      "group": "actions",
+      "tags": [
+        "remove",
+        "bin",
+        "discard"
+      ],
+      "component": "TrashIcon"
+    },
+    {
+      "name": "volume",
+      "label": "Sound",
+      "group": "recording",
+      "tags": [
+        "speaker",
+        "audio"
+      ],
+      "component": "VolumeIcon"
+    },
+    {
+      "name": "stop",
+      "label": "Stop",
+      "group": "recording",
+      "tags": [
+        "end",
+        "finish"
+      ],
+      "component": "StopIcon"
+    },
+    {
+      "name": "power",
+      "label": "Quit",
+      "group": "system",
+      "tags": [
+        "exit",
+        "close",
+        "off"
+      ],
+      "component": "PowerIcon"
+    },
+    {
+      "name": "bold",
+      "label": "Bold",
+      "group": "format",
+      "tags": [
+        "strong",
+        "weight"
+      ],
+      "component": "BoldIcon"
+    },
+    {
+      "name": "italic",
+      "label": "Italic",
+      "group": "format",
+      "tags": [
+        "emphasis",
+        "slanted"
+      ],
+      "component": "ItalicIcon"
+    },
+    {
+      "name": "strikethrough",
+      "label": "Strikethrough",
+      "group": "format",
+      "tags": [
+        "crossed out",
+        "deleted"
+      ],
+      "component": "StrikethroughIcon"
+    },
+    {
+      "name": "code",
+      "label": "Code",
+      "group": "format",
+      "tags": [
+        "monospace",
+        "inline"
+      ],
+      "component": "CodeIcon"
+    },
+    {
+      "name": "list",
+      "label": "Bulleted list",
+      "group": "format",
+      "tags": [
+        "bullets",
+        "items"
+      ],
+      "component": "ListIcon"
+    },
+    {
+      "name": "list-numbered",
+      "label": "Numbered list",
+      "group": "format",
+      "tags": [
+        "ordered",
+        "steps"
+      ],
+      "component": "ListNumberedIcon"
+    },
+    {
+      "name": "tasks",
+      "label": "Tasks",
+      "group": "format",
+      "tags": [
+        "checkbox",
+        "to do"
+      ],
+      "component": "TasksIcon"
+    },
+    {
+      "name": "quote",
+      "label": "Quote",
+      "group": "format",
+      "tags": [
+        "blockquote",
+        "citation"
+      ],
+      "component": "QuoteIcon"
+    },
+    {
+      "name": "link",
+      "label": "Link",
+      "group": "format",
+      "tags": [
+        "address",
+        "url"
+      ],
+      "component": "LinkIcon"
+    },
+    {
+      "name": "rule",
+      "label": "Divider",
+      "group": "format",
+      "tags": [
+        "horizontal line",
+        "separator"
+      ],
+      "component": "RuleIcon"
+    },
+    {
+      "name": "conversation",
+      "label": "Conversation",
+      "group": "transcript",
+      "tags": [
+        "speech",
+        "transcript"
+      ],
+      "component": "ConversationIcon"
+    },
+    {
+      "name": "time-insert",
+      "label": "Insert the time",
+      "group": "notes",
+      "tags": [
+        "timestamp",
+        "clock"
+      ],
+      "component": "TimeInsertIcon"
+    },
+    {
+      "name": "note-mark",
+      "label": "Quoted in the notes",
+      "group": "notes",
+      "tags": [
+        "pin",
+        "mark",
+        "timeline"
+      ],
+      "component": "NoteMarkIcon"
+    },
+    {
+      "name": "notes-expand",
+      "label": "Notes in the whole window",
+      "group": "notes",
+      "tags": [
+        "maximize",
+        "wide"
+      ],
+      "component": "NotesExpandIcon"
+    },
+    {
+      "name": "notes-collapse",
+      "label": "Notes beside the conversation",
+      "group": "notes",
+      "tags": [
+        "side",
+        "split"
+      ],
+      "component": "NotesCollapseIcon"
+    },
+    {
+      "name": "text-formatted",
+      "label": "Copy formatted",
+      "group": "notes",
+      "tags": [
+        "copy",
+        "rich text"
+      ],
+      "component": "TextFormattedIcon"
+    },
+    {
+      "name": "text-plain",
+      "label": "Copy without formatting",
+      "group": "notes",
+      "tags": [
+        "copy",
+        "plain text"
+      ],
+      "component": "TextPlainIcon"
+    },
+    {
+      "name": "markdown",
+      "label": "Copy as Markdown",
+      "group": "notes",
+      "tags": [
+        "copy",
+        "hash"
+      ],
+      "component": "MarkdownIcon"
+    },
+    {
+      "name": "report",
+      "label": "Report a problem",
+      "group": "actions",
+      "tags": [
+        "flag",
+        "feedback"
+      ],
+      "component": "ReportIcon"
+    },
+    {
+      "name": "notes-empty",
+      "label": "No notes yet",
+      "group": "empty",
+      "tags": [
+        "blank",
+        "write"
+      ],
+      "component": "NotesEmptyIcon"
+    },
+    {
+      "name": "find-replace",
+      "label": "Find and replace",
+      "group": "actions",
+      "tags": [
+        "search",
+        "swap"
+      ],
+      "component": "FindReplaceIcon"
     }
   ]
 }

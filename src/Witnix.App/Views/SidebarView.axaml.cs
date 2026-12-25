@@ -38,12 +38,37 @@ public sealed partial class SidebarView : UserControl
         // back from the search results (or to this view): the selection is in sight again
         RecordingsList.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty && RecordingsList.IsVisible) ScrollToSelected();
+            if (e.Property != IsVisibleProperty || !RecordingsList.IsVisible) return;
+            Settle(RecordingsList);
+            ComeIn();
+            ScrollToSelected();
         };
         Panes.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty && Panes.IsVisible) ScrollToSelected();
+            if (e.Property != IsVisibleProperty || !Panes.IsVisible) return;
+            ComeIn();
+            ScrollToSelected();
         };
+    }
+
+    /// Shown again, a list guesses where its first row goes, some pixels off, and puts it right at
+    /// the next layout, which was the first pointer over a row: a jump. Here before it is drawn.
+    static void Settle(ListBox list)
+    {
+        EventHandler? laidOut = null;
+        list.LayoutUpdated += laidOut = (_, _) =>
+        {
+            if (!list.GetRealizedContainers().Any()) return;
+            list.LayoutUpdated -= laidOut;
+            list.ItemsPanelRoot?.InvalidateMeasure();
+        };
+    }
+
+    /// The rows in sight, from the top: as the app has read them, and as one view takes the other's place.
+    internal void ComeIn()
+    {
+        foreach (var list in new[] { RecordingsList, TreeList, LooseList })
+            if (list.IsVisible) Theming.Motion.Cascade(list);
     }
 
     const double NarrowTabs = 230;

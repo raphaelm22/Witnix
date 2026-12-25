@@ -1,6 +1,7 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="using:Witnix.App.Theming"
+             xmlns:v="using:Witnix.App.Views"
              x:Class="Witnix.App.App" Name="Witnix">
   <!--
     Design system
@@ -9,7 +10,9 @@
     · icons: Theming/Icons.axaml, drawn with v:IconView (24 grid, 1.5 line); no icon font
     · type (Inter): 11 overline · 12 caption · 13 UI · 14 reading · 16 subtitle · 20 title · 28 display
     · depth: tone first (sidebar < canvas < surface), then one shadow per level
-    · motion: 120ms for hover/press, 200–260ms for things that appear, ease-out
+    · motion: Theming/Motion.cs has the times and curves (70 press · 120 color, leaving · 200 entering ·
+      280 panes) and what a view asks for: t:Motion.Arrive, Enter, Shown, Page, Cascade, Glide, MakesRoom.
+      What moves by itself is in Theming/Motion.axaml, out of the app with "reduce motion"
     · color: every text color meets WCAG AA on the surfaces it sits on
   -->
   <Application.Resources>
@@ -31,29 +34,29 @@
         <!-- Dracula: graphite neutrals and violet; the voices are toned down from neon -->
         <ResourceDictionary x:Key="{x:Static t:Themes.Dracula}">
           <!-- depth by tone, darkest at the back: chrome, the canvas, surfaces, what sits on surfaces -->
-          <SolidColorBrush x:Key="TitleBar" Color="#131318" />
-          <SolidColorBrush x:Key="Sidebar" Color="#17171D" />
-          <SolidColorBrush x:Key="Canvas" Color="#1C1C23" />
-          <SolidColorBrush x:Key="SurfaceLow" Color="#222229" />
-          <SolidColorBrush x:Key="Surface" Color="#292933" />
-          <SolidColorBrush x:Key="SurfaceHover" Color="#30303C" />
-          <SolidColorBrush x:Key="Selection" Color="#343148" />
-          <SolidColorBrush x:Key="Line" Color="#2C2C37" />
+          <SolidColorBrush x:Key="TitleBar" Color="#111115" />
+          <SolidColorBrush x:Key="Sidebar" Color="#111115" />
+          <SolidColorBrush x:Key="Canvas" Color="#17171C" />
+          <SolidColorBrush x:Key="SurfaceLow" Color="#1D1D23" />
+          <SolidColorBrush x:Key="Surface" Color="#27272F" />
+          <SolidColorBrush x:Key="SurfaceHover" Color="#30303A" />
+          <SolidColorBrush x:Key="Selection" Color="#2E2A44" />
+          <SolidColorBrush x:Key="Line" Color="#27272F" />
           <!-- resting states for animated colors: the target's own hue at zero alpha, so a fade never passes through white -->
-          <SolidColorBrush x:Key="Clear" Color="#0030303C" />
-          <SolidColorBrush x:Key="ClearLow" Color="#00222229" />
+          <SolidColorBrush x:Key="Clear" Color="#0030303A" />
+          <SolidColorBrush x:Key="ClearLow" Color="#001D1D23" />
           <SolidColorBrush x:Key="ClearAccent" Color="#00B7A0FF" />
           <SolidColorBrush x:Key="Hairline" Color="#17FFFFFF" />
-          <SolidColorBrush x:Key="HairlineStrong" Color="#2BFFFFFF" />
-          <SolidColorBrush x:Key="Text" Color="#EEEEF2" />
-          <SolidColorBrush x:Key="TextMuted" Color="#BCBCC9" />
-          <SolidColorBrush x:Key="TextFaint" Color="#9A9AA9" />
+          <SolidColorBrush x:Key="HairlineStrong" Color="#30FFFFFF" />
+          <SolidColorBrush x:Key="Text" Color="#F4F4F7" />
+          <SolidColorBrush x:Key="TextMuted" Color="#C3C3CE" />
+          <SolidColorBrush x:Key="TextFaint" Color="#A0A0AE" />
           <SolidColorBrush x:Key="Accent" Color="#B7A0FF" />
           <SolidColorBrush x:Key="AccentHover" Color="#C8B7FF" />
           <SolidColorBrush x:Key="OnAccent" Color="#17171D" />
           <SolidColorBrush x:Key="AccentSoft" Color="#2E2946" />
           <SolidColorBrush x:Key="Wave" Color="#B7A0FF" />
-          <SolidColorBrush x:Key="WaveRest" Color="#47475A" />
+          <SolidColorBrush x:Key="WaveRest" Color="#686878" />
           <SolidColorBrush x:Key="Record" Color="#FF6B61" />
           <SolidColorBrush x:Key="RecordHover" Color="#FF837B" />
           <SolidColorBrush x:Key="OnRecord" Color="#17171D" />
@@ -61,7 +64,7 @@
           <SolidColorBrush x:Key="GoodSoft" Color="#1F3129" />
           <SolidColorBrush x:Key="Caution" Color="#E8C468" />
           <SolidColorBrush x:Key="CautionSoft" Color="#35301F" />
-          <SolidColorBrush x:Key="Mark" Color="#6B5A1E" />
+          <SolidColorBrush x:Key="Mark" Color="#5F5019" />
           <SolidColorBrush x:Key="Danger" Color="#FF8A82" />
           <SolidColorBrush x:Key="DangerSoft" Color="#3B252A" />
           <SolidColorBrush x:Key="Speaker0" Color="#7CCFE3" />
@@ -73,16 +76,8 @@
           <SolidColorBrush x:Key="Speaker6" Color="#F2A29B" />
           <SolidColorBrush x:Key="Speaker7" Color="#93B4F2" />
           <SolidColorBrush x:Key="SpeakerUnknown" Color="#B4B4C0" />
-          <!-- the avatar: the speaker's color, faint on SurfaceLow, behind initials in the full color -->
-          <SolidColorBrush x:Key="SpeakerSoft0" Color="#32414A" />
-          <SolidColorBrush x:Key="SpeakerSoft1" Color="#473645" />
-          <SolidColorBrush x:Key="SpeakerSoft2" Color="#33423E" />
-          <SolidColorBrush x:Key="SpeakerSoft3" Color="#473B37" />
-          <SolidColorBrush x:Key="SpeakerSoft4" Color="#434239" />
-          <SolidColorBrush x:Key="SpeakerSoft5" Color="#3D3950" />
-          <SolidColorBrush x:Key="SpeakerSoft6" Color="#47393E" />
-          <SolidColorBrush x:Key="SpeakerSoft7" Color="#363C4D" />
-          <SolidColorBrush x:Key="SpeakerSoftUnknown" Color="#3C3C44" />
+          <!-- the initials, on an avatar in the full color of its speaker -->
+          <SolidColorBrush x:Key="OnSpeaker" Color="#15151A" />
           <!-- FluentTheme's own colors, where they would miss the palette: marks on an accent fill, field backgrounds -->
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#17171D" />
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#17171D" />
@@ -93,20 +88,20 @@
           <SolidColorBrush x:Key="RadioButtonCheckGlyphFill" Color="#17171D" />
           <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPointerOver" Color="#17171D" />
           <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPressed" Color="#17171D" />
-          <SolidColorBrush x:Key="TextControlBackground" Color="#222229" />
-          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#222229" />
-          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9A9AA9" />
-          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#9A9AA9" />
-          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#9A9AA9" />
-          <SolidColorBrush x:Key="ComboBoxBackground" Color="#222229" />
+          <SolidColorBrush x:Key="TextControlBackground" Color="#1D1D23" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1D1D23" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#A0A0AE" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#A0A0AE" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#A0A0AE" />
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#1D1D23" />
           <!-- the edge of a field: 3:1 on the surfaces, where FluentTheme's is black or white -->
           <SolidColorBrush x:Key="FieldLine" Color="#77778A" />
           <SolidColorBrush x:Key="TextControlBorderBrush" Color="#77778A" />
-          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#9A9AA9" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#A0A0AE" />
           <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#B7A0FF" />
           <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#77778A" />
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#9A9AA9" />
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#9A9AA9" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#A0A0AE" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#A0A0AE" />
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#77778A" />
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#B7A0FF" />
           <!-- the keyboard focus ring (FluentTheme's is black or white) -->
@@ -119,28 +114,28 @@
         </ResourceDictionary>
         <!-- Hero: the light counterpart, white and graphite with a deeper violet -->
         <ResourceDictionary x:Key="{x:Static t:Themes.Hero}">
-          <SolidColorBrush x:Key="TitleBar" Color="#F4F4F6" />
-          <SolidColorBrush x:Key="Sidebar" Color="#F4F4F6" />
+          <SolidColorBrush x:Key="TitleBar" Color="#F4F4F7" />
+          <SolidColorBrush x:Key="Sidebar" Color="#F4F4F7" />
           <SolidColorBrush x:Key="Canvas" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="SurfaceLow" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="Surface" Color="#F1F1F4" />
-          <SolidColorBrush x:Key="SurfaceHover" Color="#EAEAEF" />
+          <SolidColorBrush x:Key="SurfaceLow" Color="#FAFAFC" />
+          <SolidColorBrush x:Key="Surface" Color="#EFEFF3" />
+          <SolidColorBrush x:Key="SurfaceHover" Color="#E6E6EC" />
           <SolidColorBrush x:Key="Selection" Color="#E8E3FB" />
-          <SolidColorBrush x:Key="Line" Color="#E5E5EB" />
-          <SolidColorBrush x:Key="Clear" Color="#00EAEAEF" />
-          <SolidColorBrush x:Key="ClearLow" Color="#00FFFFFF" />
+          <SolidColorBrush x:Key="Line" Color="#E2E2E9" />
+          <SolidColorBrush x:Key="Clear" Color="#00E6E6EC" />
+          <SolidColorBrush x:Key="ClearLow" Color="#00FAFAFC" />
           <SolidColorBrush x:Key="ClearAccent" Color="#005537C8" />
-          <SolidColorBrush x:Key="Hairline" Color="#E5E5EB" />
-          <SolidColorBrush x:Key="HairlineStrong" Color="#CFCFD9" />
-          <SolidColorBrush x:Key="Text" Color="#17171C" />
-          <SolidColorBrush x:Key="TextMuted" Color="#474753" />
-          <SolidColorBrush x:Key="TextFaint" Color="#5F5F6C" />
+          <SolidColorBrush x:Key="Hairline" Color="#E2E2E9" />
+          <SolidColorBrush x:Key="HairlineStrong" Color="#C6C6D2" />
+          <SolidColorBrush x:Key="Text" Color="#131318" />
+          <SolidColorBrush x:Key="TextMuted" Color="#41414C" />
+          <SolidColorBrush x:Key="TextFaint" Color="#5C5C69" />
           <SolidColorBrush x:Key="Accent" Color="#5537C8" />
           <SolidColorBrush x:Key="AccentHover" Color="#472BB0" />
           <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
           <SolidColorBrush x:Key="AccentSoft" Color="#EFEBFD" />
           <SolidColorBrush x:Key="Wave" Color="#5537C8" />
-          <SolidColorBrush x:Key="WaveRest" Color="#D2D2DD" />
+          <SolidColorBrush x:Key="WaveRest" Color="#8E8E9C" />
           <SolidColorBrush x:Key="Record" Color="#C22F23" />
           <SolidColorBrush x:Key="RecordHover" Color="#A8271D" />
           <SolidColorBrush x:Key="OnRecord" Color="#FFFFFF" />
@@ -160,16 +155,8 @@
           <SolidColorBrush x:Key="Speaker6" Color="#A8291A" />
           <SolidColorBrush x:Key="Speaker7" Color="#2B4BA8" />
           <SolidColorBrush x:Key="SpeakerUnknown" Color="#565663" />
-          <!-- the avatar: the speaker's color, faint on SurfaceLow, behind initials in the full color -->
-          <SolidColorBrush x:Key="SpeakerSoft0" Color="#DFEAEF" />
-          <SolidColorBrush x:Key="SpeakerSoft1" Color="#F3E1E9" />
-          <SolidColorBrush x:Key="SpeakerSoft2" Color="#E0ECE4" />
-          <SolidColorBrush x:Key="SpeakerSoft3" Color="#F0E6E0" />
-          <SolidColorBrush x:Key="SpeakerSoft4" Color="#ECE9DF" />
-          <SolidColorBrush x:Key="SpeakerSoft5" Color="#E9E5F8" />
-          <SolidColorBrush x:Key="SpeakerSoft6" Color="#F4E3E1" />
-          <SolidColorBrush x:Key="SpeakerSoft7" Color="#E3E8F4" />
-          <SolidColorBrush x:Key="SpeakerSoftUnknown" Color="#E9E9EB" />
+          <!-- the initials, on an avatar in the full color of its speaker -->
+          <SolidColorBrush x:Key="OnSpeaker" Color="#FFFFFF" />
           <!-- FluentTheme's own colors, where they would miss the palette: marks on an accent fill, field backgrounds -->
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundChecked" Color="#FFFFFF" />
           <SolidColorBrush x:Key="CheckBoxCheckGlyphForegroundCheckedPointerOver" Color="#FFFFFF" />
@@ -182,18 +169,18 @@
           <SolidColorBrush x:Key="RadioButtonCheckGlyphFillPressed" Color="#FFFFFF" />
           <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
           <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#5F5F6C" />
-          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#5F5F6C" />
-          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#5F5F6C" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#5C5C69" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#5C5C69" />
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#5C5C69" />
           <SolidColorBrush x:Key="ComboBoxBackground" Color="#FFFFFF" />
           <!-- the edge of a field: 3:1 on the surfaces, where FluentTheme's is black or white -->
           <SolidColorBrush x:Key="FieldLine" Color="#878795" />
           <SolidColorBrush x:Key="TextControlBorderBrush" Color="#878795" />
-          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#5F5F6C" />
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#5C5C69" />
           <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#5537C8" />
           <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#878795" />
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#5F5F6C" />
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#5F5F6C" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#5C5C69" />
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#5C5C69" />
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUnchecked" Color="#878795" />
           <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeUncheckedPointerOver" Color="#5537C8" />
           <!-- the keyboard focus ring (FluentTheme's is black or white) -->
@@ -210,8 +197,8 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Dark" Accent="#B7A0FF" RegionColor="#222229" BaseHigh="#EEEEF2" ChromeMediumLow="#1C1C23" />
-        <ColorPaletteResources x:Key="Light" Accent="#5537C8" RegionColor="#FFFFFF" BaseHigh="#17171C" ChromeMediumLow="#FFFFFF" />
+        <ColorPaletteResources x:Key="Dark" Accent="#B7A0FF" RegionColor="#1D1D23" BaseHigh="#F4F4F7" ChromeMediumLow="#17171C" />
+        <ColorPaletteResources x:Key="Light" Accent="#5537C8" RegionColor="#FFFFFF" BaseHigh="#131318" ChromeMediumLow="#FFFFFF" />
       </FluentTheme.Palettes>
     </FluentTheme>
 
@@ -258,6 +245,11 @@
       <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
     </Style>
 
+    <!-- figures that keep their place as they change, in the text's own color -->
+    <Style Selector="TextBlock.num">
+      <Setter Property="FontFeatures" Value="tnum" />
+    </Style>
+
     <!-- ── surfaces ─────────────────────────────────────────── -->
     <Style Selector="Border.card">
       <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
@@ -275,37 +267,12 @@
       <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
       <Setter Property="BoxShadow" Value="{DynamicResource ShadowSm}" />
     </Style>
-    <!-- things that appear: rise a few pixels and fade in -->
-    <Style Selector=":is(Control).enter">
-      <Style.Animations>
-        <Animation Duration="0:0:0.26" Easing="CubicEaseOut" FillMode="Backward">
-          <KeyFrame Cue="0%">
-            <Setter Property="Opacity" Value="0" />
-            <Setter Property="TranslateTransform.Y" Value="8" />
-          </KeyFrame>
-          <KeyFrame Cue="100%">
-            <Setter Property="Opacity" Value="1" />
-            <Setter Property="TranslateTransform.Y" Value="0" />
-          </KeyFrame>
-        </Animation>
-      </Style.Animations>
-    </Style>
-    <Style Selector=":is(Control).fadein">
-      <Style.Animations>
-        <Animation Duration="0:0:0.2" Easing="QuadraticEaseOut" FillMode="Backward">
-          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /></KeyFrame>
-          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
-        </Animation>
-      </Style.Animations>
-    </Style>
-
-    <!-- something being worked on: the open ring of Icon.running, turning -->
-    <Style Selector=":is(Control).spin">
-      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <!-- something being worked on: the open ring of Icon.running, turning; it says so, with reduced motion too -->
+    <Style Selector="v|IconView.spin">
       <Style.Animations>
         <Animation Duration="0:0:1" IterationCount="Infinite" Easing="LinearEasing">
-          <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-          <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
+          <KeyFrame Cue="0%"><Setter Property="Turn" Value="0" /></KeyFrame>
+          <KeyFrame Cue="100%"><Setter Property="Turn" Value="360" /></KeyFrame>
         </Animation>
       </Style.Animations>
     </Style>
@@ -363,6 +330,7 @@
       <Setter Property="CornerRadius" Value="16" />
     </Style>
     <Style Selector="Border.avatar > TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource OnSpeaker}" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="Bold" />
       <Setter Property="HorizontalAlignment" Value="Center" />
@@ -378,26 +346,13 @@
     </Style>
 
     <!-- ── buttons ──────────────────────────────────────────── -->
-    <!-- every button eases its colors and gives a little on press -->
-    <Style Selector="Button, ToggleButton">
-      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
-      <Setter Property="Transitions">
-        <Transitions>
-          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.1" Easing="QuadraticEaseOut" />
-          <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-        </Transitions>
-      </Setter>
-    </Style>
-    <!-- chrome-like buttons (window caption, sidebar rows, the record pill) stay put -->
-    <Style Selector="Button:pressed:not(.caption):not(.nav):not(.record), ToggleButton:pressed">
-      <Setter Property="RenderTransform" Value="scale(0.97)" />
-    </Style>
+    <!-- every button eases its colors; Motion.axaml makes it give a little on press -->
     <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter, ToggleButton /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Transitions">
         <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.12" />
-          <BrushTransition Property="Foreground" Duration="0:0:0.12" />
-          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+          <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
+          <BrushTransition Property="Foreground" Duration="{x:Static t:Motion.Fast}" />
+          <BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" />
         </Transitions>
       </Setter>
     </Style>
@@ -505,8 +460,8 @@
     <Style Selector="TextBox /template/ Border#PART_BorderElement">
       <Setter Property="Transitions">
         <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.12" />
-          <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+          <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
+          <BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" />
         </Transitions>
       </Setter>
     </Style>
@@ -637,6 +592,20 @@
       <!-- the presenters' own padding does not reach the sides: the highlight would touch the edges -->
       <Setter Property="Margin" Value="4,0" />
     </Style>
+    <!-- selects, boxes and options ease their colors as the text boxes do -->
+    <Style Selector="ComboBox /template/ Border#Background, CheckBox /template/ Border#NormalRectangle">
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
+          <BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox /template/ Path#CheckGlyph, RadioButton /template/ Ellipse#CheckGlyph, RadioButton /template/ Ellipse#CheckOuterEllipse">
+      <Setter Property="Transitions">
+        <Transitions><DoubleTransition Property="Opacity" Duration="{x:Static t:Motion.Fast}" /></Transitions>
+      </Setter>
+    </Style>
     <!-- the drop-down lists keep the same distance as the menus -->
     <Style Selector="ComboBoxItem">
       <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}" />
@@ -682,7 +651,7 @@
         <ControlTemplate TargetType="CheckBox">
           <Border x:Name="Row" Background="{DynamicResource Clear}" Padding="{TemplateBinding Padding}">
             <Border.Transitions>
-              <Transitions><BrushTransition Property="Background" Duration="0:0:0.12" /></Transitions>
+              <Transitions><BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" /></Transitions>
             </Border.Transitions>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
               <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
@@ -690,23 +659,19 @@
                       Background="{DynamicResource ClearAccent}" BorderBrush="{DynamicResource FieldLine}">
                 <Border.Transitions>
                   <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.16" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.16" />
+                    <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
+                    <BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" />
                   </Transitions>
                 </Border.Transitions>
-                <Border x:Name="Knob" Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Left" Margin="3,0" Background="{DynamicResource TextFaint}" RenderTransform="translateX(0px)">
-                  <Border.Transitions>
-                    <Transitions>
-                      <BrushTransition Property="Background" Duration="0:0:0.16" />
-                      <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" />
-                    </Transitions>
-                  </Border.Transitions>
-                </Border>
+                <Border x:Name="Knob" Width="12" Height="12" CornerRadius="6" HorizontalAlignment="Left" Margin="3,0" Background="{DynamicResource TextFaint}" />
               </Border>
             </Grid>
           </Border>
         </ControlTemplate>
       </Setter>
+    </Style>
+    <Style Selector="CheckBox.switch /template/ Border#Knob">
+      <Setter Property="RenderTransform" Value="translateX(0px)" />
     </Style>
     <Style Selector="CheckBox.switch:pointerover /template/ Border#Row">
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />

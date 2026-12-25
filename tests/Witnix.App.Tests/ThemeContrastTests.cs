@@ -59,7 +59,7 @@ public class ThemeContrastTests
         {
             foreach (var back in new[] { "Canvas", "SurfaceLow", "SurfaceHover", "AccentSoft" })
                 yield return ("Speaker" + speaker, back, Text);
-            yield return ("Speaker" + speaker, "SpeakerSoft" + speaker, Text); // the initials in the avatar
+            yield return ("OnSpeaker", "Speaker" + speaker, Text); // the initials in the avatar
         }
     }
 

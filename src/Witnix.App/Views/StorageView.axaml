@@ -3,6 +3,7 @@
              xmlns:vm="using:Witnix.App.ViewModels"
              xmlns:l="using:Witnix.App.Localization"
              xmlns:v="using:Witnix.App.Views"
+             xmlns:t="using:Witnix.App.Theming"
              x:Class="Witnix.App.Views.StorageView"
              x:DataType="vm:StorageViewModel">
   <!-- only the list scrolls: what is selected, and the buttons that delete it, stay in sight -->
@@ -17,22 +18,21 @@
         <ControlTemplate>
           <Border Name="Row" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
             <Border.Transitions>
-              <Transitions><BrushTransition Property="Background" Duration="0:0:0.12" /></Transitions>
+              <Transitions><BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" /></Transitions>
             </Border.Transitions>
             <Grid ColumnDefinitions="Auto,*">
               <Border Name="Box" Width="20" Height="20" CornerRadius="4" BorderThickness="1.5" BorderBrush="{DynamicResource FieldLine}" Background="{DynamicResource ClearAccent}" VerticalAlignment="Center">
                 <Border.Transitions>
                   <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.12" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+                    <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
+                    <BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" />
                   </Transitions>
                 </Border.Transitions>
                 <Panel>
                   <v:IconView Name="Tick" Data="{StaticResource Icon.check}" Width="14" Height="14" StrokeThickness="2.75" Foreground="{DynamicResource OnAccent}" Opacity="0" RenderTransform="scale(0.5)">
                     <v:IconView.Transitions>
                       <Transitions>
-                        <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
-                        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="BackEaseOut" />
+                        <DoubleTransition Property="Opacity" Duration="{x:Static t:Motion.Fast}" />
                       </Transitions>
                     </v:IconView.Transitions>
                   </v:IconView>
@@ -140,7 +140,7 @@
       <Button Grid.Column="2" Classes="subtle" Content="{l:T storage.select_recommended}" Command="{Binding SelectRecommendedCommand}" />
     </Grid>
 
-    <Border Grid.Row="3" x:Name="StorageError" Classes="notice" Classes.enter="{Binding HasError}" Margin="0,12,0,0" IsVisible="{Binding HasError}"
+    <Border Grid.Row="3" x:Name="StorageError" Classes="notice" t:Motion.Enter="Drop" Margin="0,12,0,0" IsVisible="{Binding HasError}"
             Background="{DynamicResource DangerSoft}" BorderBrush="{DynamicResource Danger}">
       <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
         <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Danger}" VerticalAlignment="Top" Margin="0,2,0,0" />

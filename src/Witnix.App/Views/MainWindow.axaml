@@ -4,6 +4,7 @@
         xmlns:c="using:Witnix.Contracts"
         xmlns:l="using:Witnix.App.Localization"
         xmlns:v="using:Witnix.App.Views"
+        xmlns:t="using:Witnix.App.Theming"
         xmlns:chrome="using:Avalonia.Controls.Chrome"
         x:Class="Witnix.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -11,21 +12,11 @@
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="52" WindowDecorations="BorderOnly">
   <!-- layout: a 4px grid. Sidebar gutter 12 + row padding 12 = content starts at 24; the main column has 32 on each side -->
   <Window.Styles>
-    <!-- while the app starts: soft shapes where things will be, breathing -->
+    <!-- while the app starts: soft shapes where things will be -->
     <Style Selector="Border.bone">
       <Setter Property="Background" Value="{DynamicResource Surface}" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="HorizontalAlignment" Value="Left" />
-      <Style.Animations>
-        <Animation Duration="0:0:1.1" IterationCount="INFINITE" PlaybackDirection="Alternate" Easing="SineEaseInOut">
-          <KeyFrame Cue="0%">
-            <Setter Property="Opacity" Value="0.45" />
-          </KeyFrame>
-          <KeyFrame Cue="100%">
-            <Setter Property="Opacity" Value="1" />
-          </KeyFrame>
-        </Animation>
-      </Style.Animations>
     </Style>
     <Style Selector="Border.bone.round">
       <Setter Property="CornerRadius" Value="99" />
@@ -85,17 +76,6 @@
     </Style>
 
 
-    <!-- something live: a dot that breathes -->
-    <Style Selector="Ellipse.pulse">
-      <Style.Animations>
-        <Animation Duration="0:0:1.6" IterationCount="Infinite" Easing="SineEaseInOut">
-          <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
-          <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.3" /></KeyFrame>
-          <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
-        </Animation>
-      </Style.Animations>
-    </Style>
-
     <!-- recordings list -->
     <Style Selector="ListBox.recordings ListBoxItem" x:DataType="vm:ListEntry">
       <!-- headings take no selection and no focus of their own: their button does -->
@@ -105,12 +85,16 @@
       <Setter Property="Background" Value="{DynamicResource Clear}" />
       <Setter Property="Transitions">
         <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.12" />
+          <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
         </Transitions>
       </Setter>
     </Style>
     <Style Selector="ListBox.recordings ListBoxItem:pointerover Border.row">
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
+    </Style>
+    <!-- under the finger: the color it is about to have -->
+    <Style Selector="ListBox.recordings ListBoxItem:pressed Border.row">
+      <Setter Property="Background" Value="{DynamicResource Selection}" />
     </Style>
     <Style Selector="ListBox.recordings ListBoxItem:selected Border.row">
       <Setter Property="Background" Value="{DynamicResource Selection}" />
@@ -229,12 +213,12 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
     </Style>
-    <!-- what folds: down while open, right while closed (the geometry: a rotation set here does not take) -->
+    <!-- what folds: down while open, right while closed -->
     <Style Selector="v|IconView.chevron">
       <Setter Property="Data" Value="{StaticResource Icon.chevron-down}" />
     </Style>
     <Style Selector="Button.collapsed v|IconView.chevron">
-      <Setter Property="Data" Value="{StaticResource Icon.chevron-right}" />
+      <Setter Property="Turn" Value="-90" />
     </Style>
     <!-- the folders view: its rows, the panes' headings and the divider between them -->
     <Style Selector="ListBox.tree ListBoxItem" x:DataType="vm:ListEntry">
@@ -344,10 +328,16 @@
     <!-- recordings being dragged: where they would land, and what goes there beside the pointer.
          The empty border keeps the area hit by the pointer all over -->
     <Style Selector="Border.droparea">
-      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Background" Value="{DynamicResource ClearAccent}" />
       <Setter Property="BorderThickness" Value="2" />
-      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ClearAccent}" />
       <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
+          <BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" />
+        </Transitions>
+      </Setter>
     </Style>
     <Style Selector="Border.droparea.droptarget">
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
@@ -409,13 +399,14 @@
     <Style Selector="GridSplitter.panes /template/ Border#grip">
       <Setter Property="Width" Value="36" />
       <Setter Property="Height" Value="5" />
-      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="t:Motion.Enter" Value="Fade" />
+      <Setter Property="t:Motion.Shown" Value="False" />
     </Style>
     <Style Selector="GridSplitter.panes:pointerover /template/ Rectangle#line, GridSplitter.panes:focus /template/ Rectangle#line">
       <Setter Property="Fill" Value="{DynamicResource Accent}" />
     </Style>
     <Style Selector="GridSplitter.panes:pointerover /template/ Border#grip, GridSplitter.panes:focus /template/ Border#grip">
-      <Setter Property="IsVisible" Value="True" />
+      <Setter Property="t:Motion.Shown" Value="True" />
     </Style>
 
     <!-- the same handle, standing: the sidebar already draws the line at rest -->
@@ -468,13 +459,10 @@
       <Setter Property="Background" Value="{DynamicResource Clear}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
+    <!-- the chosen one's fill is the thumb behind them (v:SlidingThumb) -->
     <Style Selector="Button.viewtab.active">
-      <Setter Property="Background" Value="{DynamicResource Selection}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="Button.viewtab.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource Selection}" />
     </Style>
 
     <!-- sidebar navigation -->
@@ -538,101 +526,187 @@
     </Style>
     <Style Selector="Border.tagchip">
       <Setter Property="Background" Value="{DynamicResource Surface}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
-      <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="8,0,0,0" />
-      <Setter Property="Margin" Value="0,2,6,2" />
       <Setter Property="Height" Value="24" />
     </Style>
     <Style Selector="Border.tagchip TextBlock">
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.tagchip Button.ghost">
-      <Setter Property="Padding" Value="6,0" />
-      <Setter Property="Height" Value="22" />
+      <Setter Property="Padding" Value="4,0" />
+      <Setter Property="Height" Value="24" />
       <Setter Property="CornerRadius" Value="0,6,6,0" />
     </Style>
+    <!-- quiet until it is reached for: a plus and a word, then a box -->
     <Style Selector="AutoCompleteBox.newtag">
       <Setter Property="Width" Value="96" />
       <Setter Property="Height" Value="24" />
       <Setter Property="MinHeight" Value="24" />
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="Margin" Value="0,2,0,2" />
     </Style>
     <Style Selector="AutoCompleteBox.newtag TextBox">
       <Setter Property="MinHeight" Value="24" />
-      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="Padding" Value="25,0,4,0" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="PlaceholderForeground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Clear}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
     </Style>
 
-    <!-- the header's state badge -->
+    <!-- the header says a state only when it asks for something -->
     <Style Selector="Border.badge">
       <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="8,3" />
-      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
-      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Height" Value="24" />
+      <Setter Property="Padding" Value="8,0" />
+      <Setter Property="Background" Value="{DynamicResource CautionSoft}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.badge TextBlock">
-      <Setter Property="FontSize" Value="11" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
-    </Style>
-    <Style Selector="Border.badge Ellipse">
-      <Setter Property="Fill" Value="{DynamicResource Accent}" />
-    </Style>
-    <Style Selector="Border.badge.done">
-      <Setter Property="Background" Value="{DynamicResource GoodSoft}" />
-    </Style>
-    <Style Selector="Border.badge.done TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Good}" />
-    </Style>
-    <Style Selector="Border.badge.done Ellipse">
-      <Setter Property="Fill" Value="{DynamicResource Good}" />
-    </Style>
-    <Style Selector="Border.badge.live">
-      <Setter Property="Background" Value="{DynamicResource DangerSoft}" />
-    </Style>
-    <Style Selector="Border.badge.live TextBlock">
-      <Setter Property="Foreground" Value="{DynamicResource Danger}" />
-    </Style>
-    <Style Selector="Border.badge.live Ellipse">
-      <Setter Property="Fill" Value="{DynamicResource Record}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- meta line under the title: an icon in the same quiet tone as its text -->
-    <Style Selector="StackPanel.meta TextBlock.icon">
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    <!-- a recording: header, conversation and notes, audio. A 4 px grid: 32 from the window's
+         edges (24 when narrow), rows of 36 in the two headers, so that their lines meet -->
+    <Style Selector="Border.pagehead">
+      <Setter Property="Padding" Value="32,12" />
     </Style>
-    <Style Selector="StackPanel.meta TextBlock.muted">
+    <Style Selector="Border.splithead">
+      <Setter Property="Padding" Value="24,8" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.splithead.talk">
+      <Setter Property="Padding" Value="32,8,24,8" />
+    </Style>
+    <Style Selector="Grid.narrow Border.pagehead">
+      <Setter Property="Padding" Value="24,12" />
+    </Style>
+    <Style Selector="Grid.narrow Border.splithead.talk">
+      <Setter Property="Padding" Value="24,8" />
+    </Style>
+    <Style Selector="TextBlock.panetitle">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="LineHeight" Value="24" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Panel.panetabs">
+      <Setter Property="Margin" Value="24,10,0,0" />
+    </Style>
+    <!-- the actions of the header, in words -->
+    <Style Selector="Button.action">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="10,0" />
       <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="ProgressBar.headline">
+      <Setter Property="Height" Value="2" />
+      <Setter Property="MinHeight" Value="2" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+
+    <!-- the filter by words: wider while it is used -->
+    <Style Selector="Border.filterbox">
+      <Setter Property="Width" Value="216" />
+      <Setter Property="Height" Value="32" />
+      <Setter Property="Padding" Value="10,0,3,0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.filterbox:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrong}" />
+    </Style>
+    <Style Selector="Border.filterbox:focus-within, Border.filterbox.filtering">
+      <Setter Property="Width" Value="296" />
+    </Style>
+    <Style Selector="Border.filterbox:focus-within">
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Border.findbar">
+      <Setter Property="Padding" Value="32,8,24,8" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Grid.narrow Border.findbar">
+      <Setter Property="Padding" Value="24,8" />
+    </Style>
+
+    <!-- in the place of the conversation: a sign, what it is, what can be done -->
+    <Style Selector="StackPanel.blank">
+      <Setter Property="Spacing" Value="8" />
+      <Setter Property="MaxWidth" Value="416" />
+      <Setter Property="Margin" Value="32,24,32,48" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="v|IconView.blank">
+      <Setter Property="Margin" Value="0,0,0,8" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="TextBlock.blanktitle">
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="LineHeight" Value="28" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LetterSpacing" Value="-0.2" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.blanktext">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="LineHeight" Value="24" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <!-- who spoke: a click shows only theirs; the arrow beside it names them -->
-    <Style Selector="Button.voice, Button.voice-more">
-      <Setter Property="Height" Value="26" />
+    <Style Selector="Button.voice, Button.voice-more, ToggleButton.chipmore">
+      <Setter Property="Height" Value="28" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ClearAccent}" />
+      <Setter Property="BorderThickness" Value="1" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.voice">
-      <Setter Property="CornerRadius" Value="13,4,4,13" />
-      <Setter Property="Padding" Value="2,0,6,0" />
+      <Setter Property="CornerRadius" Value="14,4,4,14" />
+      <Setter Property="Padding" Value="1,0,7,0" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
     <Style Selector="Button.voice-more">
-      <Setter Property="CornerRadius" Value="4,13,13,4" />
-      <Setter Property="Width" Value="18" />
+      <Setter Property="CornerRadius" Value="4,14,14,4" />
+      <Setter Property="Width" Value="20" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="0,0,6,0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+    </Style>
+    <Style Selector="ToggleButton.chipmore">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="FontFeatures" Value="tnum" />
     </Style>
     <Style Selector="Button.voice:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.voice-more:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
@@ -641,30 +715,133 @@
     <Style Selector="Button.voice.on /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
-      <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <!-- the conversation: one row per turn, flat on the canvas; the row lights up under the pointer -->
+    <Style Selector="ListBox.chat">
+      <Setter Property="Padding" Value="20,12,12,40" />
+    </Style>
+    <Style Selector="Grid.narrow ListBox.chat">
+      <Setter Property="Padding" Value="12,12,12,40" />
+    </Style>
+    <Style Selector="StackPanel.talkbody">
+      <Setter Property="Margin" Value="20,12,12,40" />
+    </Style>
+    <Style Selector="Grid.narrow StackPanel.talkbody">
+      <Setter Property="Margin" Value="12,12,12,40" />
+    </Style>
+    <!-- the shapes have no row around them -->
+    <Style Selector="v|TurnBones.bones">
+      <Setter Property="Margin" Value="32,12,24,0" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Grid.narrow v|TurnBones.bones">
+      <Setter Property="Margin" Value="24,12,24,0" />
+    </Style>
     <Style Selector="Border.turn">
       <Setter Property="Background" Value="{DynamicResource ClearLow}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource ClearAccent}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{StaticResource RadiusLg}" />
-      <Setter Property="Padding" Value="12,8,12,12" />
-      <Setter Property="Margin" Value="0,0,0,4" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,10" />
       <Setter Property="Transitions">
         <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.15" />
-          <BrushTransition Property="BorderBrush" Duration="0:0:0.15" />
+          <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
         </Transitions>
       </Setter>
     </Style>
     <Style Selector="Border.turn:pointerover">
       <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
     </Style>
-    <Style Selector="Border.turn.current">
+    <Style Selector="Grid.turncols">
+      <Setter Property="ColumnSpacing" Value="20" />
+    </Style>
+    <Style Selector="Grid.turnwho">
+      <Setter Property="Width" Value="140" />
+    </Style>
+    <Style Selector="Grid.narrow Grid.turnwho">
+      <Setter Property="Width" Value="132" />
+    </Style>
+    <!-- when it was said, which plays it: the sign comes with the pointer -->
+    <Style Selector="Button.at">
+      <Setter Property="Height" Value="16" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontFeatures" Value="tnum" />
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.at:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.at:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Border.turn:pointerover Button.at, Button.at:focus-visible, Button.at.playing">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Panel.atsign">
+      <Setter Property="Width" Value="0" />
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.turn:pointerover Panel.atsign, Button.at:focus-visible Panel.atsign, Button.at.playing Panel.atsign">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <!-- listening: three dots, one after the other -->
+    <Style Selector="Ellipse.listening">
+      <Setter Property="Width" Value="6" />
+      <Setter Property="Height" Value="6" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Fill" Value="{DynamicResource Accent}" />
+    </Style>
+    <!-- a small tool on its own: the mark beside a sentence the notes point to -->
+    <Style Selector="Button.mark">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource ClearAccent}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.mark:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.mark:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+
+    <!-- the notes: a pane of its own tone, from the header down to the audio -->
+    <Style Selector="Border.notes">
       <Setter Property="Background" Value="{DynamicResource SurfaceLow}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.notes.beside">
+      <Setter Property="BorderThickness" Value="1,0,0,0" />
+    </Style>
+    <Style Selector="StackPanel.notesstate">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+    <!-- the tabs are in the title's place: beside the buttons -->
+    <Style Selector="Grid.narrow StackPanel.notesstate">
+      <Setter Property="Grid.Column" Value="2" />
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="Border.notes-edge">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.notes-edge > Border">
+      <Setter Property="Background" Value="{DynamicResource ClearAccent}" />
+      <Setter Property="Transitions">
+        <Transitions><BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" /></Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Border.notes-edge:pointerover > Border">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
     </Style>
     <Style Selector="TextBox.onsurface, TextBox.onsurface:focus, TextBox.onsurface:pointerover">
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
@@ -672,30 +849,66 @@
     <Style Selector="TextBox.title /template/ TextBlock#PART_Placeholder">
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
-    <Style Selector="Button.play">
-      <Setter Property="Width" Value="32" />
-      <Setter Property="Height" Value="32" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Opacity" Value="0.5" />
-    </Style>
-    <Style Selector="Border.turn:pointerover Button.play, Border.turn.current Button.play, Button.play:focus-visible">
-      <Setter Property="Opacity" Value="1" />
-    </Style>
     <Style Selector="ProgressBar.meter">
-      <Setter Property="Height" Value="6" />
-      <Setter Property="MinHeight" Value="6" />
+      <Setter Property="Height" Value="4" />
+      <Setter Property="MinHeight" Value="4" />
       <Setter Property="MinWidth" Value="0" />
-      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="CornerRadius" Value="2" />
       <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
     </Style>
 
-    <!-- player -->
+    <!-- the audio, along the bottom -->
+    <Style Selector="Border.dock">
+      <Setter Property="Height" Value="88" />
+      <Setter Property="Padding" Value="32,0" />
+      <Setter Property="Background" Value="{DynamicResource Canvas}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+    </Style>
+    <Style Selector="Border.dock.gone">
+      <Setter Property="Height" Value="48" />
+    </Style>
+    <Style Selector="Grid.dockrow">
+      <Setter Property="ColumnSpacing" Value="24" />
+    </Style>
+    <Style Selector="Grid.narrow Border.dock">
+      <Setter Property="Padding" Value="24,0" />
+    </Style>
+    <Style Selector="Grid.narrow Grid.dockrow">
+      <Setter Property="ColumnSpacing" Value="16" />
+    </Style>
+    <Style Selector="Button.pin">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.pin:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.pin:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.pin.on /template/ ContentPresenter#PART_ContentPresenter, Button.pin:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <!-- a time and what is said then, inverted so that it reads over anything -->
+    <Style Selector="Border.timetip">
+      <Setter Property="Background" Value="{DynamicResource Text}" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="BoxShadow" Value="{DynamicResource ShadowMd}" />
+      <Setter Property="ZIndex" Value="5" />
+    </Style>
+    <Style Selector="Border.timetip TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Canvas}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="LineHeight" Value="16" />
+    </Style>
     <Style Selector="Button.round">
-      <Setter Property="Width" Value="40" />
-      <Setter Property="Height" Value="40" />
-      <Setter Property="CornerRadius" Value="20" />
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="44" />
+      <Setter Property="CornerRadius" Value="22" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="Background" Value="{DynamicResource Accent}" />
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
@@ -706,24 +919,10 @@
       <Setter Property="Background" Value="{DynamicResource AccentHover}" />
       <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
     </Style>
-    <Style Selector="Button.round:pressed">
-      <Setter Property="RenderTransform" Value="scale(0.92)" />
-    </Style>
     <Style Selector="Button.skip">
       <Setter Property="Height" Value="32" />
       <Setter Property="Padding" Value="8,0" />
-    </Style>
-    <Style Selector="Button.speed">
-      <Setter Property="Background" Value="{DynamicResource Clear}" />
-      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="8,0" />
-      <Setter Property="Height" Value="28" />
-      <Setter Property="MinHeight" Value="0" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-      <Setter Property="FontFamily" Value="{StaticResource Numbers}" />
-      <Setter Property="FontFeatures" Value="tnum" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
     <Style Selector="Button.seg">
@@ -731,22 +930,20 @@
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Padding" Value="16,0" />
+      <Setter Property="Padding" Value="12,0" />
       <Setter Property="Height" Value="32" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="CornerRadius" Value="8" />
     </Style>
-    <Style Selector="Button.speed:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Style Selector="Button.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SurfaceHover}" />
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
-    <Style Selector="Button.speed.active, Button.seg.active">
-      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Style Selector="Button.seg.active">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
     </Style>
-    <Style Selector="Button.speed.active:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.seg.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
-      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Style Selector="Button.seg.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
     </Style>
 
     <!-- small square icon buttons (close, clear) -->
@@ -772,7 +969,6 @@
       <Setter Property="BorderThickness" Value="1" />
     </Style>
 
-    <!-- live lines as they arrive -->
     <!-- the buttons on a notice, which is drawn inverted -->
     <Style Selector="Button.notice">
       <Setter Property="Background" Value="{DynamicResource Clear}" />
@@ -789,9 +985,6 @@
       <Setter Property="Opacity" Value="0.75" />
     </Style>
 
-    <Style Selector="Border.line">
-      <Setter Property="Padding" Value="0,6" />
-    </Style>
   </Window.Styles>
 
   <!-- maximized, the window reaches past the screen edges by the border width -->
@@ -833,12 +1026,12 @@
                 <Button x:Name="RecordButton" Classes="record" Classes.recording="{Binding IsRecording}" Command="{Binding ToggleRecordCommand}"
                         Padding="16,0,12,0">
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Ellipse Width="10" Height="10" Fill="{DynamicResource OnRecord}" IsVisible="{Binding IsIdle}" VerticalAlignment="Center" />
+                    <Ellipse t:Motion.Enter="Pop" Width="10" Height="10" Fill="{DynamicResource OnRecord}" IsVisible="{Binding IsIdle}" VerticalAlignment="Center" />
                     <Ellipse Classes="pulse" Width="10" Height="10" Fill="{DynamicResource Record}" IsVisible="{Binding IsCapturing}" VerticalAlignment="Center" />
-                    <Ellipse Width="10" Height="10" Fill="{DynamicResource TextMuted}" IsVisible="{Binding IsPaused}" VerticalAlignment="Center" />
+                    <Ellipse t:Motion.Enter="Pop" Width="10" Height="10" Fill="{DynamicResource TextMuted}" IsVisible="{Binding IsPaused}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding RecordButtonText}" FontWeight="SemiBold" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Elapsed}" FontFamily="{StaticResource Numbers}" FontFeatures="tnum" IsVisible="{Binding IsRecording}" VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextMuted}" />
+                               t:Motion.Enter="Fade" Foreground="{DynamicResource TextMuted}" />
                   </StackPanel>
                 </Button>
                 <Rectangle Classes="recdivider" Classes.recording="{Binding IsRecording}" Width="1" />
@@ -910,7 +1103,7 @@
             </ToolTip.Tip>
             <Panel>
               <v:IconView Data="{StaticResource Icon.settings}" Width="18" Height="18" />
-              <Ellipse Classes="fadein" Width="8" Height="8" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-3,0"
+              <Ellipse t:Motion.Enter="Pop" Width="8" Height="8" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-3,0"
                        IsVisible="{Binding Updates.IsReady, FallbackValue=False}" />
             </Panel>
           </Button>
@@ -964,52 +1157,32 @@
           </StackPanel>
         </StackPanel>
       </Border>
-      <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Hidden">
-        <StackPanel Margin="32,12,32,24">
-          <StackPanel Spacing="10">
-            <Border Classes="bone" Width="88" Height="22" />
-            <Border Classes="bone" Width="320" Height="26" />
-            <Border Classes="bone" Width="400" Height="12" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
+      <Grid Grid.Column="1" Classes="page" RowDefinitions="Auto,Auto,*,Auto" ClipToBounds="True">
+        <Border Classes="pagehead">
+          <StackPanel>
+            <Border Classes="bone" Width="128" Height="12" Margin="0,10" />
+            <Border Classes="bone" Width="336" Height="24" Margin="0,6" />
+            <Border Classes="bone" Width="416" Height="12" Margin="0,14,0,6" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="1" Classes="splithead talk" BorderThickness="0,1">
+          <StackPanel>
+            <Border Classes="bone" Width="72" Height="12" Margin="0,12" />
+            <StackPanel Orientation="Horizontal" Spacing="16" Height="36">
               <Border Classes="bone" Width="96" Height="24" CornerRadius="12" />
               <Border Classes="bone" Width="96" Height="24" CornerRadius="12" />
               <Border Classes="bone" Width="96" Height="24" CornerRadius="12" />
             </StackPanel>
           </StackPanel>
-          <Border Classes="panel" Padding="8,6" Margin="0,8,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="16">
-              <Border Classes="bone round" Width="32" Height="32" />
-              <Border Classes="bone" Width="420" Height="24" VerticalAlignment="Center" />
-            </StackPanel>
-          </Border>
-          <StackPanel Margin="12,24,0,0" Spacing="32">
-            <StackPanel Spacing="12">
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <Border Classes="bone round" Width="32" Height="32" />
-                <Border Classes="bone" Width="96" Height="12" VerticalAlignment="Center" />
-              </StackPanel>
-              <Border Classes="bone" Margin="44,0,0,0" Width="520" Height="12" />
-              <Border Classes="bone" Margin="44,0,0,0" Width="340" Height="12" />
-            </StackPanel>
-            <StackPanel Spacing="12">
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <Border Classes="bone round" Width="32" Height="32" />
-                <Border Classes="bone" Width="112" Height="12" VerticalAlignment="Center" />
-              </StackPanel>
-              <Border Classes="bone" Margin="44,0,0,0" Width="480" Height="12" />
-              <Border Classes="bone" Margin="44,0,0,0" Width="260" Height="12" />
-            </StackPanel>
-            <StackPanel Spacing="12">
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <Border Classes="bone round" Width="32" Height="32" />
-                <Border Classes="bone" Width="80" Height="12" VerticalAlignment="Center" />
-              </StackPanel>
-              <Border Classes="bone" Margin="44,0,0,0" Width="540" Height="12" />
-              <Border Classes="bone" Margin="44,0,0,0" Width="408" Height="12" />
-            </StackPanel>
-          </StackPanel>
-        </StackPanel>
-      </ScrollViewer>
+        </Border>
+        <v:TurnBones Grid.Row="2" Classes="talkbody bones" />
+        <Border Grid.Row="3" Classes="dock">
+          <Grid Classes="dockrow" ColumnDefinitions="Auto,*">
+            <Border Classes="bone round" Width="44" Height="44" VerticalAlignment="Center" Margin="48,0,0,0" />
+            <Border Grid.Column="1" Classes="bone" Height="24" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+      </Grid>
     </Grid>
 
     <Grid Grid.Row="1" x:Name="Body" IsVisible="False">
@@ -1023,38 +1196,41 @@
       <GridSplitter x:Name="SidebarEdge" Grid.Column="1" HorizontalAlignment="Left" Classes="panes columns" Margin="-1,0,0,0"
                     ResizeDirection="Columns" Focusable="True" ZIndex="10" ToolTip.Tip="{l:T sidebar.edge.tip}" />
 
-      <v:SidebarView />
+      <!-- behind the main column: seen only while that slides over the room the sidebar left -->
+      <Border Grid.ColumnSpan="2" Width="520" HorizontalAlignment="Left" Background="{DynamicResource Sidebar}" IsHitTestVisible="False" />
+
+      <v:SidebarView x:Name="Sidebar" />
 
       <!-- right: the selected recording -->
-      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
+      <Grid Grid.Column="1" x:Name="MainColumn" RowDefinitions="Auto,Auto,*" Background="{DynamicResource Canvas}">
         <StackPanel Grid.Row="0">
-          <Border x:Name="HostBanner" Classes="banner enter" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}"
-                  IsVisible="{Binding HostNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Border x:Name="HostBanner" Classes="banner" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}"
+                  t:Motion.Enter="Drop" t:Motion.Shown="{Binding HostNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
               <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Caution}" />
-              <TextBlock Grid.Column="1" Text="{Binding HostNotice}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding HostNotice, Converter={x:Static t:Motion.Keep}}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
               <Button Grid.Column="2" Content="{l:T host.retry}" IsVisible="{Binding CanRetryHost}" Command="{Binding RetryHostConnectionCommand}" />
               <Button Grid.Column="3" Classes="ghost icononly" Command="{Binding DismissHostNoticeCommand}" IsVisible="{Binding !CanRetryHost}">
                 <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
               </Button>
             </Grid>
           </Border>
-          <Border Classes="banner enter" Background="{DynamicResource DangerSoft}" BorderBrush="{DynamicResource Danger}"
-                  IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <Border Classes="banner" Background="{DynamicResource DangerSoft}" BorderBrush="{DynamicResource Danger}"
+                  t:Motion.Enter="Drop" t:Motion.Shown="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
               <v:IconView Data="{StaticResource Icon.alert-circle}" FillData="{StaticResource Icon.alert-circle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Danger}" />
-              <TextBlock Grid.Column="1" Text="{Binding Error}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Error, Converter={x:Static t:Motion.Keep}}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
               <Button Grid.Column="2" Classes="ghost icononly" Command="{Binding DismissErrorCommand}">
                 <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
               </Button>
             </Grid>
           </Border>
         </StackPanel>
-        <Border Grid.Row="1" Classes="banner enter" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}"
-                IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Border Grid.Row="1" Classes="banner" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}"
+                t:Motion.Enter="Drop" t:Motion.Shown="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
             <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Caution}" />
-            <TextBlock Grid.Column="1" Text="{Binding Warning}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Warning, Converter={x:Static t:Motion.Keep}}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
             <Button Grid.Column="2" Classes="ghost icononly" Command="{Binding DismissWarningCommand}">
               <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
             </Button>
@@ -1064,90 +1240,19 @@
         <ContentControl Grid.Row="2" Content="{Binding Selected}">
           <ContentControl.ContentTemplate>
             <DataTemplate x:DataType="vm:RecordingViewModel">
-              <Grid Classes="enter" RowDefinitions="Auto,Auto,*" Margin="32,12,32,0">
+              <!-- its name and what can be done with it, the conversation beside the notes, and the
+                   audio they both lead to. With another recording this frame stays where it is: its
+                   words fade in, and the turns come one after the other -->
+              <Grid Classes="page" Classes.narrow="{Binding !Wide}" RowDefinitions="Auto,*,Auto">
 
-                <v:RecordingHeaderView />
+                <v:RecordingHeaderView t:Motion.Enter="Fade" t:Motion.Page="{Binding}" />
 
-                <!-- where the player was, once the audio was deleted -->
-                <TextBlock Grid.Row="1" Text="{Binding AudioDeletedText}" Classes="muted" Margin="0,8,0,0"
-                           IsVisible="{Binding AudioDeletedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-
-                <!-- player: the whole recording, from any point, faster or slower -->
-                <Border Grid.Row="1" Classes="panel" Margin="0,8,0,0" Padding="8,6" DataContext="{Binding Player}" x:DataType="vm:PlayerViewModel"
-                        IsVisible="{Binding HasAudio}">
-                  <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="4">
-                    <Button Classes="ghost skip" Command="{Binding BackCommand}" ToolTip.Tip="{l:T player.back}" VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <v:IconView Data="{StaticResource Icon.rewind}" Width="14" Height="14" />
-                        <TextBlock Text="15" Classes="mono" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                    <Button Grid.Column="1" Classes="round" Command="{Binding PlayPauseCommand}" VerticalAlignment="Center" Margin="4,0">
-                      <Panel>
-                        <v:IconView Data="{StaticResource Icon.play}" FillData="{StaticResource Icon.play}" Width="18" Height="18" IsVisible="{Binding !IsPlaying}" ToolTip.Tip="{l:T player.play}" Margin="2,0,0,0" />
-                        <v:IconView Data="{StaticResource Icon.pause}" FillData="{StaticResource Icon.pause}" Width="18" Height="18" IsVisible="{Binding IsPlaying}" ToolTip.Tip="{l:T player.pause}" />
-                      </Panel>
-                    </Button>
-                    <Button Grid.Column="2" Classes="ghost skip" Command="{Binding ForwardCommand}" ToolTip.Tip="{l:T player.forward}" VerticalAlignment="Center">
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock Text="15" Classes="mono" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
-                        <v:IconView Data="{StaticResource Icon.forward}" Width="14" Height="14" />
-                      </StackPanel>
-                    </Button>
-                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="8,0,12,0">
-                      <TextBlock Text="{Binding PositionText}" Classes="mono" FontSize="13" Foreground="{DynamicResource Text}" FontWeight="SemiBold" />
-                      <TextBlock Text="/" Classes="mono" FontSize="13" />
-                      <TextBlock Text="{Binding DurationText}" Classes="mono" FontSize="13" />
-                    </StackPanel>
-                    <v:WaveformBar Grid.Column="4" Height="28" VerticalAlignment="Center" Peaks="{Binding Peaks}" Progress="{Binding Progress}" Marks="{Binding PartMarks}"
-                                   Played="{DynamicResource Wave}" Rest="{DynamicResource WaveRest}" Head="{DynamicResource Accent}" SeekCommand="{Binding SeekCommand}" />
-                    <Border Grid.Column="5" Background="{DynamicResource Surface}" CornerRadius="8" Padding="2" Margin="12,0,0,0" VerticalAlignment="Center"
-                            ToolTip.Tip="{l:T player.speed}">
-                      <ItemsControl ItemsSource="{Binding SpeedOptions}">
-                        <ItemsControl.ItemsPanel>
-                          <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate x:DataType="vm:SpeedOption">
-                            <Button Classes="speed" Classes.active="{Binding IsActive}" Content="{Binding Label}" Command="{Binding ChooseCommand}" />
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </Border>
-                  </Grid>
-                </Border>
-
-                <!-- the conversation, and the notes beside it (or as a tab when narrow) -->
-                <Grid Grid.Row="2" RowDefinitions="Auto,*" Margin="0,8,0,0">
-                  <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,0,8" IsVisible="{Binding ShowTabs}">
-                    <Button Classes="seg" Classes.active="{Binding !NotesTab}" Content="{l:T tab.conversation}" Command="{Binding ShowConversationTabCommand}" />
-                    <Button Classes="seg" Classes.active="{Binding NotesTab}" Content="{l:T tab.notes}" Command="{Binding ShowNotesTabCommand}" />
-                  </StackPanel>
-
-                  <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
-                    <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding ShowConversation}">
-                      <!-- filter this conversation: words, or one person -->
-                      <Border Classes="panel" CornerRadius="8" Padding="8,0,4,0" Height="28" Margin="0,0,12,4" IsVisible="{Binding ShowTranscript}">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="4">
-                          <v:IconView Data="{StaticResource Icon.filter}" Width="14" Height="14" Foreground="{DynamicResource TextFaint}" />
-                          <TextBox Grid.Column="1" x:Name="FilterBox" Classes="flat" Text="{Binding Filter}" PlaceholderText="{l:T filter.placeholder}" FontSize="12"
-                                   MinHeight="0" Padding="4,4" VerticalContentAlignment="Center" KeyDown="OnFilterKey" />
-                          <Button Grid.Column="2" Classes="tag active" Margin="0" Height="22" Command="{Binding FilterSpeaker.OnlyCommand}" IsVisible="{Binding HasSpeakerFilter}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                              <TextBlock Text="{Binding SpeakerFilterText}" VerticalAlignment="Center" />
-                              <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
-                            </StackPanel>
-                          </Button>
-                          <Button Grid.Column="3" Classes="ghost icononly" Width="22" Height="22" Command="{Binding ClearFilterCommand}" IsVisible="{Binding HasFilter}"
-                                  ToolTip.Tip="{l:T filter.clear}">
-                            <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
-                          </Button>
-                          <TextBlock Grid.Column="4" Text="{Binding CountsText}" Classes="mono" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
-                        </Grid>
-                      </Border>
-
+                <Border Grid.Row="1" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,1,0,0">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <Grid x:Name="Conversation" RowDefinitions="Auto,Auto,*" t:Motion.Enter="Fade" IsVisible="{Binding ShowConversation}">
+                      <v:ConversationHeadView />
                       <!-- find and replace -->
-                      <Border Grid.Row="1" Classes="card enter" Padding="8" Margin="0,0,0,8" IsVisible="{Binding FindVisible}">
+                      <Border Grid.Row="1" Classes="findbar" t:Motion.Enter="Drop" t:Motion.Shown="{Binding FindVisible}">
                         <Grid ColumnDefinitions="*,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                           <TextBox x:Name="FindBox" Text="{Binding FindText}" PlaceholderText="{l:T find.placeholder}" FontSize="13" KeyDown="OnFindKey" />
                           <TextBox Grid.Column="1" Text="{Binding ReplaceText}" PlaceholderText="{l:T find.replace_with}" FontSize="13" />
@@ -1162,335 +1267,246 @@
                       </Border>
 
                       <Panel Grid.Row="2">
-                        <!-- one row per turn -->
+                        <!-- one row per turn: who and when at the side, what was said in a column of a readable width -->
                         <ListBox x:Name="Transcript" Classes="plain chat" ItemsSource="{Binding Turns}"
-                                 IsVisible="{Binding ShowTranscript}" Padding="0,0,12,32" ScrollViewer.ScrollChanged="OnTranscriptScrolled" AttachedToVisualTree="OnTranscriptAttached">
+                                 t:Motion.Arrive="Rise" t:Motion.Page="{Binding}" t:Motion.Cascade="True"
+                                 IsVisible="{Binding ShowTranscript}" AttachedToVisualTree="OnTranscriptAttached">
                           <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:TurnViewModel">
                               <StackPanel>
                               <!-- where the meeting was paused and continued -->
-                              <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="12" Margin="12,16,12,12" IsVisible="{Binding HasPartBreak}">
-                                <Border Height="1" Background="{DynamicResource Hairline}" VerticalAlignment="Center" />
-                                <Border Grid.Column="1" Background="{DynamicResource Surface}" CornerRadius="99" Padding="12,4">
-                                  <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <v:IconView Data="{StaticResource Icon.part-break}" Width="14" Height="14" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{Binding PartBreak}" Classes="muted" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                  </StackPanel>
-                                </Border>
-                                <Border Grid.Column="2" Height="1" Background="{DynamicResource Hairline}" VerticalAlignment="Center" />
+                              <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" Margin="12,16,12,8" IsVisible="{Binding HasPartBreak}">
+                                <v:IconView Data="{StaticResource Icon.part-break}" Foreground="{DynamicResource Accent}" />
+                                <TextBlock Grid.Column="1" Text="{Binding PartBreak}" Classes="muted num" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Grid.Column="2" Height="1" Background="{DynamicResource Hairline}" Margin="8,0,0,0" VerticalAlignment="Center" />
                               </Grid>
                               <Border Classes="turn" Classes.current="{Binding IsCurrent}">
-                                <StackPanel Spacing="4">
-                                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                    <Border Classes="avatar" Background="{Binding First.SpeakerAvatar}">
-                                      <TextBlock Text="{Binding First.Initials}" FontSize="11" Foreground="{Binding First.SpeakerColor}" />
+                                <Grid Classes="turncols">
+                                  <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" MaxWidth="632" />
+                                  </Grid.ColumnDefinitions>
+                                  <Grid Classes="turnwho" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Top">
+                                    <Border Classes="avatar small" Background="{Binding First.SpeakerColor}" VerticalAlignment="Top">
+                                      <TextBlock Text="{Binding First.Initials}" />
                                     </Border>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                      <TextBlock Text="{Binding First.SpeakerName}" FontWeight="SemiBold" FontSize="14" Foreground="{Binding First.SpeakerColor}" VerticalAlignment="Center" />
-                                      <Border Classes="pill" IsVisible="{Binding First.IsMe}" VerticalAlignment="Center">
-                                        <TextBlock Text="{l:T speaker.me_tag}" />
-                                      </Border>
-                                      <TextBlock Text="{Binding First.Time}" Classes="mono" VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="1">
+                                      <TextBlock Text="{Binding First.SpeakerName}" FontWeight="SemiBold" FontSize="13" LineHeight="24" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding First.SpeakerName}" />
+                                      <Button Classes="at" Classes.playing="{Binding IsPlaying}" Command="{Binding PlayCommand}" ToolTip.Tip="{l:T turn.play}" AutomationProperties.Name="{l:T turn.play}">
+                                        <StackPanel Orientation="Horizontal">
+                                          <Panel Classes="atsign">
+                                            <v:IconView Data="{StaticResource Icon.play}" FillData="{StaticResource Icon.play}" Width="12" Height="12" HorizontalAlignment="Left" t:Motion.Enter="Pop" IsVisible="{Binding !IsPlaying}" />
+                                            <v:IconView Data="{StaticResource Icon.pause}" FillData="{StaticResource Icon.pause}" Width="12" Height="12" HorizontalAlignment="Left" t:Motion.Enter="Pop" IsVisible="{Binding IsPlaying}" />
+                                          </Panel>
+                                          <TextBlock Text="{Binding First.Time}" />
+                                          <TextBlock Text="{l:T speaker.me_tag}" Margin="6,0,0,0" IsVisible="{Binding First.IsMe}" />
+                                        </StackPanel>
+                                      </Button>
                                     </StackPanel>
-                                    <Button Grid.Column="2" Classes="ghost play" Command="{Binding PlayCommand}" ToolTip.Tip="{l:T turn.play}">
-                                      <Panel>
-                                        <v:IconView Data="{StaticResource Icon.play}" FillData="{StaticResource Icon.play}" Width="14" Height="14" IsVisible="{Binding !IsPlaying}" />
-                                        <v:IconView Data="{StaticResource Icon.pause}" FillData="{StaticResource Icon.pause}" Width="14" Height="14" IsVisible="{Binding IsPlaying}" Foreground="{DynamicResource Accent}" />
-                                      </Panel>
-                                    </Button>
                                   </Grid>
-                                  <v:TurnText Turn="{Binding}" Editor="{Binding #EditBox}" Margin="44,0,0,0" FontSize="14" LineHeight="22"
-                                              ToolTip.Tip="{l:T turn.tip}" ToolTip.ShowDelay="900" />
-                                  <!-- a sentence being corrected -->
-                                  <TextBox x:Name="EditBox" Margin="44,8,0,0" Text="{Binding Editing.Text, FallbackValue=''}" IsVisible="{Binding IsEditing}"
-                                           TextWrapping="Wrap" FontSize="14" KeyDown="OnEditKey" LostFocus="OnEditLostFocus" />
-                                  <TextBlock Text="{l:T turn.edit_hint}" Classes="faint" IsVisible="{Binding IsEditing}" Margin="44,4,0,0" />
-                                  <TextBlock Text="{l:T segment.edited}" Classes="faint" IsVisible="{Binding Edited}" Margin="44,4,0,0" />
-                                </StackPanel>
+                                  <StackPanel Grid.Column="1">
+                                    <Panel>
+                                      <v:TurnText x:Name="Said" Turn="{Binding}" Editor="{Binding #EditBox}" Margin="0,0,32,0" FontSize="15" LineHeight="24"
+                                                  ToolTip.Tip="{l:T turn.tip}" ToolTip.ShowDelay="900" />
+                                      <v:NoteMarks Text="{Binding #Said}" />
+                                    </Panel>
+                                    <!-- a sentence being corrected -->
+                                    <TextBox x:Name="EditBox" Margin="0,8,0,0" Text="{Binding Editing.Text, FallbackValue=''}" t:Motion.Enter="Fade" IsVisible="{Binding IsEditing}"
+                                             TextWrapping="Wrap" FontSize="15" LineHeight="24" KeyDown="OnEditKey" LostFocus="OnEditLostFocus" />
+                                    <TextBlock Text="{l:T turn.edit_hint}" Classes="faint" IsVisible="{Binding IsEditing}" Margin="0,4,0,0" />
+                                    <TextBlock Text="{l:T segment.edited}" Classes="faint" IsVisible="{Binding Edited}" Margin="0,4,0,0" />
+                                  </StackPanel>
+                                </Grid>
                               </Border>
                               </StackPanel>
                             </DataTemplate>
                           </ListBox.ItemTemplate>
                         </ListBox>
 
-                        <StackPanel Classes="fadein" IsVisible="{Binding NothingMatches}" HorizontalAlignment="Center" Margin="0,48,0,0" Spacing="12">
-                          <v:IconView Data="{StaticResource Icon.search-empty}" Width="28" Height="28" Foreground="{DynamicResource TextFaint}" HorizontalAlignment="Center" />
-                          <TextBlock Text="{l:T filter.none}" Classes="muted" FontSize="14" HorizontalAlignment="Center" />
+                        <StackPanel t:Motion.Enter="Fade" IsVisible="{Binding NothingMatches}" HorizontalAlignment="Center" Margin="24,72,24,0" Spacing="12">
+                          <v:IconView Data="{StaticResource Icon.search-empty}" Width="28" Height="28" Foreground="{DynamicResource TextFaint}" />
+                          <TextBlock Text="{l:T filter.none}" FontSize="15" LineHeight="24" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" TextAlignment="Center" />
+                          <Button Classes="subtle" Content="{l:T filter.reset}" Command="{Binding ClearFilterCommand}" HorizontalAlignment="Center" />
                         </StackPanel>
 
-                        <!-- recording now: time, levels and the text as it arrives -->
+                        <!-- recording now: the text as it arrives, or what turning it on does -->
                         <ContentControl Content="{Binding Live}" IsVisible="{Binding ShowLive}">
                           <ContentControl.ContentTemplate>
                             <DataTemplate x:DataType="vm:LiveSession">
                               <Panel>
-                                <!-- with live text: a strip on top, the lines below -->
-                                <Grid RowDefinitions="Auto,*" IsVisible="{Binding ShowText}">
-                                  <Border Classes="panel" Margin="0,0,12,16" Padding="20,16">
-                                    <!-- time and sound on top; levels and the switch below, so nothing is squeezed out when narrow -->
-                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="24" RowSpacing="16">
-                                      <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <Border Classes="pill live" HorizontalAlignment="Left" IsVisible="{Binding IsRecording}">
-                                          <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <Ellipse Classes="pulse" Width="6" Height="6" Fill="{DynamicResource Record}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{l:T live.recording}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Danger}" />
-                                          </StackPanel>
-                                        </Border>
-                                        <Border Classes="pill" HorizontalAlignment="Left" IsVisible="{Binding !IsRecording}">
-                                          <TextBlock Text="{l:T live.finishing}" />
-                                        </Border>
-                                        <TextBlock Text="{Binding Elapsed}" FontSize="28" FontWeight="SemiBold" LetterSpacing="-0.4" FontFamily="{StaticResource Numbers}" FontFeatures="tnum" />
-                                      </StackPanel>
-                                      <v:Waveform Grid.Column="1" History="{Binding Levels}" Height="48" Foreground="{DynamicResource Wave}" VerticalAlignment="Center" />
-                                      <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="12">
-                                        <TextBlock Text="{l:T live.mic}" Classes="faint" VerticalAlignment="Center" />
-                                        <ProgressBar Grid.Column="1" Classes="meter" Value="{Binding MicLevel}" Maximum="100" Foreground="{DynamicResource Good}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="{l:T live.system}" Classes="faint" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                        <ProgressBar Grid.Column="3" Classes="meter" Value="{Binding SystemLevel}" Maximum="100" Foreground="{DynamicResource Wave}" VerticalAlignment="Center" />
-                                        <!-- live transcription off again frees the Worker's memory; on again carries on from where it stopped -->
-                                        <Panel Grid.Column="4" VerticalAlignment="Center" Margin="12,0,0,0" IsVisible="{Binding IsRecording}">
-                                          <Button Classes="subtle" Command="{Binding ToggleTranscribingCommand}" Content="{l:T live.stop}" IsVisible="{Binding Transcribing}" />
-                                          <Button Classes="subtle" Command="{Binding ToggleTranscribingCommand}" Content="{l:T live.resume}" IsVisible="{Binding !Transcribing}" />
-                                        </Panel>
-                                      </Grid>
-                                      <!-- while it records: mute, pause, a picture for the notes, and abandoning it (asks first) -->
-                                      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left" Grid.Row="2" Grid.ColumnSpan="2" IsVisible="{Binding IsRecording}">
-                                        <ToggleButton Classes="ghost toolbar" IsChecked="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}" ToolTip.Tip="{l:T record.mute.tip}">
-                                          <Panel>
-                                            <v:IconView Data="{StaticResource Icon.mic}" Width="18" Height="18" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
-                                            <v:IconView Data="{StaticResource Icon.mic-off}" Width="18" Height="18" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
-                                          </Panel>
-                                        </ToggleButton>
-                                        <Button Classes="ghost toolbar" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).TogglePauseCommand}">
-                                          <ToolTip.Tip>
-                                            <Panel>
-                                              <TextBlock Text="{l:T record.pause.tip}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
-                                              <TextBlock Text="{l:T record.resume.tip}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
-                                            </Panel>
-                                          </ToolTip.Tip>
-                                          <Panel>
-                                            <v:IconView Data="{StaticResource Icon.pause}" Width="18" Height="18" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
-                                            <v:IconView Data="{StaticResource Icon.play}" Width="18" Height="18" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
-                                          </Panel>
-                                        </Button>
-                                        <Button Classes="ghost toolbar" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ScreenshotCommand}" ToolTip.Tip="{l:T screenshot.tip}">
-                                          <v:IconView Data="{StaticResource Icon.camera}" Width="18" Height="18" />
-                                        </Button>
-                                        <Button Classes="ghost discard" Height="36" Padding="12,0" Click="OnDiscard" ToolTip.Tip="{l:T discard.tip}" IsVisible="{Binding CanDiscard}">
-                                          <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <v:IconView Data="{StaticResource Icon.trash}" Width="16" Height="16" />
-                                            <TextBlock Text="{l:T discard.button}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" />
-                                          </StackPanel>
-                                        </Button>
-                                      </StackPanel>
-                                    </Grid>
-                                  </Border>
-                                  <ScrollViewer Grid.Row="1" x:Name="LiveScroll" Padding="0,0,12,32">
-                                    <StackPanel Spacing="4">
-                                      <TextBlock Text="{l:T live.waiting}" Classes="muted" FontSize="13" IsVisible="{Binding WaitingForText}" Margin="12,8" />
-                                      <TextBlock Text="{l:T live.paused}" Classes="muted" FontSize="13" IsVisible="{Binding Paused}" Margin="12,8" />
-                                      <ItemsControl ItemsSource="{Binding Lines}">
-                                        <ItemsControl.ItemTemplate>
-                                          <DataTemplate x:DataType="vm:LiveLine">
-                                            <Grid Classes="enter" ColumnDefinitions="64,*" Margin="12,0">
-                                              <TextBlock Text="{Binding Time}" Classes="mono" Margin="0,8,0,0" />
-                                              <Border Grid.Column="1" Classes="line">
-                                                <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="14" LineHeight="22" Margin="0,0,8,0" />
-                                              </Border>
+                                <ScrollViewer x:Name="LiveScroll" Classes="talkbody" t:Motion.Enter="Rise" IsVisible="{Binding ShowText}">
+                                  <StackPanel Classes="talkbody">
+                                    <TextBlock Text="{l:T live.waiting}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" t:Motion.Enter="Fade" IsVisible="{Binding WaitingForText}" Margin="12,10,12,0" />
+                                    <ItemsControl ItemsSource="{Binding Lines}">
+                                      <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:LiveLine">
+                                          <Border t:Motion.Arrive="Rise" Classes="turn">
+                                            <Grid ColumnSpacing="20">
+                                              <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="56" />
+                                                <ColumnDefinition Width="*" MaxWidth="632" />
+                                              </Grid.ColumnDefinitions>
+                                              <TextBlock Text="{Binding Time}" Classes="mono" LineHeight="24" />
+                                              <SelectableTextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="15" LineHeight="24" Margin="0,0,32,0" />
                                             </Grid>
-                                          </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                      </ItemsControl>
-                                      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasLines}" Margin="12,12,0,0">
-                                        <v:IconView Data="{StaticResource Icon.speakers}" Width="14" Height="14" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" />
-                                        <TextBlock Text="{l:T live.speakers_later}" Classes="faint" VerticalAlignment="Center" />
-                                      </StackPanel>
+                                          </Border>
+                                        </DataTemplate>
+                                      </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <!-- it is listening; off, the rest comes later -->
+                                    <StackPanel Orientation="Horizontal" Spacing="4" Margin="88,10,0,0" Height="24" AutomationProperties.Name="{l:T live.listening}">
+                                      <StackPanel.IsVisible>
+                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                          <Binding Path="Transcribing" />
+                                          <Binding Path="IsRecording" />
+                                        </MultiBinding>
+                                      </StackPanel.IsVisible>
+                                      <Ellipse Classes="listening" />
+                                      <Ellipse Classes="listening second" />
+                                      <Ellipse Classes="listening third" />
                                     </StackPanel>
-                                  </ScrollViewer>
-                                </Grid>
-                                <!-- without live text: the time and the sound, large, and the button that starts the text -->
-                                <StackPanel IsVisible="{Binding !ShowText}" VerticalAlignment="Center" HorizontalAlignment="Stretch" Spacing="20" Margin="0,0,12,64">
-                                  <Border Classes="pill live" HorizontalAlignment="Center" Padding="12,4">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                      <Ellipse Classes="pulse" Width="8" Height="8" Fill="{DynamicResource Record}" VerticalAlignment="Center" />
-                                      <TextBlock Text="{l:T live.recording}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Danger}" />
-                                    </StackPanel>
-                                  </Border>
-                                  <TextBlock Text="{Binding Elapsed}" FontSize="64" FontWeight="SemiBold" LetterSpacing="-1.5" FontFamily="{StaticResource Numbers}" FontFeatures="tnum" HorizontalAlignment="Center" />
-                                  <v:Waveform History="{Binding Levels}" Height="96" MaxWidth="720" Foreground="{DynamicResource Wave}" />
-                                  <!-- the things you reach for during a meeting -->
-                                  <StackPanel Orientation="Horizontal" Spacing="28" HorizontalAlignment="Center" IsVisible="{Binding IsRecording}">
-                                    <StackPanel Spacing="6" HorizontalAlignment="Center">
-                                      <ToggleButton Classes="ghost" Width="52" Height="52" CornerRadius="26" Padding="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" HorizontalAlignment="Center" ToolTip.Tip="{l:T record.mute.tip}" IsChecked="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}">
-                                        <Panel>
-                                          <v:IconView Data="{StaticResource Icon.mic}" Width="22" Height="22" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
-                                          <v:IconView Data="{StaticResource Icon.mic-off}" Width="22" Height="22" Foreground="{DynamicResource Record}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
-                                        </Panel>
-                                      </ToggleButton>
-                                      <TextBlock Text="{l:T record.mute.label}" Classes="faint" FontSize="12" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                    <StackPanel Spacing="6" HorizontalAlignment="Center">
-                                      <Button Classes="ghost" Width="52" Height="52" CornerRadius="26" Padding="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" HorizontalAlignment="Center" ToolTip.Tip="{l:T record.pause.tip}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).TogglePauseCommand}">
-                                        <Panel>
-                                          <v:IconView Data="{StaticResource Icon.pause}" Width="22" Height="22" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
-                                          <v:IconView Data="{StaticResource Icon.play}" Width="22" Height="22" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
-                                        </Panel>
-                                      </Button>
-                                      <TextBlock Text="{l:T record.pause.label}" Classes="faint" FontSize="12" HorizontalAlignment="Center" />
-                                    </StackPanel>
-                                    <StackPanel Spacing="6" HorizontalAlignment="Center">
-                                      <Button Classes="ghost" Width="52" Height="52" CornerRadius="26" Padding="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Hairline}" BorderThickness="1" HorizontalAlignment="Center" ToolTip.Tip="{l:T screenshot.tip}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ScreenshotCommand}">
-                                        <v:IconView Data="{StaticResource Icon.camera}" Width="22" Height="22" />
-                                      </Button>
-                                      <TextBlock Text="{l:T screenshot.label}" Classes="faint" FontSize="12" HorizontalAlignment="Center" />
-                                    </StackPanel>
+                                    <TextBlock Text="{l:T live.paused}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" t:Motion.Enter="Fade" IsVisible="{Binding Paused}" Margin="88,10,12,0" />
                                   </StackPanel>
-                                  <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="12" MaxWidth="480" HorizontalAlignment="Stretch">
-                                    <TextBlock Text="{l:T live.mic}" Classes="faint" VerticalAlignment="Center" />
-                                    <ProgressBar Grid.Column="1" Classes="meter" Value="{Binding MicLevel}" Maximum="100" Foreground="{DynamicResource Good}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="{l:T live.system}" Classes="faint" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                    <ProgressBar Grid.Column="3" Classes="meter" Value="{Binding SystemLevel}" Maximum="100" Foreground="{DynamicResource Wave}" VerticalAlignment="Center" />
-                                  </Grid>
-                                  <!-- live transcription is a state, so a switch; it costs memory, hence the hint -->
-                                  <Border Classes="panel" Padding="16,14" MaxWidth="520" HorizontalAlignment="Stretch">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                                      <StackPanel Spacing="2">
-                                        <TextBlock Text="{l:T live.title}" FontWeight="SemiBold" />
-                                        <TextBlock Text="{l:T live.start_hint}" Classes="faint" TextWrapping="Wrap" LineHeight="18" />
-                                      </StackPanel>
-                                      <ToggleSwitch Grid.Column="1" OnContent="" OffContent="" VerticalAlignment="Center" IsChecked="{Binding Transcribing, Mode=OneWay}" Command="{Binding ToggleTranscribingCommand}" />
-                                    </Grid>
-                                  </Border>
-                                  <!-- quiet, away from the frequent controls; asks first -->
-                                  <Button Classes="ghost discard" Height="32" Padding="10,0" HorizontalAlignment="Center" Click="OnDiscard" ToolTip.Tip="{l:T discard.tip}" IsVisible="{Binding CanDiscard}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                      <v:IconView Data="{StaticResource Icon.trash}" Width="16" Height="16" />
-                                      <TextBlock Text="{l:T discard.button}" FontSize="12.5" VerticalAlignment="Center" />
-                                    </StackPanel>
-                                  </Button>
+                                </ScrollViewer>
+                                <StackPanel Classes="blank" t:Motion.Enter="Rise" IsVisible="{Binding !ShowText}">
+                                  <v:IconView Data="{StaticResource Icon.transcribe}" Classes="blank" Width="36" Height="36" />
+                                  <TextBlock Text="{l:T live.title}" Classes="blanktitle" />
+                                  <TextBlock Text="{l:T live.start_hint}" Classes="blanktext" />
+                                  <!-- it costs memory for as long as the meeting lasts: hence the words over it -->
+                                  <Button x:Name="LiveStart" Classes="primary" Margin="0,12,0,0" HorizontalAlignment="Center" Command="{Binding ToggleTranscribingCommand}" Content="{l:T live.start}" IsVisible="{Binding IsRecording}" />
                                 </StackPanel>
                               </Panel>
                             </DataTemplate>
                           </ContentControl.ContentTemplate>
                         </ContentControl>
 
-                        <!-- nothing to show yet -->
-                        <StackPanel Classes="fadein" IsVisible="{Binding ShowEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" MaxWidth="400" Margin="0,0,0,64">
-                          <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource Surface}" HorizontalAlignment="Center">
-                            <v:IconView Data="{StaticResource Icon.transcript-empty}" Width="28" Height="28" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                          </Border>
-                          <TextBlock Text="{Binding EmptyMessage}" Classes="muted" FontSize="14" LineHeight="22" TextWrapping="Wrap" TextAlignment="Center" />
-                        </StackPanel>
+                        <!-- no text: on its way, or one click away -->
+                        <Panel IsVisible="{Binding ShowEmpty}">
+                          <v:TurnBones Classes="talkbody bones" t:Motion.Enter="Fade" IsVisible="{Binding Item.IsWorking, FallbackValue=False}" />
+                          <StackPanel Classes="blank" t:Motion.Enter="Rise" IsVisible="{Binding !Item.IsWorking, FallbackValue=True}">
+                            <v:IconView Data="{StaticResource Icon.transcript-empty}" Classes="blank" Width="36" Height="36" />
+                            <TextBlock Text="{l:T conversation.no_text}" Classes="blanktitle" />
+                            <TextBlock x:Name="EmptyText" Text="{Binding EmptyMessage}" Classes="blanktext" />
+                            <Button x:Name="TranscribeNow" Classes="primary" Margin="0,12,0,0" HorizontalAlignment="Center" Click="OnTranscribe" IsVisible="{Binding CanTranscribe}">
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <v:IconView Data="{StaticResource Icon.transcribe}" />
+                                <TextBlock Text="{l:T live.start}" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </Button>
+                          </StackPanel>
+                        </Panel>
                       </Panel>
                     </Grid>
 
                     <!-- notes: beside the conversation when there is room -->
-                    <Border Grid.Column="{Binding NotesColumn}" Grid.ColumnSpan="{Binding NotesColumnSpan}" x:Name="NotesPanel" Classes="panel" Width="{Binding NotesWidth}" Margin="{Binding NotesMargin}" Padding="16,12,16,12"
-                            IsVisible="{Binding ShowNotes}" VerticalAlignment="Stretch" LostFocus="OnNotesLostFocus">
-                      <Grid RowDefinitions="Auto,Auto,*">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" MinHeight="28" Margin="0,0,0,8">
-                          <TextBlock x:Name="NotesTitle" Text="{l:T notes.title}" Classes="section" VerticalAlignment="Center" />
-                          <!-- saved, or changes saved when the box is left -->
-                          <StackPanel Grid.Column="1" x:Name="NotesState" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Background="Transparent"
-                                      IsVisible="{Binding ShowNotesState}">
-                            <ToolTip.Tip>
-                              <StackPanel>
-                                <TextBlock Text="{l:T notes.saved}" IsVisible="{Binding NotesSaved}" />
-                                <TextBlock Text="{l:T notes.unsaved}" IsVisible="{Binding !NotesSaved}" />
-                                <TextBlock Text="{l:T notes.saved_on_leave}" />
+                    <Border Grid.Column="{Binding NotesColumn}" Grid.ColumnSpan="{Binding NotesColumnSpan}" x:Name="NotesPanel" Classes="notes" Classes.beside="{Binding ShowNotesEdge}" Width="{Binding NotesWidth}"
+                            t:Motion.Enter="Fade" IsVisible="{Binding ShowNotes}" LostFocus="OnNotesLostFocus">
+                      <Grid RowDefinitions="Auto,*">
+                        <Border Classes="splithead">
+                          <StackPanel MaxWidth="{Binding NotesMaxWidth}">
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Height="36">
+                              <TextBlock x:Name="NotesTitle" Text="{l:T tab.notes}" Classes="panetitle" IsVisible="{Binding !ShowTabs}" />
+                              <!-- saved, or changes saved when the box is left -->
+                              <StackPanel x:Name="NotesState" Classes="notesstate" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Background="Transparent"
+                                          IsVisible="{Binding ShowNotesState}">
+                                <ToolTip.Tip>
+                                  <StackPanel>
+                                    <TextBlock Text="{l:T notes.saved}" IsVisible="{Binding NotesSaved}" />
+                                    <TextBlock Text="{l:T notes.unsaved}" IsVisible="{Binding !NotesSaved}" />
+                                    <TextBlock Text="{l:T notes.saved_on_leave}" />
+                                  </StackPanel>
+                                </ToolTip.Tip>
+                                <v:IconView Data="{StaticResource Icon.check}" Width="12" Height="12" Foreground="{DynamicResource TextFaint}" t:Motion.Enter="Pop" IsVisible="{Binding NotesSaved}"
+                                            x:Name="NotesSavedSign" AutomationProperties.AccessibilityView="Content" AutomationProperties.Name="{l:T notes.saved}" />
+                                <Ellipse Width="6" Height="6" Margin="3,0" Fill="{DynamicResource Accent}" VerticalAlignment="Center" t:Motion.Enter="Pop" IsVisible="{Binding !NotesSaved}"
+                                         x:Name="NotesUnsavedSign" AutomationProperties.AccessibilityView="Content" AutomationProperties.Name="{l:T notes.unsaved}" />
+                                <!-- a screen reader has the sign's name: not the same words twice -->
+                                <Panel x:Name="NotesStateWords" VerticalAlignment="Center" IsVisible="{Binding NotesStateInWords}">
+                                  <TextBlock Text="{l:T notes.saved}" Classes="faint" t:Motion.Enter="Fade" IsVisible="{Binding NotesSaved}" AutomationProperties.AccessibilityView="Raw" />
+                                  <TextBlock Text="{l:T notes.unsaved}" Classes="faint" IsVisible="{Binding !NotesSaved}" AutomationProperties.AccessibilityView="Raw" />
+                                </Panel>
                               </StackPanel>
-                            </ToolTip.Tip>
-                            <v:IconView Data="{StaticResource Icon.check}" Width="12" Height="12" Foreground="{DynamicResource TextFaint}" IsVisible="{Binding NotesSaved}"
-                                        x:Name="NotesSavedSign" AutomationProperties.AccessibilityView="Content" AutomationProperties.Name="{l:T notes.saved}" />
-                            <Ellipse Width="6" Height="6" Margin="3,0" Fill="{DynamicResource TextFaint}" VerticalAlignment="Center" IsVisible="{Binding !NotesSaved}"
-                                     x:Name="NotesUnsavedSign" AutomationProperties.AccessibilityView="Content" AutomationProperties.Name="{l:T notes.unsaved}" />
-                            <!-- a screen reader has the sign's name: not the same words twice -->
-                            <Panel x:Name="NotesStateWords" VerticalAlignment="Center" IsVisible="{Binding NotesStateInWords}">
-                              <TextBlock Text="{l:T notes.saved}" Classes="faint" FontSize="11" IsVisible="{Binding NotesSaved}" AutomationProperties.AccessibilityView="Raw" />
-                              <TextBlock Text="{l:T notes.unsaved}" Classes="faint" FontSize="11" IsVisible="{Binding !NotesSaved}" AutomationProperties.AccessibilityView="Raw" />
-                            </Panel>
-                          </StackPanel>
-                          <!-- the toolbar: one bar of icon buttons, each named in its tooltip -->
-                          <Border Grid.Column="2" x:Name="NotesToolbar" Background="{DynamicResource Surface}" CornerRadius="8" Padding="2" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="2">
-                              <StackPanel.Styles>
-                                <Style Selector="Border.divider">
-                                  <Setter Property="Width" Value="1" />
-                                  <Setter Property="Height" Value="14" />
-                                  <Setter Property="Margin" Value="3,0" />
-                                  <Setter Property="VerticalAlignment" Value="Center" />
-                                  <Setter Property="Background" Value="{DynamicResource Hairline}" />
-                                </Style>
-                              </StackPanel.Styles>
-                              <Button x:Name="NotesReport" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
-                                      Click="OnReportProblem" ToolTip.Tip="{l:T report.tip}">
-                                <v:IconView Data="{StaticResource Icon.alert-circle}" FillData="{StaticResource Icon.alert-circle.Fill}" Width="14" Height="14" />
-                              </Button>
-                              <!-- the button copies formatted; the arrow beside it, that or the other two ways -->
-                              <StackPanel Orientation="Horizontal">
-                                <Button x:Name="NotesCopy" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
-                                        Click="OnCopyNotes" IsEnabled="{Binding HasNotes}" ToolTip.Tip="{l:T notes.copy_formatted.tip}">
-                                  <v:IconView Data="{StaticResource Icon.copy}" Width="14" Height="14" />
-                                </Button>
-                                <Button x:Name="NotesCopyMore" Classes="speed" Width="16" Height="24" Padding="0" HorizontalContentAlignment="Center"
-                                        IsEnabled="{Binding HasNotes}" ToolTip.Tip="{l:T notes.copy_more.tip}" AutomationProperties.Name="{l:T notes.copy_more.tip}">
-                                  <v:IconView Data="{StaticResource Icon.chevron-down}" Width="10" Height="10" />
+                              <StackPanel Grid.Column="3" x:Name="NotesToolbar" Orientation="Horizontal" Spacing="4" Margin="0,0,-6,0">
+                                <Button x:Name="NotesCopy" Classes="ghost icononly" IsEnabled="{Binding HasNotes}" ToolTip.Tip="{l:T notes.copy_more.tip}" AutomationProperties.Name="{l:T notes.copy_more.tip}">
+                                  <v:IconView Data="{StaticResource Icon.copy}" />
                                   <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                      <MenuItem Header="{l:T notes.copy_as.formatted}" Click="OnCopyNotes" />
-                                      <MenuItem Header="{l:T notes.copy_as.text}" Click="OnCopyNotesText" />
-                                      <MenuItem Header="{l:T notes.copy_as.markdown}" Click="OnCopyNotesMarkdown" />
+                                      <MenuItem Header="{l:T notes.copy_as.formatted}" Click="OnCopyNotes"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.text-formatted}" FillData="{StaticResource Icon.text-formatted.Fill}" /></MenuItem.Icon></MenuItem>
+                                      <MenuItem Header="{l:T notes.copy_as.text}" Click="OnCopyNotesText"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.text-plain}" /></MenuItem.Icon></MenuItem>
+                                      <MenuItem Header="{l:T notes.copy_as.markdown}" Click="OnCopyNotesMarkdown"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.markdown}" /></MenuItem.Icon></MenuItem>
                                     </MenuFlyout>
                                   </Button.Flyout>
                                 </Button>
+                                <Button x:Name="NotesReport" Classes="ghost icononly" Click="OnReportProblem" ToolTip.Tip="{l:T report.tip}" AutomationProperties.Name="{l:T report.tip}">
+                                  <v:IconView Data="{StaticResource Icon.report}" />
+                                </Button>
+                                <Button x:Name="NotesExpand" Classes="ghost icononly" Command="{Binding ToggleNotesExpandedCommand}" ToolTip.Tip="{Binding NotesExpandTip}" AutomationProperties.Name="{Binding NotesExpandTip}"
+                                        IsVisible="{Binding ShowNotesExpand}">
+                                  <Panel>
+                                    <v:IconView Data="{StaticResource Icon.notes-expand}" t:Motion.Enter="Pop" IsVisible="{Binding !NotesExpanded}" />
+                                    <v:IconView Data="{StaticResource Icon.notes-collapse}" t:Motion.Enter="Pop" IsVisible="{Binding NotesExpanded}" />
+                                  </Panel>
+                                </Button>
                               </StackPanel>
-                              <Border Classes="divider" />
-                              <Button x:Name="NotesExpand" Classes="speed" Width="28" Height="24" Padding="0" HorizontalContentAlignment="Center"
-                                      Command="{Binding ToggleNotesExpandedCommand}" ToolTip.Tip="{Binding NotesExpandTip}">
-                                <Panel>
-                                  <v:IconView Data="{StaticResource Icon.expand}" Width="14" Height="14" IsVisible="{Binding !NotesExpanded}" />
-                                  <v:IconView Data="{StaticResource Icon.collapse}" Width="14" Height="14" IsVisible="{Binding NotesExpanded}" />
-                                </Panel>
-                              </Button>
-                            </StackPanel>
-                          </Border>
-                        </Grid>
-                        <v:NotesFormatBar Grid.Row="1" x:Name="NotesFormat" Margin="0,0,0,8" MaxWidth="{Binding NotesMaxWidth}" Editor="{Binding #NotesEditor}"
-                                          EditRequested="OnNotesEditRequested" InsertTime="OnInsertTime" />
+                            </Grid>
+                            <v:NotesFormatBar x:Name="NotesFormat" Margin="-8,4,0,4" Editor="{Binding #NotesEditor}"
+                                              EditRequested="OnNotesEditRequested" InsertTime="OnInsertTime" />
+                          </StackPanel>
+                        </Border>
                         <!-- read: with its pictures; a click writes there (a drag selects), on a time it plays from it. The scroll bar is at the
-                             box's right edge, beside the text, not over it; expanded, the text is a
+                             panel's right edge, beside the text, not over it; expanded, the text is a
                              column of a readable width in the middle (the editor's ColumnWidth) -->
-                        <ScrollViewer Grid.Row="2" IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False" Margin="0,0,-12,0" Padding="0,4,12,0">
+                        <Panel Grid.Row="1" t:Motion.Enter="Fade" t:Motion.Page="{Binding}">
+                        <ScrollViewer IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False" Padding="24,20,24,40">
                           <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" BaseDirectory="{Binding Folder.Directory}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
                                           FindTimes="{Binding NoteTimesIn}" PlayTime="{Binding PlayNoteTimeCommand}"
                                           MaxWidth="{Binding NotesMaxWidth}" />
                         </ScrollViewer>
                         <!-- written: formatted all the same -->
-                        <v:NotesEditor Grid.Row="2" x:Name="NotesEditor" Markdown="{Binding Notes, Mode=TwoWay}" IsVisible="{Binding ShowNotesEditor}" GotFocus="OnNotesGotFocus"
+                        <v:NotesEditor x:Name="NotesEditor" Markdown="{Binding Notes, Mode=TwoWay}" IsVisible="{Binding ShowNotesEditor}" GotFocus="OnNotesGotFocus"
                                        FindTimes="{Binding NoteTimesIn}" PlayTime="{Binding PlayNoteTimeCommand}"
-                                       ColumnWidth="{Binding NotesMaxWidth}" Margin="0,0,-12,0" />
+                                       ColumnWidth="{Binding NotesMaxWidth}" />
+                        </Panel>
                       </Grid>
                     </Border>
 
+                    <!-- a narrow window shows one at a time: these stand where each one's title would -->
+                    <Panel Classes="panetabs" HorizontalAlignment="Left" VerticalAlignment="Top" ZIndex="4" IsVisible="{Binding ShowTabs}">
+                      <v:SlidingThumb Of="{Binding #Tabs}" Fill="{DynamicResource Selection}" />
+                      <StackPanel x:Name="Tabs" Orientation="Horizontal" Spacing="4">
+                        <Button Classes="seg" Classes.active="{Binding !NotesTab}" Command="{Binding ShowConversationTabCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <v:IconView Data="{StaticResource Icon.conversation}" />
+                            <TextBlock Text="{l:T tab.conversation}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                        <Button Classes="seg" Classes.active="{Binding NotesTab}" Command="{Binding ShowNotesTabCommand}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <v:IconView Data="{StaticResource Icon.notes}" />
+                            <TextBlock Text="{l:T tab.notes}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </StackPanel>
+                    </Panel>
+
                     <!-- the notes' left edge: drag to widen or narrow them (double click: back to their width) -->
-                    <Border Grid.Column="1" Classes="notes-edge" Width="8" Margin="10,0,0,16" HorizontalAlignment="Left" CornerRadius="4"
-                            Background="Transparent" Cursor="SizeWestEast" IsVisible="{Binding ShowNotesEdge}" ZIndex="5"
+                    <Border Grid.Column="1" Classes="notes-edge" Width="9" Margin="-4,0,0,0" HorizontalAlignment="Left"
+                            Cursor="SizeWestEast" IsVisible="{Binding ShowNotesEdge}" ZIndex="5"
                             PointerPressed="OnNotesEdgePressed" PointerMoved="OnNotesEdgeMoved" PointerReleased="OnNotesEdgeReleased"
                             DoubleTapped="OnNotesEdgeDoubleTapped">
-                      <Border.Styles>
-                        <Style Selector="Border.notes-edge:pointerover">
-                          <Setter Property="Background" Value="{DynamicResource Hairline}" />
-                        </Style>
-                      </Border.Styles>
+                      <Border Width="1" HorizontalAlignment="Center" IsHitTestVisible="False" />
                     </Border>
                   </Grid>
-                </Grid>
+                </Border>
+
+                <v:AudioDockView Grid.Row="2" />
               </Grid>
             </DataTemplate>
           </ContentControl.ContentTemplate>
         </ContentControl>
 
         <!-- first run: no recordings yet -->
-        <StackPanel Grid.Row="2" Classes="enter" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="400" Margin="0,0,0,80"
+        <StackPanel Grid.Row="2" t:Motion.Enter="Rise" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" MaxWidth="400" Margin="0,0,0,80"
                     IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNull}}">
           <Border Width="72" Height="72" CornerRadius="36" Background="{DynamicResource AccentSoft}" HorizontalAlignment="Center" Margin="0,0,0,8">
             <v:IconView Data="{StaticResource Icon.record-start}" Width="36" Height="36" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -1502,10 +1518,10 @@
       </Grid>
     </Grid>
     <!-- what a move did, with a way back; goes away by itself -->
-    <Border Grid.Row="0" Grid.RowSpan="2" Classes="fadein" CornerRadius="8" Background="{DynamicResource Text}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-            Margin="0,0,0,20" Padding="16,6,6,6" IsVisible="{Binding MoveNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
+    <Border Grid.Row="0" Grid.RowSpan="2" x:Name="MoveNoticeBox" t:Motion.Enter="Rise" CornerRadius="8" Background="{DynamicResource Text}" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+            Margin="0,0,0,104" Padding="16,6,6,6" t:Motion.Shown="{Binding MoveNotice, Converter={x:Static ObjectConverters.IsNotNull}}">
       <StackPanel Orientation="Horizontal" Spacing="12">
-        <TextBlock x:Name="NoticeText" Text="{Binding MoveNotice}" Foreground="{DynamicResource Canvas}" FontSize="13" VerticalAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
+        <TextBlock x:Name="NoticeText" Text="{Binding MoveNotice, Converter={x:Static t:Motion.Keep}}" Foreground="{DynamicResource Canvas}" FontSize="13" VerticalAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
         <Button x:Name="UndoMoveButton" Classes="notice" Content="{l:T folder.undo}" FontWeight="Bold" Command="{Binding UndoMoveCommand}" IsVisible="{Binding CanUndoMove}" />
         <Button x:Name="RetryButton" Classes="notice" Content="{l:T folder.retry}" FontWeight="Bold" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" />
         <Button Classes="notice" Command="{Binding DismissMoveNoticeCommand}" ToolTip.Tip="{l:T folder.notice.close}">
@@ -1513,12 +1529,12 @@
         </Button>
       </StackPanel>
     </Border>
-    <!-- what the screenshot did, in the window's bottom-right corner; goes away by itself -->
-    <Border Grid.Row="0" Grid.RowSpan="2" Classes="panel fadein" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,16,16" Padding="12,10"
-            IsVisible="{Binding ScreenshotStatus, Converter={x:Static ObjectConverters.IsNotNull}}" IsHitTestVisible="False">
+    <!-- what the screenshot did, at the right, over the recording's controls; goes away by itself -->
+    <Border Grid.Row="0" Grid.RowSpan="2" Classes="panel" t:Motion.Enter="Rise" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,104" Padding="12,10"
+            t:Motion.Shown="{Binding ScreenshotStatus, Converter={x:Static ObjectConverters.IsNotNull}}" IsHitTestVisible="False">
       <StackPanel Orientation="Horizontal" Spacing="10">
         <v:IconView Data="{StaticResource Icon.camera}" Width="18" Height="18" VerticalAlignment="Center" />
-        <TextBlock Text="{Binding ScreenshotStatus}" FontSize="13" VerticalAlignment="Center" />
+        <TextBlock Text="{Binding ScreenshotStatus, Converter={x:Static t:Motion.Keep}}" FontSize="13" VerticalAlignment="Center" />
       </StackPanel>
     </Border>
   </Grid>

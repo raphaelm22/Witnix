@@ -122,7 +122,6 @@ public class SidebarListTests : IDisposable
         var voice = Assert.Single(Rec(vm, "A").Voices);
         var speaker = vm.Selected!.Speakers.Single(s => s.Label == named);
         Assert.Same(Themes.SpeakerBrush(voice.Color), speaker.Color);
-        Assert.Same(Themes.SpeakerAvatarBrush(voice.Color), speaker.AvatarColor);
     });
 
     [Fact]

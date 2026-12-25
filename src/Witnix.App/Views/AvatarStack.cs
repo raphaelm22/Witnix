@@ -60,8 +60,7 @@ public sealed class AvatarStack : Control
             var v = voices[i];
             var initial = v.Name.FirstOrDefault(char.IsLetterOrDigit, '?');
             Draw(context, i, char.ToUpper(initial, Tr.Culture).ToString(),
-                v.Color < 0 ? Themes.Brush("SpeakerSoftUnknown") : Themes.SpeakerAvatarBrush(v.Color),
-                v.Color < 0 ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(v.Color));
+                Themes.SpeakerBrush(v.Color), Themes.Brush("OnSpeaker"));
         }
         if (more > 0) Draw(context, shown, "+" + more.ToString(CultureInfo.InvariantCulture), Themes.Brush("Surface"), Themes.Brush("TextMuted"));
     }

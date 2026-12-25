@@ -9,6 +9,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Witnix.App.Localization;
+using Witnix.App.Theming;
 using Witnix.App.ViewModels;
 using Witnix.Core.Recordings;
 
@@ -188,12 +189,14 @@ public sealed partial class MainWindow : Window
         }
         SidebarColumn.MaxWidth = Witnix.Core.Settings.UiSettings.SidebarLimit(ClientSize.Width, vm.Wide);
         SidebarColumn.MinWidth = Witnix.Core.Settings.UiSettings.MinSidebarWidth;
-        SetSidebarWidth(vm.SidebarWidth); // aligns, and limits the notes for it
+        // a narrow window keeps more of itself for the recording, unless the list was given its width by hand
+        SetSidebarWidth(!vm.Wide && vm.SidebarWidth == Witnix.Core.Settings.UiSettings.DefaultSidebarWidth
+            ? Witnix.Core.Settings.UiSettings.NarrowSidebarWidth : vm.SidebarWidth); // aligns, and limits the notes for it
         AlignToSidebar();
     }
 
     /// Below this width the notes become a tab instead of a column beside the conversation.
-    const double WideWidth = 1200;
+    const double WideWidth = 1180;
 
     /// For tests and previews: an already built view model.
     public MainWindow(MainViewModel vm) : this()
@@ -252,7 +255,7 @@ public sealed partial class MainWindow : Window
                 ShowPromptAsk(vm);
                 break;
             case nameof(MainViewModel.SidebarCollapsed):
-                FitPanels();
+                Motion.Slide(FitPanels, Motion.Slow, MainColumn, TopSearch);
                 // the focus that was in what folded away goes to what brings it back
                 if (vm.SidebarCollapsed)
                     Dispatcher.UIThread.Post(() =>
@@ -285,12 +288,26 @@ public sealed partial class MainWindow : Window
         {
             watchedRecording.ScrollRequested -= ScrollTo;
             watchedRecording.FollowRequested -= FollowTo;
+            watchedRecording.NoteTimeRequested -= ShowNoteTime;
+            watchedRecording.PropertyChanged -= OnRecordingChanged;
         }
         watchedRecording = rec;
         if (rec is null) return;
         rec.ScrollRequested += ScrollTo;
         rec.FollowRequested += FollowTo;
+        rec.NoteTimeRequested += ShowNoteTime;
+        rec.PropertyChanged += OnRecordingChanged;
     }
+
+    /// The notes take the conversation's place in sight; giving it back, it is what fades in.
+    void OnRecordingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RecordingViewModel.NotesExpanded) && Vm?.Selected?.NotesExpanded == true && this.FindDescendant<Border>("NotesPanel") is { } notes)
+            Motion.Slide(() => { }, Motion.Slow, notes);
+    }
+
+    /// Where the notes say a time comes into sight; they are read then, as the click left their text.
+    void ShowNoteTime(double seconds) => Dispatcher.UIThread.Post(() => this.FindDescendant<MarkdownView>("NotesView")?.ShowTime(seconds), DispatcherPriority.Background);
 
     LiveSession? watchedLive;
 
@@ -375,7 +392,7 @@ public sealed partial class MainWindow : Window
         const double edge = 32;
         if (!far && at.Y >= edge && at.Y + sentence.Height <= scroll.Viewport.Height - edge) return;
         var to = scroll.Offset.Y + at.Y - scroll.Viewport.Height / 3;
-        scroll.Offset = scroll.Offset.WithY(Math.Clamp(to, 0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height)));
+        Motion.ScrollTo(scroll, to);
     }, DispatcherPriority.Background);
 
     // the user scrolls the conversation (wheel, bar or keys): it stops following the audio
@@ -504,8 +521,11 @@ public sealed partial class MainWindow : Window
     /// The skeleton goes, the window shows what was read.
     void ShowLoaded()
     {
-        Loading.IsVisible = false;
+        Motion.SetShown(Loading, false);
         Body.IsVisible = TopSearch.IsVisible = TopTools.IsVisible = SidebarToggle.IsVisible = true;
+        // it comes in over the shapes that held its place, the lists' rows one after the other
+        foreach (var part in new Control[] { Body, TopSearch, TopTools, SidebarToggle }) Motion.Enter(part, Entrance.Fade);
+        Sidebar.ComeIn();
     }
 
     bool quitting;
@@ -725,7 +745,7 @@ public sealed partial class MainWindow : Window
 
     /// "Discard" while recording: asks, in a window of its own that keeps the recording by
     /// default (Enter and Escape both keep it), and only then stops and deletes it.
-    async void OnDiscard(object? sender, RoutedEventArgs e)
+    internal async Task DiscardAsync()
     {
         if (Vm is not { Selected: { Live: { CanDiscard: true } live } rec } vm) return;
         var message = rec.PartPending && rec.HasTranscript
@@ -805,18 +825,6 @@ public sealed partial class MainWindow : Window
             Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(this).OfType<SidebarView>().FirstOrDefault()?.FocusResults();
             e.Handled = true;
         }
-    }
-
-    void OnTranscriptScrolled(object? sender, ScrollChangedEventArgs e)
-    {
-        // not the scroll of a box inside a turn
-        if (sender is ListBox { Scroll: ScrollViewer scroll } && ReferenceEquals(e.Source, scroll) && Vm?.Selected is { } rec)
-            rec.Scrolled(scroll.Offset.Y, scroll.Extent.Height - scroll.Viewport.Height);
-    }
-
-    void OnFilterKey(object? sender, Avalonia.Input.KeyEventArgs e)
-    {
-        if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ClearFilterCommand.Execute(null);
     }
 
     void OnFindKey(object? sender, Avalonia.Input.KeyEventArgs e)
@@ -917,6 +925,8 @@ public sealed partial class MainWindow : Window
     {
         if (Vm is { } vm) await vm.ReprocessCommand.ExecuteAsync(null);
     }
+
+    async void OnTranscribe(object? sender, RoutedEventArgs e) => await ReprocessAsync();
 
     internal async Task CopyPathAsync()
     {

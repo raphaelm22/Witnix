@@ -1160,6 +1160,944 @@
           "d": "M8.5 16h4"
         }
       ]
+    },
+    {
+      "name": "update",
+      "label": "Check for updates",
+      "group": "settings",
+      "tags": [
+        "refresh",
+        "version",
+        "sync"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M19.5 10.5A7.75 7.75 0 0 0 5.6 7.4"
+        },
+        {
+          "type": "path",
+          "d": "M4.5 4v3.75h3.75"
+        },
+        {
+          "type": "path",
+          "d": "M4.5 13.5a7.75 7.75 0 0 0 13.9 3.1"
+        },
+        {
+          "type": "path",
+          "d": "M19.5 20v-3.75h-3.75"
+        }
+      ]
+    },
+    {
+      "name": "panel",
+      "label": "Fold the sidebar",
+      "group": "navigation",
+      "tags": [
+        "sidebar",
+        "rail",
+        "toggle"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17V7a2.5 2.5 0 0 1 2.5-2.5Z"
+        },
+        {
+          "type": "path",
+          "d": "M9.5 4.5v15"
+        }
+      ]
+    },
+    {
+      "name": "plus",
+      "label": "Add",
+      "group": "actions",
+      "tags": [
+        "new",
+        "create"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M12 5.5v13"
+        },
+        {
+          "type": "path",
+          "d": "M5.5 12h13"
+        }
+      ]
+    },
+    {
+      "name": "chevron-right",
+      "label": "Folded",
+      "group": "navigation",
+      "tags": [
+        "closed",
+        "next",
+        "arrow"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M9.5 7l5 5-5 5"
+        }
+      ]
+    },
+    {
+      "name": "expand",
+      "label": "Expand to the whole view",
+      "group": "actions",
+      "tags": [
+        "maximize",
+        "larger"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M15 3h6v6"
+        },
+        {
+          "type": "path",
+          "d": "M9 21H3v-6"
+        },
+        {
+          "type": "path",
+          "d": "M21 3l-7 7"
+        },
+        {
+          "type": "path",
+          "d": "M3 21l7-7"
+        }
+      ]
+    },
+    {
+      "name": "collapse",
+      "label": "Back from the whole view",
+      "group": "actions",
+      "tags": [
+        "minimize",
+        "smaller"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4 14h6v6"
+        },
+        {
+          "type": "path",
+          "d": "M20 10h-6V4"
+        },
+        {
+          "type": "path",
+          "d": "M14 10l7-7"
+        },
+        {
+          "type": "path",
+          "d": "M3 21l7-7"
+        }
+      ]
+    },
+    {
+      "name": "eye",
+      "label": "Show",
+      "group": "actions",
+      "tags": [
+        "visible",
+        "view"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M3 12s3.25-6.5 9-6.5S21 12 21 12s-3.25 6.5-9 6.5S3 12 3 12Z"
+        },
+        {
+          "type": "path",
+          "d": "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"
+        }
+      ]
+    },
+    {
+      "name": "eye-off",
+      "label": "Hide",
+      "group": "actions",
+      "tags": [
+        "hidden",
+        "invisible"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M3 12s3.25-6.5 9-6.5S21 12 21 12s-3.25 6.5-9 6.5S3 12 3 12Z"
+        },
+        {
+          "type": "path",
+          "d": "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"
+        },
+        {
+          "type": "path",
+          "d": "M4 4l16 16"
+        }
+      ]
+    },
+    {
+      "name": "edit",
+      "label": "Edit",
+      "group": "actions",
+      "tags": [
+        "rename",
+        "pencil",
+        "write"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"
+        }
+      ]
+    },
+    {
+      "name": "undo",
+      "label": "Undo",
+      "group": "actions",
+      "tags": [
+        "back",
+        "revert"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M9 14L4 9l5-5"
+        },
+        {
+          "type": "path",
+          "d": "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"
+        }
+      ]
+    },
+    {
+      "name": "redo",
+      "label": "Redo",
+      "group": "actions",
+      "tags": [
+        "again",
+        "forward"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M15 14l5-5-5-5"
+        },
+        {
+          "type": "path",
+          "d": "M20 9H9.5a5.5 5.5 0 0 0 0 11H13"
+        }
+      ]
+    },
+    {
+      "name": "export",
+      "label": "Export",
+      "group": "actions",
+      "tags": [
+        "download",
+        "save as"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M12 4v10"
+        },
+        {
+          "type": "path",
+          "d": "M8 10.5l4 4 4-4"
+        },
+        {
+          "type": "path",
+          "d": "M5 19.5h14"
+        }
+      ]
+    },
+    {
+      "name": "copy",
+      "label": "Copy",
+      "group": "actions",
+      "tags": [
+        "duplicate",
+        "clipboard"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M9 9h9a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2Z"
+        },
+        {
+          "type": "path",
+          "d": "M15 9V6a2 2 0 0 0 -2 -2H6a2 2 0 0 0 -2 2v7a2 2 0 0 0 2 2h1"
+        }
+      ]
+    },
+    {
+      "name": "folder",
+      "label": "Folder",
+      "group": "navigation",
+      "tags": [
+        "directory",
+        "group"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M5.5 5.5h3.6l2 2.5h7.4a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-13a2 2 0 0 1 -2 -2v-9.5a2 2 0 0 1 2 -2Z"
+        }
+      ]
+    },
+    {
+      "name": "camera",
+      "label": "Take a screenshot",
+      "group": "recording",
+      "tags": [
+        "picture",
+        "capture"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4 8.5a2 2 0 0 1 2-2h1.6l1.2-2h6.4l1.2 2H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"
+        },
+        {
+          "type": "path",
+          "d": "M12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"
+        }
+      ]
+    },
+    {
+      "name": "trash",
+      "label": "Delete",
+      "group": "actions",
+      "tags": [
+        "remove",
+        "bin",
+        "discard"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4.5 7h15"
+        },
+        {
+          "type": "path",
+          "d": "M9.5 7V5a1 1 0 0 1 1 -1h3a1 1 0 0 1 1 1v2"
+        },
+        {
+          "type": "path",
+          "d": "M6.5 7l.8 11.5a2 2 0 0 0 2 1.9h5.4a2 2 0 0 0 2 -1.9L17.5 7"
+        },
+        {
+          "type": "path",
+          "d": "M10 11v5"
+        },
+        {
+          "type": "path",
+          "d": "M14 11v5"
+        }
+      ]
+    },
+    {
+      "name": "volume",
+      "label": "Sound",
+      "group": "recording",
+      "tags": [
+        "speaker",
+        "audio"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4 9.5h3.5L12 5.5v13l-4.5-4H4Z"
+        },
+        {
+          "type": "path",
+          "d": "M15.5 9a4 4 0 0 1 0 6"
+        },
+        {
+          "type": "path",
+          "d": "M18 6.5a7.5 7.5 0 0 1 0 11"
+        }
+      ]
+    },
+    {
+      "name": "stop",
+      "label": "Stop",
+      "group": "recording",
+      "tags": [
+        "end",
+        "finish"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2Z"
+        }
+      ]
+    },
+    {
+      "name": "power",
+      "label": "Quit",
+      "group": "system",
+      "tags": [
+        "exit",
+        "close",
+        "off"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M12 3.5v8"
+        },
+        {
+          "type": "path",
+          "d": "M7 6.5a7.5 7.5 0 1 0 10 0"
+        }
+      ]
+    },
+    {
+      "name": "bold",
+      "label": "Bold",
+      "group": "format",
+      "tags": [
+        "strong",
+        "weight"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M7.5 5h5a3.4 3.4 0 0 1 0 6.8h-5Z"
+        },
+        {
+          "type": "path",
+          "d": "M7.5 11.8h6a3.6 3.6 0 0 1 0 7.2h-6Z"
+        }
+      ]
+    },
+    {
+      "name": "italic",
+      "label": "Italic",
+      "group": "format",
+      "tags": [
+        "emphasis",
+        "slanted"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M10.5 5h6"
+        },
+        {
+          "type": "path",
+          "d": "M7.5 19h6"
+        },
+        {
+          "type": "path",
+          "d": "M13.8 5l-3.6 14"
+        }
+      ]
+    },
+    {
+      "name": "strikethrough",
+      "label": "Strikethrough",
+      "group": "format",
+      "tags": [
+        "crossed out",
+        "deleted"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4.5 12h15"
+        },
+        {
+          "type": "path",
+          "d": "M16.3 8c-.4 -1.9 -2 -3 -4.2 -3c-2.6 0 -4.4 1.3 -4.4 3.3c0 1.8 1.3 2.9 3.3 3.7"
+        },
+        {
+          "type": "path",
+          "d": "M7.4 15.7c.4 2.1 2.2 3.3 4.7 3.3c2.7 0 4.6 -1.3 4.6 -3.5c0 -1.4 -.7 -2.6 -2 -3.5"
+        }
+      ]
+    },
+    {
+      "name": "code",
+      "label": "Code",
+      "group": "format",
+      "tags": [
+        "monospace",
+        "inline"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M8.5 7.5L4 12l4.5 4.5"
+        },
+        {
+          "type": "path",
+          "d": "M15.5 7.5L20 12l-4.5 4.5"
+        }
+      ]
+    },
+    {
+      "name": "list",
+      "label": "Bulleted list",
+      "group": "format",
+      "tags": [
+        "bullets",
+        "items"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M9.5 6.5H20"
+        },
+        {
+          "type": "path",
+          "d": "M9.5 12H20"
+        },
+        {
+          "type": "path",
+          "d": "M9.5 17.5H20"
+        },
+        {
+          "type": "path",
+          "d": "M5 6.5h.01"
+        },
+        {
+          "type": "path",
+          "d": "M5 12h.01"
+        },
+        {
+          "type": "path",
+          "d": "M5 17.5h.01"
+        }
+      ]
+    },
+    {
+      "name": "list-numbered",
+      "label": "Numbered list",
+      "group": "format",
+      "tags": [
+        "ordered",
+        "steps"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M10.5 6.5H20"
+        },
+        {
+          "type": "path",
+          "d": "M10.5 12H20"
+        },
+        {
+          "type": "path",
+          "d": "M10.5 17.5H20"
+        },
+        {
+          "type": "path",
+          "d": "M4 5l1.5 -1v5.5"
+        },
+        {
+          "type": "path",
+          "d": "M4 15.2a1.5 1.4 0 0 1 2.9 .5c0 1.2 -2.9 2.3 -2.9 3.8h3"
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "label": "Tasks",
+      "group": "format",
+      "tags": [
+        "checkbox",
+        "to do"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M6.5 4.5h11a2 2 0 0 1 2 2v11a2 2 0 0 1 -2 2h-11a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2Z"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 12.3l2.5 2.5 4.7 -5.2"
+        }
+      ]
+    },
+    {
+      "name": "quote",
+      "label": "Quote",
+      "group": "format",
+      "tags": [
+        "blockquote",
+        "citation"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M5 6v12"
+        },
+        {
+          "type": "path",
+          "d": "M9.5 7.5H19"
+        },
+        {
+          "type": "path",
+          "d": "M9.5 12H19"
+        },
+        {
+          "type": "path",
+          "d": "M9.5 16.5H15"
+        }
+      ]
+    },
+    {
+      "name": "link",
+      "label": "Link",
+      "group": "format",
+      "tags": [
+        "address",
+        "url"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M10.2 13.8a4 4 0 0 0 5.7 0l3 -3a4 4 0 0 0 -5.7 -5.7l-1.2 1.2"
+        },
+        {
+          "type": "path",
+          "d": "M13.8 10.2a4 4 0 0 0 -5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2 -1.2"
+        }
+      ]
+    },
+    {
+      "name": "rule",
+      "label": "Divider",
+      "group": "format",
+      "tags": [
+        "horizontal line",
+        "separator"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M4 12h16"
+        },
+        {
+          "type": "path",
+          "d": "M8 6.5h8"
+        },
+        {
+          "type": "path",
+          "d": "M8 17.5h8"
+        }
+      ]
+    },
+    {
+      "name": "conversation",
+      "label": "Conversation",
+      "group": "transcript",
+      "tags": [
+        "speech",
+        "transcript"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M6.5 4.25h11a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-5L8.25 20v-3.75H6.5A2.5 2.5 0 0 1 4 13.75v-7a2.5 2.5 0 0 1 2.5-2.5Z"
+        },
+        {
+          "type": "path",
+          "d": "M8 8.5h8"
+        },
+        {
+          "type": "path",
+          "d": "M8 12h4.5"
+        }
+      ]
+    },
+    {
+      "name": "time-insert",
+      "label": "Insert the time",
+      "group": "notes",
+      "tags": [
+        "timestamp",
+        "clock"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M17.6 12A7.25 7.25 0 1 0 12 17.6"
+        },
+        {
+          "type": "path",
+          "d": "M10.5 6.5v4l2.5 1.5"
+        },
+        {
+          "type": "path",
+          "d": "M18.25 15.25v6"
+        },
+        {
+          "type": "path",
+          "d": "M15.25 18.25h6"
+        }
+      ]
+    },
+    {
+      "name": "note-mark",
+      "label": "Quoted in the notes",
+      "group": "notes",
+      "tags": [
+        "pin",
+        "mark",
+        "timeline"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M6.5 3.5h11A2.5 2.5 0 0 1 20 6v7a2.5 2.5 0 0 1-2.5 2.5H15l-3 4.5-3-4.5H6.5A2.5 2.5 0 0 1 4 13V6a2.5 2.5 0 0 1 2.5-2.5Z"
+        },
+        {
+          "type": "path",
+          "d": "M8 7.75h8"
+        },
+        {
+          "type": "path",
+          "d": "M8 11.25h4.5"
+        }
+      ]
+    },
+    {
+      "name": "notes-expand",
+      "label": "Notes in the whole window",
+      "group": "notes",
+      "tags": [
+        "maximize",
+        "wide"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 3,
+          "y": 4.5,
+          "width": 18,
+          "height": 15,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M7.5 12h9"
+        },
+        {
+          "type": "path",
+          "d": "M10 9.25L7.25 12 10 14.75"
+        },
+        {
+          "type": "path",
+          "d": "M14 9.25L16.75 12 14 14.75"
+        }
+      ]
+    },
+    {
+      "name": "notes-collapse",
+      "label": "Notes beside the conversation",
+      "group": "notes",
+      "tags": [
+        "side",
+        "split"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 3,
+          "y": 4.5,
+          "width": 18,
+          "height": 15,
+          "rx": 2.5
+        },
+        {
+          "type": "path",
+          "d": "M13.5 4.5v15"
+        },
+        {
+          "type": "path",
+          "d": "M16.25 9h2"
+        },
+        {
+          "type": "path",
+          "d": "M16.25 12.5h2"
+        }
+      ]
+    },
+    {
+      "name": "text-formatted",
+      "label": "Copy formatted",
+      "group": "notes",
+      "tags": [
+        "copy",
+        "rich text"
+      ],
+      "shapes": [
+        {
+          "type": "rect",
+          "x": 5,
+          "y": 3,
+          "width": 14,
+          "height": 18,
+          "rx": 2.5
+        },
+        {
+          "type": "rect",
+          "x": 8.5,
+          "y": 7,
+          "width": 7,
+          "height": 2.75,
+          "rx": 1,
+          "paint": "fill"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 13h7"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 16.5h4"
+        }
+      ]
+    },
+    {
+      "name": "text-plain",
+      "label": "Copy without formatting",
+      "group": "notes",
+      "tags": [
+        "copy",
+        "plain text"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M5 6.5h14"
+        },
+        {
+          "type": "path",
+          "d": "M5 12h14"
+        },
+        {
+          "type": "path",
+          "d": "M5 17.5h8.5"
+        }
+      ]
+    },
+    {
+      "name": "markdown",
+      "label": "Copy as Markdown",
+      "group": "notes",
+      "tags": [
+        "copy",
+        "hash"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M10 4.5L8 19.5"
+        },
+        {
+          "type": "path",
+          "d": "M16 4.5l-2 15"
+        },
+        {
+          "type": "path",
+          "d": "M5 9.25h14.5"
+        },
+        {
+          "type": "path",
+          "d": "M4.5 14.75H19"
+        }
+      ]
+    },
+    {
+      "name": "report",
+      "label": "Report a problem",
+      "group": "actions",
+      "tags": [
+        "flag",
+        "feedback"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M6 20.5V3.75"
+        },
+        {
+          "type": "path",
+          "d": "M6 5c2.6-1.4 4.4-.9 6.4-.1 2 .8 3.8 1 6.1 0v8.6c-2.3 1-4.1.8-6.1 0-2-.8-3.8-1.3-6.4.1"
+        }
+      ]
+    },
+    {
+      "name": "notes-empty",
+      "label": "No notes yet",
+      "group": "empty",
+      "tags": [
+        "blank",
+        "write"
+      ],
+      "shapes": [
+        {
+          "type": "path",
+          "d": "M19 11.25V5.5A2.5 2.5 0 0 0 16.5 3h-9A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h4.25"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 8h7"
+        },
+        {
+          "type": "path",
+          "d": "M8.5 12h3.5"
+        },
+        {
+          "type": "path",
+          "d": "M18 15.25v6"
+        },
+        {
+          "type": "path",
+          "d": "M15 18.25h6"
+        }
+      ]
+    },
+    {
+      "name": "find-replace",
+      "label": "Find and replace",
+      "group": "actions",
+      "tags": [
+        "search",
+        "swap"
+      ],
+      "shapes": [
+        {
+          "type": "circle",
+          "cx": 9.25,
+          "cy": 9.25,
+          "r": 5.75
+        },
+        {
+          "type": "path",
+          "d": "M13.5 13.5l2.25 2.25"
+        },
+        {
+          "type": "path",
+          "d": "M14 19.5h6.75"
+        },
+        {
+          "type": "path",
+          "d": "M18.25 17l2.5 2.5"
+        }
+      ]
     }
   ]
 }

@@ -12,21 +12,20 @@ using Witnix.Core.Recordings;
 
 namespace Witnix.App.Tests;
 
-/// The compact header above the conversation: who spoke and for how long, and what is left of
-/// it when the conversation is scrolled.
-public class RecordingHeaderTests : IDisposable
+/// A recording's page, open on a meeting made for the test.
+public abstract class RecordingPageTests : IDisposable
 {
-    readonly string root = Directory.CreateTempSubdirectory("tt-header-").FullName;
+    protected readonly string root = Directory.CreateTempSubdirectory("tt-header-").FullName;
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
-    static Task Ui(Func<Task> body) => UiSession.Instance.Dispatch(async () =>
+    protected static Task Ui(Func<Task> body) => UiSession.Instance.Dispatch(async () =>
     {
         await body();
         return true;
     }, TestContext.Current.CancellationToken);
 
-    async Task<(MainWindow Window, MainViewModel Vm)> OpenAsync(int width = 1240, int height = 800, int people = 3, int turns = 12, string[]? tags = null, string title = "Retro")
+    protected async Task<(MainWindow Window, MainViewModel Vm)> OpenAsync(int width = 1240, int height = 800, int people = 3, int turns = 12, string[]? tags = null, string title = "Retro", string notes = "", double audio = 0.1)
     {
         var rec = new RecordingFolder(Directory.CreateDirectory(Path.Combine(root, "recording_20261023_100000")).FullName);
         var started = new DateTime(2026, 10, 23, 10, 0, 0);
@@ -35,7 +34,8 @@ public class RecordingHeaderTests : IDisposable
         meta.Name = title;
         meta.Tags = tags ?? ["Produto"];
         rec.WriteMetadata(meta);
-        File.WriteAllBytes(rec.PathOf("combined_audio.wav"), Silence());
+        File.WriteAllBytes(rec.PathOf("combined_audio.wav"), Silence(audio));
+        if (notes.Length > 0) File.WriteAllText(rec.PathOf(RecordingFolder.NotesFile), notes);
         var t = Transcript.Create("pt", 2000);
         for (var i = 0; i < turns; i++)
             t.Add(i * 10, i * 10 + 4, "Uma frase de teste.", $"SPEAKER_{i % people:00}");
@@ -50,12 +50,13 @@ public class RecordingHeaderTests : IDisposable
         return (window, vm);
     }
 
-    static byte[] Silence()
+    static byte[] Silence(double seconds)
     {
+        var length = (int)(seconds * 16000) * 2;
         var bytes = new MemoryStream();
         using var w = new BinaryWriter(bytes);
         w.Write("RIFF"u8);
-        w.Write(36 + 3200);
+        w.Write(36 + length);
         w.Write("WAVEfmt "u8);
         w.Write(16);
         w.Write((short)1);
@@ -65,12 +66,12 @@ public class RecordingHeaderTests : IDisposable
         w.Write((short)2);
         w.Write((short)16);
         w.Write("data"u8);
-        w.Write(3200);
-        w.Write(new byte[3200]);
+        w.Write(length);
+        w.Write(new byte[length]);
         return bytes.ToArray();
     }
 
-    static async Task SettleAsync()
+    protected static async Task SettleAsync()
     {
         for (var i = 0; i < 15; i++)
         {
@@ -80,11 +81,26 @@ public class RecordingHeaderTests : IDisposable
         }
     }
 
-    static IEnumerable<T> All<T>(Window window) where T : Control => window.GetVisualDescendants().OfType<T>();
-    static List<Button> Voices(Window w) => All<Button>(w).Where(b => b.Classes.Contains("voice")).ToList();
-    static ScrollViewer Scroller(Window w) => All<ListBox>(w).Single(l => l.Name == "Transcript").GetVisualDescendants().OfType<ScrollViewer>().First();
-    static Rect In(Window window, Control c) => new(c.TranslatePoint(default, window)!.Value, c.Bounds.Size);
+    protected static IEnumerable<T> All<T>(Window window) where T : Control => window.GetVisualDescendants().OfType<T>();
+    protected static List<Button> Voices(Window w) => All<Button>(w).Where(b => b.Classes.Contains("voice")).ToList();
+    protected static ScrollViewer Scroller(Window w) => All<ListBox>(w).Single(l => l.Name == "Transcript").GetVisualDescendants().OfType<ScrollViewer>().First();
+    protected static Rect In(Window window, Control c) => new(c.TranslatePoint(default, window)!.Value, c.Bounds.Size);
 
+    /// The sentence that starts at a time is inside the conversation's view.
+    protected static bool InSight(Window w, RecordingViewModel rec, double start)
+    {
+        var segment = rec.Segments.Single(s => s.Start == start);
+        var scroll = Scroller(w);
+        if (All<TurnText>(w).FirstOrDefault(t => t.Turn == segment.Turn) is not { IsEffectivelyVisible: true } text || text.BoundsOf(segment) is not { } r) return false;
+        var y = text.TranslatePoint(r.Position, scroll)!.Value.Y;
+        return y >= 0 && y + r.Height <= scroll.Viewport.Height;
+    }
+}
+
+/// What is around a conversation: the recording's header, who spoke and for how long, and the
+/// filter by words, which stay while the conversation is scrolled.
+public class RecordingHeaderTests : RecordingPageTests
+{
     [Theory]
     [InlineData(new double[0], new int[0])]
     [InlineData(new double[] { 12 }, new[] { 100 })]
@@ -100,12 +116,12 @@ public class RecordingHeaderTests : IDisposable
         var (window, vm) = await OpenAsync(people: 9, turns: 27); // more people than colors
         var rec = vm.Selected!;
         Assert.True(rec.HasTalk);
-        Assert.Equal(9, rec.Talk.Count);
+        Assert.Equal(rec.Speakers.Select(s => s.Label).Order(), rec.Talk.Select(t => t.Speaker).Distinct().Order());
         Assert.Equal(100, rec.Speakers.Sum(s => s.Percent));
-        Assert.True(All<TalkBar>(window).Single().IsEffectivelyVisible);
+        Assert.True(All<Timeline>(window).Single().IsEffectivelyVisible);
         var voices = Voices(window);
         Assert.Equal(9, voices.Count);
-        Assert.Contains(voices[0].GetVisualDescendants().OfType<TextBlock>(), t => t.Text == rec.Speakers[0].PercentText);
+        Assert.Contains(voices[0].GetVisualDescendants().OfType<TextBlock>(), t => t.Inlines?.Text?.EndsWith(rec.Speakers[0].PercentText, StringComparison.Ordinal) == true);
 
         voices[1].Command!.Execute(voices[1].CommandParameter);
         await SettleAsync();
@@ -121,17 +137,68 @@ public class RecordingHeaderTests : IDisposable
     });
 
     [Fact]
-    public Task A_recording_without_text_has_no_talk_bar() => Ui(async () =>
+    public Task A_recording_without_text_has_nobody_in_it() => Ui(async () =>
     {
         var (window, vm) = await OpenAsync(turns: 0);
         Assert.False(vm.Selected!.HasTalk);
-        Assert.DoesNotContain(All<TalkBar>(window), b => b.IsEffectivelyVisible);
+        Assert.DoesNotContain(All<OverflowRow>(window), b => b.IsEffectivelyVisible);
 
         File.Delete(vm.Selected.Folder.PathOf(RecordingFolder.TranscriptFile));
         vm.Selected.Reload();
         await SettleAsync();
         Assert.False(vm.Selected.HasTalk);
-        Assert.DoesNotContain(All<TalkBar>(window), b => b.IsEffectivelyVisible);
+        Assert.DoesNotContain(All<OverflowRow>(window), b => b.IsEffectivelyVisible);
+        Assert.True(All<Timeline>(window).Single().IsEffectivelyVisible); // the audio plays all the same
+        window.Close();
+    });
+
+    [Fact]
+    public Task People_who_do_not_fit_are_one_click_away() => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync(people: 9, turns: 27);
+        var row = All<OverflowRow>(window).Single();
+        var more = row.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(b => b.Classes.Contains("chipmore"));
+        Assert.InRange(row.Hidden, 1, 8);
+        Assert.Equal("+" + row.Hidden, more.Content);
+        Assert.Equal(28, row.Bounds.Height);
+
+        more.IsChecked = true;
+        await SettleAsync();
+        Assert.Equal(100, row.Bounds.Height); // three rows; more than that scroll
+        Voices(window)[^1].BringIntoView();
+        await SettleAsync();
+        Assert.InRange(In(window, Voices(window)[^1]).Bottom, In(window, row).Top + 28, In(window, row).Bottom + 1);
+        more.IsChecked = false;
+        await SettleAsync();
+        Assert.Equal(28, row.Bounds.Height);
+
+        window.Width = 2200; // all of them fit
+        await SettleAsync();
+        Assert.False(more.IsVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Without_a_text_the_conversation_offers_to_make_it_and_says_when_it_is_on_its_way() => Ui(async () =>
+    {
+        var (window, vm) = await OpenAsync();
+        var rec = vm.Selected!;
+        File.Delete(rec.Folder.PathOf(RecordingFolder.TranscriptFile));
+        await vm.LoadAsync();
+        rec.Reload();
+        await SettleAsync();
+        var now = All<Button>(window).Single(b => b.Name == "TranscribeNow");
+        var bones = All<TurnBones>(window).Single(b => b.FindAncestorOfType<ConversationHeadView>() is null && b.FindAncestorOfType<Grid>()?.Name != "Loading" && b.DataContext is RecordingViewModel);
+        Assert.True(now.IsEffectivelyVisible);
+        Assert.False(bones.IsEffectivelyVisible);
+        Assert.Equal(Tr.Get("conversation.empty"), All<TextBlock>(window).Single(t => t.Name == "EmptyText").Text);
+        Assert.DoesNotContain(All<Border>(window), b => b.Classes.Contains("badge") && b.IsEffectivelyVisible); // said once
+
+        rec.Item!.SetWorking("Na fila", running: false);
+        await SettleAsync();
+        Assert.False(now.IsEffectivelyVisible);
+        Assert.True(bones.IsEffectivelyVisible);
+        Assert.Contains(All<TextBlock>(window), t => t.IsEffectivelyVisible && t.Text == Tr.Get("conversation.usable"));
         window.Close();
     });
 
@@ -140,70 +207,60 @@ public class RecordingHeaderTests : IDisposable
     {
         var (window, _) = await OpenAsync();
         var first = All<Border>(window).First(b => b.Classes.Contains("turn"));
-        Assert.InRange(In(window, first).Top, 0, 800 * 0.375); // the words filter sits above the turns, not in the header
+        Assert.InRange(In(window, first).Top, 0, 800 * 0.375);
         window.Close();
     });
 
     [Theory]
     [InlineData(1240, 800)]
     [InlineData(960, 600)]
-    public Task The_words_filter_sits_right_above_the_turns_and_is_as_wide(int width, int height) => Ui(async () =>
+    public Task The_words_filter_is_over_the_turns_and_moves_nothing_under_it(int width, int height) => Ui(async () =>
     {
         var (window, vm) = await OpenAsync(width, height);
         var rec = vm.Selected!;
         var box = All<TextBox>(window).Single(t => t.Name == "FilterBox");
         Assert.Empty(box.GetVisualAncestors().OfType<RecordingHeaderView>());
 
-        async Task CheckPlaceAsync()
+        var field = All<Border>(window).Single(b => b.Name == "FilterField");
+        double? top = null;
+        async Task CheckPlaceAsync(double wide)
         {
             await SettleAsync();
-            var bar = In(window, box.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("panel")));
+            var bar = In(window, field);
             var turn = In(window, All<Border>(window).First(b => b.Classes.Contains("turn")));
-            Assert.InRange(bar.Height, 28, 32);
-            Assert.InRange(turn.Top - bar.Bottom, 0, 8);
-            Assert.InRange(bar.Left - turn.Left, -1, 1);
-            Assert.InRange(bar.Right - turn.Right, -1, 1); // never over the notes
+            Assert.Equal(new Size(wide, 32), bar.Size);
+            Assert.InRange(bar.Right - turn.Right, -12, 0); // never over the notes
+            Assert.Equal(top ??= turn.Top, turn.Top);
         }
 
-        await CheckPlaceAsync();
+        await CheckPlaceAsync(216);
 
-        // one person: the chip is in the same bar, and takes no row of its own
+        // one person: their chip says so, and takes no row of its own; the box says how many turns are theirs
         rec.Speakers[0].OnlyCommand.Execute(null);
-        await CheckPlaceAsync();
-        var chip = All<Button>(window).Single(b => b.Classes.Contains("tag") && b.IsEffectivelyVisible && b.Command == rec.FilterSpeaker!.OnlyCommand);
-        Assert.Contains(box.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("panel")), chip.GetVisualAncestors());
+        await CheckPlaceAsync(296);
+        Assert.Contains("on", Voices(window)[0].Classes);
+        Assert.Equal("4 de 12", All<TextBlock>(window).Single(t => t.Name == "FilterCount").Text);
 
         rec.Filter = "frase";
+        await CheckPlaceAsync(296);
         box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = box });
         Assert.False(rec.HasFilter);
         window.Close();
     });
 
     [Fact]
-    public Task Scrolling_folds_the_voices_and_the_top_brings_them_back() => Ui(async () =>
+    public Task Scrolling_moves_the_conversation_and_nothing_else() => Ui(async () =>
     {
         var (window, vm) = await OpenAsync(turns: 60);
-        var player = All<Button>(window).Single(b => b.Classes.Contains("round"));
-        Assert.True(Voices(window)[0].IsEffectivelyVisible);
-
-        Scroller(window).Offset = new Vector(0, 30); // a nudge changes nothing
-        await SettleAsync();
-        Assert.False(vm.Selected!.Compact);
+        Control[] fixedOnes = [All<Border>(window).Single(b => b.Name == "PlayerDock"), All<OverflowRow>(window).Single(), All<RecordingHeaderView>(window).Single()];
+        var before = fixedOnes.Select(c => In(window, c)).ToList();
+        Assert.Equal(800, before[0].Bottom); // the audio is along the bottom edge
+        Assert.Equal(88, before[0].Height);
 
         Scroller(window).Offset = new Vector(0, 300);
         await SettleAsync();
-        Assert.True(vm.Selected.Compact);
-        Assert.False(Voices(window)[0].IsEffectivelyVisible);
-        Assert.True(player.IsEffectivelyVisible);
-
-        Scroller(window).Offset = new Vector(0, 20); // not yet at the top: no flicker
-        await SettleAsync();
-        Assert.True(vm.Selected.Compact);
-
-        Scroller(window).Offset = default;
-        await SettleAsync();
-        Assert.False(vm.Selected.Compact);
-        Assert.True(Voices(window)[0].IsEffectivelyVisible);
+        Assert.Equal(300, Scroller(window).Offset.Y);
+        Assert.Equal(before, fixedOnes.Select(c => In(window, c)));
         window.Close();
     });
 
@@ -230,16 +287,6 @@ public class RecordingHeaderTests : IDisposable
         Assert.True(Scroller(window).Bounds.Height >= 150, $"conversation is {Scroller(window).Bounds.Height} tall");
         window.Close();
     });
-
-    /// The sentence that starts at a time is inside the conversation's view.
-    static bool InSight(Window w, RecordingViewModel rec, double start)
-    {
-        var segment = rec.Segments.Single(s => s.Start == start);
-        var scroll = Scroller(w);
-        if (All<TurnText>(w).FirstOrDefault(t => t.Turn == segment.Turn) is not { IsEffectivelyVisible: true } text || text.BoundsOf(segment) is not { } r) return false;
-        var y = text.TranslatePoint(r.Position, scroll)!.Value.Y;
-        return y >= 0 && y + r.Height <= scroll.Viewport.Height;
-    }
 
     [Theory]
     [InlineData(3)] // a card for each sentence

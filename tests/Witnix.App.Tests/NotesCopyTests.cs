@@ -68,11 +68,9 @@ public class NotesCopyTests : IDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
-    static Button CopyButton(Window window) => window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "NotesCopy");
-
     static async Task<(string Text, string Html)> CopyAsync(MainWindow window)
     {
-        CopyButton(window).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Options(window)[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Settle();
         var data = await window.Clipboard!.TryGetDataAsync();
         var html = await data!.TryGetValueAsync(DataFormat.CreateBytesPlatformFormat(OperatingSystem.IsWindows() ? "HTML Format" : "public.html"));
@@ -80,7 +78,7 @@ public class NotesCopyTests : IDisposable
     }
 
     [Fact]
-    public Task The_button_puts_markdown_and_html_with_the_header_on_the_clipboard_and_says_so() => Ui(async () =>
+    public Task Formatted_puts_markdown_and_html_with_the_header_on_the_clipboard_and_says_so() => Ui(async () =>
     {
         var (window, vm) = await OpenAsync("## Ações\n- **um**", ["SPEAKER_00", "SPEAKER_01", "SPEAKER_02", "Unknown"],
             new() { ["SPEAKER_00"] = "João" });
@@ -119,21 +117,12 @@ public class NotesCopyTests : IDisposable
         window.Close();
     });
 
-    [Fact]
-    public Task The_button_is_off_while_there_are_no_notes() => Ui(async () =>
-    {
-        var (window, vm) = await OpenAsync("");
-        Assert.False(CopyButton(window).IsEffectivelyEnabled);
-
-        vm.Selected!.Notes = "algo";
-        Settle();
-        Assert.True(CopyButton(window).IsEffectivelyEnabled);
-        window.Close();
-    });
-
     const string Written = "## Ações\n- [ ] **um**\n- [x] dois";
 
-    static Button MoreButton(Window window) => window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "NotesCopyMore");
+    static Button CopyButton(Window window) => window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "NotesCopy");
+
+    /// Formatted, without formatting, as Markdown.
+    static List<MenuItem> Options(Window window) => [.. ((MenuFlyout)CopyButton(window).Flyout!).Items.OfType<MenuItem>()];
 
     static async Task<(string Text, bool Html)> ClipboardAsync(MainWindow window)
     {
@@ -146,10 +135,10 @@ public class NotesCopyTests : IDisposable
     [InlineData(0, true, "# Retro da Sprint\n\nsexta-feira, 23 de outubro de 2026 · 10:00 · 30 min\n\n## Ações\n- [ ] **um**\n- [x] dois\n")]
     [InlineData(1, false, "Retro da Sprint\nsexta-feira, 23 de outubro de 2026 · 10:00 · 30 min\n\nAções\n☐ um\n☑ dois\n")]
     [InlineData(2, false, "# Retro da Sprint\n\nsexta-feira, 23 de outubro de 2026 · 10:00 · 30 min\n\n## Ações\n- [ ] **um**\n- [x] dois\n")]
-    public Task The_arrow_copies_formatted_without_formatting_or_as_markdown(int option, bool html, string expected) => Ui(async () =>
+    public Task The_menu_copies_formatted_without_formatting_or_as_markdown(int option, bool html, string expected) => Ui(async () =>
     {
         var (window, vm) = await OpenAsync(Written);
-        var items = ((MenuFlyout)MoreButton(window).Flyout!).Items.OfType<MenuItem>().ToList();
+        var items = Options(window);
         Assert.Equal(3, items.Count);
 
         items[option].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -161,15 +150,15 @@ public class NotesCopyTests : IDisposable
     });
 
     [Fact]
-    public Task The_arrow_opens_and_chooses_with_the_keyboard() => Ui(async () =>
+    public Task The_menu_opens_and_chooses_with_the_keyboard() => Ui(async () =>
     {
         var (window, _) = await OpenAsync(Written);
-        var more = MoreButton(window);
+        var more = CopyButton(window);
         Assert.True(more.Focus(NavigationMethod.Tab));
 
         Press(window, PhysicalKey.Enter);
         Assert.True(more.Flyout!.IsOpen);
-        var items = ((MenuFlyout)more.Flyout).Items.OfType<MenuItem>().ToList();
+        var items = Options(window);
         Assert.Equal([true, false, false], items.Select(i => i.IsSelected)); // opens on the first
         Press(window, PhysicalKey.ArrowDown);
         Assert.Equal([false, true, false], items.Select(i => i.IsSelected));
@@ -193,19 +182,18 @@ public class NotesCopyTests : IDisposable
     });
 
     [Fact]
-    public Task The_arrow_is_off_while_there_are_no_notes() => Ui(async () =>
+    public Task The_button_is_off_while_there_are_no_notes() => Ui(async () =>
     {
         var (window, vm) = await OpenAsync("");
-        Assert.False(MoreButton(window).IsEffectivelyEnabled);
+        Assert.False(CopyButton(window).IsEffectivelyEnabled);
 
         vm.Selected!.Notes = "algo";
         Settle();
-        Assert.True(MoreButton(window).IsEffectivelyEnabled);
+        Assert.True(CopyButton(window).IsEffectivelyEnabled);
         window.Close();
     });
 
-    /// The arrow made the toolbar wider: at the notes' own width the title is whole, at the least
-    /// one every button is still inside the panel.
+    /// At the notes' own width the title is whole, at the least one every button is still inside.
     [Theory]
     [InlineData("pt-BR")]
     [InlineData("en")]
@@ -214,13 +202,13 @@ public class NotesCopyTests : IDisposable
         var (window, vm) = await OpenAsync(Written, language: language);
         var title = window.FindDescendant<TextBlock>("NotesTitle")!;
         var expand = window.FindDescendant<Button>("NotesExpand")!;
-        var panel = expand.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("panel"));
+        var panel = expand.GetVisualAncestors().OfType<Border>().First(b => b.Classes.Contains("notes"));
 
         foreach (var saved in new[] { true, false })
         {
             if (!saved) vm.Selected!.Notes += "x";
             Assert.Equal(saved, vm.Selected!.NotesSaved);
-            foreach (var width in new[] { UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth, 383, 384, 460 })
+            foreach (var width in new[] { UiSettings.MinNotesWidth, 299, 300, UiSettings.DefaultNotesWidth, 460 })
             {
                 vm.Selected!.NotesPanelWidth = width;
                 Settle();
@@ -245,14 +233,11 @@ public class NotesCopyTests : IDisposable
         string? Said() => new[] { "NotesSavedSign", "NotesUnsavedSign" }.Select(n => window.FindDescendant<Control>(n)!).Where(c => c.IsEffectivelyVisible)
             .Select(ControlAutomationPeer.CreatePeerForElement).Single(p => p.IsContentElement()).GetName();
 
-        Assert.Equal((null, "Salvas"), (Shown(), Said())); // at the panel's own width
-        rec.NotesPanelWidth = 384;
-        Settle();
-        Assert.Equal(("Salvas", "Salvas"), (Shown(), Said()));
+        Assert.Equal(("Salvas", "Salvas"), (Shown(), Said())); // at the panel's own width
         rec.Notes += "x";
         Settle();
         Assert.Equal(("Não salvas", "Não salvas"), (Shown(), Said()));
-        rec.NotesPanelWidth = UiSettings.DefaultNotesWidth;
+        rec.NotesPanelWidth = 299;
         Settle();
         Assert.Equal((null, "Não salvas"), (Shown(), Said()));
         rec.NotesExpanded = true; // the whole view: there is room
@@ -270,7 +255,7 @@ public class NotesCopyTests : IDisposable
         var (window, vm) = await OpenAsync(Written);
         window.NotesClipboard = DispatchProxy.Create<IClipboard, HeldClipboard>();
 
-        ((MenuFlyout)MoreButton(window).Flyout!).Items.OfType<MenuItem>().ElementAt(option).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Options(window)[option].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Settle();
 
         Assert.Equal(Tr.Format("error.copy_notes", "held"), vm.Error);

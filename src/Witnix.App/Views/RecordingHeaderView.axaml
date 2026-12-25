@@ -3,112 +3,119 @@
              xmlns:vm="using:Witnix.App.ViewModels"
              xmlns:l="using:Witnix.App.Localization"
              xmlns:v="using:Witnix.App.Views"
+             xmlns:t="using:Witnix.App.Theming"
              x:Class="Witnix.App.Views.RecordingHeaderView"
              x:DataType="vm:RecordingViewModel">
   <!-- the styles used here are the window's (MainWindow.axaml) -->
-  <!-- header: state and actions, name, when, tags and who; straight on the canvas, no box -->
-  <StackPanel Spacing="4">
-    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8" MinHeight="28">
-      <Border Classes="badge" Classes.done="{Binding Item.HasTranscript}" Classes.live="{Binding Item.IsRecording}"
-              IsVisible="{Binding Item, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <Ellipse Width="6" Height="6" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding Item.Badge}" />
-        </StackPanel>
-      </Border>
-      <!-- where it is; a click moves it -->
-      <Button Grid.Column="1" x:Name="FolderButton" Classes="ghost" Height="28" Padding="6,0" HorizontalAlignment="Left" Click="OnMove"
-              IsVisible="{Binding Item.FolderText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-        <!-- a long path is cut in the button: the tip says it whole -->
-        <ToolTip.Tip>
-          <StackPanel Spacing="2">
-            <TextBlock Text="{Binding Item.FolderText}" />
-            <TextBlock Text="{l:T folder.move.tip}" Classes="muted" />
+  <!-- header: where it is and what can be done, its name, then when and its tags; straight on the canvas, no box -->
+  <Border Classes="pagehead">
+  <StackPanel>
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Height="32">
+      <StackPanel Orientation="Horizontal" Spacing="4">
+        <!-- where it is; a click moves it -->
+        <Button x:Name="FolderButton" Classes="ghost action" FontWeight="Normal" Margin="-10,0,0,0" Click="OnMove"
+                IsVisible="{Binding Item.FolderText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <!-- a long path is cut in the button: the tip says it whole -->
+          <ToolTip.Tip>
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding Item.FolderText}" />
+              <TextBlock Text="{l:T folder.move.tip}" Classes="muted" />
+            </StackPanel>
+          </ToolTip.Tip>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+            <v:IconView Data="{StaticResource Icon.folder}" />
+            <TextBlock Grid.Column="1" Text="{Binding Item.FolderText}" MaxWidth="320" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Button>
+        <!-- only what asks something of the user; without a text, its place says it (MainWindow.axaml) -->
+        <Border Classes="badge">
+          <Border.IsVisible>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="Item.NeedsText" FallbackValue="False" />
+              <Binding Path="HasTranscript" />
+            </MultiBinding>
+          </Border.IsVisible>
+          <TextBlock Text="{Binding Item.Status}" />
+        </Border>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" Margin="0,0,-8,0">
+        <Button Classes="ghost action" Click="OnContinueRecording" ToolTip.Tip="{l:T recording.continue.tip}" IsVisible="{Binding CanContinue}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <v:IconView Data="{StaticResource Icon.record}" FillData="{StaticResource Icon.record.Fill}" Foreground="{DynamicResource Record}" />
+            <TextBlock Text="{l:T recording.continue}" VerticalAlignment="Center" />
           </StackPanel>
-        </ToolTip.Tip>
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-          <v:IconView Data="{StaticResource Icon.folder}" Width="14" Height="14" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1" Text="{Binding Item.FolderText}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        </Grid>
-      </Button>
-      <Button Grid.Column="2" Classes="ghost" Height="28" Padding="8,0" Click="OnContinueRecording" ToolTip.Tip="{l:T recording.continue.tip}" IsVisible="{Binding CanContinue}">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <v:IconView Data="{StaticResource Icon.record}" FillData="{StaticResource Icon.record.Fill}" Width="14" Height="14" Foreground="{DynamicResource Record}" />
-          <TextBlock Text="{l:T recording.continue}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
-        </StackPanel>
-      </Button>
-      <!-- run a prompt of the user's on this meeting -->
-      <Button Grid.Column="3" x:Name="PromptButton" Classes="ghost" Height="28" Padding="8,0" ToolTip.Tip="{l:T ai.run.tip}"
-              IsVisible="{Binding Item.HasTranscript}" IsEnabled="{Binding !Prompt.Running}">
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <Panel>
-            <v:IconView FillData="{StaticResource Icon.ai.Fill}" Width="14" Height="14" IsVisible="{Binding !Prompt.Running}" />
-            <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Prompt.Running}" Width="14" Height="14" IsVisible="{Binding Prompt.Running, FallbackValue=False}" />
-          </Panel>
-          <TextBlock Text="{l:T ai.run}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
-        </StackPanel>
-        <Button.Flyout>
-          <Flyout Placement="BottomEdgeAlignedRight" Opening="OnPromptsOpening">
-            <ItemsControl ItemsSource="{Binding Prompt.Options}" MinWidth="180">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:PromptOption">
-                  <Button Classes="ghost" Content="{Binding Name}" HorizontalAlignment="Stretch" Click="OnPromptChosen" />
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </Flyout>
-        </Button.Flyout>
-      </Button>
-      <Button Grid.Column="4" Classes="ghost toolbar" Height="28" ToolTip.Tip="{l:T menu.tip}">
-        <v:IconView FillData="{StaticResource Icon.more.Fill}" Width="16" Height="16" />
-        <Button.Flyout>
-          <MenuFlyout Placement="BottomEdgeAlignedRight">
-            <MenuItem Header="{l:T recording.find}" InputGesture="{x:Static v:Shortcuts.Find}" Command="{Binding ToggleFindCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.undo}" InputGesture="{x:Static v:Shortcuts.Undo}" Command="{Binding UndoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.redo}" InputGesture="{x:Static v:Shortcuts.Redo}" Command="{Binding RedoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
-            <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" IsVisible="{Binding !IsOpen}" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
-            <Separator />
-            <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
-          </MenuFlyout>
-        </Button.Flyout>
-      </Button>
+        </Button>
+        <!-- away from what is used during the meeting; asks first -->
+        <Button Classes="ghost action discard" Click="OnDiscard" ToolTip.Tip="{l:T discard.tip}" IsVisible="{Binding Live.CanDiscard, FallbackValue=False}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <v:IconView Data="{StaticResource Icon.trash}" />
+            <TextBlock Text="{l:T discard.button}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <!-- run a prompt of the user's on this meeting -->
+        <Button x:Name="PromptButton" Classes="ghost action" ToolTip.Tip="{l:T ai.run.tip}"
+                IsVisible="{Binding Item.HasTranscript}" IsEnabled="{Binding !Prompt.Running}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Panel>
+              <v:IconView FillData="{StaticResource Icon.ai.Fill}" IsVisible="{Binding !Prompt.Running}" />
+              <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Prompt.Running}" IsVisible="{Binding Prompt.Running, FallbackValue=False}" />
+            </Panel>
+            <TextBlock Text="{l:T ai.run}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight" Opening="OnPromptsOpening">
+              <ItemsControl ItemsSource="{Binding Prompt.Options}" MinWidth="180">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PromptOption">
+                    <Button Classes="ghost" Content="{Binding Name}" HorizontalAlignment="Stretch" Click="OnPromptChosen" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <Button Classes="ghost toolbar" Width="32" Height="32" ToolTip.Tip="{l:T menu.tip}">
+          <v:IconView FillData="{StaticResource Icon.more.Fill}" />
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedRight">
+              <MenuItem Header="{l:T recording.find}" InputGesture="{x:Static v:Shortcuts.Find}" Command="{Binding ToggleFindCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.undo}" InputGesture="{x:Static v:Shortcuts.Undo}" Command="{Binding UndoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.redo}" InputGesture="{x:Static v:Shortcuts.Redo}" Command="{Binding RedoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
+              <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" IsVisible="{Binding !IsOpen}" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
+              <Separator />
+              <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+      </StackPanel>
     </Grid>
 
     <!-- unnamed, the default title shows as a title, not as a faded hint -->
     <TextBox x:Name="TitleBox" Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" PlaceholderForeground="{DynamicResource Text}"
-             Classes="inline onsurface title" FontSize="22" FontWeight="Bold" LetterSpacing="-0.3" MaxLines="2"
+             Classes="inline onsurface title" FontSize="28" LineHeight="36" FontWeight="Bold" LetterSpacing="-0.56" MaxLines="2"
              LostFocus="OnRenameLostFocus" ToolTip.Tip="{l:T recording.rename.tip}" />
 
     <!-- when, then tags: chips, and a box that suggests the ones already used. The tags go to
          their own line when they do not fit beside the date -->
-    <WrapPanel>
-      <StackPanel Orientation="Horizontal" Spacing="12" Height="28" Margin="0,0,12,0" VerticalAlignment="Top">
-        <StackPanel Classes="meta" Orientation="Horizontal" Spacing="6">
-          <v:IconView Data="{StaticResource Icon.calendar}" Width="14" Height="14" />
-          <TextBlock Text="{Binding DateText}" Classes="muted" VerticalAlignment="Center" />
-        </StackPanel>
-        <StackPanel Classes="meta" Orientation="Horizontal" Spacing="6">
-          <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
-          <TextBlock Text="{Binding TimeText}" Classes="muted" VerticalAlignment="Center" />
-        </StackPanel>
-      </StackPanel>
+    <WrapPanel Margin="0,8,0,0" ItemSpacing="16" LineSpacing="4">
+      <TextBlock Text="{Binding WhenText}" Classes="num" Foreground="{DynamicResource TextMuted}" LineHeight="24" />
       <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top">
         <!-- many tags scroll instead of pushing the conversation out; the box stays in sight -->
-        <ScrollViewer MaxHeight="56">
-          <ItemsControl ItemsSource="{Binding Tags}">
+        <ScrollViewer MaxHeight="56" Margin="0,0,8,0" IsVisible="{Binding !!Tags.Count}">
+          <ItemsControl t:Motion.Glide="True" ItemsSource="{Binding Tags}">
             <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="4" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:TagChip">
-                <Border Classes="tagchip fadein">
+                <Border Classes="tagchip">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding Label}" />
                     <Button Classes="ghost" Command="{Binding RemoveCommand}" ToolTip.Tip="{l:T tag.remove}" VerticalAlignment="Center">
-                      <v:IconView Data="{StaticResource Icon.x}" Width="10" Height="10" />
+                      <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
                     </Button>
                   </StackPanel>
                 </Border>
@@ -116,85 +123,19 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </ScrollViewer>
-        <AutoCompleteBox Grid.Column="1" Classes="newtag" VerticalAlignment="Top" Text="{Binding NewTag, Mode=TwoWay}" ItemsSource="{Binding KnownTags}" FilterMode="Contains"
-                         MinimumPrefixLength="1" PlaceholderText="{l:T tag.add}" KeyDown="OnTagKey" ToolTip.Tip="{l:T tag.add.tip}" />
+        <Panel Grid.Column="1" VerticalAlignment="Top">
+          <AutoCompleteBox Classes="newtag" Text="{Binding NewTag, Mode=TwoWay}" ItemsSource="{Binding KnownTags}" FilterMode="Contains"
+                           MinimumPrefixLength="1" PlaceholderText="{l:T tag.add}" KeyDown="OnTagKey" ToolTip.Tip="{l:T tag.add.tip}" />
+          <v:IconView Data="{StaticResource Icon.plus}" Width="12" Height="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Left" Margin="8,0,0,0" IsHitTestVisible="False" />
+        </Panel>
       </Grid>
     </WrapPanel>
 
-    <!-- who spoke, and how much; folds away while the conversation is scrolled -->
-    <StackPanel Spacing="4" Margin="0,2,0,0" IsVisible="{Binding ShowVoices}">
-      <v:TalkBar Height="4" Shares="{Binding Talk}" IsVisible="{Binding HasTalk}" />
-      <ScrollViewer MaxHeight="56">
-        <ItemsControl ItemsSource="{Binding Speakers}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:SpeakerViewModel">
-              <StackPanel Orientation="Horizontal" Margin="0,1">
-                <Button Classes="voice" Classes.on="{Binding IsFilter}" Command="{Binding OnlyCommand}" ToolTip.Tip="{Binding FilterTip}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Border Classes="avatar small" Width="22" Height="22" Background="{Binding AvatarColor}">
-                      <TextBlock Text="{Binding Initials}" Foreground="{Binding Color}" />
-                    </Border>
-                    <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
-                    <TextBlock Text="{l:T speaker.me_tag}" Classes="faint" VerticalAlignment="Center" IsVisible="{Binding IsMe}" />
-                    <v:IconView Data="{StaticResource Icon.voice-check}" Width="12" Height="12" Foreground="{DynamicResource Good}" VerticalAlignment="Center" IsVisible="{Binding RecognisedByVoice}" />
-                    <TextBlock Text="{Binding PercentText}" Classes="mono" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-                <Button Classes="voice-more" ToolTip.Tip="{l:T speaker.chip.tip}">
-                  <v:IconView Data="{StaticResource Icon.chevron-down}" Width="10" Height="10" />
-              <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedLeft">
-                  <StackPanel Width="300" Spacing="16" Margin="4">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                      <Border Classes="avatar" Width="40" Height="40" CornerRadius="20" Background="{Binding AvatarColor}">
-                        <TextBlock Text="{Binding Initials}" FontSize="14" Foreground="{Binding Color}" />
-                      </Border>
-                      <StackPanel VerticalAlignment="Center" Spacing="2">
-                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="14" />
-                        <TextBlock Text="{Binding TurnsText}" Classes="muted" />
-                      </StackPanel>
-                    </StackPanel>
-                    <StackPanel Spacing="8" IsVisible="{Binding CanBeNamed}">
-                      <TextBlock Text="{l:T speaker.name}" Classes="section" />
-                      <AutoCompleteBox Text="{Binding Name, Mode=TwoWay}" ItemsSource="{Binding KnownNames}" FilterMode="Contains" MinimumPrefixLength="1" />
-                      <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding RecognisedByVoice}">
-                        <v:IconView Data="{StaticResource Icon.voice-check}" Width="14" Height="14" Foreground="{DynamicResource Good}" VerticalAlignment="Center" />
-                        <TextBlock Text="{l:T speaker.recognised}" Foreground="{DynamicResource Good}" FontSize="12" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </StackPanel>
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                      <Button Classes="subtle" Command="{Binding OnlyCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                        <Panel>
-                          <TextBlock Text="{l:T speaker.only}" IsVisible="{Binding !IsFilter}" />
-                          <TextBlock Text="{l:T speaker.all}" IsVisible="{Binding IsFilter}" />
-                        </Panel>
-                      </Button>
-                      <Button Grid.Column="1" Classes="subtle" Command="{Binding NextTurnCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                          <TextBlock Text="{l:T speaker.next_turn}" VerticalAlignment="Center" />
-                          <v:IconView Data="{StaticResource Icon.arrow-right}" Width="14" Height="14" />
-                        </StackPanel>
-                      </Button>
-                    </Grid>
-                  </StackPanel>
-                </Flyout>
-              </Button.Flyout>
-                </Button>
-              </StackPanel>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </ScrollViewer>
-    </StackPanel>
-
     <!-- the prompt asked for: running (or in line), ready, or what stopped it. One place and one
          shape for the three, so a change of state moves nothing -->
-    <Border x:Name="PromptPanel" Classes="panel" Classes.enter="{Binding Prompt.Showing}" Margin="0,8,0,0" Padding="12" IsVisible="{Binding Prompt.Showing, FallbackValue=False}">
+    <Border x:Name="PromptPanel" Classes="panel" t:Motion.Enter="Drop" Margin="0,12,0,0" Padding="12" t:Motion.Shown="{Binding Prompt.Showing, FallbackValue=False}">
       <Panel AutomationProperties.LiveSetting="Polite">
-        <Grid Classes.fadein="{Binding Prompt.Running}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Running, FallbackValue=False}">
+        <Grid t:Motion.Enter="Fade" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Running, FallbackValue=False}">
           <Border Classes="tile accent" VerticalAlignment="Top">
             <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Prompt.Running}" Width="18" Height="18" />
           </Border>
@@ -208,7 +149,7 @@
           <Button Grid.Column="2" x:Name="PromptCancel" Classes="ghost" Height="32" Padding="12,0" FontSize="13" Content="{l:T common.cancel}" Command="{Binding Prompt.CancelCommand}" VerticalAlignment="Center" />
         </Grid>
 
-        <Grid Classes.fadein="{Binding Prompt.Done}" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Done, FallbackValue=False}">
+        <Grid t:Motion.Enter="Fade" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Done, FallbackValue=False}">
           <Border Classes="tile good" VerticalAlignment="Top">
             <v:IconView Data="{StaticResource Icon.check}" Width="18" Height="18" />
           </Border>
@@ -228,7 +169,7 @@
           </Button>
         </Grid>
 
-        <Grid Classes.fadein="{Binding Prompt.Failed}" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Failed, FallbackValue=False}">
+        <Grid t:Motion.Enter="Fade" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" IsVisible="{Binding Prompt.Failed, FallbackValue=False}">
           <Border Classes="tile bad" VerticalAlignment="Top">
             <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="18" Height="18" />
           </Border>
@@ -247,4 +188,5 @@
       </Panel>
     </Border>
   </StackPanel>
+  </Border>
 </UserControl>
