@@ -77,10 +77,17 @@ public sealed class LibraryTests : IDisposable
         Make(1, "One");
         var (vm, _) = New();
         bool? onUiThread = null;
-        vm.AfterLibraryRead = () => onUiThread = Dispatcher.UIThread.CheckAccess();
+        using var returned = new ManualResetEventSlim();
+        vm.AfterLibraryRead = () =>
+        {
+            onUiThread = Dispatcher.UIThread.CheckAccess();
+            // a read that ends before it is awaited would fill the list within the call
+            if (onUiThread == false) returned.Wait(TimeSpan.FromSeconds(20));
+        };
 
         var load = vm.LoadAsync();
         Assert.Empty(vm.Recordings); // nothing was read before the call returned
+        returned.Set();
         await load;
 
         Assert.False(onUiThread);
