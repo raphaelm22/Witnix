@@ -24,7 +24,7 @@ Today's meetings are placed a few hours before the time you run the generator, s
 
 | File | Shows |
 | --- | --- |
-| `main-dark.png` | Main window, Dracula theme: the recordings list grouped by day, a transcribed meeting with its speakers, player and waveform, transcript cards and notes |
+| `main-dark.png` | Main window, Dracula theme: the recordings list grouped by day, a transcribed meeting with its speakers, the transcript beside the notes, and the audio player |
 | `main-light.png` | The same in the Hero light theme |
 | `main-dark-pt-BR.png` | Main window in Portuguese (Brazil) with a Portuguese library |
 | `folders.png` | The sidebar by folder: the tree and the recordings in no folder |

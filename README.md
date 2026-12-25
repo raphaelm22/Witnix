@@ -10,7 +10,7 @@
 
 > **Witnix is a fork of [TalkTrack](https://github.com/ObscureAintSecure/TalkTrack)** by ObscureAintSecure, a Python app, rewritten here in .NET under a new name. The design, file formats and algorithms come from that project, and full credit for them goes to its author. See [Credits](#credits).
 
-![Witnix main window in the dark theme: the list of recorded meetings, a meeting transcript as one card per speaker turn, and the audio waveform player](docs/screenshots/main-dark.png)
+![Witnix main window in the dark theme: the list of recorded meetings, a meeting transcript turn by turn beside its notes, and the audio player along the bottom](docs/screenshots/main-dark.png)
 
 ## What is Witnix?
 
@@ -64,13 +64,13 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 **Transcription and speakers**
 - Transcribes with Whisper large-v3-turbo on an NVIDIA GPU (CUDA, through whisper.cpp), an Intel GPU (OpenVINO), or the CPU; optionally while recording, so the text is ready seconds after Stop.
 - Tells who spoke (pyannote community-1, reimplemented in .NET) and recognises known voices across meetings (opt-in).
-- The transcript as one card per turn: what each person said as one paragraph, with one play button; click a sentence to listen from there, double-click it to correct it. Initials avatars, and your own turns marked (told apart by the microphone track).
+- The transcript turn by turn: who spoke and when, beside what they said as one paragraph; click the time or a sentence to listen from there, double-click a sentence to correct it. Initials avatars, and your own turns marked (told apart by the microphone track).
 
 **Reviewing meetings**
 - A player for the whole recording: the waveform to click anywhere in, 15 s back and forward, 1x to 2x without the voices going higher, and the line being heard highlighted and kept in sight (until you scroll elsewhere). Any line plays from there.
 - Transcript editing, find and replace, undo; a filter for words or one person's turns; notes beside the conversation, formatted as you write them, with a bar for titles, lists, tasks, links and the time in the meeting; copy the notes with a header: formatted, to paste into Teams, Outlook or Word, as plain text, or as Markdown; export to TXT.
 - Your own tags on recordings, to list one kind of meeting from the sidebar (and from the MCP server).
-- Times written in the notes (mm:ss) become links that play the meeting from there.
+- Times written in the notes (mm:ss) become links that play the meeting from there, and are marked on the audio and on the speech they point to.
 - Search across recordings (Ctrl+K), by text or by meaning, in titles, speech, notes and tags, grouped by meeting.
 
 **Organising**
