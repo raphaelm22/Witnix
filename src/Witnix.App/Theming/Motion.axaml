@@ -1,0 +1,164 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="using:Witnix.App.Theming"
+        xmlns:v="using:Witnix.App.Views"
+        x:Class="Witnix.App.Theming.MotionStyles">
+  <!--
+    What moves by itself or under the pointer. These styles are in the app only while motion is
+    on (Motion.Use): with "reduce motion" they are not there, and everything still has its state.
+    Colors ease in App.axaml, as a change of color is not motion. Times and curves: Motion.cs
+
+    Never a key frame of TranslateTransform, ScaleTransform or RotateTransform in a style: it takes
+    RenderTransform over in every control its selector could match, class or not, and what gives on
+    press or turns stops doing so. What enters is t:Motion.Arrive or Enter.
+  -->
+
+  <!-- a button gives a little as soon as it is pressed, and takes longer to come back -->
+  <Style Selector="Button, ToggleButton">
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="{x:Static t:Motion.Base}" Easing="{x:Static t:Motion.Out}" />
+        <DoubleTransition Property="Opacity" Duration="{x:Static t:Motion.Fast}" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <!-- chrome-like buttons (window caption, sidebar rows, the record pill) stay put -->
+  <Style Selector="Button:pressed:not(.caption):not(.nav):not(.record):not(.folder):not(.pane):not(.group):not(.found), ToggleButton:pressed">
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="{x:Static t:Motion.Press}" />
+        <DoubleTransition Property="Opacity" Duration="{x:Static t:Motion.Press}" />
+      </Transitions>
+    </Setter>
+    <Setter Property="RenderTransform" Value="scale(0.97)" />
+  </Style>
+  <!-- small ones need more of it to show -->
+  <Style Selector="Button.icononly:pressed, Button.toolbar:pressed, ToggleButton.toolbar:pressed, Button.round:pressed, Button.tool:pressed, ToggleButton.tool:pressed">
+    <Setter Property="RenderTransform" Value="scale(0.92)" />
+  </Style>
+
+  <!-- what folds: the arrow turns -->
+  <Style Selector="v|IconView.chevron">
+    <Setter Property="Transitions">
+      <Transitions><DoubleTransition Property="Turn" Duration="{x:Static t:Motion.Base}" Easing="{x:Static t:Motion.Out}" /></Transitions>
+    </Setter>
+  </Style>
+
+  <!-- a select's arrow points up while its list is open -->
+  <Style Selector="ComboBox /template/ PathIcon#DropDownGlyph">
+    <Setter Property="RenderTransform" Value="rotate(0deg)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="{x:Static t:Motion.Base}" Easing="{x:Static t:Motion.Out}" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="ComboBox:dropdownopen /template/ PathIcon#DropDownGlyph">
+    <Setter Property="RenderTransform" Value="rotate(180deg)" />
+  </Style>
+
+  <!-- something live: a dot that breathes -->
+  <Style Selector="Ellipse.pulse">
+    <Style.Animations>
+      <Animation Duration="0:0:1.6" IterationCount="Infinite" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+        <KeyFrame Cue="50%"><Setter Property="Opacity" Value="0.3" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- listening to the meeting: three dots, one after the other -->
+  <Style Selector="Ellipse.listening">
+    <Style.Animations>
+      <Animation Duration="0:0:0.6" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.4" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+  <Style Selector="Ellipse.listening.second">
+    <Style.Animations>
+      <Animation Duration="0:0:0.6" Delay="0:0:0.2" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.4" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+  <Style Selector="Ellipse.listening.third">
+    <Style.Animations>
+      <Animation Duration="0:0:0.6" Delay="0:0:0.4" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.4" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- the conversation's filter makes itself room -->
+  <Style Selector="Border.filterbox">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Width" Duration="{x:Static t:Motion.Base}" Easing="{x:Static t:Motion.Out}" />
+        <BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- a turn's play sign comes from under its time -->
+  <Style Selector="Panel.atsign">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Width" Duration="{x:Static t:Motion.Fast}" Easing="{x:Static t:Motion.Out}" />
+        <DoubleTransition Property="Opacity" Duration="{x:Static t:Motion.Fast}" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- a note's mark over the audio lifts off it -->
+  <Style Selector="Button.pin">
+    <Setter Property="RenderTransform" Value="translateY(0px)" />
+  </Style>
+  <Style Selector="Button.pin:pointerover, Button.pin.on">
+    <Setter Property="RenderTransform" Value="translateY(-2px)" />
+  </Style>
+
+  <!-- while the app starts: soft shapes where things will be, breathing -->
+  <Style Selector="Border.bone">
+    <Style.Animations>
+      <Animation Duration="0:0:1.1" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.45" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
+  <!-- the work done so far goes on from where it was, rather than in jumps -->
+  <Style Selector="ProgressBar:not(.meter):not(.level):not(.countdown)">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Value" Duration="{x:Static t:Motion.Slow}" Easing="{x:Static t:Motion.Out}" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- a box's tick grows as it fills -->
+  <Style Selector="CheckBox.pick /template/ v|IconView#Tick">
+    <Setter Property="Transitions">
+      <Transitions>
+        <DoubleTransition Property="Opacity" Duration="{x:Static t:Motion.Fast}" />
+        <TransformOperationsTransition Property="RenderTransform" Duration="{x:Static t:Motion.Base}" Easing="{x:Static t:Motion.Out}" />
+      </Transitions>
+    </Setter>
+  </Style>
+
+  <!-- the switch's knob crosses -->
+  <Style Selector="CheckBox.switch /template/ Border#Knob">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
+        <TransformOperationsTransition Property="RenderTransform" Duration="{x:Static t:Motion.Base}" Easing="{x:Static t:Motion.Out}" />
+      </Transitions>
+    </Setter>
+  </Style>
+</Styles>

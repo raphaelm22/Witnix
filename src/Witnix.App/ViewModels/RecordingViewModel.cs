@@ -11,8 +11,8 @@ using Witnix.Core.VoiceProfiles;
 
 namespace Witnix.App.ViewModels;
 
-/// The recording shown on the right: header, tags, people, the player, the conversation and
-/// the notes. Reads the folder; every change goes through the Host, the only writer.
+/// The recording shown on the right: header, tags, the conversation with who spoke in it, the
+/// notes, and the audio they both lead to. Reads the folder; every change goes through the Host, the only writer.
 public sealed partial class RecordingViewModel : ObservableObject
 {
     readonly IHostApi host;
@@ -56,7 +56,8 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     [ObservableProperty] public partial string DateText { get; set; } = "";
     [ObservableProperty] public partial string TimeText { get; set; } = "";
-    [ObservableProperty] public partial string CountsText { get; set; } = "";
+    /// Both, as the line under the title: "Quarta-feira, 23 de dezembro de 2026 · 16:00 · 3 min".
+    [ObservableProperty] public partial string WhenText { get; set; } = "";
     [ObservableProperty] public partial string NewTag { get; set; } = "";
 
     /// Words typed in "filter this conversation"; FilterSpeaker keeps one person's turns.
@@ -65,17 +66,21 @@ public sealed partial class RecordingViewModel : ObservableObject
     public partial string Filter { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFilter), nameof(HasSpeakerFilter), nameof(SpeakerFilterText))]
+    [NotifyPropertyChangedFor(nameof(HasFilter), nameof(FilterLabel))]
     public partial SpeakerViewModel? FilterSpeaker { get; set; }
 
     public bool HasFilter => Filter.Trim().Length > 0 || FilterSpeaker is not null;
-    public bool HasSpeakerFilter => FilterSpeaker is not null;
-    public string SpeakerFilterText => FilterSpeaker is { } s ? Tr.Format("filter.only", s.DisplayName) : "";
+
+    /// Whose stretches the timeline keeps lit.
+    public string? FilterLabel => FilterSpeaker?.Label;
+
+    /// "4 de 17": the turns the filter keeps, of all of them.
+    [ObservableProperty] public partial string FilterCount { get; set; } = "";
     [ObservableProperty] public partial bool NothingMatches { get; set; }
 
     /// A wide window shows the notes beside the conversation; a narrow one, as a tab.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(ShowNotesEdge), nameof(NotesStateInWords))]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMaxWidth), nameof(ShowNotesEdge), nameof(NotesStateInWords), nameof(ShowNotesExpand))]
     public partial bool Wide { get; set; } = true;
 
     [ObservableProperty]
@@ -84,7 +89,7 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// The notes take the whole view, for reading or writing at length.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMargin), nameof(NotesColumnSpan), nameof(NotesExpandTip), nameof(ShowNotesEdge), nameof(NotesStateInWords))]
+    [NotifyPropertyChangedFor(nameof(ShowConversation), nameof(ShowNotes), nameof(NotesColumn), nameof(ShowTabs), nameof(NotesWidth), nameof(NotesMaxWidth), nameof(NotesColumnSpan), nameof(NotesExpandTip), nameof(ShowNotesEdge), nameof(NotesStateInWords), nameof(ShowNotesExpand))]
     public partial bool NotesExpanded { get; set; }
 
     public bool ShowTabs => !Wide && !NotesExpanded;
@@ -99,13 +104,13 @@ public sealed partial class RecordingViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotesWidth), nameof(NotesStateInWords))]
     public partial double NotesPanelWidth { get; set; } = Witnix.Core.Settings.UiSettings.DefaultNotesWidth;
-    /// Narrower, the title and the toolbar need the room: a sign says it, with the words in its tooltip.
-    public bool NotesStateInWords => !Beside || NotesPanelWidth >= 384;
-    public Avalonia.Thickness NotesMargin => Beside ? new(14, 0, 0, 16) : NotesExpanded ? new(0, 0, 0, 16) : new(0, 4, 0, 16);
-    /// Expanded, the text keeps a readable line length.
-    /// The notes' text is a column of a readable width, in the middle of a wider box (beside the
-    /// conversation or the whole view alike).
-    public double NotesMaxWidth => 880;
+    /// Narrower, the title and the buttons need the room: a sign says it, with the words in its tooltip.
+    public bool NotesStateInWords => !Beside || NotesPanelWidth >= 300;
+    /// In a tab the notes have the whole width already.
+    public bool ShowNotesExpand => Wide || NotesExpanded;
+    /// The notes' text is a column of a readable width, in the middle of a wider box; in a tab, in
+    /// line with the tabs over it.
+    public double NotesMaxWidth => Wide || NotesExpanded ? 680 : double.PositiveInfinity;
     public int NotesColumnSpan => NotesExpanded ? 2 : 1;
     public string NotesExpandTip => Tr.Get(NotesExpanded ? "notes.collapse.tip" : "notes.expand.tip");
 
@@ -125,6 +130,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowNotesEditor));
         OnPropertyChanged(nameof(NotesSaved));
         OnPropertyChanged(nameof(ShowNotesState));
+        SetPins();
     }
 
     /// The notes as shown are the ones in the file ("Saved"), or changes not saved yet: they
@@ -171,6 +177,71 @@ public sealed partial class RecordingViewModel : ObservableObject
     [RelayCommand]
     void PlayNoteTime(double seconds) => Player.PlayFrom(seconds);
 
+    // ---- the notes on the audio ----
+
+    /// The times written in the notes, in the order of the audio.
+    [ObservableProperty] public partial IReadOnlyList<NotePin> Pins { get; private set; } = [];
+
+    /// Asks the view to show where a time is written in the notes.
+    public event Action<double>? NoteTimeRequested;
+
+    partial void OnNoteTimesInChanged(Func<string, IReadOnlyList<NoteTime>>? value) => SetPins();
+
+    void SetPins()
+    {
+        var pins = new List<NotePin>();
+        if (NoteTimesIn is { } find)
+            foreach (var line in Notes.Split('\n'))
+                foreach (var time in find(line))
+                    if (pins.TrueForAll(p => p.Seconds != time.Seconds))
+                        pins.Add(new NotePin(time.Seconds, time.Text, LineWithout(line, time), HeardAt(time.Seconds)));
+        pins.Sort((a, b) => a.Seconds.CompareTo(b.Seconds));
+        // typed text comes here at each letter: only what differs is drawn again
+        if (!pins.SequenceEqual(Pins)) Pins = pins;
+        var noted = pins.Select(p => p.Segment).ToHashSet();
+        foreach (var s in Segments) s.IsNoted = noted.Contains(s);
+    }
+
+    /// The line a time is written in, as words, without the time itself.
+    static string LineWithout(string line, NoteTime time) =>
+        NotesExport.Create(line.Remove(time.Index, time.Text.Length).Replace("[]", "")).Text.Trim(' ', '-', '–', '—', ':', '·', '•', '☐', '☑', '\n', '\r');
+
+    /// The sentence said at a time of the audio; in a silence, the next one.
+    SegmentViewModel? HeardAt(double seconds) => SaidAt(seconds) ?? Segments.FirstOrDefault(s => s.Start > seconds);
+
+    SegmentViewModel? SaidAt(double seconds) => Segments.LastOrDefault(s => s.Start <= seconds + 0.05 && seconds < s.End + 1.5);
+
+    /// The sentence gone to from the notes or from the timeline's marks.
+    [ObservableProperty] public partial SegmentViewModel? Hinted { get; private set; }
+
+    partial void OnHintedChanged(SegmentViewModel? oldValue, SegmentViewModel? newValue)
+    {
+        oldValue?.IsHinted = false;
+        newValue?.IsHinted = true;
+    }
+
+    /// A mark on the timeline: the audio, the sentence and the note that says it, together.
+    [RelayCommand]
+    void GoToPin(NotePin pin)
+    {
+        if (pin.Segment is { } said) EnsureShown(said);
+        Player.GoTo(pin.Seconds);
+        Hinted = pin.Segment;
+        if (ShowNotes) NoteTimeRequested?.Invoke(pin.Seconds);
+    }
+
+    /// The mark beside a sentence: the same, and the notes come into sight.
+    internal void ShowInNotes(SegmentViewModel segment)
+    {
+        if (Pins.FirstOrDefault(p => p.Segment == segment) is not { } pin) return;
+        NotesTab = true; // in a narrow window
+        GoToPin(pin);
+    }
+
+    /// What is heard at a time, for the timeline: "Ana: Bom dia, pessoal…", or a silence.
+    public Func<double, string> Describe => seconds =>
+        SaidAt(seconds) is { } s ? s.SpeakerName.Length > 0 ? $"{s.SpeakerName}: {s.Text.Trim()}" : s.Text.Trim() : Tr.Get("timeline.silence");
+
     partial void OnPlayerChanged(PlayerViewModel value)
     {
         value.PropertyChanged += (_, e) =>
@@ -209,41 +280,30 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// The recording in progress (or just stopped, until its transcript is saved): the
     /// conversation shows the live text, levels and time.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowEmpty), nameof(ShowTranscript))]
+    [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowEmpty), nameof(ShowTranscript), nameof(ShowVoices), nameof(ShowNobody))]
     public partial LiveSession? Live { get; set; }
 
     /// A part is being recorded after the transcript, or waits for its own: the live text is
     /// what is new, until the job adds it to the transcript.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowTranscript))]
+    [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowTranscript), nameof(ShowVoices), nameof(ShowNobody))]
     public partial bool PartPending { get; set; }
 
     public bool ShowLive => Live is not null && (!HasTranscript || PartPending);
     public bool ShowEmpty => !HasTranscript && Live is null;
     public bool ShowTranscript => HasTranscript && !ShowLive;
     public bool HasPeople => Speakers.Count > 0;
+    public bool ShowVoices => HasPeople && ShowTranscript;
 
-    /// Each person's stretch of the talk bar, in the order of Speakers.
+    /// A transcript without anyone found in it, or none yet.
+    public bool ShowNobody => !HasPeople && !ShowLive;
+
+    /// Who speaks when, in the order of the audio.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTalk))]
-    public partial IReadOnlyList<TalkShare> Talk { get; private set; } = [];
+    public partial IReadOnlyList<VoiceSpan> Talk { get; private set; } = [];
 
-    public bool HasTalk => Talk.Any(t => t.Seconds > 0);
-
-    /// The conversation is scrolled: who spoke folds away to leave it the room.
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowVoices))]
-    public partial bool Compact { get; set; }
-
-    public bool ShowVoices => HasPeople && !Compact;
-
-    /// Folding takes a real scroll and only the very top unfolds, so that the height gained by
-    /// folding cannot undo it; a conversation that barely scrolls is left alone.
-    internal void Scrolled(double offset, double scrollable)
-    {
-        if (offset > 60 && scrollable > 130) Compact = true;
-        else if (offset < 4) Compact = false;
-    }
+    public bool HasTalk => Talk.Count > 0;
 
     /// Whole percentages that add up to 100: what rounding down leaves over goes to the
     /// largest remainders.
@@ -263,7 +323,30 @@ public sealed partial class RecordingViewModel : ObservableObject
     {
         var percents = Percentages(Speakers.Select(s => s.Seconds).ToList());
         for (var i = 0; i < percents.Length; i++) Speakers[i].Percent = percents[i];
-        Talk = Speakers.Select(s => new TalkShare(s.Seconds, s.Color)).ToList();
+    }
+
+    /// One stretch for each run of a person's sentences: a breath between two is still theirs.
+    void SetTimeline()
+    {
+        const double breath = 2;
+        var spans = new List<VoiceSpan>();
+        foreach (var s in Segments)
+        {
+            var start = SpeechStart(s.Start, s.End, s.Text);
+            if (s.End <= start) continue;
+            if (spans is [.., var last] && last.Speaker == s.Speaker && start - last.End <= breath) spans[^1] = last with { End = Math.Max(last.End, s.End) };
+            else spans.Add(new VoiceSpan(start, s.End, s.Speaker, s.SpeakerColor));
+        }
+        if (!spans.SequenceEqual(Talk)) Talk = spans;
+        SetPins();
+    }
+
+    /// "Ana" for "Ana Souza", unless someone else here starts the same.
+    internal string ShortNameOf(SpeakerViewModel speaker)
+    {
+        static string First(string name) => name.Trim().Split(' ', 2)[0];
+        var first = First(speaker.Name);
+        return Speakers.Any(s => s != speaker && string.Equals(First(s.Name), first, StringComparison.CurrentCultureIgnoreCase)) ? speaker.DisplayName : first;
     }
 
     void OnSpeakersChanged()
@@ -271,6 +354,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         SetTalk();
         OnPropertyChanged(nameof(HasPeople));
         OnPropertyChanged(nameof(ShowVoices));
+        OnPropertyChanged(nameof(ShowNobody));
     }
 
     /// Asks the view to bring a segment into view (next turn of a speaker, search hit).
@@ -342,6 +426,8 @@ public sealed partial class RecordingViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowLive));
         OnPropertyChanged(nameof(ShowEmpty));
         OnPropertyChanged(nameof(ShowTranscript));
+        OnPropertyChanged(nameof(ShowVoices));
+        OnPropertyChanged(nameof(ShowNobody));
     }
 
     /// One try, as this runs on the UI thread: false when the file is held.
@@ -398,7 +484,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         transcriptRead = TryLoad(() => Folder.LoadTranscript(retry: false), out var transcript);
         if (!transcriptRead)
         {
-            SetDetails(started, meta?.Duration, Segments.Sum(s => SegmentViewModel.Words(s.Text)));
+            SetDetails(started, meta?.Duration);
             return;
         }
         HasTranscript = transcript is not null;
@@ -408,8 +494,9 @@ public sealed partial class RecordingViewModel : ObservableObject
             Segments.Clear();
             Speakers.Clear();
             RebuildShown();
-            SetDetails(started, meta?.Duration, 0);
+            SetDetails(started, meta?.Duration);
             OnSpeakersChanged();
+            SetTimeline();
             return;
         }
 
@@ -427,7 +514,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (!Speakers.Select(s => s.Label).SequenceEqual(labels))
         {
             Speakers.Clear();
-            foreach (var l in labels) Speakers.Add(new SpeakerViewModel(this, l, diskNames.GetValueOrDefault(l, ""), ColorOf(l), AvatarOf(l)));
+            foreach (var l in labels) Speakers.Add(new SpeakerViewModel(this, l, diskNames.GetValueOrDefault(l, ""), ColorOf(l)));
         }
         foreach (var sp in Speakers)
         {
@@ -451,14 +538,22 @@ public sealed partial class RecordingViewModel : ObservableObject
             Segments[i].SetFromDisk(s.Start, s.End, Speakers.FirstOrDefault(sp => sp.Label == s.Speaker), s.Text, s.OriginalText is not null);
         }
         if (FilterSpeaker is { } only) FilterSpeaker = Speakers.FirstOrDefault(sp => sp.Label == only.Label);
+        SetTimeline();
         RebuildShown();
-        SetDetails(started, meta?.Duration, segs.Sum(s => SegmentViewModel.Words(s.Text)));
+        SetDetails(started, meta?.Duration);
     }
 
     partial void OnItemChanged(RecordingItem? value) => SetEmptyMessage();
 
-    internal void SetEmptyMessage() => EmptyMessage = Tr.Get(!IsOpen ? "conversation.empty"
-        : Item is { Interrupted: true } ? "conversation.interrupted" : "conversation.recording");
+    internal void SetEmptyMessage()
+    {
+        CanTranscribe = !IsOpen && Player.HasAudio;
+        EmptyMessage = Tr.Get(CanTranscribe ? "conversation.empty" : !IsOpen ? "conversation.no_audio"
+            : Item is { Interrupted: true } ? "conversation.interrupted" : "conversation.recording");
+    }
+
+    /// There is audio, all of it, to make the text from.
+    [ObservableProperty] public partial bool CanTranscribe { get; private set; }
 
     void LoadNotes()
     {
@@ -490,7 +585,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         foreach (var sp in Speakers) sp.SetFromDisk(names.GetValueOrDefault(sp.Label, ""));
     }
 
-    void SetDetails(DateTime started, double? duration, int words)
+    void SetDetails(DateTime started, double? duration)
     {
         var people = Speakers.Count(s => s.CanBeNamed);
         var length = !IsOpen && duration is { } d ? RecordingItem.FormatDuration(d) : null;
@@ -500,38 +595,23 @@ public sealed partial class RecordingViewModel : ObservableObject
         Details = string.Join(" · ", parts);
         DateText = started.ToString(Tr.Get("recording.day_format"), Tr.Culture);
         TimeText = started.ToString("t", Tr.Culture) + (length is null ? "" : " · " + length) + (PartsText.Length > 0 ? " · " + PartsText : "");
-        CountsText = words > 0 ? Tr.Plural("filter.words", words) : "";
+        WhenText = DateText.Length > 0 ? char.ToUpper(DateText[0], Tr.Culture) + DateText[1..] + " · " + TimeText : TimeText;
     }
 
-    static IBrush ColorOf(string label) =>
-        Voice.ColorIndex(label) is var i && i < 0 ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(i);
-
-    static IBrush AvatarOf(string label) =>
-        Voice.ColorIndex(label) is var i && i < 0 ? Themes.Brush("SpeakerSoftUnknown") : Themes.SpeakerAvatarBrush(i);
+    static IBrush ColorOf(string label) => Themes.SpeakerBrush(Voice.ColorIndex(label));
 
     /// A turn is one card: it starts (avatar and name) when the speaker changes, after a pause
-    /// of a minute, or when one person has talked long enough for a new paragraph (LongTurn),
-    /// among the segments shown. Turns that stay the same are kept, so a correction being typed
-    /// is not interrupted.
+    /// of a minute, or when one person has talked long enough for a new paragraph (LongTurn). A
+    /// filter leaves out what it hides of each one: two stay two, each with its time. Turns that
+    /// stay the same are kept, so a correction being typed is not interrupted.
     void MarkTurns()
     {
-        var turnStart = 0.0;
-        for (var i = 0; i < Shown.Count; i++)
-        {
-            Shown[i].StartsTurn = i == 0 || Shown[i - 1].Speaker != Shown[i].Speaker || Shown[i].Start - Shown[i - 1].End > 60
-                                  || PartOf(Shown[i - 1].Start) != PartOf(Shown[i].Start)
-                                  || LongTurn(turnStart, Shown[i - 1].Text, Shown[i].Start, Shown[i].End, Shown[i].Text);
-            if (Shown[i].StartsTurn) turnStart = Shown[i].Start;
-        }
-        for (var i = 0; i < Shown.Count; i++)
-            Shown[i].EndsTurn = i == Shown.Count - 1 || Shown[i + 1].StartsTurn;
-
-        var groups = new List<List<SegmentViewModel>>();
-        foreach (var s in Shown)
-        {
-            if (s.StartsTurn) groups.Add([]);
-            groups[^1].Add(s);
-        }
+        var all = InTurns(Segments);
+        var shown = Shown.ToHashSet();
+        var groups = all.Select(g => g.Where(shown.Contains).ToList()).Where(g => g.Count > 0).ToList();
+        foreach (var group in groups)
+            foreach (var s in group) (s.StartsTurn, s.EndsTurn) = (s == group[0], s == group[^1]);
+        FilterCount = HasFilter ? Tr.Format("find.position", groups.Count, all.Count) : "";
         var breaks = groups.Select((g, i) => i == 0 && PartOf(g[0].Start) == 0 ? null
             : i > 0 && PartOf(groups[i - 1][0].Start) == PartOf(g[0].Start) ? null
             : PartBreak(PartOf(g[0].Start))).ToList();
@@ -539,6 +619,19 @@ public sealed partial class RecordingViewModel : ObservableObject
             && breaks.SequenceEqual(Turns.Select(t => t.PartBreak))) return;
         Turns.Clear();
         for (var i = 0; i < groups.Count; i++) Turns.Add(new TurnViewModel(this, groups[i]) { PartBreak = breaks[i] });
+    }
+
+    List<List<SegmentViewModel>> InTurns(IReadOnlyList<SegmentViewModel> said)
+    {
+        var groups = new List<List<SegmentViewModel>>();
+        for (var i = 0; i < said.Count; i++)
+        {
+            if (i == 0 || said[i - 1].Speaker != said[i].Speaker || said[i].Start - said[i - 1].End > 60
+                || PartOf(said[i - 1].Start) != PartOf(said[i].Start)
+                || LongTurn(groups[^1][0].Start, said[i - 1].Text, said[i].Start, said[i].End, said[i].Text)) groups.Add([]);
+            groups[^1].Add(said[i]);
+        }
+        return groups;
     }
 
     /// One person talking for minutes (a presentation, everyone else listening, or every voice on
@@ -599,7 +692,11 @@ public sealed partial class RecordingViewModel : ObservableObject
         return text;
     }
 
-    partial void OnFilterChanged(string value) => RebuildShown();
+    partial void OnFilterChanged(string value)
+    {
+        RebuildShown();
+        foreach (var turn in Turns) turn.Refresh(); // the words are marked where they are said
+    }
 
     partial void OnFilterSpeakerChanged(SpeakerViewModel? oldValue, SpeakerViewModel? newValue)
     {
@@ -648,8 +745,16 @@ public sealed partial class RecordingViewModel : ObservableObject
     void SetTags(IReadOnlyList<string> tags)
     {
         if (tags.SequenceEqual(Tags.Select(t => t.Name))) return;
-        Tags.Clear();
-        foreach (var t in tags) Tags.Add(new TagChip(t, RemoveTagAsync));
+        // only what differs: a chip that stays is the same one, and moves to its place
+        for (var i = Tags.Count - 1; i >= 0; i--)
+            if (!tags.Contains(Tags[i].Name)) Tags.RemoveAt(i);
+        for (var i = 0; i < tags.Count; i++)
+        {
+            var at = i;
+            while (at < Tags.Count && Tags[at].Name != tags[i]) at++;
+            if (at == Tags.Count) Tags.Insert(i, new TagChip(tags[i], RemoveTagAsync));
+            else if (at != i) Tags.Move(at, i);
+        }
     }
 
     /// The "+ tag" box: Enter adds what was typed.
@@ -705,7 +810,6 @@ public sealed partial class RecordingViewModel : ObservableObject
                 s.SpeakerName = sp.DisplayName;
                 s.Initials = sp.Initials;
                 s.SpeakerColor = sp.Color;
-                s.SpeakerAvatar = sp.AvatarColor;
                 s.IsMe = sp.IsMe;
             }
     }
@@ -716,10 +820,9 @@ public sealed partial class RecordingViewModel : ObservableObject
         foreach (var sp in Speakers)
         {
             sp.Color = ColorOf(sp.Label);
-            sp.AvatarColor = AvatarOf(sp.Label);
         }
-        SetTalk();
         RefreshSpeakerNames();
+        SetTimeline();
     }
 
     partial void OnFoundChanged(SegmentViewModel? oldValue, SegmentViewModel? newValue)
@@ -731,6 +834,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     partial void OnPlayingChanged(SegmentViewModel? oldValue, SegmentViewModel? newValue)
     {
         if (oldValue is not null) oldValue.IsPlaying = oldValue.IsCurrent = false;
+        Hinted = null; // the audio is elsewhere
         if (following && newValue is not null) RequestFollow(newValue);
     }
 
@@ -760,7 +864,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// The player moved: the segment under the playhead is highlighted (-1: none).
     internal void ShowPlaying(double seconds, bool playing)
     {
-        var at = seconds < 0 ? null : Segments.LastOrDefault(s => s.Start <= seconds + 0.05 && seconds < s.End + 1.5);
+        var at = seconds < 0 ? null : SaidAt(seconds);
         Playing = at;
         if (at is null) return;
         at.IsCurrent = true;
@@ -1026,8 +1130,12 @@ public sealed partial class RecordingViewModel : ObservableObject
     }
 }
 
-/// One person's part of the talk, for the bar over the conversation.
-public sealed record TalkShare(double Seconds, IBrush Color);
+/// A stretch of the audio one person speaks in, in seconds.
+public sealed record VoiceSpan(double Start, double End, string Speaker, IBrush Color);
+
+/// A time written in the notes: where it is in the audio, how it is written, the words of its
+/// line, and the sentence said then.
+public sealed record NotePin(double Seconds, string Time, string Line, SegmentViewModel? Segment);
 
 /// A tag in the recording's header, with its remove button.
 public sealed partial class TagChip(string name, Func<string, Task> remove) : ObservableObject

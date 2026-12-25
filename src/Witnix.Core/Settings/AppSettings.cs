@@ -238,27 +238,30 @@ public sealed class UiSettings
     /// Written to the settings of whoever never dragged the edge: read as today's default.
     public const double OldDefaultSidebarWidth = 280;
 
+    /// The default in a window too narrow for the notes beside the conversation.
+    public const double NarrowSidebarWidth = 264;
+
     /// The notes column's width beside the conversation, as last dragged (shown narrower when
     /// the window is small).
     public double NotesWidth { get; set; } = DefaultNotesWidth;
 
-    public const double DefaultNotesWidth = 340, MinNotesWidth = 260;
+    public const double DefaultNotesWidth = 392, MinNotesWidth = 260;
 
-    /// The conversation keeps at least this much, whatever the widths dragged.
-    public const double MinConversationWidth = 420;
+    /// Written to the settings of whoever never dragged the notes' edge: read as today's default.
+    public const double OldDefaultNotesWidth = 340;
 
-    // the main column's margins (32 each side) and the gap before the notes
-    const double MainSpacing = 78;
+    /// The conversation keeps at least this much, its own margins included, whatever the widths dragged.
+    public const double MinConversationWidth = 460;
 
     /// How wide the sidebar may be in a window this wide, leaving the conversation (and the
     /// notes beside it at their narrowest) their room.
     public static double SidebarLimit(double window, bool notesBeside) =>
-        Math.Clamp(window - MainSpacing - MinConversationWidth - (notesBeside ? MinNotesWidth : 0), MinSidebarWidth, MaxSidebarWidth);
+        Math.Clamp(window - MinConversationWidth - (notesBeside ? MinNotesWidth : 0), MinSidebarWidth, MaxSidebarWidth);
 
     /// How wide the notes may be beside the conversation, with the sidebar this wide: as wide as
     /// the window allows, the conversation keeping its least.
     public static double NotesLimit(double window, double sidebar) =>
-        Math.Max(MinNotesWidth, window - sidebar - MainSpacing - MinConversationWidth);
+        Math.Max(MinNotesWidth, window - sidebar - MinConversationWidth);
 
     /// A width read from the settings, within its bounds (its default if it is not a number).
     public static double Fit(double width, double fallback, double min, double max) =>

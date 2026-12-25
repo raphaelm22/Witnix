@@ -445,7 +445,7 @@ public class NotesEditorTests : IDisposable
         Run();
         string[] all = ["NotesStyle", "NotesBold", "NotesItalic", "NotesStrike", "NotesCode", "NotesList", "NotesNumbered", "NotesTasks", "NotesQuote", "NotesLink", "NotesInsertTime", "NotesRule", "NotesFormatMore"];
         string[] Shown() => [.. all.Where(n => o.Tool(n).IsEffectivelyVisible)];
-        Assert.Equal(["NotesStyle", "NotesBold", "NotesItalic", "NotesList", "NotesNumbered", "NotesTasks", "NotesLink", "NotesInsertTime", "NotesFormatMore"], Shown());
+        Assert.Equal(["NotesStyle", "NotesBold", "NotesItalic", "NotesList", "NotesTasks", "NotesInsertTime", "NotesFormatMore"], Shown());
         var last = o.Tool("NotesFormatMore");
         Assert.True(last.TranslatePoint(new Point(last.Bounds.Width, 0), o.Bar)!.Value.X <= o.Bar.Bounds.Width);
 
@@ -471,7 +471,7 @@ public class NotesEditorTests : IDisposable
         var o = await OpenAsync("## Ações\n- **um** e dois\n- três");
         async Task<string> Copied()
         {
-            o.Tool("NotesCopy").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ((MenuFlyout)o.Tool("NotesCopy").Flyout!).Items.OfType<MenuItem>().First().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Run();
             return (await o.Window.Clipboard!.TryGetTextAsync())!.ReplaceLineEndings("\n");
         }
@@ -648,7 +648,7 @@ public class NotesEditorTests : IDisposable
         var o = await OpenAsync("um");
         o.Write();
         o.Type("!");
-        var copy = o.Tool("NotesCopyMore");
+        var copy = o.Tool("NotesCopy");
         copy.Focus();
         copy.Flyout!.ShowAt(copy);
         Run();

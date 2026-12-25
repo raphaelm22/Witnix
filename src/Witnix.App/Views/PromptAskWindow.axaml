@@ -3,13 +3,14 @@
         xmlns:vm="using:Witnix.App.ViewModels"
         xmlns:l="using:Witnix.App.Localization"
         xmlns:v="using:Witnix.App.Views"
+        xmlns:t="using:Witnix.App.Theming"
         x:Class="Witnix.App.Views.PromptAskWindow"
         x:DataType="vm:PromptAskViewModel"
         Title="Witnix" Width="380" SizeToContent="Height" CanResize="False"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         WindowDecorations="None" WindowStartupLocation="Manual">
   <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="1">
-    <StackPanel Classes="enter" Margin="20,16" Spacing="14">
+    <StackPanel t:Motion.Arrive="Rise" Margin="20,16" Spacing="14">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Orientation="Horizontal" Spacing="12">
           <v:IconView FillData="{StaticResource Icon.ai.Fill}" Width="20" Height="20" Foreground="{DynamicResource Accent}" />
@@ -30,7 +31,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </ScrollViewer>
-      <TextBlock x:Name="AskError" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
+      <TextBlock x:Name="AskError" t:Motion.Enter="Drop" Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"
                  TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Danger}" />
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
         <Button x:Name="NotNowButton" Classes="subtle" Content="{l:T ai.ask.not_now}" Click="OnClose" />

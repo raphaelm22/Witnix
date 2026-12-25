@@ -487,7 +487,7 @@ public class ListFilterTests : IDisposable
         var row = Named<ListFilterPanel>(window, "FilterPanel").GetVisualDescendants().OfType<CheckBox>()
             .Single(c => c.DataContext == Person(vm, "Lívia"));
         var avatar = row.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("avatar"));
-        Assert.Same(Themes.SpeakerAvatarBrush(livia.Color), avatar.Background);
+        Assert.Same(Themes.SpeakerBrush(livia.Color), avatar.Background);
         Assert.True(row.Bounds.Height <= 30, row.Bounds.Height.ToString());
 
         // the keyboard checks, as with any box

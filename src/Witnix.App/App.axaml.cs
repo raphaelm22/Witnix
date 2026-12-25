@@ -52,9 +52,11 @@ public sealed class App : Application
         MainViewModel.ApplyLook(AppSettings.TryLoad(new AppPaths().Settings) ?? new AppSettings());
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            Theming.Motion.FollowSystem();
             // the window can hide in the tray: the app ends on "Quit", not when the window closes
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var window = new MainWindow();
+            window.Activated += (_, _) => Theming.Motion.FollowSystem(); // back from the system's settings
             AddTrayIcon(window);
             // opened by the Host for an automatic recording: only the tray, no window that could
             // show the recordings during a screen share; "Open" shows it

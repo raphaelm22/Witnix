@@ -3,16 +3,17 @@
         xmlns:vm="using:Witnix.App.ViewModels"
         xmlns:l="using:Witnix.App.Localization"
         xmlns:v="using:Witnix.App.Views"
+        xmlns:t="using:Witnix.App.Theming"
         x:Class="Witnix.App.Views.MoveWindow"
         x:DataType="vm:MoveViewModel"
         Title="{l:T folder.move.window}" Width="420" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="16" Spacing="10">
+  <StackPanel t:Motion.Arrive="Rise" Margin="16" Spacing="10">
     <TextBlock x:Name="MoveTitle" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" />
     <TextBlock Text="{Binding Names}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis"
                IsVisible="{Binding Names, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <TextBox x:Name="FolderQuery" Text="{Binding Query}" PlaceholderText="{l:T folder.search}" />
-    <ListBox x:Name="FolderOptions" Classes="plain" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" MaxHeight="300">
+    <ListBox x:Name="FolderOptions" Classes="plain" t:Motion.Glide="True" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" MaxHeight="300">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="vm:FolderOption">
           <!-- the whole row takes the click -->

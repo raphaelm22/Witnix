@@ -7,6 +7,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Witnix.App.Localization;
+using Witnix.App.Theming;
 using Witnix.App.ViewModels;
 using Witnix.Core.Search;
 
@@ -79,12 +80,12 @@ public sealed partial class SettingsWindow : Window
         NothingFound.IsVisible = !any;
         Pages.ScrollToHome();
 
-        // a page rises as its category is chosen; not at every letter of a search
+        // a page comes in from its title down as its category is chosen; not at every letter of a search
         static void Show(Control page, bool on, bool animate)
         {
             if (page.IsVisible == on) return;
-            page.Classes.Set("enter", on && animate);
             page.IsVisible = on;
+            if (on && animate) Motion.Cascade(page);
         }
     }
 
@@ -174,6 +175,7 @@ public sealed class ConfirmWindow : Window
         no.Click += (_, _) => Close(false);
         Content = new StackPanel
         {
+            [Motion.ArriveProperty] = Entrance.Rise,
             Margin = new Avalonia.Thickness(24),
             Spacing = 18,
             Children =
@@ -207,6 +209,7 @@ public sealed class ChoiceWindow : Window
         };
         Content = new StackPanel
         {
+            [Motion.ArriveProperty] = Entrance.Rise,
             Margin = new Avalonia.Thickness(24),
             Spacing = 18,
             Children =

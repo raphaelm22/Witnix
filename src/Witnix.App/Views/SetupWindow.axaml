@@ -3,6 +3,7 @@
         xmlns:vm="using:Witnix.App.ViewModels"
         xmlns:l="using:Witnix.App.Localization"
         xmlns:v="using:Witnix.App.Views"
+        xmlns:t="using:Witnix.App.Theming"
         x:Class="Witnix.App.Views.SetupWindow"
         x:DataType="vm:SetupViewModel"
         Title="{l:T setup.title}" Width="560" Height="600" CanResize="False"
@@ -41,7 +42,7 @@
     <ScrollViewer Grid.Row="1" Margin="0,16,0,16" HorizontalScrollBarVisibility="Disabled">
     <Panel>
       <!-- 1. welcome -->
-      <StackPanel Spacing="14" IsVisible="{Binding IsWelcome}" Classes="enter">
+      <StackPanel Spacing="14" t:Motion.Cascade="True" t:Motion.Page="{Binding StepText}" IsVisible="{Binding IsWelcome}">
         <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource DangerSoft}" HorizontalAlignment="Left">
           <v:IconView Data="{StaticResource Icon.mic}" Width="22" Height="22" Foreground="{DynamicResource Record}" />
         </Border>
@@ -51,7 +52,7 @@
       </StackPanel>
 
       <!-- 2. audio -->
-      <StackPanel Spacing="10" IsVisible="{Binding IsAudio}" Classes="enter">
+      <StackPanel Spacing="10" t:Motion.Cascade="True" t:Motion.Page="{Binding StepText}" IsVisible="{Binding IsAudio}">
         <TextBlock Text="{l:T setup.audio.title}" Classes="title" />
         <TextBlock Text="{l:T setup.audio.text}" Classes="hint" />
         <TextBlock Text="{l:T setup.audio.mic}" Classes="name" Margin="0,6,0,0" />
@@ -60,14 +61,14 @@
         <ComboBox ItemsSource="{Binding Outputs}" SelectedItem="{Binding Output}" DisplayMemberBinding="{Binding Name}" />
         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
           <Button Classes="subtle" Content="{l:T setup.audio.test}" Command="{Binding TestCommand}" IsEnabled="{Binding !Testing}" />
-          <TextBlock Text="{l:T setup.audio.testing}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding Testing}" />
+          <TextBlock Text="{l:T setup.audio.testing}" Classes="muted" VerticalAlignment="Center" t:Motion.Enter="Fade" IsVisible="{Binding Testing}" />
         </StackPanel>
-        <TextBlock Text="{Binding MicResult}" Classes="result" Classes.failed="{Binding MicFailed}" IsVisible="{Binding MicResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
-        <TextBlock Text="{Binding SystemResult}" Classes="result" Classes.failed="{Binding SystemFailed}" IsVisible="{Binding SystemResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBlock t:Motion.Enter="Drop" Text="{Binding MicResult}" Classes="result" Classes.failed="{Binding MicFailed}" IsVisible="{Binding MicResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBlock t:Motion.Enter="Drop" Text="{Binding SystemResult}" Classes="result" Classes.failed="{Binding SystemFailed}" IsVisible="{Binding SystemResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
 
       <!-- 3. language and speakers -->
-      <StackPanel Spacing="10" IsVisible="{Binding IsTranscription}" Classes="enter">
+      <StackPanel Spacing="10" t:Motion.Cascade="True" t:Motion.Page="{Binding StepText}" IsVisible="{Binding IsTranscription}">
         <TextBlock Text="{l:T setup.transcription.title}" Classes="title" />
         <TextBlock Text="{l:T settings.language}" Classes="name" Margin="0,6,0,0" />
         <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" />
@@ -76,20 +77,20 @@
       </StackPanel>
 
       <!-- 4. models -->
-      <StackPanel Spacing="12" IsVisible="{Binding IsModels}" Classes="enter">
+      <StackPanel Spacing="12" t:Motion.Cascade="True" t:Motion.Page="{Binding StepText}" IsVisible="{Binding IsModels}">
         <TextBlock Text="{l:T setup.models.title}" Classes="title" />
         <TextBlock Text="{l:T setup.models.text}" Classes="hint" />
         <TextBlock Text="{Binding ModelsText}" Classes="name" />
         <Button Classes="primary" Content="{l:T setup.models.download}" Command="{Binding DownloadCommand}"
                 IsVisible="{Binding !ModelsReady}" IsEnabled="{Binding !Downloading}" HorizontalAlignment="Left" />
-        <ProgressBar Value="{Binding Progress}" Maximum="100" IsVisible="{Binding Downloading}" />
+        <ProgressBar t:Motion.Enter="Fade" Value="{Binding Progress}" Maximum="100" IsVisible="{Binding Downloading}" />
         <TextBlock Text="{Binding ProgressText}" Classes="muted" FontSize="12" IsVisible="{Binding Downloading}" />
         <TextBlock Text="{l:T setup.models.background}" Classes="hint" IsVisible="{Binding Downloading}" />
-        <TextBlock Text="{Binding ModelsError}" Classes="result failed" IsVisible="{Binding ModelsError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        <TextBlock t:Motion.Enter="Drop" Text="{Binding ModelsError}" Classes="result failed" IsVisible="{Binding ModelsError, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
 
       <!-- 5. done -->
-      <StackPanel Spacing="14" IsVisible="{Binding IsDone}" Classes="enter">
+      <StackPanel Spacing="14" t:Motion.Cascade="True" t:Motion.Page="{Binding StepText}" IsVisible="{Binding IsDone}">
         <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource GoodSoft}" HorizontalAlignment="Left">
           <v:IconView Data="{StaticResource Icon.check}" Width="22" Height="22" Foreground="{DynamicResource Good}" />
         </Border>

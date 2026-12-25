@@ -6,8 +6,8 @@
              Height="28">
   <UserControl.Styles>
     <Style Selector="Button.tool, ToggleButton.tool">
-      <Setter Property="Width" Value="26" />
-      <Setter Property="Height" Value="26" />
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="6" />
@@ -41,8 +41,8 @@
     </Style>
     <Style Selector="Border.divider">
       <Setter Property="Width" Value="1" />
-      <Setter Property="Height" Value="14" />
-      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Margin" Value="5,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Background" Value="{DynamicResource HairlineStrong}" />
     </Style>
@@ -50,9 +50,9 @@
   <!-- the buttons, and what does not fit, are made from one list of tools in the code -->
   <StackPanel x:Name="Bar" Orientation="Horizontal" Background="Transparent" HorizontalAlignment="Left"
               AutomationProperties.ControlTypeOverride="ToolBar" AutomationProperties.Name="{l:T notes.format}">
-    <Button x:Name="NotesStyle" Classes="tool" Width="80" Padding="7,0,4,0" HorizontalContentAlignment="Stretch" ToolTip.Tip="{l:T notes.format.style.tip}">
+    <Button x:Name="NotesStyle" Classes="tool" Width="88" Padding="8,0,6,0" HorizontalContentAlignment="Stretch" ToolTip.Tip="{l:T notes.format.style.tip}">
       <Grid ColumnDefinitions="*,Auto">
-        <TextBlock x:Name="StyleName" Text="{l:T notes.format.text}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <TextBlock x:Name="StyleName" Text="{l:T notes.format.text}" FontSize="13" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
         <v:IconView Grid.Column="1" Data="{StaticResource Icon.chevron-down}" Width="12" Height="12" />
       </Grid>
     </Button>

@@ -36,7 +36,7 @@ public sealed partial class NotesFormatBar : UserControl
         public bool CanFormat => State.CanFormat;
     }
 
-    const double ToolWidth = 26, StyleWidth = 80, DividerWidth = 5;
+    const double ToolWidth = 28, StyleWidth = 88, DividerWidth = 11;
 
     readonly List<Tool> tools;
     readonly List<(NoteStyle Style, KeyGesture? Key, MenuItem Item)> styles;
@@ -60,11 +60,11 @@ public sealed partial class NotesFormatBar : UserControl
             new("NotesStrike", "strikethrough", "strikethrough", Shift(Key.X), e => e.Toggle(TextFormats.Strikethrough), n => n.Editor.Has(TextFormats.Strikethrough), Drop: 4),
             new("NotesCode", "code", "code", null, e => e.Toggle(TextFormats.Code), n => n.Editor.Has(TextFormats.Code), Drop: 2),
             new("NotesList", "list", "list", Shift(Key.D8), e => e.ToggleList(NoteList.Bullets), n => n.State.Bullets, n => n.CanFormat),
-            new("NotesNumbered", "numbered", "list-numbered", Shift(Key.D7), e => e.ToggleList(NoteList.Numbers), n => n.State.Numbers, n => n.CanFormat, 5),
+            new("NotesNumbered", "numbered", "list-numbered", Shift(Key.D7), e => e.ToggleList(NoteList.Numbers), n => n.State.Numbers, n => n.CanFormat, 6),
             new("NotesTasks", "tasks", "tasks", Shift(Key.D9), e => e.ToggleList(NoteList.Tasks), n => n.State.Tasks, n => n.CanFormat),
             new("NotesQuote", "quote", "quote", null, e => e.ToggleQuote(), n => n.State.Quote, n => n.CanFormat, 3),
-            new("NotesLink", "link", "link", Shift(Key.K), AskForTheLink, n => n.Editor.InALink, n => n.CanFormat && n.Editor.LinkToEdit() is not null, 6),
-            new("NotesInsertTime", "time", "clock", Shift(Key.H), _ => InsertTime?.Invoke(this, EventArgs.Empty), Drop: 7),
+            new("NotesLink", "link", "link", Shift(Key.K), AskForTheLink, n => n.Editor.InALink, n => n.CanFormat && n.Editor.LinkToEdit() is not null, 5),
+            new("NotesInsertTime", "time", "time-insert", Shift(Key.H), _ => InsertTime?.Invoke(this, EventArgs.Empty), Drop: 7),
             new("NotesRule", "rule", "rule", null, e => e.InsertRule(), Drop: 1),
         ];
 

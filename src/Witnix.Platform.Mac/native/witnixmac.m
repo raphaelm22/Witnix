@@ -765,6 +765,11 @@ WX void wx_unified_title_bar(void *handle) {
     [center addObserverForName:NSWindowDidExitFullScreenNotification object:window queue:nil usingBlock:^(NSNotification *n) { show(); }];
 }
 
+/// System Settings > Accessibility > Display > "Reduce motion".
+WX int wx_reduce_motion(void) {
+    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion ? 1 : 0;
+}
+
 /// The system's "About" panel, from Info.plist.
 WX void wx_about(void) {
     [NSApp activateIgnoringOtherApps:YES];

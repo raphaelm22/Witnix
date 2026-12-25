@@ -66,11 +66,12 @@ public sealed partial class NotesEditor : UserControl
                      (RenderedMarkdownView.LineBrushProperty, "HairlineStrong"), (RenderedMarkdownView.SelectionBrushProperty, "Selection"),
                  })
             view.Bind(property, this.GetResourceObservable(key));
-        view.HeadingFontSizes = [20, 17, 15, 14];
+        view.HeadingFontSizes = [20, 15];
         view.MonospaceFontFamily = MarkdownView.Mono;
         view.ColoursCode = false;
 
         Box.LinkClicked += OnLinkClicked;
+        ActualThemeVariantChanged += (_, _) => LinkSoon();
         Box.AttachedToVisualTree += (_, _) => Follow();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
         ContextFlyout = null;
@@ -131,8 +132,8 @@ public sealed partial class NotesEditor : UserControl
         else if (change.Property == FindTimesProperty) LinkSoon();
         else if (change.Property == BoundsProperty || change.Property == ColumnWidthProperty)
         {
-            var side = Math.Max(0, (Bounds.Width - 12 - ColumnWidth) / 2);
-            Box.Padding = new Thickness(side, 4, side + 12, 8);
+            var side = Math.Max(24, (Bounds.Width - ColumnWidth) / 2);
+            Box.Padding = new Thickness(side, 20, side, 40);
         }
     }
 
@@ -228,8 +229,11 @@ public sealed partial class NotesEditor : UserControl
         Dispatcher.UIThread.Post(() =>
         {
             linking = false;
-            Box.Links = [.. NotesFormat.TextLinks(Document.Text, FindTimes).Select(l => new SourceLink(new SourceRange(l.Start, l.Start + l.Length),
+            var links = NotesFormat.TextLinks(Document.Text, FindTimes);
+            Box.Links = [.. links.Select(l => new SourceLink(new SourceRange(l.Start, l.Start + l.Length),
                 l.Seconds is { } s ? TimeLink + s.ToString(CultureInfo.InvariantCulture) : l.Url))];
+            // as they are read: a time that plays is on a chip
+            Box.Highlights = [.. links.Where(l => l.Seconds is not null).Select(l => new SourceHighlight(new SourceRange(l.Start, l.Start + l.Length), Theming.Themes.Brush("AccentSoft")))];
         }, DispatcherPriority.Background);
     }
 

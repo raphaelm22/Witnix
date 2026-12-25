@@ -3,6 +3,7 @@
         xmlns:vm="using:Witnix.App.ViewModels"
         xmlns:l="using:Witnix.App.Localization"
         xmlns:v="using:Witnix.App.Views"
+        xmlns:t="using:Witnix.App.Theming"
         x:Class="Witnix.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="{l:T settings.title}" Width="1000" Height="720" MinWidth="760" MinHeight="460"
@@ -114,7 +115,7 @@
       <Setter Property="Padding" Value="2" />
       <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
       <Setter Property="Transitions">
-        <Transitions><BrushTransition Property="BorderBrush" Duration="0:0:0.16" /></Transitions>
+        <Transitions><BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" /></Transitions>
       </Setter>
     </Style>
     <Style Selector="ListBox.themes ListBoxItem:pointerover Border.frame">
@@ -126,7 +127,7 @@
     <Style Selector="ListBox.themes ListBoxItem v|IconView">
       <Setter Property="Opacity" Value="0" />
       <Setter Property="Transitions">
-        <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.16" /></Transitions>
+        <Transitions><DoubleTransition Property="Opacity" Duration="{x:Static t:Motion.Fast}" /></Transitions>
       </Setter>
     </Style>
     <Style Selector="ListBox.themes ListBoxItem:selected v|IconView">
@@ -161,7 +162,7 @@
       <Setter Property="Background" Value="{DynamicResource Clear}" />
       <Setter Property="Transitions">
         <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.12" />
+          <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
         </Transitions>
       </Setter>
     </Style>
@@ -171,8 +172,9 @@
     <Style Selector="ListBox.cats ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Selection}" />
     </Style>
+    <!-- the chosen one's fill is the thumb behind the list (v:SlidingThumb) -->
     <Style Selector="ListBox.cats ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.cats ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.cats ListBoxItem:selected:focus /template/ ContentPresenter#PART_ContentPresenter, ListBox.cats ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource Selection}" />
+      <Setter Property="Background" Value="{DynamicResource Clear}" />
     </Style>
     <Style Selector="ListBox.cats ListBoxItem:selected TextBlock">
       <Setter Property="Foreground" Value="{DynamicResource Text}" />
@@ -243,16 +245,19 @@
 
     <Grid Grid.Row="1" ColumnDefinitions="240,*">
       <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0" Padding="12">
-        <ListBox x:Name="Nav" Classes="plain cats" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" Background="Transparent">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:SettingsCategory">
-              <StackPanel Orientation="Horizontal" Spacing="12">
-                <v:IconView Data="{Binding Icon}" FillData="{Binding IconFill}" Width="16" Height="16" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" />
-                <TextBlock Classes="label" Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" />
-              </StackPanel>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        <Panel>
+          <v:SlidingThumb Of="{Binding #Nav}" Fill="{DynamicResource Selection}" />
+          <ListBox x:Name="Nav" Classes="plain cats" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SettingsCategory">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <v:IconView Data="{Binding Icon}" FillData="{Binding IconFill}" Width="16" Height="16" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" />
+                  <TextBlock Classes="label" Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Panel>
       </Border>
 
       <ScrollViewer Grid.Column="1" x:Name="Pages">
@@ -260,7 +265,7 @@
         <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="816" /></Grid.ColumnDefinitions>
         <StackPanel x:Name="PageList" Margin="24,32,32,32">
-          <TextBlock x:Name="NothingFound" Text="{l:T settings.search.none}" Classes="muted fadein" FontSize="14" Margin="16,8,0,0" IsVisible="False" />
+          <TextBlock x:Name="NothingFound" Text="{l:T settings.search.none}" Classes="muted" t:Motion.Enter="Fade" FontSize="14" Margin="16,8,0,0" IsVisible="False" />
 
           <!-- appearance -->
           <StackPanel Classes="page" Tag="appearance">
@@ -594,8 +599,8 @@
                   <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="12" Margin="16,12">
                     <Border Classes="tile" Classes.good="{Binding TokenOk}" Classes.caution="{Binding TokenProblem}">
                       <Panel>
-                        <v:IconView Data="{StaticResource Icon.key}" Width="18" Height="18" IsVisible="{Binding !CheckingToken}" />
-                        <v:IconView Classes="spin" Data="{StaticResource Icon.running}" Width="18" Height="18" IsVisible="{Binding CheckingToken}" />
+                        <v:IconView Data="{StaticResource Icon.key}" Width="18" Height="18" t:Motion.Enter="Pop" IsVisible="{Binding !CheckingToken}" />
+                        <v:IconView Classes="spin" Data="{StaticResource Icon.running}" Width="18" Height="18" t:Motion.Enter="Pop" IsVisible="{Binding CheckingToken}" />
                       </Panel>
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
@@ -612,7 +617,7 @@
                 </Border>
 
                 <!-- what Hugging Face said -->
-                <Border Classes="notice caution" Classes.enter="{Binding TokenProblem}" IsVisible="{Binding TokenProblem}">
+                <Border Classes="notice caution" t:Motion.Enter="Drop" IsVisible="{Binding TokenProblem}">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                     <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Caution}" VerticalAlignment="Top" Margin="0,2,0,0" />
                     <TextBlock Grid.Column="1" Text="{Binding TokenMessage}" TextWrapping="Wrap" FontSize="13" LineHeight="20" AutomationProperties.LiveSetting="Polite" />
@@ -621,7 +626,7 @@
                 <TextBlock Text="{Binding TokenMessage}" Classes="hint" IsVisible="{Binding CheckingToken}" AutomationProperties.LiveSetting="Polite" />
 
                 <!-- the step by step -->
-                <Border Classes="panel" Padding="16" Margin="0,4,0,0" Classes.enter="{Binding ShowSteps}" IsVisible="{Binding ShowSteps}">
+                <Border Classes="panel" Padding="16" Margin="0,4,0,0" t:Motion.Enter="Drop" IsVisible="{Binding ShowSteps}">
                   <StackPanel Spacing="16">
                     <StackPanel Spacing="4">
                       <TextBlock Classes="option" Text="{l:T token.steps.title}" />
@@ -658,7 +663,7 @@
                 <Button Classes="link" Content="{l:T token.steps.show}" Command="{Binding ToggleStepsCommand}" IsVisible="{Binding !ShowSteps}" />
 
                 <!-- the box -->
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,4,0,0" Classes.enter="{Binding ShowTokenBox}" IsVisible="{Binding ShowTokenBox}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,4,0,0" t:Motion.Enter="Drop" IsVisible="{Binding ShowTokenBox}">
                   <TextBox x:Name="TokenBox" Text="{Binding Token}" FontSize="13" VerticalContentAlignment="Center" PasswordChar="•" PlaceholderText="{l:T settings.token.placeholder}" KeyDown="OnTokenKey" AutomationProperties.Name="{l:T settings.token}" />
                   <Button Grid.Column="1" Classes="primary" Content="{l:T token.save}" Command="{Binding SaveTokenCommand}" IsEnabled="{Binding !CheckingToken}" />
                 </Grid>
@@ -696,8 +701,8 @@
                         <DataTemplate x:DataType="vm:VoiceProfileRow">
                           <Border Padding="16,12" MinHeight="60">
                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                              <Border Classes="avatar" Background="{Binding AvatarColor}">
-                                <TextBlock Text="{Binding Initials}" Foreground="{Binding Color}" />
+                              <Border Classes="avatar" Background="{Binding Color}">
+                                <TextBlock Text="{Binding Initials}" />
                               </Border>
                               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                 <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium" TextTrimming="CharacterEllipsis" />
@@ -732,7 +737,7 @@
               <StackPanel DataContext="{Binding Ai}" x:DataType="vm:AiSettingsViewModel">
                 <TextBlock Classes="name" Text="{l:T ai.after.title}" />
                 <TextBlock Classes="hint" Text="{l:T ai.after.hint}" />
-                <Border Classes="notice" Classes.enter="{Binding NoTool}" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}" Margin="0,4,0,0" IsVisible="{Binding NoTool}">
+                <Border Classes="notice" t:Motion.Enter="Drop" Background="{DynamicResource CautionSoft}" BorderBrush="{DynamicResource Caution}" Margin="0,4,0,0" IsVisible="{Binding NoTool}">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                     <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Caution}" VerticalAlignment="Top" Margin="0,2,0,0" />
                     <TextBlock Grid.Column="1" Text="{l:T ai.no_tool}" FontSize="13" LineHeight="20" TextWrapping="Wrap" />
@@ -844,8 +849,8 @@
                           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                             <Border Classes="tile" Classes.good="{Binding IsInstalled}" Classes.caution="{Binding IsOutdated}">
                               <Panel>
-                                <v:IconView Data="{StaticResource Icon.connect}" Width="18" Height="18" IsVisible="{Binding !IsInstalled}" />
-                                <v:IconView Data="{StaticResource Icon.check}" Width="18" Height="18" IsVisible="{Binding IsInstalled}" />
+                                <v:IconView Data="{StaticResource Icon.connect}" Width="18" Height="18" t:Motion.Enter="Pop" IsVisible="{Binding !IsInstalled}" />
+                                <v:IconView Data="{StaticResource Icon.check}" Width="18" Height="18" t:Motion.Enter="Pop" IsVisible="{Binding IsInstalled}" />
                               </Panel>
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -860,12 +865,12 @@
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                 </Border>
-                <Border x:Name="McpMessage" Classes="notice good" Classes.bad="{Binding Failed}" Classes.enter="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                <Border x:Name="McpMessage" Classes="notice good" Classes.bad="{Binding Failed}" t:Motion.Enter="Drop"
                         IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                   <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                     <Panel VerticalAlignment="Top" Margin="0,2,0,0">
-                      <v:IconView Data="{StaticResource Icon.check}" Foreground="{DynamicResource Good}" IsVisible="{Binding !Failed}" />
-                      <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Danger}" IsVisible="{Binding Failed}" />
+                      <v:IconView Data="{StaticResource Icon.check}" Foreground="{DynamicResource Good}" t:Motion.Enter="Pop" IsVisible="{Binding !Failed}" />
+                      <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Danger}" t:Motion.Enter="Pop" IsVisible="{Binding Failed}" />
                     </Panel>
                     <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="13" LineHeight="20" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
                   </Grid>
@@ -894,7 +899,7 @@
                       <TextBlock Text="{l:T mcp.copy}" VerticalAlignment="Center" />
                     </StackPanel>
                   </Button>
-                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Classes.fadein="{Binding Mcp.Copied}" IsVisible="{Binding Mcp.Copied}">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" t:Motion.Enter="Fade" IsVisible="{Binding Mcp.Copied}">
                     <v:IconView Data="{StaticResource Icon.check}" Foreground="{DynamicResource Good}" />
                     <TextBlock Text="{l:T mcp.copied}" FontSize="13" Foreground="{DynamicResource Good}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                   </StackPanel>
@@ -946,8 +951,8 @@
                   <Button Grid.Column="1" Classes="ghost" Height="32" Padding="8,0" Command="{Binding LoadStatusCommand}" IsEnabled="{Binding !CheckingStatus}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Panel>
-                        <v:IconView Data="{StaticResource Icon.update}" IsVisible="{Binding !CheckingStatus}" />
-                        <v:IconView Classes="spin" Data="{StaticResource Icon.running}" IsVisible="{Binding CheckingStatus}" />
+                        <v:IconView Data="{StaticResource Icon.update}" t:Motion.Enter="Pop" IsVisible="{Binding !CheckingStatus}" />
+                        <v:IconView Classes="spin" Data="{StaticResource Icon.running}" t:Motion.Enter="Pop" IsVisible="{Binding CheckingStatus}" />
                       </Panel>
                       <Panel>
                         <TextBlock Text="{l:T status.refresh}" FontSize="13" FontWeight="Medium" VerticalAlignment="Center" IsVisible="{Binding !CheckingStatus}" />
