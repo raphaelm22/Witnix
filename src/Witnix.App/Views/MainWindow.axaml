@@ -168,7 +168,8 @@
     <Style Selector="ListBox.recordings ListBoxItem:selected Button.more">
       <Setter Property="Background" Value="{DynamicResource Selection}" />
     </Style>
-    <!-- the row's check box: under the pointer, and on every row while several are selected -->
+    <!-- the row's check box: on every row while several are being selected, and on none before:
+         under the pointer it pushed the title aside -->
     <Style Selector="ListBox.recordings CheckBox.check">
       <Setter Property="IsVisible" Value="False" />
       <Setter Property="MinWidth" Value="0" />
@@ -177,9 +178,6 @@
       <Setter Property="Padding" Value="0" />
       <Setter Property="Margin" Value="-2,0,8,0" />
       <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-    <Style Selector="ListBox.recordings ListBoxItem:pointerover CheckBox.check">
-      <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="ListBox.recordings.selecting CheckBox.check">
       <Setter Property="IsVisible" Value="True" />

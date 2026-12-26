@@ -420,8 +420,10 @@ public class FinishingTests : IDisposable
         Assert.Equal(vm.JobText, ToolTip.GetTip(job));
         Assert.NotEmpty(vm.JobText);
 
+        vm.SelectedItem = vm.Recordings.Single(r => r.Title == "Dois");
         Click(window, job);
         Assert.False(Folded(window));
+        Assert.Equal("Um", vm.Selected!.Item!.Title);
         CtrlB(window);
 
         Click(window, Named<Button>(window, "RailRecording"));

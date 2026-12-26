@@ -100,8 +100,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// The recording in progress, or the one just stopped until its transcript arrives.
     [ObservableProperty] public partial LiveSession? Live { get; set; }
 
+    /// The job in full, for the tips: "Transcribing 3/7 · GPU".
     [ObservableProperty] public partial string JobText { get; set; } = "";
-    [ObservableProperty] public partial string JobDetail { get; set; } = "";
     [ObservableProperty] public partial double JobProgress { get; set; }
 
     /// What is being done, and how much of it ("42%"), for the recording it is done to.
@@ -325,9 +325,15 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     /// "Recording now" in the sidebar: the recording in progress.
     [RelayCommand]
-    void ShowLive()
+    void ShowLive() => GoTo(Recordings.FirstOrDefault(r => r.IsRecording));
+
+    /// The folded sidebar's mark of a job: the recording it is about, which says how far it is.
+    [RelayCommand]
+    void ShowRunning() => GoTo(Recordings.FirstOrDefault(r => r.IsRunning));
+
+    void GoTo(RecordingItem? item)
     {
-        if (Recordings.FirstOrDefault(r => r.IsRecording) is not { } item) return;
+        if (item is null) return;
         ClearSearch();
         if (!Visible(item)) ClearListFilter();
         SelectedItem = item;
@@ -712,13 +718,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         HasJob = s.CurrentJob is not null;
         if (s.CurrentJob is { } j)
         {
-            var name = Recordings.FirstOrDefault(r => string.Equals(r.Directory, j.RecordingDirectory, StringComparison.OrdinalIgnoreCase))?.FullTitle
-                       ?? Path.GetFileName(j.RecordingDirectory);
             // a download counts bytes
             var count = j.Total <= 0 ? "" : j.Stage == JobStages.Downloading ? $" {100 * j.Done / j.Total}%" : $" {j.Done}/{j.Total}";
             var device = j.Device is null ? "" : $" · {j.Device}";
             JobText = $"{Tr.Get("stage." + j.Stage)}{count}{device}";
-            JobDetail = s.QueuedJobs.Count > 1 ? $"{name} · {Tr.Plural("job.queued", s.QueuedJobs.Count - 1)}" : name;
             JobProgress = j.Total > 0 ? 100.0 * j.Done / j.Total : 0;
             JobStage = Tr.Get("stage." + j.Stage);
             JobPercent = j.Total > 0 ? $"{100 * j.Done / j.Total}%" : "";
@@ -727,8 +730,6 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         else
         {
             JobText = s.QueuedJobs.Count > 0 ? Tr.Plural("job.queued", s.QueuedJobs.Count) : "";
-            JobDetail = "";
-            // the bar stays as it was: its card is on the way out
         }
     }
 

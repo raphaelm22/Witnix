@@ -23,6 +23,7 @@
       <Border Classes="row" CornerRadius="8" Margin="12,1" Padding="12,7" Height="52" ToolTip.Tip="{Binding Tip}">
         <Border.ContextMenu>
           <ContextMenu Opening="OnRecordMenuOpening">
+            <MenuItem x:Name="MenuSelect" Header="{l:T batch.check}" Click="OnSelect"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.check}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.rename}" InputGesture="F2" Click="OnRename"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.edit}" /></MenuItem.Icon></MenuItem>
             <MenuItem x:Name="MenuMove" Header="{l:T folder.move}" Click="OnMove"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.arrow-right}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
@@ -35,7 +36,7 @@
         </Border.ContextMenu>
 
         <DockPanel>
-          <!-- for the mouse; the keyboard checks with Space -->
+          <!-- only while several are being selected: the row's menu, Ctrl or Shift and a click, or Space start it -->
           <CheckBox DockPanel.Dock="Left" Classes="check" t:Motion.Enter="Fade" IsChecked="{Binding IsChecked, Mode=OneWay}" Focusable="False" Click="OnCheck"
                     AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{l:T batch.check}" />
         <Panel t:Motion.MakesRoom="True">
@@ -114,7 +115,7 @@
               AutomationProperties.Name="{l:T rail.folders}">
         <v:IconView Data="{StaticResource Icon.folder}" Width="18" Height="18" />
       </Button>
-      <!-- what the folded sidebar was saying: each opens it, where the rest of it is -->
+      <!-- what goes on while the sidebar is folded: each opens it, and the recording it is about -->
       <Button x:Name="RailRecording" Classes="ghost toolbar" Click="OnRailRecording" IsVisible="{Binding IsRecording}" ToolTip.Tip="{l:T nav.live}"
               AutomationProperties.Name="{l:T nav.live}">
         <Ellipse Classes="pulse" Width="10" Height="10" Fill="{DynamicResource Record}" />
@@ -349,9 +350,8 @@
         </Grid>
       </Border>
 
-      <StackPanel Grid.Row="5">
       <!-- what several selected recordings can do: how many, and which, are said first -->
-      <Border x:Name="BatchBar" Classes="card" t:Motion.Enter="Rise" t:Motion.Shown="{Binding BatchActive}" Margin="12,8" Padding="10">
+      <Border Grid.Row="5" x:Name="BatchBar" Classes="card" t:Motion.Enter="Rise" t:Motion.Shown="{Binding BatchActive}" Margin="12,8,12,12" Padding="10">
         <StackPanel Spacing="6" ToolTip.Tip="{Binding BatchTip}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Text="{Binding BatchTitle}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -359,7 +359,7 @@
               <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
             </Button>
           </Grid>
-          <!-- one line: the bar must not push the job's card out of a small window -->
+          <!-- one line: the bar must leave the list its room in a small window -->
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBlock x:Name="BatchNamesText" Text="{Binding BatchNames}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
             <TextBlock Grid.Column="1" Text="{Binding BatchMore}" Classes="muted" FontSize="12"
@@ -372,20 +372,6 @@
           </Grid>
         </StackPanel>
       </Border>
-
-      <!-- what the Host is processing -->
-      <Border x:Name="JobCard" Classes="card" t:Motion.Enter="Rise" t:Motion.Shown="{Binding HasJob}" Margin="12" Padding="12">
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8">
-          <TextBlock Text="{Binding JobText, Converter={x:Static t:Motion.Keep}}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="ghost icononly" Command="{Binding CancelJobCommand}" ToolTip.Tip="{l:T job.cancel}">
-            <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
-          </Button>
-          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding JobDetail, Converter={x:Static t:Motion.Keep}}" Classes="muted" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
-          <ProgressBar Grid.Row="2" Grid.ColumnSpan="2" Value="{Binding JobProgress}" IsIndeterminate="{Binding JobIndeterminate}" Maximum="100"
-                       Height="4" MinHeight="4" MinWidth="0" Margin="0,12,0,0" />
-        </Grid>
-      </Border>
-      </StackPanel>
     </Grid>
     </Panel>
   </Border>
