@@ -30,7 +30,8 @@
         </Grid>
 
         <!-- who is in it, or what stands in their place: one row, so nothing under it moves -->
-        <Panel MinHeight="36">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" MinHeight="36">
+        <Panel>
           <v:OverflowRow x:Name="People" Margin="-2,4,0,4" VerticalAlignment="Top" IsVisible="{Binding ShowVoices}">
             <ItemsControl ItemsSource="{Binding Speakers}">
               <ItemsControl.ItemTemplate>
@@ -94,21 +95,36 @@
 
           <Panel IsVisible="{Binding ShowNobody}">
             <!-- being transcribed, or waiting for it: what is done, and that nothing has to wait for it -->
-            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Item.IsWorking, FallbackValue=False}">
-              <Panel>
+            <DockPanel IsVisible="{Binding Item.IsWorking, FallbackValue=False}">
+              <Panel DockPanel.Dock="Left" Margin="0,0,8,0">
                 <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Item.IsRunning, FallbackValue=False}" Foreground="{DynamicResource Accent}" IsVisible="{Binding Item.IsRunning, FallbackValue=False}" />
                 <v:IconView Data="{StaticResource Icon.clock}" Foreground="{DynamicResource TextMuted}" IsVisible="{Binding !Item.IsRunning, FallbackValue=False}" />
               </Panel>
-              <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Item.IsRunning, FallbackValue=False}">
+              <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8" Margin="0,0,12,0" IsVisible="{Binding Item.IsRunning, FallbackValue=False}"
+                          Background="Transparent" ToolTip.Tip="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobText, FallbackValue=''}">
                 <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobStage, FallbackValue=''}" FontWeight="SemiBold" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobPercent, FallbackValue=''}" Classes="num" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
               </StackPanel>
-              <TextBlock Text="{l:T status.queued}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding !Item.IsRunning, FallbackValue=False}" />
-              <TextBlock Text="{l:T conversation.usable}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" Margin="4,0,0,0" />
-            </StackPanel>
+              <TextBlock DockPanel.Dock="Left" Text="{l:T status.queued}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" IsVisible="{Binding !Item.IsRunning, FallbackValue=False}" />
+              <TextBlock Text="{l:T conversation.usable}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
             <TextBlock Text="{l:T speaker.nobody}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" IsVisible="{Binding !Item.IsWorking, FallbackValue=True}" />
           </Panel>
         </Panel>
+        <!-- at the end of the line that says how far it is, whoever or whatever is beside it -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" IsVisible="{Binding Item.IsRunning, FallbackValue=False}">
+          <!-- with the turning mark: beside the people, a bare percentage reads as one more share of the talk -->
+          <StackPanel x:Name="JobAgain" Orientation="Horizontal" Spacing="6" Background="Transparent" IsVisible="{Binding !ShowNobody}"
+                      ToolTip.Tip="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobText, FallbackValue=''}">
+            <v:IconView Data="{StaticResource Icon.running}" Classes.spin="{Binding Item.IsRunning, FallbackValue=False}" Foreground="{DynamicResource Accent}" />
+            <TextBlock Text="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobPercent, FallbackValue=''}" Classes="num"
+                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button x:Name="CancelJob" Classes="ghost action" Margin="0,0,-10,0" VerticalAlignment="Center" Content="{l:T common.cancel}"
+                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CancelJobCommand}"
+                  ToolTip.Tip="{l:T job.cancel}" AutomationProperties.Name="{l:T job.cancel}" />
+        </StackPanel>
+        </Grid>
       </StackPanel>
     </Border>
     <!-- how far it is, on the line under the header; with a transcript already there too, as it is made again -->

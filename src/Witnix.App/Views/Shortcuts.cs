@@ -14,6 +14,8 @@ static class Shortcuts
     public static KeyGesture Undo => new(Key.Z, Command);
     public static KeyGesture Redo => Mac ? new(Key.Z, Command | KeyModifiers.Shift) : new(Key.Y, Command);
 
+    public static string CommandName => Mac ? "⌘" : "Ctrl";
+
     /// The ones shown as text: "Ctrl+1", "⌘1".
     public static string TimelineTip => Mac ? "⌘1" : "Ctrl+1";
     public static string FoldersTip => Mac ? "⌘2" : "Ctrl+2";

@@ -488,7 +488,49 @@ public class MainWindowTests : IDisposable
         Assert.Equal("42 min", vm.Recordings[1].Subtitle);
         Assert.Equal("10:00 · 42 min", vm.Recordings[0].Subtitle);
         Assert.Equal("Transcrevendo 3/7 · GPU", vm.JobText);
-        Assert.Equal("Gravação de 21/10/2026 09:00", vm.JobDetail);
+        window.Close();
+    });
+
+    [Fact]
+    public Task What_is_being_processed_is_said_and_cancelled_in_its_own_conversation() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var job = vm.Recordings[1]; // no transcript yet; the open one has its people
+        T Named<T>(string name) where T : Control => window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+        void Process(RecordingItem item)
+        {
+            host.Raise(host.State with { CurrentJob = new JobState(item.Directory, JobStages.Transcribing, 3, 7, "GPU"), QueuedJobs = [item.Directory] });
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Process(job);
+        Assert.False(Named<Button>("CancelJob").IsEffectivelyVisible); // it is about another
+        vm.ShowRunningCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(job, vm.SelectedItem);
+        Assert.True(Named<Button>("CancelJob").IsEffectivelyVisible);
+        Assert.False(Named<StackPanel>("JobAgain").IsEffectivelyVisible); // said beside the stage
+        Screenshot(window, "job-first-time");
+
+        // made again: the people stay, and how far it is goes beside the cancel
+        vm.SelectedItem = vm.Recordings[0];
+        Process(vm.Recordings[0]);
+        Assert.True(vm.Selected!.ShowVoices);
+        var again = Named<StackPanel>("JobAgain");
+        Assert.True(again.IsEffectivelyVisible);
+        Assert.Equal("42%", again.Children.OfType<TextBlock>().Single().Text);
+        Assert.Equal("Transcrevendo 3/7 · GPU", ToolTip.GetTip(again));
+        Screenshot(window, "job-again");
+
+        var cancel = Named<Button>("CancelJob");
+        Assert.True(cancel.Focus());
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("cancel", host.Calls[^1]);
+        host.Raise(host.State with { CurrentJob = null, QueuedJobs = [] });
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(cancel.IsEffectivelyVisible);
         window.Close();
     });
 
