@@ -412,7 +412,7 @@ public sealed class PromptTests : IDisposable
         core.MeetingTranscribed(Recording().Directory);
         await Done(core);
 
-        var log = string.Concat(Directory.GetFiles(paths.Logs).Select(File.ReadAllText));
+        var log = LogFiles.Text(paths.Logs);
         Assert.Contains("prompt failed", log, StringComparison.Ordinal);
         Assert.DoesNotContain("segredo", log, StringComparison.Ordinal);
     }

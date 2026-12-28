@@ -75,7 +75,7 @@ public sealed class HeldFileTests : IDisposable
         AssertProfilesIntact(text);
         Assert.Equal("Bruno", rec.ReadSpeakerNames()["SPEAKER_00"]);
         Assert.Equal([rec.Directory], changed);
-        Assert.Contains("voice profiles", string.Concat(Directory.GetFiles(Paths.Logs).Select(File.ReadAllText)));
+        Assert.Contains("voice profiles", LogFiles.Text(Paths.Logs));
     }
 
     [Fact]

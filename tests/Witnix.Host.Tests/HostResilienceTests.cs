@@ -39,6 +39,13 @@ public class HostResilienceTests : IDisposable
         }
     }
 
+    /// A file the Host may be writing at this moment: null then, to look again.
+    static string? Written(string path)
+    {
+        try { return File.ReadAllText(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     [Fact]
     public async Task Clients_that_leave_at_once_do_not_end_the_pipe()
     {
@@ -98,7 +105,7 @@ public class HostResilienceTests : IDisposable
             held?.Dispose();
         }
         // and the file is put right once it is let go of
-        await Until(() => File.ReadAllText(core.Paths.Jobs) == "[]", "jobs.json was not rewritten");
+        await Until(() => Written(core.Paths.Jobs) == "[]", "jobs.json was not rewritten");
     }
 
     [Fact]
@@ -158,7 +165,7 @@ public class HostResilienceTests : IDisposable
             queue.Enqueue("c"); // and asked for again
         }
 
-        await Until(() => new JobQueue(path).Snapshot() is ["b", "c"], "jobs.json was not rewritten: " + File.ReadAllText(path));
+        await Until(() => new JobQueue(path).Snapshot() is ["b", "c"], "jobs.json was not rewritten");
         Assert.Equal(["b", "c"], queue.Snapshot());
     }
 
@@ -258,7 +265,7 @@ public class HostResilienceTests : IDisposable
         {
             HostLog.Init(logs);
             HostLog.Unhandled(new InvalidOperationException("boom-unhandled"), terminating: true);
-            text = string.Concat(Directory.GetFiles(logs, "host-*.log").Select(File.ReadAllText));
+            text = LogFiles.Text(logs);
         }
 
         Assert.Contains("boom-unhandled", text);

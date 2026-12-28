@@ -8,7 +8,9 @@ public sealed class MicrophoneLogTests : IDisposable
 {
     readonly string logs = Directory.CreateTempSubdirectory("tt-miclog-").FullName;
 
-    public void Dispose() => Directory.Delete(logs, recursive: true);
+    public void Dispose() => LogFiles.Delete(logs);
+
+    const string Teams = "microphones Teams is using";
 
     static Delivered D(double open, double? first, double sinceAudio, double sinceSound, float peak) => new(
         TimeSpan.FromSeconds(open), first is { } f ? TimeSpan.FromSeconds(f) : null, TimeSpan.FromSeconds(sinceAudio), TimeSpan.FromSeconds(sinceSound), peak);
@@ -39,7 +41,7 @@ public sealed class MicrophoneLogTests : IDisposable
             "microphones Teams is using: desk (muted in Windows); default for calls: headset (muted in Windows)",
             "microphones Teams is using: none; default for calls: headset",
             "microphones Teams is using: desk, headset; default for calls: headset",
-        ], Directory.GetFiles(logs).SelectMany(File.ReadAllLines).Select(l => l[13..]));
+        ], LogFiles.Lines(logs, Teams));
     }
 
     [Fact]
@@ -48,7 +50,7 @@ public sealed class MicrophoneLogTests : IDisposable
         HostLog.Init(logs);
         var log = new HeldMicrophonesLog(_ => throw new InvalidOperationException("gone"), () => "headset", () => DateTime.UtcNow);
         log.Note(["desk"]);
-        Assert.Contains("1, and their names could not be read", Assert.Single(Directory.GetFiles(logs).SelectMany(File.ReadAllLines)));
+        Assert.Contains("1, and their names could not be read", Assert.Single(LogFiles.Lines(logs, Teams)));
     }
 
     [Fact]
