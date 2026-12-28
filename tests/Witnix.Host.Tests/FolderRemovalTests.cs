@@ -11,7 +11,7 @@ public sealed class FolderRemovalTests : IDisposable
     public void Dispose()
     {
         foreach (var d in Directory.EnumerateDirectories(home, "*", SearchOption.AllDirectories)) File.SetAttributes(d, FileAttributes.Directory);
-        Directory.Delete(home, recursive: true);
+        LogFiles.Delete(home);
     }
 
     string Folder(string name)
@@ -55,7 +55,7 @@ public sealed class FolderRemovalTests : IDisposable
 
         Assert.True(Directory.Exists(dir));
         Assert.Empty(Directory.EnumerateFileSystemEntries(dir));
-        var said = Assert.Single(Directory.GetFiles(logs).SelectMany(File.ReadAllLines), l => l.Contains("recording_20261228_110000"));
+        var said = Assert.Single(LogFiles.Lines(logs, "recording_20261228_110000"));
         Assert.Contains("0x80070020", said); // ERROR_SHARING_VIOLATION
         Assert.Contains("empty", said);
 

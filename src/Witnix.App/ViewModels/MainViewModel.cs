@@ -156,11 +156,12 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         ReadView();
         var devices = await host.ListDevicesAsync();
         Microphones.Clear();
-        foreach (var m in devices.Microphones.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name))) Microphones.Add(m);
+        foreach (var m in Shown(devices.Microphones)) Microphones.Add(m);
         Outputs.Clear();
-        foreach (var o in devices.Outputs.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name))) Outputs.Add(o);
-        Microphone = Microphones.FirstOrDefault(m => m.Name == settings.Audio.LastMic) ?? Microphones.FirstOrDefault(m => m.IsDefault) ?? Microphones.FirstOrDefault();
-        Output = Outputs.FirstOrDefault(o => o.IsDefault) ?? Outputs.FirstOrDefault();
+        foreach (var o in Shown(devices.Outputs)) Outputs.Add(o);
+        Microphone = Microphones.FirstOrDefault(m => m.Name == settings.Audio.LastMic) ?? StandIn(Microphones);
+        missedMic = settings.Audio.LastMic is { Length: > 0 } last && Microphone?.Name != last ? (last, Microphone?.Id) : null;
+        Output = StandIn(Outputs);
         FillSecondMicrophones();
         Microphone2 = (settings.Audio.MicCount == 2 ? SecondMicrophones.FirstOrDefault(m => m.Name == settings.Audio.LastMic2) : null) ?? SecondMicrophones[0];
         MicGain = settings.Audio.MicGain;
@@ -172,9 +173,66 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (Live is { } live && await host.GetLiveTranscriptAsync() is { } sofar) live.Add(sofar);
     }
 
-    void FillSecondMicrophones()
+    IEnumerable<AudioEndpoint> Shown(IEnumerable<AudioEndpoint> devices) => devices.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name));
+
+    static AudioEndpoint? StandIn(IReadOnlyCollection<AudioEndpoint> devices) => devices.FirstOrDefault(d => d.IsDefault) ?? devices.FirstOrDefault();
+
+    /// The microphone the user has used and that is not connected, and the id of the one selected
+    /// in its place: it is selected again when it comes back, unless another was chosen meanwhile.
+    (string Name, string? InItsPlace)? missedMic;
+
+    /// The devices as they are now: what was connected after the app opened shows up, and what was
+    /// unplugged goes. The choices stay, but for one that is gone; a selected output that is the
+    /// system's default follows it to another device, as the sound does.
+    /// Not while recording: then the panel shows what is being recorded.
+    internal async Task RefreshDevicesAsync()
     {
-        var keep = Microphone2?.Id;
+        AudioDevices found;
+        try
+        {
+            found = await host.ListDevicesAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            return; // the next look finds them
+        }
+        if (IsRecording || chosen is not null) return;
+        var (mics, outputs) = (Shown(found.Microphones).ToList(), Shown(found.Outputs).ToList());
+        if (!Microphones.SequenceEqual(mics))
+        {
+            var had = Microphone;
+            var second = Microphone2?.Id;
+            if (missedMic is { } gone && gone.InItsPlace != had?.Id) missedMic = null; // the user chose another
+            var back = mics.FirstOrDefault(m => m.Name == missedMic?.Name);
+            var next = back ?? mics.FirstOrDefault(m => m.Id == had?.Id);
+            if (next is null)
+            {
+                next = StandIn(mics);
+                if ((missedMic?.Name ?? had?.Name) is { } name) missedMic = (name, next?.Id);
+            }
+            else if (back is not null) missedMic = null;
+            Replace(Microphones, mics);
+            Microphone = next;
+            FillSecondMicrophones(second);
+        }
+        if (!Outputs.SequenceEqual(outputs))
+        {
+            var had = Output;
+            Replace(Outputs, outputs);
+            Output = (had is { IsDefault: false } ? outputs.FirstOrDefault(o => o.Id == had.Id) : null) ?? StandIn(outputs);
+        }
+
+        static void Replace(ObservableCollection<AudioEndpoint> list, List<AudioEndpoint> now)
+        {
+            list.Clear();
+            foreach (var d in now) list.Add(d);
+        }
+    }
+
+    void FillSecondMicrophones() => FillSecondMicrophones(Microphone2?.Id);
+
+    void FillSecondMicrophones(string? keep)
+    {
         SecondMicrophones.Clear();
         SecondMicrophones.Add(NoSecondMic);
         foreach (var m in Microphones) SecondMicrophones.Add(m);
@@ -847,7 +905,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public void Tick()
     {
         UpdateMeetingEndText();
-        if (++ticks % 3 == 0 && PerApp && CaptureSystem && !IsRecording) _ = RefreshAppsAsync();
+        if (++ticks % 3 == 0 && !IsRecording)
+        {
+            _ = RefreshDevicesAsync();
+            if (PerApp && CaptureSystem) _ = RefreshAppsAsync();
+        }
         ShowElapsed();
         Selected?.Prompt?.Tick();
     }
@@ -1040,6 +1102,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     async Task StartAsync(string? continueDirectory)
     {
+        await RefreshDevicesAsync(); // a headset connected this very moment
         var mic2 = Microphone2 is { Id.Length: > 0 } m2 && m2.Id != Microphone?.Id ? m2 : null;
         var chosen = Apps.Where(a => a.Selected).ToList();
         if (CaptureSystem && PerApp && chosen.Count == 0)

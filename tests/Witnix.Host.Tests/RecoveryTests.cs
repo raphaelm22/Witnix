@@ -237,7 +237,7 @@ public sealed class RecoveryTests : IDisposable
         {
             HostLog.Init(logs);
             await core.RecoverAsync();
-            if (Directory.Exists(logs)) text = string.Concat(Directory.GetFiles(logs, "host-*.log").Select(File.ReadAllText));
+            if (Directory.Exists(logs)) text = LogFiles.Text(logs);
         }
 
         Assert.Contains("recordings folder is missing", text);
