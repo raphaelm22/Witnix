@@ -535,6 +535,83 @@ public class MainWindowTests : IDisposable
         window.Close();
     });
 
+    static AudioEndpoint Mic(string id, bool isDefault = false) => new(id, "Microfone " + id, isDefault);
+    static AudioEndpoint Out(string id, bool isDefault = false) => new(id, "Saída " + id, isDefault);
+
+    /// The devices now, and the three seconds until the app looks at them.
+    static void Connected(MainViewModel vm, FakeHost host, AudioEndpoint[] mics, AudioEndpoint[] outputs)
+    {
+        host.Devices = new(mics, outputs);
+        for (var i = 0; i < 3; i++) vm.Tick();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public Task A_headset_connected_after_the_app_opened_shows_beside_the_record_button() => Ui(async () =>
+    {
+        var host = new FakeHost(root) { Devices = new([Mic("mesa", true)], [Out("caixa", true)]) };
+        var (window, vm, _) = await OpenAsync(withHost: host);
+        // the panel open, as the lists are bound to its boxes
+        var opener = window.GetVisualDescendants().OfType<Button>().Single(b => b.Flyout is Flyout { Content: StackPanel { Width: 360 } });
+        opener.Flyout!.ShowAt(opener);
+        Dispatcher.UIThread.RunJobs();
+        var boxes = ((StackPanel)((Flyout)opener.Flyout).Content!).GetVisualDescendants().OfType<ComboBox>().ToList();
+        Assert.Equal(Mic("mesa", true), boxes[0].SelectedItem);
+
+        // Windows makes the headset the default, for the sound and for the microphone
+        Connected(vm, host, [Mic("mesa"), Mic("fone", true)], [Out("caixa"), Out("fone", true)]);
+
+        Assert.Equal(["mesa", "fone"], vm.Microphones.Select(m => m.Id));
+        Assert.Equal(["", "mesa", "fone"], vm.SecondMicrophones.Select(m => m.Id));
+        Assert.Equal(2, boxes[0].ItemCount);
+        Assert.Equal("mesa", vm.Microphone?.Id); // the user's choice
+        Assert.Equal(vm.Microphone, boxes[0].SelectedItem);
+        Assert.Equal("fone", vm.Output?.Id); // the sound goes there now
+        window.Close();
+    });
+
+    [Fact]
+    public Task An_unplugged_microphone_is_selected_again_when_it_is_back_unless_another_was_chosen() => Ui(async () =>
+    {
+        var host = new FakeHost(root) { Devices = new([Mic("mesa", true), Mic("fone"), Mic("webcam")], [Out("caixa", true), Out("fone")]) };
+        host.Settings.Audio.LastMic = "Microfone fone";
+        var (window, vm, _) = await OpenAsync(withHost: host);
+        vm.Output = vm.Outputs[1];
+        vm.Microphone2 = vm.SecondMicrophones.Single(m => m.Id == "webcam");
+        var all = host.Devices;
+
+        Connected(vm, host, [Mic("mesa", true), Mic("webcam")], [Out("caixa", true)]);
+        Assert.Equal(("mesa", "webcam", "caixa"), (vm.Microphone?.Id, vm.Microphone2?.Id, vm.Output?.Id));
+        Connected(vm, host, [.. all.Microphones], [.. all.Outputs]);
+        Assert.Equal(("fone", "webcam"), (vm.Microphone?.Id, vm.Microphone2?.Id));
+
+        Connected(vm, host, [Mic("mesa", true), Mic("webcam")], [Out("caixa", true)]);
+        vm.Microphone = vm.Microphones.Single(m => m.Id == "webcam");
+        Connected(vm, host, [.. all.Microphones], [.. all.Outputs]);
+        Assert.Equal("webcam", vm.Microphone?.Id);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Record_uses_what_was_connected_a_moment_before_and_a_recording_keeps_its_devices() => Ui(async () =>
+    {
+        var host = new FakeHost(root) { Devices = new([Mic("mesa", true)], [Out("caixa", true)]) };
+        var (window, vm, _) = await OpenAsync(withHost: host);
+        host.Devices = new([Mic("fone", true)], [Out("fone", true)]);
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        Assert.Contains("start fone fone True", host.Calls);
+
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingMic = Mic("fone", true), RecordingOutput = Out("fone", true) });
+        Dispatcher.UIThread.RunJobs();
+        Connected(vm, host, [Mic("mesa", true)], [Out("caixa", true)]);
+        Assert.Equal(("fone", "fone"), (vm.Microphone?.Id, vm.Output?.Id));
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingMic = null, RecordingOutput = null });
+        Dispatcher.UIThread.RunJobs();
+        Connected(vm, host, [Mic("mesa", true)], [Out("caixa", true)]);
+        Assert.Equal(("mesa", "caixa"), (vm.Microphone?.Id, vm.Output?.Id));
+        window.Close();
+    });
+
     [Fact]
     public Task A_failed_job_is_said_with_the_meetings_name_and_once_closed_does_not_come_back() => Ui(async () =>
     {
