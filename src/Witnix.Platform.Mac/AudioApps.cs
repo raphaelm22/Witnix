@@ -54,6 +54,11 @@ public static class AppAudioDevices
     /// macOS' default device, or null when there is none. It has no separate one for calls.
     public static string? Default(bool capture) => Native.Take(Native.DefaultDevice(capture ? 1 : 0));
 
+    public static string? DefaultForCalls(bool capture) => Default(capture);
+
+    /// A microphone for the log: its name; an id that is gone comes back as it is.
+    public static string Describe(string id) => AudioDevices.Microphones().FirstOrDefault(d => d.Id == id)?.Name ?? id;
+
     /// The device a recording of the app's meeting should use now: the one in use (the current
     /// one while the app still uses it), else the default.
     public static string? ForMeeting(string app, bool capture, string? current)

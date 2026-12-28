@@ -52,4 +52,6 @@ namespace Witnix.Contracts;
 [JsonSerializable(typeof(float))]
 // the details of a remote exception, which StreamJsonRpc sends with an error response
 [JsonSerializable(typeof(StreamJsonRpc.Protocol.CommonErrorData))]
+// the call a cancellation is about: without it no cancellation ever reached the other side
+[JsonSerializable(typeof(StreamJsonRpc.RequestId))]
 public sealed partial class IpcJson : JsonSerializerContext;

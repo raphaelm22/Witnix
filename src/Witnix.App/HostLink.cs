@@ -85,6 +85,8 @@ sealed class HostLink : IHostApi
         Call(h => h.SetMicGainAsync(gain, ct));
     public Task AnswerMeetingEndAsync(bool keepRecording, CancellationToken ct = default) =>
         Call(h => h.AnswerMeetingEndAsync(keepRecording, ct));
+    public Task DismissErrorAsync(CancellationToken ct = default) =>
+        Call(h => h.DismissErrorAsync(ct));
     public Task EnqueueAsync(string recordingDirectory, CancellationToken ct = default) =>
         Call(h => h.EnqueueAsync(recordingDirectory, ct));
     public Task CancelJobAsync(CancellationToken ct = default) =>

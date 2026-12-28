@@ -108,6 +108,7 @@ var meetingCheck = Task.Run(async () =>
                 var audio = stream is null ? "unknown" : stream == true ? (sound ? "playing" : "open, silent") : "none";
                 var seen = $"mic [{string.Join(", ", mic.Order())}], Teams call window {(window ? "open" : "none")}, Teams audio {audio}";
                 if (seen != lastSeen) HostLog.Write("meeting check: " + (lastSeen = seen));
+                if (stream != false) core.NoteTeamsMicrophones();
                 await core.CheckMeetingStartAsync(started, windows, calls, stream);
                 await core.CheckMeetingEndAsync(() => inProgress);
             }

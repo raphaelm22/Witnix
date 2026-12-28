@@ -642,7 +642,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             : s.DiskWrite == DiskWrite.Lost ? Tr.Get(s.RecordingDirectory is null ? "warning.disk_lost_saved" : "warning.disk_lost")
             : s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemStalled ? Tr.Get("warning.system_stalled")
             : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : VoiceOffText(s.VoiceOff);
-        Error = s.LastError;
+        ShowHostError(s);
         MeetingEnd = s.MeetingEnd;
         UpdateMeetingEndText();
         ShowJob(s);
@@ -654,6 +654,27 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         UpdateCanContinue();
         NotifyAlerts();
         FloatingBarChanged?.Invoke();
+    }
+
+    (string? Error, JobProblem? Problem) hostErrors;
+    string? hostErrorText;
+
+    /// The Host's error, put on screen when it changes: one closed here does not come back with
+    /// the next state, and one still showing follows the language and the recording's name.
+    void ShowHostError(HostState s)
+    {
+        var now = (s.LastError, s.JobProblem);
+        if (now == hostErrors && (Error is null || Error != hostErrorText)) return;
+        hostErrors = now;
+        Error = hostErrorText = s.LastError ?? (s.JobProblem is { } p ? JobProblemText(p) : null);
+    }
+
+    string JobProblemText(JobProblem p)
+    {
+        var name = Find(p.RecordingDirectory)?.FullTitle ?? Path.GetFileName(p.RecordingDirectory);
+        var key = p.Code is JobErrors.NoAudio or JobErrors.Stuck or JobErrors.EngineStopped or JobErrors.Speakers or JobErrors.SpeakerModels or JobErrors.Voices
+            ? p.Code : JobErrors.Failed;
+        return Tr.Format("job.error." + key, name, p.Detail ?? "");
     }
 
     /// Something that decides whether the floating bar shows may have changed: the recording,
@@ -1305,8 +1326,21 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
+    /// The Host forgets its own too, or it would be back the next time the app opens.
     [RelayCommand]
-    void DismissError() => Error = null;
+    async Task DismissErrorAsync()
+    {
+        Error = null;
+        if (hostErrors == default) return;
+        try
+        {
+            await host.DismissErrorAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // without the Host there is nothing to forget: it starts afresh
+        }
+    }
 
     [RelayCommand]
     void DismissWarning() => Warning = null;

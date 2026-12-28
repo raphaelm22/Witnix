@@ -111,12 +111,13 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                 var w = Whisper(model);
                 progress(new WorkerProgress(WorkerStage.Load, 0, 1, "whisper"));
                 LoadWhisper(w, model, r.Device, progress, ct);
+                progress(new WorkerProgress(WorkerStage.Load, 1, 1, w.Device));
                 var audio = AudioFile.ReadMono16k(r.AudioPath);
                 var offset = Math.Clamp((int)(r.OffsetSeconds * AudioFile.SpeechRate), 0, audio.Length);
                 var segments = w.Transcribe(audio, offset, LanguageFor(model, r.Language),
-                    p => progress(new WorkerProgress(WorkerStage.Transcribe, p.BatchesDone, p.Batches, p.Device)),
+                    p => progress(new WorkerProgress(WorkerStage.Transcribe, p.BatchesDone, p.Batches, p.Device, Texts(p.Segments), p.Until)),
                     e => progress(Fallback("whisper", e)), ct);
-                return new TranscriptionResult(segments.Select(s => new TranscriptSegment(s.Start, s.End, s.Text)).ToList(),
+                return new TranscriptionResult(Texts(segments),
                     audio.Length / (double)AudioFile.SpeechRate, w.Device ?? "?", sw.Elapsed.TotalSeconds);
             }, ct);
         }
@@ -139,7 +140,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                 var (mix, peak, tracks) = ReadLiveMix(r);
                 if (mix.Length == 0) return new LiveResult([], r.DoneUntil, r.Peak);
                 var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, LanguageFor(model, r.Language), e => progress(Fallback("whisper", e)), ct);
-                return new LiveResult(step.Segments.Select(s => new TranscriptSegment(s.Start, s.End, s.Text)).ToList(), step.DoneUntil, peak);
+                return new LiveResult(Texts(step.Segments), step.DoneUntil, peak);
             }, ct);
         }
         finally
@@ -147,6 +148,9 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
             live.Release();
         }
     }
+
+    static List<TranscriptSegment> Texts(IEnumerable<WhisperTranscriber.Segment> segments) =>
+        segments.Select(s => new TranscriptSegment(s.Start, s.End, s.Text)).ToList();
 
     /// The live mix from DoneUntil on, as RecordingCapture mixes at Stop: microphones summed,
     /// then 0.5/0.5 with system audio; only as far as every track has been written.
@@ -182,6 +186,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                 lock (loading) diarizer ??= new Diarizer(models.SegmentationPath, models.EmbedderPath, new Plda(plda.Transform, plda.Plda), cacheDir, gpu);
                 progress(new WorkerProgress(WorkerStage.Load, 0, 1, "embedder"));
                 if (diarizer.Load(EmbedderDevice(r.Device)) is { } loadError) progress(Fallback("embedder", loadError));
+                progress(new WorkerProgress(WorkerStage.Load, 1, 1, diarizer.EmbeddingDevice));
                 var audio = AudioFile.ReadMono16k(r.AudioPath);
                 var skip = Math.Clamp((int)(r.OffsetSeconds * AudioFile.SpeechRate), 0, audio.Length);
                 if (skip > 0) audio = audio[skip..];

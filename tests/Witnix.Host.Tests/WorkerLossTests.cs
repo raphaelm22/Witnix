@@ -25,7 +25,7 @@ public class WorkerLossTests : IDisposable
     {
         readonly TaskCompletionSource killed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public event EventHandler<WorkerProgress> Progress { add { } remove { } }
+        public event EventHandler<WorkerProgress>? Progress;
 
         public void Dispose() => killed.TrySetResult();
 
@@ -58,13 +58,15 @@ public class WorkerLossTests : IDisposable
         public async Task<TranscriptionResult> TranscribeAsync(TranscribeRequest r, CancellationToken ct = default)
         {
             lock (script.Jobs) script.Jobs.Add(r);
+            foreach (var p in script.Heard?.Invoke(script.Jobs.Count) ?? []) Progress?.Invoke(this, p);
             await Alive(script.Transcribing?.Invoke(script.Jobs.Count));
             return new([new(r.OffsetSeconds, r.OffsetSeconds + 1, "job")], 60, "CPU", 1);
         }
 
         public async Task<string[]> SimpleDiarizeAsync(SimpleDiarizeRequest r, CancellationToken ct = default)
         {
-            await Alive();
+            Interlocked.Increment(ref script.SpeakerCalls);
+            await Alive(script.Speakers?.Invoke(script.SpeakerCalls));
             return r.Segments.Select(_ => "You").ToArray();
         }
 
@@ -82,6 +84,11 @@ public class WorkerLossTests : IDisposable
         public int LiveCalls;
         public Func<int, Exception?>? LiveFails;
         public Func<int, Task>? Transcribing;
+        /// What the Worker says during the nth transcription, before that.
+        public Func<int, WorkerProgress[]>? Heard;
+        public Func<int, Task>? Speakers;
+        public int SpeakerCalls;
+        public Func<TimeSpan>? Awake;
         public TaskCompletionSource? LiveHold;
         public int LiveHeld;
         public readonly List<TranscribeRequest> Jobs = [];
@@ -186,16 +193,16 @@ public class WorkerLossTests : IDisposable
         Assert.Equal(["live 0", "live 1", "job"], rec.ReadTranscript()!.Segments.Select(s => s.Text));
     }
 
-    async Task<(List<TranscribeRequest> Jobs, string? Error, bool Retried)> RunJob(RecordingFolder rec, Script script)
+    async Task<(List<TranscribeRequest> Jobs, JobProblem? Problem, bool Retried)> RunJob(RecordingFolder rec, Script script)
     {
         var core = Core();
         await using var worker = Supervisor(script);
         var retried = false;
         core.StateChanged += (_, s) => retried |= s.CurrentJob?.Stage == JobStages.RetryOnCpu;
         core.Queue.Enqueue(rec.Directory);
-        _ = new JobRunner(core, worker).RunAsync(exit.Token);
+        _ = new JobRunner(core, worker) { Awake = script.Awake ?? (() => TimeSpan.Zero), WatchPeriod = TimeSpan.FromMilliseconds(20) }.RunAsync(exit.Token);
         await Until(() => core.Queue.Snapshot().Count == 0 && core.State.CurrentJob is null, "the job did not end");
-        return (script.Jobs, core.State.LastError, retried);
+        return (script.Jobs, core.State.JobProblem, retried);
     }
 
     [Fact]
@@ -220,7 +227,8 @@ public class WorkerLossTests : IDisposable
         var (jobs, error, _) = await RunJob(Recording("recording_20261224_100000"), script);
 
         Assert.Single(jobs);
-        Assert.Contains("driver", error);
+        Assert.Equal(JobErrors.Failed, error!.Code);
+        Assert.Contains("driver", error.Detail);
     }
 
     [Fact]
@@ -230,7 +238,7 @@ public class WorkerLossTests : IDisposable
 
         Assert.Empty(jobs);
         Assert.False(retried);
-        Assert.EndsWith("The recording has no audio.", error);
+        Assert.Equal(JobErrors.NoAudio, error!.Code);
     }
 
     [Fact]
@@ -244,5 +252,117 @@ public class WorkerLossTests : IDisposable
         Assert.Single(jobs);
         Assert.False(retried);
         Assert.NotNull(error);
+    }
+
+    static WorkerProgress Batch(int done, double from, double until, string text) =>
+        new(WorkerStage.Transcribe, done, 3, "GPU", [new(from, until, text)], until);
+
+    [Fact]
+    public async Task The_second_attempt_goes_on_from_the_batches_the_first_one_finished()
+    {
+        var rec = Recording("recording_20261224_100000");
+        var script = new Script
+        {
+            Heard = call => call == 1 ? [new(WorkerStage.Transcribe, 0, 3, "GPU", [], 0), Batch(1, 0, 20, "one"), Batch(2, 25, 40, "two")] : [],
+            Transcribing = call => call == 1 ? throw new ConnectionLostException() : Task.CompletedTask,
+        };
+
+        var (jobs, problem, retried) = await RunJob(rec, script);
+
+        Assert.True(retried);
+        Assert.Null(problem);
+        Assert.Equal([0, 40], jobs.Select(j => j.OffsetSeconds));
+        Assert.Equal(["one", "two", "job"], rec.ReadTranscript()!.Segments.Select(s => s.Text));
+    }
+
+    [Fact]
+    public async Task A_worker_lost_after_the_text_was_saved_does_not_transcribe_again()
+    {
+        var rec = Recording("recording_20261224_100000");
+        var script = new Script { Speakers = call => call == 1 ? throw new ConnectionLostException() : Task.CompletedTask };
+
+        var (jobs, problem, retried) = await RunJob(rec, script);
+
+        Assert.True(retried);
+        Assert.Null(problem);
+        Assert.Single(jobs);
+        Assert.Equal(2, script.SpeakerCalls);
+        Assert.Equal("You", Assert.Single(rec.ReadTranscript()!.Segments).Speaker);
+    }
+
+    [Fact]
+    public async Task With_the_text_saved_only_the_speakers_are_said_to_be_missing()
+    {
+        var rec = Recording("recording_20261224_100000");
+        var (_, problem, _) = await RunJob(rec, new Script { Speakers = _ => throw new ConnectionLostException() });
+
+        Assert.Equal((rec.Directory, JobErrors.Speakers), (problem!.RecordingDirectory, problem.Code));
+        Assert.Equal("job", Assert.Single(rec.ReadTranscript()!.Segments).Text);
+    }
+
+    [Fact]
+    public async Task A_worker_that_only_takes_long_is_left_to_finish()
+    {
+        var now = TimeSpan.Zero;
+        var finish = new TaskCompletionSource();
+        var script = new Script { Transcribing = _ => finish.Task, Awake = () => now };
+        var job = RunJob(Recording("recording_20261224_100000"), script);
+        await Until(() => script.Jobs.Count == 1, "not transcribing");
+
+        now = TimeSpan.FromMinutes(9); // three times what used to end it
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        finish.SetResult();
+        var (jobs, problem, retried) = await job;
+
+        Assert.Single(jobs);
+        Assert.False(retried);
+        Assert.Null(problem);
+    }
+
+    [Fact]
+    public async Task A_worker_that_hangs_is_replaced_and_hanging_again_is_said()
+    {
+        var now = TimeSpan.Zero;
+        var script = new Script { Transcribing = _ => new TaskCompletionSource().Task, Awake = () => now };
+        var job = RunJob(Recording("recording_20261224_100000"), script);
+        await Until(() => script.Jobs.Count == 1, "not transcribing");
+        now += TimeSpan.FromMinutes(11);
+        await Until(() => script.Jobs.Count == 2, "not tried again");
+        Assert.Equal(Device.Cpu, script.Jobs[1].Device);
+        now += TimeSpan.FromMinutes(11); // the CPU is waited for longer
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.False(job.IsCompleted);
+        now += TimeSpan.FromMinutes(11);
+
+        Assert.Equal(JobErrors.Stuck, (await job).Problem!.Code);
+    }
+
+    [Fact]
+    public async Task A_problem_goes_when_its_recording_is_transcribed_again_or_the_user_closes_it()
+    {
+        var core = Core();
+        var fails = true;
+        await using var worker = Supervisor(new Script());
+        var runner = new JobRunner(core, worker) { Job = (_, _) => fails ? throw new IOException("disk") : Task.FromResult<JobProblem?>(null) };
+        var (one, other) = (Recording("recording_20261224_100000").Directory, Recording("recording_20261224_110000").Directory);
+        _ = runner.RunAsync(exit.Token);
+        async Task Run(string dir)
+        {
+            core.Queue.Enqueue(dir);
+            await Until(() => core.Queue.Snapshot().Count == 0 && core.State.CurrentJob is null, "the job did not end");
+        }
+
+        await Run(one);
+        Assert.Equal(one, core.State.JobProblem?.RecordingDirectory);
+        fails = false;
+        await Run(other);
+        Assert.Equal(one, core.State.JobProblem?.RecordingDirectory); // still without its text
+        await Run(one);
+        Assert.Null(core.State.JobProblem);
+
+        fails = true;
+        await Run(one);
+        core.DismissError();
+        Assert.Null(core.State.JobProblem);
     }
 }

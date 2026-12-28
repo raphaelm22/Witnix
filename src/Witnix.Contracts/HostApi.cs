@@ -44,6 +44,9 @@ public partial interface IHostApi
     /// stops at the deadline.
     Task AnswerMeetingEndAsync(bool keepRecording, CancellationToken ct = default);
 
+    /// The user read the error (LastError, JobProblem) and closed it: it does not come back.
+    Task DismissErrorAsync(CancellationToken ct = default);
+
     /// Queues a recording for transcription again (after a failure, or with new settings).
     Task EnqueueAsync(string recordingDirectory, CancellationToken ct = default);
 
@@ -257,7 +260,28 @@ public sealed record HostState(
     IReadOnlyList<string>? PromptAsks = null,
     bool SystemStalled = false,
     DiskWrite DiskWrite = DiskWrite.Ok,
-    VoiceOff VoiceOff = VoiceOff.None);
+    VoiceOff VoiceOff = VoiceOff.None,
+    JobProblem? JobProblem = null);
+
+/// What the last job that went wrong, whole or in part, left undone. Code is one of JobErrors,
+/// which the UI words in its language with the recording's name; Detail is the technical message.
+/// It stays until dismissed, or until that recording is transcribed again.
+public sealed record JobProblem(string RecordingDirectory, string Code, string? Detail = null);
+
+public static class JobErrors
+{
+    // no text came out
+    public const string Failed = "failed";
+    public const string NoAudio = "no_audio";
+    /// The Worker stopped making progress, twice.
+    public const string Stuck = "stuck";
+    /// The Worker died, twice.
+    public const string EngineStopped = "engine_stopped";
+    // the text is there
+    public const string Speakers = "speakers";
+    public const string SpeakerModels = "speaker_models";
+    public const string Voices = "voices";
+}
 
 /// Why the voice is not being recorded, when it is not the user's own mute (MicMuted).
 public enum VoiceOff { None, MutedInMeeting, NoMeetingMicrophone }

@@ -115,6 +115,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task SetPausedAsync(bool p, CancellationToken ct = default) { Calls.Add($"pause {p}"); return Task.CompletedTask; }
     public Task SetMicGainAsync(float g, CancellationToken ct = default) => Task.CompletedTask;
     public Task AnswerMeetingEndAsync(bool keep, CancellationToken ct = default) { Calls.Add($"meeting-end keep={keep}"); return Task.CompletedTask; }
+    public Task DismissErrorAsync(CancellationToken ct = default) { Calls.Add("dismiss-error"); return Task.CompletedTask; }
     public Task EnqueueAsync(string d, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d)); return Task.CompletedTask; }
     public Task CancelJobAsync(CancellationToken ct = default) { Calls.Add("cancel"); return Task.CompletedTask; }
     public readonly List<string> Searches = [];
@@ -531,6 +532,44 @@ public class MainWindowTests : IDisposable
         host.Raise(host.State with { CurrentJob = null, QueuedJobs = [] });
         Dispatcher.UIThread.RunJobs();
         Assert.False(cancel.IsEffectivelyVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_failed_job_is_said_with_the_meetings_name_and_once_closed_does_not_come_back() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var problem = new JobProblem(vm.Recordings[0].Directory, JobErrors.Stuck, "The Worker made no progress for 10 minutes");
+        host.Raise(host.State with { JobProblem = problem });
+        Dispatcher.UIThread.RunJobs();
+        Assert.StartsWith("“Daily do time” não foi transcrita", vm.Error);
+        Assert.DoesNotContain("Worker", vm.Error);
+
+        await vm.DismissErrorCommand.ExecuteAsync(null);
+        Assert.Contains("dismiss-error", host.Calls);
+        host.Raise(host.State with { QueuedJobs = [vm.Recordings[1].Directory] }); // the Host has not forgotten it yet
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(vm.Error);
+
+        // transcribed again, and wrong again
+        host.Raise(host.State with { JobProblem = null });
+        host.Raise(host.State with { JobProblem = problem });
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotNull(vm.Error);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Every_job_error_has_its_words() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        foreach (var code in typeof(JobErrors).GetFields().Select(f => (string)f.GetRawConstantValue()!))
+        {
+            host.Raise(host.State with { JobProblem = new JobProblem(vm.Recordings[0].Directory, code, "why") });
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Tr.Format("job.error." + code, "Daily do time", "why"), vm.Error);
+            Assert.StartsWith("“Daily do time”", vm.Error);
+        }
         window.Close();
     });
 

@@ -80,7 +80,7 @@ public class HostResilienceTests : IDisposable
             {
                 held ??= new FileStream(core.Paths.Jobs, FileMode.Open, FileAccess.Read, FileShare.Read);
                 lock (ran) ran.Add(Path.GetFileName(dir));
-                return Task.FromResult<string?>(null);
+                return Task.FromResult<JobProblem?>(null);
             },
         };
         core.Queue.Enqueue(Recording("recording_20261224_100000"));

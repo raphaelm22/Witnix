@@ -109,7 +109,21 @@ sealed class HostCore
 
     public void SetJob(JobState? job) => states.Update(s => s with { CurrentJob = job });
     public void SetError(string? error) => states.Update(s => s with { LastError = error });
-    public void NotifyRecordingChanged(string dir) => RecordingChanged?.Invoke(this, dir);
+    public void SetJobProblem(JobProblem problem) => states.Update(s => s with { JobProblem = problem });
+    public void DismissError() => states.Update(s => s with { LastError = null, JobProblem = null });
+
+    /// What was wrong with that recording no longer matters: it is transcribed again, or was deleted.
+    public void ForgetJobProblem(string dir)
+    {
+        bool About(HostState s) => string.Equals(s.JobProblem?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase);
+        if (About(State)) states.Update(s => About(s) ? s with { JobProblem = null } : s);
+    }
+
+    public void NotifyRecordingChanged(string dir)
+    {
+        if (!File.Exists(Path.Combine(dir, RecordingFolder.MetadataFile))) ForgetJobProblem(dir);
+        RecordingChanged?.Invoke(this, dir);
+    }
 
     public string? HuggingFaceToken => models.HuggingFaceToken;
     public Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct) => models.CheckHuggingFaceTokenAsync(token, ct);
@@ -191,6 +205,9 @@ sealed class HostCore
     internal Func<string?> DefaultMeetingMicrophone { get => microphone.DefaultMeetingMicrophone; set => microphone.DefaultMeetingMicrophone = value; }
     internal Func<string, ICaptureSource> OpenMicrophone { get => microphone.OpenMicrophone; set => microphone.OpenMicrophone = value; }
     internal Func<IReadOnlySet<nint>, MuteButton?> ReadMuteButton { get => microphone.ReadMuteButton; set => microphone.ReadMuteButton = value; }
+    internal Func<string, string> DescribeMicrophone { get => microphone.DescribeMicrophone; set => microphone.DescribeMicrophone = value; }
+    internal Func<string?> DefaultForCalls { get => microphone.DefaultForCalls; set => microphone.DefaultForCalls = value; }
+    public void NoteTeamsMicrophones() => microphone.NoteTeamsMicrophones();
     public static readonly TimeSpan MeetingEndCountdown = MeetingDetection.MeetingEndCountdown;
     public Task CheckMeetingEndAsync(Func<IReadOnlySet<string>> appsInMeeting) => meetings.CheckMeetingEndAsync(appsInMeeting);
     public Task CheckMeetingStartAsync(IReadOnlySet<string> meetingsStarted, IReadOnlyList<TeamsWindow> teamsWindows, IReadOnlySet<nint> callWindows, bool? teamsStream) =>

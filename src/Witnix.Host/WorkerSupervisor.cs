@@ -139,6 +139,7 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
         if (StandIn is { } start)
         {
             Api = start();
+            Api.Progress += (_, p) => Progress?.Invoke(this, p);
             return new WorkerHello(Ipc.ContractVersion, "stand-in", 0);
         }
         var pipe = Ipc.NewWorkerPipeName();
@@ -167,6 +168,22 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
         if (hello.ContractVersion != Ipc.ContractVersion)
             throw new Ipc.VersionMismatchException(Ipc.ContractVersion, hello.ContractVersion);
         return hello;
+    }
+
+    /// What the Worker has cost so far, for the log: its CPU time tells a busy one from a hung one,
+    /// and memory that is not resident tells of a computer short of it. Null when there is none.
+    public string? Usage()
+    {
+        try
+        {
+            if (process is not { HasExited: false } p) return null;
+            p.Refresh();
+            return FormattableString.Invariant($"CPU time {p.TotalProcessorTime.TotalSeconds:0} s, memory {p.WorkingSet64 >> 20} MB of {p.PrivateMemorySize64 >> 20} MB resident");
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception)
+        {
+            return null; // it is ending
+        }
     }
 
     /// Kills the Worker at once. Used for cancel and for a Worker that stopped answering.

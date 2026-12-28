@@ -28,9 +28,9 @@ static class FolderRemoval
     }
 
     /// Deletes a recording's folder. Its files go first, one by one (a read-only mark is cleared),
-    /// and what still has one open (the player, a scanner) a moment later. A folder inside a
-    /// synced one (OneDrive) can be refused for a while after its files are gone, as the sync
-    /// client holds it: it is then empty, so no longer a recording, and is removed again later.
+    /// and what still has one open (the player, a scanner) a moment later. The folder itself can
+    /// be refused after its files are gone, when another program has it open: it is then empty, so
+    /// no longer a recording, and is removed again later. The log says what refused it.
     internal static void DeleteFolder(string dir)
     {
         for (var attempt = 0; ; attempt++)
@@ -45,8 +45,10 @@ static class FolderRemoval
                 Thread.Sleep(200);
             }
         }
-        if (TryRemove(dir)) return;
-        HostLog.Write($"{Path.GetFileName(dir)} is empty but the folder is held (a sync client?): removing it later");
+        if (TryRemove(dir) is not { } refused) return;
+        lock (removing)
+            if (removing.Contains(dir)) return; // discarded twice: it is already waited for
+        HostLog.Write($"{Path.GetFileName(dir)}: the folder could not be removed, trying again later: {Why(dir, refused)}");
         RemoveLater(dir);
     }
 
@@ -61,20 +63,22 @@ static class FolderRemoval
         lock (removing) removing.Add(dir);
         return Task.Run(async () =>
         {
+            Exception? refused = null;
             foreach (var wait in waits)
             {
                 await Task.Delay(wait);
                 lock (removing)
                 {
                     if (!removing.Contains(dir)) return;
-                    if (!TryRemove(dir)) continue;
+                    refused = TryRemove(dir);
+                    if (refused is not null) continue;
                     removing.Remove(dir);
                 }
                 HostLog.Write($"{Path.GetFileName(dir)}: folder removed");
                 return;
             }
             lock (removing) removing.Remove(dir);
-            HostLog.Write($"{Path.GetFileName(dir)}: the empty folder could not be removed; delete it by hand");
+            HostLog.Write($"{Path.GetFileName(dir)}: the folder could not be removed; delete it by hand" + (refused is null ? "" : ": " + Why(dir, refused)));
         });
     }
 
@@ -84,7 +88,7 @@ static class FolderRemoval
     {
         lock (removing)
         {
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            if (Directory.Exists(dir)) RemoveFolder(dir);
             removing.Remove(dir);
             Directory.CreateDirectory(dir);
         }
@@ -123,19 +127,45 @@ static class FolderRemoval
         File.Delete(mark);
     }
 
-    /// Removes the folder (and any empty ones in it); false if it is refused.
-    static bool TryRemove(string dir)
+    /// Windows refuses to remove a folder marked read-only, and that never passes with time. It is
+    /// a mark programs put on folders (a sync client, the Explorer on one with its own icon).
+    static void RemoveFolder(string dir)
+    {
+        var folder = new DirectoryInfo(dir);
+        foreach (var d in folder.GetDirectories("*", SearchOption.AllDirectories).Prepend(folder))
+            if (d.Attributes.HasFlag(FileAttributes.ReadOnly)) d.Attributes &= ~FileAttributes.ReadOnly;
+        folder.Delete(recursive: true);
+    }
+
+    /// What the log says of a folder that stays: the error, its marks and what is left in it.
+    static string Why(string dir, Exception refused)
+    {
+        var text = $"{refused.GetType().Name} 0x{refused.HResult:X8}: {refused.Message}";
+        try
+        {
+            var left = Directory.EnumerateFileSystemEntries(dir, "*", SearchOption.AllDirectories).Take(5).Select(f => Path.GetRelativePath(dir, f)).ToList();
+            text += $" [{File.GetAttributes(dir)}; {(left.Count == 0 ? "empty" : "left in it: " + string.Join(", ", left))}]";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            text += $" [and it cannot be read: {e.Message}]";
+        }
+        return text;
+    }
+
+    /// Removes the folder (and any empty ones in it): null once it is gone, else what refused it.
+    static Exception? TryRemove(string dir)
     {
         try
         {
             // a recursive delete could take the mark and then fail on a held track
             if (File.Exists(Path.Combine(dir, DiscardedMark))) DeleteFiles(dir);
-            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
-            return true;
+            if (Directory.Exists(dir)) RemoveFolder(dir);
+            return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return e;
         }
     }
 }

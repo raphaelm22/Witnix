@@ -82,6 +82,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 40 | Dividir o HostCore por responsabilidade | 15 | 28,31,32,34,35,37 | — | witnix | 02 | G | integrate | 1 | | 40-dividir-hostcore.md |
 | 41 | Documento de arquitetura atualizado | 16 | 33,37,40 | — | witnix | 04,05 | P | integrate | 0 | | 41-documento-de-arquitetura.md |
 | 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
+| 43 | Worker lento, aviso do job, cancelamento, registro do microfone e pastas presas | 17 | 31,42 | — | witnix | | M | review | 0 | | — |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -173,3 +174,6 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-24 item 42, loop 1: a validação achou que pausar com o microfone fechado desalinhava as faixas e que parar podia esperar pelo Teams travado; corrigidos, com mais 10 achados. O usuário decidiu seguir sem conferir o botão do Teams numa reunião; se falhar, o log do Host diz o que o botão mostrava.
 - 2026-12-24 item 40 integrado na branch: o `HostCore` (2.231 linhas em 5 arquivos) virou 15 classes, nenhuma com mais de 330 linhas.
 - 2026-12-24 itens 40 e 42, loop 2: nenhum defeito na divisão do `HostCore`; no 42, suspender o computador logo depois de parar apagava o áudio, e a chamada do Teams se perdia depois de uma reunião de outro app. Corrigidos, com teste. 1.432 testes, 0 falhas, 24 pulados; NativeAOT sem avisos; a variante Mac compila.
+- 2026-12-28 item 43 criado a partir dos logs de um computador de trabalho, na branch `fix/worker-lento-e-microfone`. O Worker era morto após 3 min sem avançar, também na CPU, e o job recomeçava do zero: num computador lento falhava nas duas tentativas (a causa exata não se sabe, porque o log não dizia etapa nem dispositivo; agora diz). O aviso saía em inglês, com o nome da pasta, e voltava depois de fechado. Nenhum cancelamento chegava ao outro lado do pipe (faltava `RequestId` em `IpcJson`). Contrato IPC 24.
+- 2026-12-28 item 43, pastas: o Windows recusa apagar uma pasta marcada como somente leitura, e isso não passa com o tempo; a marca agora é tirada (reproduzido em teste). Que era essa a marca nas pastas do usuário não foi conferido: se alguma ainda ficar, o log diz o erro, os atributos e o que sobrou nela.
+- 2026-12-28 item 43, microfone: o Teams ainda perde o microfone no começo de algumas gravações, mesmo com a regra do item 42, e a causa segue aberta. O log passa a dizer cada microfone que o Teams pega e solta (também antes da gravação), se está mudo no Windows, o padrão para chamadas, e se chega som ao que o Witnix abriu.

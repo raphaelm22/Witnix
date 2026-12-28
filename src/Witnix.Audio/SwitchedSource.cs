@@ -1,5 +1,10 @@
 namespace Witnix.Audio;
 
+/// What a device delivered since it was opened: for how long it is open, when its first audio
+/// came (null: none yet), how long ago the last audio and the last sound (anything but zeros)
+/// came, and the loudest sample.
+public readonly record struct Delivered(TimeSpan Open, TimeSpan? First, TimeSpan SinceAudio, TimeSpan SinceSound, float Peak);
+
 /// A microphone that is closed and opened again inside a running recording. While closed, and
 /// while a device opens, the track gets silence by the clock, so it stays aligned with the
 /// others. Its rate is its own: it does not depend on a device that may not be open yet.
@@ -20,12 +25,30 @@ public sealed class SwitchedSource(Func<TimeSpan> now) : ICaptureSource
     bool gap;
     int generation; // the current device: an older one's samples are dropped
     volatile bool running, failed;
+    // of the current device, under gate
+    TimeSpan openedAt, audioAt, soundAt;
+    TimeSpan? firstAfter;
+    float peak;
 
     public int SampleRate => 48000;
     public string Name => device?.Name ?? "meeting microphone";
     public string? DeviceId => device?.DeviceId;
     public bool Stalled => running && (failed || device?.Stalled == true);
     public event Action<float[]>? Samples;
+
+    /// What the open device has delivered; null while none is open.
+    public Delivered? Delivered
+    {
+        get
+        {
+            if (device is null) return null;
+            lock (gate)
+            {
+                var t = now();
+                return new(t - openedAt, firstAfter, t - audioAt, t - soundAt, peak);
+            }
+        }
+    }
 
     public void Start()
     {
@@ -51,6 +74,11 @@ public sealed class SwitchedSource(Func<TimeSpan> now) : ICaptureSource
         try
         {
             var opening = source = create();
+            lock (gate)
+            {
+                openedAt = audioAt = soundAt = now();
+                (firstAfter, peak) = (null, 0);
+            }
             heard = chunk => Take(opening, mine, chunk);
             source.Samples += heard;
             source.Start();
@@ -136,6 +164,7 @@ public sealed class SwitchedSource(Func<TimeSpan> now) : ICaptureSource
         lock (gate)
         {
             if (!running || from != generation) return;
+            Note(chunk);
             if (source.SampleRate != SampleRate)
                 chunk = (convert ??= new StreamingResampler(source.SampleRate, SampleRate)).Process(chunk);
             // the first audio after a gap: the silence in between goes before it
@@ -146,6 +175,18 @@ public sealed class SwitchedSource(Func<TimeSpan> now) : ICaptureSource
             }
             Emit(chunk);
         }
+    }
+
+    // with gate held
+    void Note(float[] chunk)
+    {
+        var loudest = 0f;
+        foreach (var x in chunk) loudest = Math.Max(loudest, Math.Abs(x));
+        audioAt = now();
+        firstAfter ??= audioAt - openedAt;
+        if (loudest == 0) return;
+        soundAt = audioAt;
+        peak = Math.Max(peak, loudest);
     }
 
     /// Fills the time the microphone is closed with silence.

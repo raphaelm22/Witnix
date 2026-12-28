@@ -192,4 +192,38 @@ public sealed class SwitchedSourceTests : IDisposable
         var difference = (WavJoiner.Frames(files["mic"]) - WavJoiner.Frames(files["system"])) / (double)AudioFile.SpeechRate;
         Assert.InRange(difference, -0.1, 0.1);
     }
+
+    [Fact]
+    public void What_the_open_device_delivers_is_told_apart_from_nothing_and_from_zeros()
+    {
+        source.Start();
+        Assert.Null(source.Delivered);
+        ManualDevice device = new();
+        Assert.True(source.Open(() => device));
+        Pass(1);
+        Assert.Equal(new Delivered(TimeSpan.FromSeconds(1), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), 0), source.Delivered);
+        device.Send(0);
+        Pass(1);
+        Assert.Equal(new Delivered(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), 0), source.Delivered);
+        device.Send(-0.25f);
+        Assert.Equal(new Delivered(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1), TimeSpan.Zero, TimeSpan.Zero, 0.25f), source.Delivered);
+
+        Assert.True(source.Open(() => new ManualDevice())); // another one starts from nothing
+        Assert.Equal(new Delivered(TimeSpan.Zero, null, TimeSpan.Zero, TimeSpan.Zero, 0), source.Delivered);
+        source.Close();
+        Assert.Null(source.Delivered);
+    }
+
+    sealed class ManualDevice : ICaptureSource
+    {
+        public string Name => "manual";
+        public string? DeviceId => "manual";
+        public int SampleRate => 48000;
+        public bool Stalled => false;
+        public event Action<float[]>? Samples;
+        public void Send(float value) => Samples?.Invoke([value, 0, 0]);
+        public void Start() { }
+        public void Stop() { }
+        public void Dispose() { }
+    }
 }
