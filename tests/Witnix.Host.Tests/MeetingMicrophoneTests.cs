@@ -36,6 +36,8 @@ public sealed class MeetingMicrophoneTests : IDisposable
                 return device = new Device(id);
             },
             ReadMuteButton = windows => windows.Count > 0 ? button : null,
+            DescribeMicrophone = id => id,
+            DefaultForCalls = () => "default",
         };
         core.SaveSettings(new AppSettings
         {

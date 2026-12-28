@@ -23,6 +23,35 @@ sealed class MeetingMicrophoneLink(Func<Clocks?> clocks, Action<Func<HostState, 
 
     internal Func<IReadOnlySet<nint>, MuteButton?> ReadMuteButton { get; set; } = Native.MeetingWindows.ReadMuteButton;
 
+    /// For the log: a microphone by its name, and the system's own for calls.
+    internal Func<string, string> DescribeMicrophone { get; set; } = Native.AppAudioDevices.Describe;
+    internal Func<string?> DefaultForCalls { get; set; } = () => Native.AppAudioDevices.DefaultForCalls(capture: true);
+
+    HeldMicrophonesLog? heldLog;
+    HeldMicrophonesLog HeldLog => heldLog ??= new(id => DescribeMicrophone(id), () => DefaultForCalls(), () => UtcNow);
+
+    /// Writes down the microphones Teams holds while its call audio is open and no recording is
+    /// already asking: what happens before a recording starts is half of the story.
+    public void NoteTeamsMicrophones()
+    {
+        if (MeetingMic?.Source is not null) return;
+        try
+        {
+            HeldLog.Note(AppMicrophones(MeetingPresence.Teams));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // only the log misses it; the check that calls this decides whether to record
+        }
+    }
+
+    IReadOnlyList<string>? HeldByTeams()
+    {
+        var held = AppMicrophones(MeetingPresence.Teams);
+        HeldLog.Note(held);
+        return held;
+    }
+
     public DateTime UtcNow => clocks()?.UtcNow() ?? DateTime.UtcNow;
 
     /// The microphone of an automatic recording of a Teams meeting; null for any other.
@@ -34,7 +63,7 @@ sealed class MeetingMicrophoneLink(Func<Clocks?> clocks, Action<Func<HostState, 
 
     public void FollowMeetingMicrophone(RecordingSession recording, SwitchedSource? source, bool userMuted)
     {
-        var parts = new MeetingMicrophoneParts(source, source is null ? null : () => AppMicrophones(MeetingPresence.Teams),
+        var parts = new MeetingMicrophoneParts(source, source is null ? null : HeldByTeams,
             DefaultMeetingMicrophone, OpenMicrophone, ReadMuteButton, () => UtcNow);
         var mic = new MeetingMicrophone(parts, recording.SetMicMuted, () => update(s => MeetingMic is { } now ? s with { VoiceOff = now.Voice } : s), userMuted);
         MeetingMic = mic;

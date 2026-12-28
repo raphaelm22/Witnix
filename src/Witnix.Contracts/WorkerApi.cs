@@ -90,4 +90,9 @@ public sealed record EmbedResult(string ModelId, IReadOnlyList<float[]> Vectors)
 
 public enum WorkerStage { Download, Load, Transcribe, Diarize, DeviceFallback }
 
-public sealed record WorkerProgress(WorkerStage Stage, long Done, long Total, string? Detail);
+/// Load: Done 0 as it starts (Detail: what), 1 once loaded (Detail: the device). Transcribe and
+/// Diarize: Done 0 when the steps are known, then one event per step, Detail the device.
+/// Segments, with each transcribed batch: its text, in the recording's time. Until: the second of
+/// the recording up to which everything is transcribed, where a second attempt goes on from.
+public sealed record WorkerProgress(WorkerStage Stage, long Done, long Total, string? Detail,
+    IReadOnlyList<TranscriptSegment>? Segments = null, double Until = 0);

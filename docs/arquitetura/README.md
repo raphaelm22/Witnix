@@ -332,8 +332,8 @@ sequenceDiagram
   H->>W: Job (gravação X)
   W--xH: Worker se perde (crash) ou passa do timeout (trava)
   H->>W: Mata o processo, se ainda vivo
-  H-->>A: "Reprocessando gravação X na CPU"
-  H->>W2: Sobe o Worker e reenvia o job, forçando CPU
+  H-->>A: "Continuando na CPU"
+  H->>W2: Sobe o Worker e segue o job de onde parou, forçando CPU
   alt Segunda tentativa conclui
     W2-->>H: Resultado
     H-->>A: Job concluído
@@ -643,8 +643,9 @@ Vale para o Windows. O macOS está no ADR-18.
   - O Host registra o início, o fim e a falha de cada job.
   - Os logs não levam texto de reunião nem nomes de falantes.
 - **O Worker cai ou trava.**
-  - O Host percebe que perdeu o Worker, ou que um pedido passou do timeout.
-  - Ele mata o processo, sobe outro e reenvia o job uma vez, forçando a CPU.
+  - O Host percebe que perdeu o Worker, ou que ele ficou tempo demais sem avançar. O limite acompanha o computador (`WorkerWatch`): 10 min antes do primeiro lote; depois, 6 vezes o lote mais lento, entre 5 e 20 min; na CPU, 20 min. O tempo em suspensão não conta.
+  - Ele mata o processo, sobe outro e segue o job uma vez, forçando a CPU, de onde parou: os lotes já transcritos ficam, e com o texto salvo só os falantes são refeitos.
+  - O log diz a etapa, o dispositivo, a duração dos lotes e, a cada minuto de silêncio, quanto de CPU e memória o Worker usou: é o que separa um Worker lento de um travado.
   - Se falhar de novo, o job é marcado como falho, o áudio fica preservado e o usuário pode reprocessar.
   - Erro de arquivo não gera nova tentativa: o job falha na hora.
 - **A transcrição ao vivo perde o Worker:** ela pede outro e segue do último trecho transcrito (ADR-05). Após 3 perdas seguidas, ou outro erro, ela para, e o job transcreve só o que faltou.

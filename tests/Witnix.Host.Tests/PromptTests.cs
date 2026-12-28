@@ -433,7 +433,7 @@ public sealed class PromptTests : IDisposable
             Job = (dir, _) =>
             {
                 if (first && dir == rec.Directory) File.Copy(other.PathOf(RecordingFolder.TranscriptFile), rec.PathOf(RecordingFolder.TranscriptFile));
-                return Task.FromResult<string?>(null);
+                return Task.FromResult<JobProblem?>(null);
             },
         };
         using var stop = new CancellationTokenSource();

@@ -31,6 +31,7 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
     string? wanted, opened;
     DateTime failedAt;
     MuteButton? logged;
+    readonly MicrophoneSound sound = new();
     int ticks, reading;
     TaskCompletionSource? following; // the look at the device under way
     volatile VoiceOff voice = parts.Source is null ? VoiceOff.None : VoiceOff.NoMeetingMicrophone;
@@ -200,24 +201,30 @@ sealed class MeetingMicrophone(MeetingMicrophoneParts parts, Action<bool> silenc
             // also one that did not open: it is no longer missed
             if (opened is not null || source.Stalled)
             {
+                var summary = Summary(source);
                 source.Close();
                 opened = null;
-                HostLog.Write("meeting microphone closed: the meeting app let go of it");
+                HostLog.Write("meeting microphone closed: the meeting app let go of it" + summary);
             }
         }
         else if (wanted != opened && now - failedAt >= RetryOpening)
         {
             var device = wanted;
             if (left) return;
-            else if (source.Open(() => parts.Open(device)))
+            if (opened is not null) HostLog.Write($"meeting microphone changes from {source.Name}{Summary(source)}");
+            sound.Opened();
+            if (source.Open(() => parts.Open(device)))
             {
                 opened = device;
                 HostLog.Write($"meeting microphone opened: {source.Name}");
             }
             else (opened, failedAt) = (null, now);
         }
+        if (source.Delivered is { } delivered && sound.Look(delivered) is { } heard) HostLog.Write("meeting microphone: " + heard);
         source.Tick();
     }
+
+    static string Summary(SwitchedSource source) => source.Delivered is { } d ? $" ({MicrophoneSound.Summary(d)})" : "";
 
     // with `state` held, but for the first one
     void Apply()

@@ -63,6 +63,23 @@ public static class AppAudioDevices
     /// null when there is none.
     public static string? DefaultForCalls(bool capture) => Default(capture, Role.Communications);
 
+    /// A microphone for the log: its name, and whether it is muted or at volume zero in Windows,
+    /// which silences it for every app. Only reads; an id that is gone comes back as it is.
+    public static string Describe(string id)
+    {
+        try
+        {
+            using var e = new MMDeviceEnumerator();
+            using var d = e.GetDevice(id);
+            var volume = d.AudioEndpointVolume;
+            return d.FriendlyName + (volume.Mute ? " (muted in Windows)" : volume.MasterVolumeLevelScalar < 0.01f ? " (volume at zero)" : "");
+        }
+        catch (Exception e) when (e is COMException or ArgumentException or InvalidCastException)
+        {
+            return id;
+        }
+    }
+
     /// Windows' default device, or null when there is none.
     public static string? Default(bool capture, Role role = Role.Multimedia)
     {
