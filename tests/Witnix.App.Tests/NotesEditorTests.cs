@@ -6,6 +6,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mavalonia.Markdown.Controls;
@@ -17,11 +18,10 @@ using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Core.Recordings;
 using Witnix.Core.Settings;
-using MarkdownView = Witnix.App.Views.MarkdownView;
 
 namespace Witnix.App.Tests;
 
-/// Writing in the notes, formatted, and the bar over them.
+/// The notes, read and written in one place, and the bar over them.
 public class NotesEditorTests : IDisposable
 {
     readonly string root = Directory.CreateTempSubdirectory("tt-notes-").FullName;
@@ -51,7 +51,6 @@ public class NotesEditorTests : IDisposable
     {
         public RecordingViewModel Rec => Vm.Selected!;
         public NotesEditor Editor => Window.FindDescendant<NotesEditor>("NotesEditor")!;
-        public MarkdownView View => Window.FindDescendant<MarkdownView>("NotesView")!;
         public NotesFormatBar Bar => Window.FindDescendant<NotesFormatBar>("NotesFormat")!;
         public Button Tool(string name) => Window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
         public List<string> Saved => [.. Host.Calls.Where(c => c.StartsWith("notes ", StringComparison.Ordinal)).Select(c => c[6..])];
@@ -62,8 +61,6 @@ public class NotesEditorTests : IDisposable
         /// Selects the text, or puts the caret after it, writing.
         public void Write(string? select = null, bool after = false)
         {
-            Rec.EditingNotes = true;
-            Run();
             var at = select is null ? Rec.Notes.Length : Rec.Notes.IndexOf(select, StringComparison.Ordinal);
             Editor.Select(after ? at + select!.Length : at, at + (select?.Length ?? 0));
             Editor.FocusText();
@@ -96,18 +93,6 @@ public class NotesEditorTests : IDisposable
             Window.KeyPress(key, modifiers, PhysicalKey.None, null);
             Run();
         }
-
-        /// A point on the text of the editor, at a place in the Markdown.
-        public Point PointAt(int offset)
-        {
-            var (start, end) = (Editor.SelectionStart, Editor.SelectionEnd);
-            Editor.Select(offset, offset);
-            Editor.UpdateLayout();
-            var box = Editor.GetVisualDescendants().OfType<MarkdownEditor>().Single();
-            var caret = box.CaretRectangle;
-            Editor.Select(start, end);
-            return box.TranslatePoint(new Point(caret.X + 1, caret.Center.Y), Window)!.Value;
-        }
     }
 
     static void Run()
@@ -138,142 +123,321 @@ public class NotesEditorTests : IDisposable
         return new Opened(window, vm, host, folder, player);
     }
 
-    /// Every kind of block the two views draw; each word with a number is there once.
-    const string EveryBlock = """
-        # Title1 of the meeting2
-        First3 paragraph, long enough to go to a second line in the narrow panel4, with **bold5 words6** and *italic7* and ~~struck8~~ and `code9` in it, and then some10.
-        A line11 break and a [link12 of a few words13](https://example.com) and then14 https://example.com/a/long/address15 and more16.
-
-        ## Smaller17
-        - item18 with **bold19** in it
-        - item20 long enough to go to a second line in the narrow panel, as some do21
-          - inner22
-            - deeper23
-              - deepest24
-        - last25
-
-          its second paragraph26
-
-        1. one27
-        2. two28
-
-        - [ ] task29 long enough to go to a second line in the narrow panel, as some do30
-        - [x] done31
-
-        ### Third32
-        > quoted33 words
-        >
-        > and more34
-
-        ```
-        block35 of code
-        second36
-        ```
-
-        ---
-
-        | name37 | value38 |
-        |---|---|
-        | row39 | with a **long40** text that takes more than a line of the cell41 |
-        | row42 | x43 |
-
-        #### Fourth44
-        Before45 what was added.
-
-        ── Summary · Claude Code · 2026-12-08 11:40 ──
-        added46 by it
-        ## Added47
-        - added48
-
-        ── Prompt · me ──
-        short49
-
-        The end50.
-        """;
-
-    /// The two views are two controls: were they not alike, a click in the notes would seem to change the font.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public Task The_text_stays_where_it_is_when_the_editor_opens(bool expanded) => Ui(async () =>
-    {
-        var o = await OpenAsync(EveryBlock.ReplaceLineEndings("\n"));
-        if (expanded) o.Rec.ToggleNotesExpandedCommand.Execute(null);
-        await SettleAsync();
-        var words = System.Text.RegularExpressions.Regex.Matches(o.Rec.Notes, @"[A-Za-z]+(\d\d?)\b").Select(m => m.Value).Where(w => w.Length > 2).ToList();
-        var read = words.ToDictionary(w => w, w => ReadAt(o, w));
-        Screenshot(o.Window, $"notes-every-block-{expanded}-read");
-        o.ClickAt(read["First3"]!.Value);
-        Assert.True(o.Rec.EditingNotes);
-        Screenshot(o.Window, $"notes-every-block-{expanded}-write");
-
-        var moved = (from w in words
-                     let off = o.PointAt(o.Rec.Notes.IndexOf(w, StringComparison.Ordinal)) - new Point(1, 0) - read[w]
-                     where off is not { } d || Math.Abs(d.X) > 0.5 || Math.Abs(d.Y) > 0.5
-                     select $"{w}: {off?.X:0.0}, {off?.Y:0.0}").ToList();
-        Assert.True(moved.Count == 0, string.Join('\n', moved));
-        o.Window.Close();
-    });
-
-    /// Links and code are part of the text that is read: a link opens, code is typed in where it was clicked.
+    /// A link opens and a time plays with a click, and that is not writing: the keys stay whose they were.
     [Fact]
-    public Task Links_and_code_are_read_as_text() => Ui(async () =>
+    public Task Following_a_link_or_a_time_does_not_start_to_write() => Ui(async () =>
     {
-        var o = await OpenAsync("um [site **oficial**](https://example.com/a) dois `var x = 1` tres [nota](outra.md)\n\n<https://example.com/b>\n\n| a | |\n|---|---|\n| | |\n| celula |");
-        await SettleAsync();
-        List<Uri> opened = [];
-        o.View.OpenLink = uri => { opened.Add(uri); return Task.FromResult(true); };
-        var block = o.View.GetVisualDescendants().OfType<SelectableTextBlock>().First();
-        Assert.Equal("um site oficial dois var x = 1 tres nota", block.Inlines!.Text);
-
-        Point On(string word) => ReadAt(o, word)!.Value + new Point(3, 0);
-        o.Window.MouseMove(On("oficial"));
+        var o = await OpenAsync("um [site **oficial**](https://example.com/a) às 00:53 [nota](outra.md)\n\n<https://example.com/b>", audio: true);
+        List<string> opened = [];
+        o.Editor.OpenLink = uri => { opened.Add(uri.ToString()); return Task.FromResult(true); };
+        var view = o.Editor.GetVisualDescendants().OfType<RenderedEditorView>().Single();
+        var search = o.Window.FindDescendant<TextBox>("SearchBox")!;
+        search.Focus();
         Run();
-        Assert.Equal("https://example.com/a", ToolTip.GetTip(block));
-        o.ClickAt(On("oficial"));
-        o.ClickAt(On("example.com/b"));
-        Assert.Equal(["https://example.com/a", "https://example.com/b"], opened.Select(u => u.ToString()));
-        Assert.False(o.Rec.EditingNotes);
 
-        // a drag over them selects their words
-        o.Window.MouseDown(On("um") - new Point(3, 0), MouseButton.Left);
-        o.Window.MouseMove(On("dois"));
-        o.Window.MouseMove(On("tres") - new Point(3, 0));
-        o.Window.MouseUp(On("tres") - new Point(3, 0), MouseButton.Left);
+        o.Window.MouseMove(o.Window.PointAt("oficial"));
         Run();
-        Assert.Equal("um site oficial dois var x = 1 ", o.View.SelectedText());
-        Assert.Equal((0, o.Rec.Notes.IndexOf("tres", StringComparison.Ordinal)), o.View.SelectedRange());
+        Assert.Equal("https://example.com/a", ToolTip.GetTip(view));
+        o.Window.MouseMove(o.Window.PointAt("0:53"));
+        Run();
+        Assert.Equal("Ouvir a partir de 00:53", ToolTip.GetTip(view));
+        o.Window.MouseMove(o.Window.PointAt("nota"));
+        Run();
+        Assert.Null(ToolTip.GetTip(view));
 
-        o.ClickAt(On("nota")); // it leads to nothing that opens
-        Assert.True(o.Rec.EditingNotes);
-        o.Rec.EditingNotes = false;
-        Run();
-        o.ClickAt(ReadAt(o, "x = 1")!.Value + new Point(1, 0));
-        Assert.Equal(o.Rec.Notes.IndexOf("x = 1", StringComparison.Ordinal), o.Editor.SelectionStart);
+        o.ClickAt(o.Window.PointAt("oficial"));
+        o.ClickAt(o.Window.PointAt("example.com/b"));
+        o.ClickAt(o.Window.PointAt("0:53"));
+        Assert.Equal(["https://example.com/a", "https://example.com/b"], opened);
+        Assert.Equal(53, o.Player.Position);
+        Assert.True(search.IsFocused);
+
+        o.ClickAt(o.Window.PointAt("nota")); // it leads to nothing that opens: the caret goes there
+        Assert.True(o.InTheText);
         Assert.Equal(2, opened.Count);
+        o.ClickAt(o.Window.PointAt("oficial")); // writing, it opens and the writing goes on
+        Assert.Equal(3, opened.Count);
+        Assert.True(o.InTheText);
         o.Window.Close();
     });
 
-    /// Where a word of the notes is read: its left, in the middle of its line.
-    static Point? ReadAt(Opened o, string word)
+    /// A picture shows where it is written; of one that is not there, or not the recording's, its name.
+    [Fact]
+    public Task Pictures_show_and_open_with_a_click() => Ui(async () =>
     {
-        var block = o.View.GetVisualDescendants().OfType<SelectableTextBlock>().FirstOrDefault(t => (t.Inlines?.Count > 0 ? t.Inlines.Text : t.Text)?.Contains(word) == true);
-        if (block is null) return null;
-        var r = block.TextLayout.HitTestTextPosition((block.Inlines?.Count > 0 ? block.Inlines.Text : block.Text)!.IndexOf(word, StringComparison.Ordinal));
-        return block.TranslatePoint(new Point(r.X + block.Padding.Left, r.Center.Y + block.Padding.Top), o.Window)!.Value;
+        var o = await OpenAsync("Pauta\n\n![](screenshots/um.png)\n\n![fora](../outside.png)\n\n- [ ] ver ![](nada.png)\n\nfim");
+        var file = Path.Combine(o.Folder.Directory, "screenshots", "um.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        Screenshots.WritePng(new Native.ScreenCapture.Shot(64, 48, new byte[64 * 48 * 4]), file);
+        File.Copy(file, Path.Combine(root, "outside.png"));
+        List<string> opened = [];
+        o.Editor.OpenFile = opened.Add;
+        o.Editor.Folder = null; // the file is there only now
+        o.Editor.Folder = o.Folder.Directory;
+        await Until(() => o.Editor.Shown().Count(c => c == '\uFFFC') == 3);
+        Assert.DoesNotContain("![", o.Editor.Shown());
+        Screenshot(o.Window, "notes-pictures");
+
+        var picture = o.Window.PointAt("![](screenshots") + new Point(20, 0);
+        o.Window.MouseMove(picture);
+        Run();
+        Assert.Equal("um.png", ToolTip.GetTip(o.Editor.GetVisualDescendants().OfType<RenderedEditorView>().Single()));
+        o.ClickAt(picture);
+        Assert.Equal([file], opened);
+        Assert.False(o.InTheText);
+        o.ClickAt(o.Window.PointAt("![fora]") + new Point(4, 0)); // out of the folder: only a name, which opens nothing
+        Assert.Equal([file], opened);
+        Assert.Empty(o.Saved);
+        o.Window.Close();
+    });
+
+    /// Two meetings can have a picture of the same name.
+    [Fact]
+    public Task Each_recording_shows_its_own_pictures_from_the_top() => Ui(async () =>
+    {
+        const string notes = "![](shot.png)";
+        var lines = string.Concat(Enumerable.Repeat("\n\nlinha", 80));
+        var other = Make("recording_20261024_100000", notes + lines);
+        Screenshots.WritePng(new Native.ScreenCapture.Shot(64, 48, new byte[64 * 48 * 4]), other.PathOf("shot.png"));
+        var o = await OpenAsync(notes + lines);
+        Screenshots.WritePng(new Native.ScreenCapture.Shot(64, 200, new byte[64 * 200 * 4]), o.Folder.PathOf("shot.png"));
+        double Height() => o.Window.PointAt("linha").Y - o.Window.PointAt(0).Y;
+
+        o.Vm.SelectedItem = o.Vm.Recordings.First(r => r.Directory == other.Directory);
+        Run();
+        await Until(() => o.Editor.Shown()[0] == '\uFFFC');
+        Run();
+        var first = Height();
+        o.Editor.Scroll().Offset = new Vector(0, 300);
+        Run();
+        o.Vm.SelectedItem = o.Vm.Recordings.First(r => r.Directory == o.Folder.Directory);
+        Run();
+        Assert.Equal(0, o.Editor.Scroll().Offset.Y);
+        await Until(() => o.Editor.Shown()[0] == '\uFFFC' && Height() != first);
+        o.Window.Close();
+    });
+
+    static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++)
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            Run();
+        }
+        Assert.True(done());
     }
+
+    /// The line over what was added shows as a title, and as it is written while the caret is in it.
+    [Fact]
+    public Task The_title_of_what_was_added_shows_as_one_until_it_is_written_in() => Ui(async () =>
+    {
+        const string title = "Resumo · Claude · 11:40"; // it fits in a line
+        var o = await OpenAsync($"um\n\n── {title} ──\nTudo certo às 02:30.", audio: true);
+        Assert.Equal([title], o.Editor.Titles());
+        Assert.Equal(["02:30"], o.Editor.Times()); // the hour in the title is not a place in the audio
+        var below = o.Window.PointAt("Tudo");
+        Screenshot(o.Window, "notes-title");
+
+        o.ClickAt(o.Window.PointAt("Claude"));
+        Assert.True(o.InTheText);
+        Assert.Empty(o.Editor.Titles());
+        Assert.Equal(below, o.Window.PointAt("Tudo"));
+        Screenshot(o.Window, "notes-title-written");
+        o.Press(Key.Down);
+        Assert.Equal([title], o.Editor.Titles());
+        o.Press(Key.Up);
+        o.Type("!");
+        Assert.Empty(o.Editor.Titles());
+        o.Window.FindDescendant<TextBox>("SearchBox")!.Focus(); // the caret stays there, and nobody is writing
+        Run();
+        Assert.Single(o.Editor.Titles());
+        o.Window.Close();
+    });
+
+    /// What is done is struck through, as soon as it is ticked.
+    [Fact]
+    public Task A_task_that_is_done_is_struck_through() => Ui(async () =>
+    {
+        var o = await OpenAsync("- [x] **contrato** assinado às 02:30\n- [ ] proposta\n- item", audio: true);
+        Assert.Equal(["**contrato** assinado às 02:30"], o.Editor.Struck());
+        Screenshot(o.Window, "notes-done");
+        o.ClickAt(o.Window.PointAt("proposta") - new Point(14, 0));
+        Assert.Equal(["**contrato** assinado às 02:30", "proposta"], o.Editor.Struck());
+        o.ClickAt(o.Window.PointAt("**contrato") - new Point(14, 0));
+        Assert.Equal(["proposta"], o.Editor.Struck());
+        o.Window.Close();
+    });
+
+    /// The box of a task is the app's, right over the editor's, and there is no bullet beside it.
+    [Theory]
+    [InlineData(ThemeChoice.Dracula)]
+    [InlineData(ThemeChoice.Hero)]
+    public Task A_task_shows_the_box_of_the_app_and_no_bullet(ThemeChoice theme) => Ui(async () =>
+    {
+        Themes.Apply(theme);
+        try
+        {
+            var o = await OpenAsync("- [x] feita\n- [ ] aberta\n- item\n\n1. [x] numerada\n\n> - [ ] citada");
+            var accent = ((ISolidColorBrush)Themes.Brush("Accent")).Color;
+            Screenshot(o.Window, $"notes-boxes-{theme}");
+            // the editor's own box is in the color of the text: nothing else there is this dark, or this light
+            bool OfTheEditor(Color c) => theme == ThemeChoice.Hero ? c.R < 90 && c.G < 90 && c.B < 90 : c.R > 200 && c.G > 200 && c.B > 200;
+            List<Color> Beside(string text, double from, double to)
+            {
+                var at = o.Window.PointAt(text);
+                return Pixels(o.Window, new Rect(at.X + from, at.Y - 9, to - from, 18));
+            }
+
+            foreach (var task in new[] { "feita", "aberta", "numerada", "citada" })
+                Assert.DoesNotContain(Beside(task, -19, -3), OfTheEditor);
+            foreach (var (task, done) in new[] { ("feita", true), ("aberta", false), ("numerada", true), ("citada", false) })
+                Assert.Equal(done, Beside(task, -19, -3).Count(c => c == accent) > 40);
+            // where the bullet was there is only the panel; what is drawn over it can round to one more
+            var panel = ((ISolidColorBrush)Themes.Brush("SurfaceLow")).Color;
+            bool Empty(Color c) => Math.Abs(c.R - panel.R) < 3 && Math.Abs(c.G - panel.G) < 3 && Math.Abs(c.B - panel.B) < 3;
+            foreach (var task in new[] { "feita", "aberta", "citada" }) Assert.All(Beside(task, -36, -20), c => Assert.True(Empty(c)));
+            Assert.Contains(Beside("item", -18, -3), c => !Empty(c));
+            Assert.Contains(Beside("numerada", -36, -20), c => !Empty(c)); // its number is there
+            o.Window.Close();
+        }
+        finally
+        {
+            Themes.Apply(ThemeChoice.Dracula);
+        }
+    });
+
+    /// Short notes: a picture that loads pushes the text down, and what is drawn over it goes along.
+    [Fact]
+    public Task What_is_drawn_over_the_text_follows_it_when_a_picture_loads() => Ui(async () =>
+    {
+        var o = await OpenAsync("![](shot.png)\n\n- [x] feita");
+        var accent = ((ISolidColorBrush)Themes.Brush("Accent")).Color;
+        var before = o.Window.PointAt("feita");
+        // the middle of what is in the color of a box that is ticked, from the top of the window
+        double Box()
+        {
+            const int width = 16;
+            var rows = Pixels(o.Window, new Rect(Math.Round(before.X) - 19, 0, width, 700)).Select((c, i) => (c, y: i / width)).Where(p => p.c == accent && p.y > 270).ToList();
+            return rows.Count == 0 ? 0 : rows.Average(p => p.y);
+        }
+        Assert.InRange(Box(), before.Y - 3, before.Y + 3);
+
+        Screenshots.WritePng(new Native.ScreenCapture.Shot(64, 120, new byte[64 * 120 * 4]), o.Folder.PathOf("shot.png"));
+        o.Editor.Folder = null;
+        o.Editor.Folder = o.Folder.Directory;
+        for (var i = 0; i < 20; i++) // nothing here touches the notes: that would draw all of it again
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            Run();
+        }
+        var drawn = Box();
+        var after = o.Window.PointAt("feita");
+        Assert.True(after.Y > before.Y + 50);
+        Assert.InRange(drawn, after.Y - 3, after.Y + 3);
+        o.Window.Close();
+    });
+
+    /// What is drawn over the text is drawn also right after an edit, before the text is read again.
+    [Fact]
+    public Task Drawing_right_after_any_edit_does_not_fail() => Ui(async () =>
+    {
+        var o = await OpenAsync("# t\n\n- [x] **a** 02:30\n- [ ] \n  - [ ] b\n\n── Ata · Claude · 11:40 ──\nfim ![](x.png)\n\n1. [x] c\n- [ ] ", audio: true);
+        var random = new Random(27);
+        string[] pieces = ["", "", "", "a", " ", "\n", "\n\n", "- [ ] ", "[x]", "]", "── a ──", "02:30", "`", "```\n", "> ", "**", "![](y.png)", "|a|b|\n|-|-|\n"];
+        var box = o.Editor.Box();
+        o.Editor.FocusText();
+        for (var i = 0; i < Runs; i++)
+        {
+            var notes = box.Document.Text;
+            var at = random.Next(notes.Length + 1);
+            // from the end too: there what has moved has nothing after it
+            if (i % 3 == 0) at = Math.Max(0, notes.Length - random.Next(5));
+            var length = Math.Min(random.Next(6), notes.Length - at);
+            var piece = pieces[random.Next(pieces.Length)];
+            try
+            {
+                box.Document.Replace(at, length, piece);
+                o.Editor.Select(random.Next(box.Document.TextLength + 1), random.Next(box.Document.TextLength + 1));
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Dispatcher.UIThread.RunJobs(DispatcherPriority.Render); // marks are found again later, in the background
+                if (i % 4 == 0) Run();
+            }
+            catch (Exception e)
+            {
+                throw new InvalidOperationException($"{i}: {System.Text.Json.JsonSerializer.Serialize(notes)} [{at},{length}] {System.Text.Json.JsonSerializer.Serialize(piece)}", e);
+            }
+        }
+        o.Window.Close();
+    });
+
+    static int Runs => int.TryParse(Environment.GetEnvironmentVariable("WITNIX_RANDOM_RUNS"), out var n) ? n : 400;
+
+    static List<Color> Pixels(Window window, Rect place)
+    {
+        Run();
+        using var shot = window.CaptureRenderedFrame()!;
+        var area = PixelRect.FromRect(place, 1);
+        var bytes = new byte[area.Width * area.Height * 4];
+        var pinned = System.Runtime.InteropServices.GCHandle.Alloc(bytes, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try { shot.CopyPixels(area, pinned.AddrOfPinnedObject(), bytes.Length, area.Width * 4); }
+        finally { pinned.Free(); }
+        var red = shot.Format == Avalonia.Platform.PixelFormat.Rgba8888 ? 0 : 2;
+        return [.. bytes.Chunk(4).Select(p => Color.FromRgb(p[red], p[1], p[2 - red]))];
+    }
+
+    /// "See in the notes" and the marks on the audio bring the place into sight, moving no caret.
+    [Fact]
+    public Task A_time_and_what_was_added_last_come_into_sight() => Ui(async () =>
+    {
+        var lines = string.Concat(Enumerable.Repeat("\n\nlinha", 60));
+        var o = await OpenAsync($"início{lines}\n\nver 02:30, e de novo 02:30{lines}\n\n── Ata · Claude Code · 2026-12-08 11:40 ──\nDecidido.{lines}", audio: true);
+        o.Write("início");
+        var scroll = o.Editor.Scroll();
+        double Y(string text) => o.Window.PointAt(text).Y - scroll.TranslatePoint(default, o.Window)!.Value.Y;
+        Assert.True(Y("02:30") > scroll.Viewport.Height);
+
+        o.Editor.ShowTime(150);
+        await SettleAsync();
+        Assert.InRange(Y("02:30"), 0, scroll.Viewport.Height);
+        var place = scroll.Offset;
+        o.Editor.ShowTime(150); // in sight already
+        await SettleAsync();
+        Assert.Equal(place, scroll.Offset);
+
+        Assert.Single(o.Editor.Lit()); // the first of the two
+
+        await o.Window.ShowLastAddedNotesAsync();
+        await SettleAsync();
+        Assert.InRange(Y("── Ata"), 0, 60);
+        Assert.Equal("início", o.Selected);
+        Assert.Empty(o.Saved);
+        o.Window.Close();
+    });
+
+    /// Left alone, the caret is at the end of the notes, also of what is added to them.
+    [Fact]
+    public Task The_bar_writes_after_what_was_added_when_nobody_was_writing() => Ui(async () =>
+    {
+        const string block = "\n\n── Ata · Claude Code · 2026-12-08 11:40 ──\nDecidido.";
+        var o = await OpenAsync("um", audio: true);
+        File.WriteAllText(o.Folder.PathOf(RecordingFolder.NotesFile), "um" + block);
+        o.Rec.Reload();
+        Run();
+        o.Rec.Player.PlayFrom(125);
+        o.Click("NotesInsertTime");
+        Assert.Equal("um" + block + " [02:05] ", o.Rec.Notes);
+        o.Window.Close();
+    });
 
     /// AC1, AC6: only the formatted text is seen while writing, and Ctrl+B is bold there.
     [Fact]
     public Task Writing_shows_the_notes_formatted() => Ui(async () =>
     {
         var o = await OpenAsync("# Metas\n- **um** e dois\n- [ ] tarefa\n");
-        var line = o.View.GetVisualDescendants().OfType<SelectableTextBlock>().First(t => t.Inlines?.Text?.Contains("dois") == true);
-        o.ClickAt(line.TranslatePoint(new Point(line.Bounds.Width - 2, line.Bounds.Height / 2), o.Window)!.Value);
+        o.ClickAt(o.Window.PointAt("dois") + new Point(80, 0)); // beside the line: at its end
 
-        Assert.True(o.Rec.EditingNotes);
         Assert.Equal("RenderedView", o.Focused);
-        var shown = o.Editor.GetVisualDescendants().OfType<MarkdownEditor>().Single().PlainText.Value;
+        var shown = o.Editor.Shown();
         Assert.DoesNotContain("#", shown);
         Assert.DoesNotContain("*", shown);
         Assert.DoesNotContain("[ ]", shown);
@@ -299,7 +463,6 @@ public class NotesEditorTests : IDisposable
         o.Window.FindDescendant<TextBox>("SearchBox")!.Focus();
         Run();
 
-        Assert.False(o.Rec.EditingNotes);
         Assert.Empty(o.Saved);
         o.Window.Close();
     });
@@ -322,28 +485,29 @@ public class NotesEditorTests : IDisposable
         Assert.Equal("dois", o.Selected);
         Assert.False(((ToggleButton)o.Tool("NotesBold")).IsChecked);
         Assert.True(o.InTheText);
-        Assert.True(o.Rec.EditingNotes);
         o.Window.Close();
     });
 
-    /// The same with the word selected in the notes as they are read.
+    /// The bar shows no state while the notes are only read, and acts on what was left selected in them.
     [Fact]
-    public Task The_bar_formats_what_is_selected_while_reading() => Ui(async () =>
+    public Task The_bar_formats_what_is_selected_with_the_mouse() => Ui(async () =>
     {
         var o = await OpenAsync("- um **dois** três\n- quatro");
-        var block = o.View.GetVisualDescendants().OfType<SelectableTextBlock>().First(t => t.Inlines?.Text?.Contains("dois") == true);
-        Point At(int i) => block.TranslatePoint(new Point(block.TextLayout.HitTestTextPosition(i).X + 0.5, 8), o.Window)!.Value;
-        o.Window.MouseDown(At(8), MouseButton.Left);
-        o.Window.MouseMove(At(10));
-        o.Window.MouseMove(At(12));
-        o.Window.MouseUp(At(12), MouseButton.Left);
+        Assert.False(((ToggleButton)o.Tool("NotesList")).IsChecked);
+        o.Window.MouseDown(o.Window.PointAt("três"), MouseButton.Left);
+        o.Window.MouseMove(o.Window.PointAt("ês\n"));
+        o.Window.MouseMove(o.Window.PointAt("\n- quatro"));
+        o.Window.MouseUp(o.Window.PointAt("\n- quatro"), MouseButton.Left);
         Run();
-        Assert.False(o.Rec.EditingNotes);
-        Assert.Equal("três", o.View.SelectedText());
+        Assert.Equal("três", o.Selected);
+        Assert.True(((ToggleButton)o.Tool("NotesList")).IsChecked);
+        o.Window.FindDescendant<TextBox>("SearchBox")!.Focus();
+        Run();
+        Assert.False(((ToggleButton)o.Tool("NotesList")).IsChecked);
 
         o.Click("NotesItalic");
 
-        Assert.True(o.Rec.EditingNotes);
+        Assert.True(o.InTheText);
         Assert.Equal("- um **dois** *três*\n- quatro", o.Rec.Notes);
         o.Window.Close();
     });
@@ -354,7 +518,7 @@ public class NotesEditorTests : IDisposable
     {
         var o = await OpenAsync("- [ ] comprar pão");
         o.Write();
-        o.ClickAt(o.PointAt(6) - new Point(14, 0));
+        o.ClickAt(o.Window.PointAt(6) - new Point(14, 0));
         Assert.Equal("- [x] comprar pão", o.Rec.Notes);
         o.Press(Key.Z, RawInputModifiers.Control);
         Assert.Equal("- [ ] comprar pão", o.Rec.Notes);
@@ -406,11 +570,8 @@ public class NotesEditorTests : IDisposable
         await o.Window.ShowLastAddedNotesAsync();
         Run();
 
-        Assert.False(o.Rec.EditingNotes);
         Assert.Equal(["um e meio dois" + block], o.Saved);
-        var read = o.View;
-        Assert.True(read.IsEffectivelyVisible);
-        Assert.NotNull(read.LastAdded);
+        Assert.Equal(["Ata · Claude Code · 2026-12-08 11:40"], o.Editor.Titles());
         o.Window.Close();
     });
 
@@ -456,7 +617,6 @@ public class NotesEditorTests : IDisposable
         quote.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Run();
         Assert.Equal("> um", o.Rec.Notes);
-        Assert.True(o.Rec.EditingNotes);
 
         o.Rec.NotesExpanded = true;
         Run();
@@ -478,14 +638,10 @@ public class NotesEditorTests : IDisposable
 
         o.Write("um");
         Assert.Equal("**um**", await Copied());
-        Assert.True(o.Rec.EditingNotes);
         o.Editor.Select(3, 3);
         Assert.StartsWith("# recording", await Copied());
 
-        o.Rec.EditingNotes = false;
-        Run();
-        Assert.StartsWith("# recording", await Copied());
-        o.View.SelectAll();
+        o.Editor.Select(0, o.Rec.Notes.Length);
         Assert.Equal("## Ações\n- **um** e dois\n- três", await Copied());
         o.Window.Close();
     });
@@ -506,7 +662,6 @@ public class NotesEditorTests : IDisposable
         o.Press(Key.Right);
         Assert.Equal("NotesStyle", o.Focused);
         o.Press(Key.Right);
-        Assert.True(o.Rec.EditingNotes);
         o.Press(Key.Escape);
         Assert.True(o.InTheText);
         Assert.Equal("dois", o.Selected);
@@ -519,9 +674,8 @@ public class NotesEditorTests : IDisposable
         Assert.Equal("um **dois**", o.Rec.Notes);
         Assert.True(o.InTheText);
 
-        o.Press(Key.Tab); // past the notes: they are read again
+        o.Press(Key.Tab); // past the notes
         Assert.False(o.InTheText);
-        Assert.False(o.Rec.EditingNotes);
         Assert.Equal(["um **dois**"], o.Saved);
         o.Window.Close();
     });
@@ -543,7 +697,6 @@ public class NotesEditorTests : IDisposable
         o.Press(Key.A, RawInputModifiers.Control);
         Assert.Equal("Misto", o.Window.FindDescendant<TextBlock>("StyleName")!.Text);
         o.Click("NotesStyle");
-        Assert.True(o.Rec.EditingNotes);
         o.Bar.styleMenu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Subtítulo")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         o.Bar.styleMenu.Hide(); // as a click does
         Run();
@@ -562,7 +715,6 @@ public class NotesEditorTests : IDisposable
         void Do(string name) { ((Control)o.Bar.linkBox.Content!).GetVisualDescendants().OfType<Button>().Single(b => b.Name == name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Run(); }
 
         o.Click("NotesLink");
-        Assert.True(o.Rec.EditingNotes);
         Assert.Equal("site", Box("NotesLinkText").Text);
         Assert.True(Box("NotesLinkAddress").IsFocused);
         Box("NotesLinkAddress").Text = "javascript:alert(1)";
@@ -572,7 +724,6 @@ public class NotesEditorTests : IDisposable
         Do("NotesLinkApply");
         Assert.Contains("](https://exemplo.com)", o.Rec.Notes);
         Assert.Contains("site", o.Rec.Notes);
-        Assert.True(o.Rec.EditingNotes);
         Assert.True(o.InTheText);
 
         var at = o.Rec.Notes.IndexOf("site", StringComparison.Ordinal) + 1;
@@ -603,11 +754,11 @@ public class NotesEditorTests : IDisposable
         var opened = new List<string>();
         o.Editor.OpenLink = uri => { opened.Add(uri.ToString()); return Task.FromResult(true); };
 
-        o.ClickAt(o.PointAt(o.Rec.Notes.IndexOf("0:53", StringComparison.Ordinal)));
+        o.ClickAt(o.Window.PointAt(o.Rec.Notes.IndexOf("0:53", StringComparison.Ordinal)));
         Assert.Equal(53, o.Player.Position);
-        o.ClickAt(o.PointAt(o.Rec.Notes.IndexOf("ttps", StringComparison.Ordinal)));
-        o.ClickAt(o.PointAt(o.Rec.Notes.IndexOf("x](", StringComparison.Ordinal)));
-        o.ClickAt(o.PointAt(o.Rec.Notes.IndexOf("y](", StringComparison.Ordinal)));
+        o.ClickAt(o.Window.PointAt(o.Rec.Notes.IndexOf("ttps", StringComparison.Ordinal)));
+        o.ClickAt(o.Window.PointAt(o.Rec.Notes.IndexOf("x](", StringComparison.Ordinal)));
+        o.ClickAt(o.Window.PointAt(o.Rec.Notes.IndexOf("y](", StringComparison.Ordinal)));
         Assert.Equal(["https://a.b/", "mailto:a@b.c"], opened);
         o.Window.Close();
     });
@@ -629,7 +780,6 @@ public class NotesEditorTests : IDisposable
     public Task In_empty_notes_the_bar_works_and_an_undo_with_nothing_to_undo_does_nothing() => Ui(async () =>
     {
         var o = await OpenAsync("");
-        Assert.True(o.Rec.ShowNotesEditor);
         o.Press(Key.Z, RawInputModifiers.Control);
         o.Click("NotesTasks");
         Assert.True(o.InTheText);
@@ -643,7 +793,7 @@ public class NotesEditorTests : IDisposable
 
     /// The panel's own buttons and menus, and another window, are not leaving the notes.
     [Fact]
-    public Task Only_another_part_of_the_window_ends_the_writing() => Ui(async () =>
+    public Task Only_leaving_for_another_part_of_the_window_saves() => Ui(async () =>
     {
         var o = await OpenAsync("um");
         o.Write();
@@ -652,17 +802,15 @@ public class NotesEditorTests : IDisposable
         copy.Focus();
         copy.Flyout!.ShowAt(copy);
         Run();
-        Assert.True(o.Rec.EditingNotes);
         copy.Flyout.Hide();
         Run();
         o.Click("NotesExpand");
-        Assert.True(o.Rec.EditingNotes && o.Rec.NotesExpanded);
+        Assert.True(o.Rec.NotesExpanded);
         o.Click("NotesExpand");
-        Assert.True(o.Rec.EditingNotes);
+        Assert.Empty(o.Saved);
 
         o.Window.FindDescendant<TextBox>("SearchBox")!.Focus();
         Run();
-        Assert.False(o.Rec.EditingNotes);
         Assert.Equal(["um!"], o.Saved);
         o.Window.Close();
     });
@@ -738,23 +886,22 @@ public class NotesEditorTests : IDisposable
 #pragma warning restore CS0618
     }
 
-    /// Long notes: the line clicked is still under the pointer once it can be written.
+    /// Long notes: a click puts the caret there and scrolls nothing.
     [Fact]
     public Task The_line_clicked_stays_where_it_was() => Ui(async () =>
     {
         var o = await OpenAsync(string.Join("\n\n", Enumerable.Range(1, 80).Select(i => $"## Título {i}\nlinha {i} do texto")));
         await SettleAsync();
-        var scroll = o.View.FindAncestorOfType<ScrollViewer>()!;
+        var scroll = o.Editor.Scroll();
         scroll.Offset = new Vector(0, scroll.Extent.Height / 2);
         Run();
-        var line = o.View.GetVisualDescendants().OfType<SelectableTextBlock>().Where(t => t.Inlines?.Text?.StartsWith("linha", StringComparison.Ordinal) == true)
-            .First(t => t.TranslatePoint(default, scroll)!.Value.Y > 200);
-        var at = line.TranslatePoint(new Point(20, line.Bounds.Height / 2), o.Window)!.Value;
+        var place = scroll.Offset;
 
-        o.ClickAt(at);
+        o.ClickAt(o.Window.PointAt("linha 45 do"));
 
         Assert.True(o.InTheText);
-        Assert.InRange(o.PointAt(o.Editor.SelectionStart).Y, at.Y - 1, at.Y + 1);
+        Assert.Equal(o.Rec.Notes.IndexOf("linha 45 do", StringComparison.Ordinal), o.Editor.SelectionStart);
+        Assert.Equal(place, scroll.Offset);
         o.Window.Close();
     });
 }

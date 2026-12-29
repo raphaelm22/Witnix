@@ -351,7 +351,7 @@ public sealed class PromptViewTests : IDisposable
         await SettleAsync();
         Assert.True(vm.Selected.NotesTab);
         Assert.False(panel.IsVisible);
-        Assert.NotNull(window.GetVisualDescendants().OfType<MarkdownView>().Single(v => v.Name == "NotesView").LastAdded);
+        Assert.Single(window.Notes().Titles());
         window.Hide();
     });
 

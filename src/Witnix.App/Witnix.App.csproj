@@ -10,7 +10,14 @@
     <ApplicationIcon>Assets\witnix.ico</ApplicationIcon>
     <!-- LibraryImport (SingleInstance) -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- every trimming warning by itself, an error, but for those of Svg.Model (diagrams in the notes),
+         which come as one IL2104: it reads two numbers of an SVG through a TypeConverter -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <NoWarn>$(NoWarn);IL2104</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <IlcArg Include="--singlewarnassembly:Svg.Model" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />

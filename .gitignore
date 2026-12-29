@@ -202,7 +202,7 @@ PublishScripts/
 
 # NuGet Packages
 *.nupkg
-# our build of Mavalonia, which is on no feed
+# Mavalonia, whose new versions are not on nuget.org
 !build/nuget/*.nupkg
 # NuGet Symbol Packages
 *.snupkg

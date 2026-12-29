@@ -38,7 +38,11 @@ The licenses of the segmentation copy and of the community-1 PLDA are to be conf
 | [Microsoft.ML.Tokenizers](https://github.com/dotnet/machinelearning) | MIT |
 | [Avalonia](https://github.com/AvaloniaUI/Avalonia) and Inter font | MIT / OFL-1.1 |
 | [Markdig](https://github.com/xoofx/markdig) | BSD-2-Clause |
-| [Mavalonia](https://github.com/mlidbom/Mavalonia), modified: tasks with a box in the editor ([the changes](https://github.com/raphaelm22/Mavalonia/tree/task-lists-in-the-editor)) | Apache-2.0 |
+| [Mavalonia](https://github.com/mlidbom/Mavalonia) | Apache-2.0 |
+| [Mermaider](https://github.com/nullean/mermaider) (in Mavalonia, from [its author's fork](https://github.com/mlidbom/mermaider)), Copyright (c) 2025 Nullean, with parts of [beautiful-mermaid](https://github.com/lukilabs/beautiful-mermaid), Copyright (c) 2026 Craft Docs, [mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii), Copyright (c) 2023 Alexander Grooff, and [dagre](https://github.com/dagrejs/dagre), Copyright (c) 2012-2014 Chris Pettitt | MIT |
+| [Svg.Skia](https://github.com/wieslawsoltes/Svg.Skia) (dependency of Mavalonia, for the diagrams), with [SVG.NET](https://github.com/svg-net/SVG) | MIT / MS-PL |
+| [ExCSS](https://github.com/TylerBrinks/ExCSS) (dependency of Svg.Skia) | MIT |
+| Microsoft.Extensions.ObjectPool (dependency of Mavalonia) | MIT |
 | [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) | MIT |
 | [TextMateSharp](https://github.com/danipen/TextMateSharp) and its grammars | MIT |
 | [Onigwrap](https://github.com/aikawayataro/Onigwrap) (shipped), with [Oniguruma](https://github.com/kkos/oniguruma) | MIT / BSD-2-Clause |

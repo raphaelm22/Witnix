@@ -1448,22 +1448,15 @@
                               </StackPanel>
                             </Grid>
                             <v:NotesFormatBar x:Name="NotesFormat" Margin="-8,4,0,4" Editor="{Binding #NotesEditor}"
-                                              EditRequested="OnNotesEditRequested" InsertTime="OnInsertTime" />
+                                              InsertTime="OnInsertTime" />
                           </StackPanel>
                         </Border>
-                        <!-- read: with its pictures; a click writes there (a drag selects), on a time it plays from it. The scroll bar is at the
-                             panel's right edge, beside the text, not over it; expanded, the text is a
-                             column of a readable width in the middle (the editor's ColumnWidth) -->
+                        <!-- read and written in one place, formatted, with the pictures. The scroll bar is at the panel's right edge,
+                             beside the text, not over it; expanded, the text is a column of a readable width in the middle -->
                         <Panel Grid.Row="1" t:Motion.Enter="Fade" t:Motion.Page="{Binding}">
-                        <ScrollViewer IsVisible="{Binding ShowNotesView}" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False" Padding="24,20,24,40">
-                          <v:MarkdownView x:Name="NotesView" Markdown="{Binding Notes}" BaseDirectory="{Binding Folder.Directory}" Background="Transparent" Cursor="IBeam" EditAt="OnNotesEditAt"
-                                          FindTimes="{Binding NoteTimesIn}" PlayTime="{Binding PlayNoteTimeCommand}"
-                                          MaxWidth="{Binding NotesMaxWidth}" />
-                        </ScrollViewer>
-                        <!-- written: formatted all the same -->
-                        <v:NotesEditor x:Name="NotesEditor" Markdown="{Binding Notes, Mode=TwoWay}" IsVisible="{Binding ShowNotesEditor}" GotFocus="OnNotesGotFocus"
-                                       FindTimes="{Binding NoteTimesIn}" PlayTime="{Binding PlayNoteTimeCommand}"
-                                       ColumnWidth="{Binding NotesMaxWidth}" />
+                          <v:NotesEditor x:Name="NotesEditor" Markdown="{Binding Notes, Mode=TwoWay}" Folder="{Binding Folder.Directory}"
+                                         FindTimes="{Binding NoteTimesIn}" PlayTime="{Binding PlayNoteTimeCommand}"
+                                         ColumnWidth="{Binding NotesMaxWidth}" />
                         </Panel>
                       </Grid>
                     </Border>

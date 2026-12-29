@@ -173,9 +173,6 @@ public sealed partial class NotesFormatBar : UserControl
     /// The time is the window's to know: where the recording or the player is.
     public event EventHandler? InsertTime;
 
-    /// The bar is about to be used: the window opens the notes to write in, if they are only read.
-    public event EventHandler? EditRequested;
-
     public static readonly StyledProperty<NotesEditor?> EditorProperty = AvaloniaProperty.Register<NotesFormatBar, NotesEditor?>(nameof(Editor));
 
     /// The notes' editor that the bar formats.
@@ -184,6 +181,7 @@ public sealed partial class NotesFormatBar : UserControl
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == IsKeyboardFocusWithinProperty) RefreshSoon();
         if (change.Property != EditorProperty) return;
         if (change.GetOldValue<NotesEditor?>() is { } old)
         {
@@ -202,14 +200,19 @@ public sealed partial class NotesFormatBar : UserControl
 
     void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (e.Property == IsVisibleProperty) RefreshSoon();
+        if (e.Property == IsKeyboardFocusWithinProperty) RefreshSoon();
     }
 
-    /// The editor, open to act on.
+    /// The notes are being written, not only read: the focus is in their text, or here.
+    bool Writing => Editor?.IsKeyboardFocusWithin == true || IsKeyboardFocusWithin || styleMenu.IsOpen || moreMenu.IsOpen || linkBox.IsOpen;
+
+    /// The editor, to act on where its caret is, or was left.
     NotesEditor? Ready()
     {
-        EditRequested?.Invoke(this, EventArgs.Empty);
-        return Editor;
+        if (Writing || Editor is not { } editor) return Editor;
+        editor.FocusText();
+        editor.BringTheCaretIntoView();
+        return editor;
     }
 
     void Run(Tool tool)
@@ -238,11 +241,11 @@ public sealed partial class NotesFormatBar : UserControl
     void Closed(FlyoutBase flyout)
     {
         // from the bar the focus goes to the text, unless another box has opened, or another place was clicked
-        if (Editor is not { IsVisible: true } editor || TopLevel.GetTopLevel(this)?.FocusManager.GetFocusedElement() is Visual focused && focused.FindAncestorOfType<PopupRoot>(true) is null
+        if (Editor is not { } editor || TopLevel.GetTopLevel(this)?.FocusManager.GetFocusedElement() is Visual focused && focused.FindAncestorOfType<PopupRoot>(true) is null
             && focused != NotesStyle && focused != more && !IsMine(focused)) return;
         Dispatcher.UIThread.Post(() =>
         {
-            if (editor.IsVisible && !styleMenu.IsOpen && !moreMenu.IsOpen && !linkBox.IsOpen) editor.FocusText();
+            if (!styleMenu.IsOpen && !moreMenu.IsOpen && !linkBox.IsOpen) editor.FocusText();
         });
     }
 
@@ -266,7 +269,7 @@ public sealed partial class NotesFormatBar : UserControl
 
     void Refresh()
     {
-        var now = Editor is { IsVisible: true } editor ? new Now(editor, editor.State) : (Now?)null;
+        var now = Writing && Editor is { } editor ? new Now(editor, editor.State) : (Now?)null;
         Bar.Classes.Set("live", now is not null);
         foreach (var tool in tools)
         {
