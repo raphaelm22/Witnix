@@ -129,6 +129,16 @@ public class NotesFormatTests
     }
 
     [Theory]
+    [InlineData("```\nc|\nd\n```\ne", "```\nc\nd\n```\n\n![](x.png)\n\n|e")]
+    [InlineData("```\nc|\n```", "```\nc\n```\n\n![](x.png)\n\n|")]
+    public void A_block(string before, string after)
+    {
+        var (notes, at, _) = Marked(before);
+        var (edits, caret) = NotesFormat.InsertBlock(notes, at, "![](x.png)");
+        Assert.Equal(after, NotesFormat.Apply(notes, edits).Insert(caret, "|"));
+    }
+
+    [Theory]
     [InlineData("a|", "Text", "")]
     [InlineData("# a|", "Title", "")]
     [InlineData("### a|", "Subtitle", "")]

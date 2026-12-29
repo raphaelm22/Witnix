@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -7,6 +8,9 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Mavalonia.Markdown.Controls;
@@ -214,6 +218,155 @@ public class NotesEditorTests : IDisposable
         Run();
         Assert.Equal(0, o.Editor.Scroll().Offset.Y);
         await Until(() => o.Editor.Shown()[0] == '\uFFFC' && Height() != first);
+        o.Window.Close();
+    });
+
+    static async Task CopyAsync(Opened o, params DataTransferItem[] items)
+    {
+        var data = new DataTransfer();
+        foreach (var item in items) data.Add(item);
+        await o.Window.Clipboard!.SetDataAsync(data);
+    }
+
+    static Bitmap Blank(int width, int height) => new WriteableBitmap(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+
+    static string[] Pictures(Opened o) =>
+        Directory.Exists(o.Folder.PathOf(Screenshots.Folder)) ? [.. Directory.GetFiles(o.Folder.PathOf(Screenshots.Folder)).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal)] : [];
+
+    /// A picture that was copied is saved with the recording and shows where the caret is.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task A_picture_is_pasted_at_the_caret(bool menu) => Ui(async () =>
+    {
+        var o = await OpenAsync("antes\n\ndepois");
+        using var copied = Blank(64, 48);
+        await CopyAsync(o, DataTransferItem.Create(DataFormat.Bitmap, copied));
+        o.Write("antes", after: true);
+
+        if (menu) ((MenuFlyout)o.Editor.Box().ContextFlyout!).Items.OfType<MenuItem>().Single(i => Equals(i.Header, "Colar")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        else o.Press(Key.V, RawInputModifiers.Control);
+        await Until(() => o.Editor.Shown().Contains('\uFFFC'));
+
+        var name = Assert.Single(Pictures(o));
+        Assert.Matches(@"^picture_\d{8}_\d{6}\.png$", name);
+        Assert.Equal($"antes![](screenshots/{name})\n\ndepois", o.Rec.Notes);
+        using (var saved = new Bitmap(o.Folder.PathOf($"screenshots/{name}"))) Assert.Equal(new PixelSize(64, 48), saved.PixelSize);
+        o.Type(" fim"); // the caret is after it
+        Assert.Equal($"antes![](screenshots/{name}) fim\n\ndepois", o.Rec.Notes);
+        o.Press(Key.Z, RawInputModifiers.Control);
+        o.Press(Key.Z, RawInputModifiers.Control);
+        Assert.Equal("antes\n\ndepois", o.Rec.Notes);
+        o.Window.Close();
+    });
+
+    /// Files copied in the system's file manager: the pictures among them, each as it is.
+    [Fact]
+    public Task Files_of_pictures_are_pasted() => Ui(async () =>
+    {
+        var o = await OpenAsync("");
+        var png = Path.Combine(root, "foto (1).PNG");
+        Screenshots.WritePng(new Native.ScreenCapture.Shot(8, 8, new byte[8 * 8 * 4]), png);
+        var text = Path.Combine(root, "leia.txt");
+        File.WriteAllText(text, "não");
+        o.Write();
+        await CopyAsync(o, DataTransferItem.CreateFile(CopiedFile.At(png)), DataTransferItem.CreateFile(CopiedFile.At(text)), DataTransferItem.CreateFile(CopiedFile.At(png)));
+        o.Press(Key.V, RawInputModifiers.Control);
+        await Until(() => o.Editor.Shown().Count(c => c == '\uFFFC') == 2);
+        var names = Pictures(o);
+        Assert.Equal(2, names.Length);
+        Assert.All(names, n => Assert.Equal(File.ReadAllBytes(png), File.ReadAllBytes(o.Folder.PathOf($"screenshots/{n}"))));
+        Assert.Equal(names.Select(n => $"![](screenshots/{n})").Order(StringComparer.Ordinal), o.Rec.Notes.Split("\n\n").Order(StringComparer.Ordinal));
+
+        var notes = o.Rec.Notes;
+        await CopyAsync(o, DataTransferItem.CreateFile(CopiedFile.At(text))); // no picture
+        o.Press(Key.V, RawInputModifiers.Control);
+        await SettleAsync();
+        Assert.Equal((notes, 2), (o.Rec.Notes, Pictures(o).Length));
+        o.Window.Close();
+    });
+
+    /// Avalonia lets no one else write a file of its own.
+    public class CopiedFile : DispatchProxy
+    {
+        string path = "";
+
+        public static IStorageFile At(string path)
+        {
+            var file = Create<IStorageFile, CopiedFile>();
+            ((CopiedFile)(object)file).path = path;
+            return file;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod!.Name switch
+        {
+            "get_Path" => new Uri(path),
+            "get_Name" => Path.GetFileName(path),
+            _ => null,
+        };
+    }
+
+    /// The cells of a spreadsheet come as text and as a picture of them.
+    [Fact]
+    public Task Text_beside_a_picture_is_what_is_pasted() => Ui(async () =>
+    {
+        var o = await OpenAsync("um ");
+        using var copied = Blank(8, 8);
+        var both = DataTransferItem.Create(DataFormat.Bitmap, copied);
+        both.SetText("dois");
+        await CopyAsync(o, both);
+        o.Write();
+        o.Press(Key.V, RawInputModifiers.Control);
+        await Until(() => o.Rec.Notes != "um ");
+        Assert.Equal("um dois", o.Rec.Notes);
+        Assert.Empty(Pictures(o));
+        o.Window.Close();
+    });
+
+    /// In code its Markdown would show: it goes after it.
+    [Fact]
+    public Task A_picture_pasted_in_code_goes_after_it() => Ui(async () =>
+    {
+        var o = await OpenAsync("```\num\ndois\n```\n\nfim");
+        using var copied = Blank(8, 8);
+        await CopyAsync(o, DataTransferItem.Create(DataFormat.Bitmap, copied));
+        o.Write("um", after: true);
+        o.Press(Key.V, RawInputModifiers.Control);
+        await Until(() => o.Editor.Shown().Contains('\uFFFC'));
+        Assert.Equal($"```\num\ndois\n```\n\n![](screenshots/{Assert.Single(Pictures(o))})\n\nfim", o.Rec.Notes);
+        o.Window.Close();
+    });
+
+    [Fact]
+    public Task A_picture_that_can_not_be_saved_says_why() => Ui(async () =>
+    {
+        var o = await OpenAsync("um");
+        File.WriteAllText(o.Folder.PathOf(Screenshots.Folder), "a file where the folder would be");
+        using var copied = Blank(8, 8);
+        await CopyAsync(o, DataTransferItem.Create(DataFormat.Bitmap, copied));
+        o.Write();
+        o.Press(Key.V, RawInputModifiers.Control);
+        await Until(() => o.Vm.Error is not null);
+        Assert.StartsWith("Não foi possível colar a imagem: ", o.Vm.Error);
+        Assert.Equal("um", o.Rec.Notes);
+        o.Window.Close();
+    });
+
+    /// A picture pushes the caret down once it is there.
+    [Fact]
+    public Task The_caret_after_a_picture_pasted_is_in_sight() => Ui(async () =>
+    {
+        var o = await OpenAsync(string.Join("\n\n", Enumerable.Repeat("linha", 40)));
+        using var copied = Blank(200, 400);
+        await CopyAsync(o, DataTransferItem.Create(DataFormat.Bitmap, copied));
+        o.Write();
+        o.Press(Key.V, RawInputModifiers.Control);
+        await Until(() => o.Editor.Shown().Contains('\uFFFC'));
+        await SettleAsync();
+        var (box, scroll) = (o.Editor.Box(), o.Editor.Scroll());
+        var bottom = box.TranslatePoint(box.CaretRectangle.BottomLeft, scroll)!.Value.Y;
+        Assert.InRange(bottom, 0, scroll.Viewport.Height);
+        Screenshot(o.Window, "notes-pasted");
         o.Window.Close();
     });
 

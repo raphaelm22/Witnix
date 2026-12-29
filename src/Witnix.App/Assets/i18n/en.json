@@ -144,6 +144,7 @@
   "notes.unidentified.one": "+ 1 unidentified",
   "notes.unidentified.other": "+ {0} unidentified",
   "error.copy_notes": "Could not copy the notes: {0}",
+  "error.paste_picture": "Could not paste the picture: {0}",
   "notes.expand.tip": "Show the notes in the whole window",
   "notes.collapse.tip": "Show the notes beside the conversation",
   "notes.insert_time.tip": "Insert time: where the meeting is in the recording or the player; without audio, the time of day",

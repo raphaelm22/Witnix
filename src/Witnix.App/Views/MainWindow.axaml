@@ -1456,7 +1456,7 @@
                         <Panel Grid.Row="1" t:Motion.Enter="Fade" t:Motion.Page="{Binding}">
                           <v:NotesEditor x:Name="NotesEditor" Markdown="{Binding Notes, Mode=TwoWay}" Folder="{Binding Folder.Directory}"
                                          FindTimes="{Binding NoteTimesIn}" PlayTime="{Binding PlayNoteTimeCommand}"
-                                         ColumnWidth="{Binding NotesMaxWidth}" />
+                                         ColumnWidth="{Binding NotesMaxWidth}" PasteFailed="OnPasteFailed" />
                         </Panel>
                       </Grid>
                     </Border>
