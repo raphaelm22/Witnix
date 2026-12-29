@@ -5,10 +5,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
@@ -110,7 +112,7 @@ public sealed partial class NotesEditor : UserControl
         var copy = Item("text.copy", Key.C, () => Box.Copy());
         var menu = new MenuFlyout
         {
-            Items = { cut, copy, Item("text.paste", Key.V, () => Box.Paste()), Item("notes.paste_text", Key.V, () => Box.PasteText(), KeyModifiers.Shift), new Separator(), Item("notes.select_all", Key.A, () => { Box.SelectAll(); return Task.CompletedTask; }) },
+            Items = { cut, copy, Item("text.paste", Key.V, PasteAsync), Item("notes.paste_text", Key.V, () => Box.PasteText(), KeyModifiers.Shift), new Separator(), Item("notes.select_all", Key.A, () => { Box.SelectAll(); return Task.CompletedTask; }) },
         };
         menu.Opening += (_, _) => cut.IsEnabled = copy.IsEnabled = !Box.Selection.IsEmpty;
         menu.Closed += (_, _) => Box.FocusTheView();
@@ -119,14 +121,16 @@ public sealed partial class NotesEditor : UserControl
         static MenuItem Item(string text, Key key, Func<Task> run, KeyModifiers shift = KeyModifiers.None)
         {
             var item = new MenuItem { Header = Tr.Get(text), InputGesture = new KeyGesture(key, Shortcuts.Command | shift) };
-            // the clipboard can be held by another program; an exception here would end the app
-            item.Click += async (_, _) =>
-            {
-                try { await run(); }
-                catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
-            };
+            item.Click += async (_, _) => await WithTheClipboard(run);
             return item;
         }
+    }
+
+    /// The clipboard can be held by another program; an exception in what a key or a click runs would end the app.
+    static async Task WithTheClipboard(Func<Task> run)
+    {
+        try { await run(); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
     }
 
     // ---- the text ----
@@ -159,8 +163,8 @@ public sealed partial class NotesEditor : UserControl
         else if (change.Property == FolderProperty)
         {
             // another loader each time: two recordings can have pictures of the same name
-            pictures = new NotesPictures(Folder ?? "", view.FontFamily);
-            Box.LoadImage = pictures.LoadAsync;
+            var its = pictures = new NotesPictures(Folder ?? "", view.FontFamily);
+            Box.LoadImage = source => LoadPictureAsync(its, source);
         }
         else if (change.Property == BoundsProperty || change.Property == ColumnWidthProperty)
         {
@@ -454,6 +458,11 @@ public sealed partial class NotesEditor : UserControl
             e.Handled = true;
             Undo();
         }
+        else if (view.IsFocused && Application.Current?.PlatformSettings?.HotkeyConfiguration.Paste.Any(g => g.Matches(e)) == true)
+        {
+            e.Handled = true;
+            _ = WithTheClipboard(PasteAsync);
+        }
         else if (e is { Key: Key.Tab, KeyModifiers: KeyModifiers.None or KeyModifiers.Shift } && editor.CaretPosition.Block is not (Mavalonia.Markdown.Rendering.Blocks.TableCell or Mavalonia.Markdown.Rendering.Blocks.CodeBlock))
         {
             var back = e.KeyModifiers == KeyModifiers.Shift;
@@ -465,6 +474,77 @@ public sealed partial class NotesEditor : UserControl
 
     /// Tab, or Shift+Tab (true), leaves the text.
     public event EventHandler<bool>? MoveOn;
+
+    // ---- pasting ----
+
+    /// A picture could not be saved in the recording's folder.
+    public event EventHandler<Exception>? PasteFailed;
+
+    string? pasted; // the last picture pasted, until it shows
+
+    /// The editor pastes text, formatted or not, and knows nothing of pictures.
+    async Task PasteAsync()
+    {
+        if (!await PastePicturesAsync()) await Box.Paste();
+    }
+
+    /// Pictures on the clipboard, or files of them, go to the recording's folder and show at the
+    /// caret. False when there are none. Beside text a picture is only another look of it, as of
+    /// the cells of a spreadsheet: the text is what is pasted.
+    async Task<bool> PastePicturesAsync()
+    {
+        if (Folder is not { Length: > 0 } folder || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return false;
+        using var data = await clipboard.TryGetDataAsync();
+        if (data is null) return false;
+        Func<string[]> save;
+        if (await data.TryGetFilesAsync() is { Length: > 0 } items && items.OfType<IStorageFile>().Select(f => f.TryGetLocalPath()).OfType<string>().Where(Screenshots.IsPicture).ToArray() is { Length: > 0 } files)
+            save = () => [.. files.Select(f => Screenshots.Copy(folder, f))];
+        else if (string.IsNullOrWhiteSpace(await data.TryGetTextAsync()) && await data.TryGetBitmapAsync() is { } picture)
+            save = () => { using (picture) return [Screenshots.Save(folder, picture)]; };
+        else return false;
+
+        string[] names;
+        try
+        {
+            names = await Task.Run(save);
+        }
+        catch (Exception e)
+        {
+            PasteFailed?.Invoke(this, e);
+            return true;
+        }
+        if (Folder == folder) InsertPictures(names); // else another recording was opened meanwhile
+        return true;
+    }
+
+    void InsertPictures(string[] names)
+    {
+        if (editor is null) return;
+        pasted = names[^1];
+        var written = string.Join("\n\n", names.Select(n => $"![]({n})"));
+        if (editor.CaretPosition.Block is Mavalonia.Markdown.Rendering.Blocks.CodeBlock)
+        {
+            // in code it would be its Markdown that shows
+            var (edits, caret) = NotesFormat.InsertBlock(Document.Text, SelectionEnd, written);
+            Make(edits, caret);
+            return;
+        }
+        editor.Paste(written);
+        Select(SelectionEnd, SelectionEnd);
+        BringTheCaretIntoView();
+    }
+
+    /// The caret after a picture just pasted is in sight once the picture has its height.
+    async Task<IImage?> LoadPictureAsync(NotesPictures from, string source)
+    {
+        var picture = await from.LoadAsync(source);
+        if (source == pasted)
+        {
+            pasted = null;
+            Dispatcher.UIThread.Post(BringTheCaretIntoView, DispatcherPriority.Background);
+        }
+        return picture;
+    }
 
     // ---- the format ----
 

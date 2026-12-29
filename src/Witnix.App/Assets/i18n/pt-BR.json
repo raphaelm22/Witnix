@@ -144,6 +144,7 @@
   "notes.unidentified.one": "+ 1 não identificado",
   "notes.unidentified.other": "+ {0} não identificados",
   "error.copy_notes": "Não foi possível copiar as notas: {0}",
+  "error.paste_picture": "Não foi possível colar a imagem: {0}",
   "notes.expand.tip": "Mostrar as notas na janela inteira",
   "notes.collapse.tip": "Mostrar as notas ao lado da conversa",
   "notes.insert_time.tip": "Inserir hora: o ponto da gravação ou do player; sem áudio, a hora atual",

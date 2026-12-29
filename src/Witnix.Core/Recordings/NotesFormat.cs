@@ -332,7 +332,10 @@ public static partial class NotesFormat
     }
 
     /// A line across the notes after the one that <paramref name="at"/> is in, and where to write on after it.
-    public static (IReadOnlyList<TextEdit> Edits, int Caret) InsertRule(string notes, int at)
+    public static (IReadOnlyList<TextEdit> Edits, int Caret) InsertRule(string notes, int at) => InsertBlock(notes, at, "---");
+
+    /// The same, of any Markdown that stands by itself, not in the code or the table <paramref name="at"/> is in.
+    public static (IReadOnlyList<TextEdit> Edits, int Caret) InsertBlock(string notes, int at, string block)
     {
         var lines = Read(notes);
         var i = lines.FindIndex(l => at <= l.End || l == lines[^1]);
@@ -347,9 +350,9 @@ public static partial class NotesFormat
         var from = line.Blank ? line.Start : line.End;
         var after = follows < 0 ? nl + nl : follows == i + 1 ? nl : "";
         var length = follows < 0 ? notes.Length - from : line.End - from;
-        edits.Add(new TextEdit(from, length, before + "---" + after));
+        edits.Add(new TextEdit(from, length, before + block + after));
         edits.AddRange(lines.Skip(i + 1).Where(l => l.NewPrefix != l.Prefix).Select(l => new TextEdit(l.Start, l.Prefix.Length, l.NewPrefix)));
-        return (edits, follows < 0 ? from + before.Length + 3 + after.Length : Map(edits, lines[follows].Content));
+        return (edits, follows < 0 ? from + before.Length + block.Length + after.Length : Map(edits, lines[follows].Content));
     }
 
     /// Where a place in the notes is once the edits are made; one in what an edit replaces is after it.

@@ -1049,6 +1049,12 @@ public sealed partial class MainWindow : Window
         if (Vm is { } vm) this.FindDescendant<NotesEditor>("NotesEditor")?.InsertTime($"[{vm.NoteTime()}]");
     }
 
+    void OnPasteFailed(object? sender, Exception e)
+    {
+        AppLog.Write("paste: " + e);
+        if (Vm is { } vm) vm.Error = Tr.Format("error.paste_picture", e.Message);
+    }
+
     /// Playback through WASAPI; its end is reported on the UI thread.
     sealed class PlayerAdapter : IAudioPlayer, IDisposable
     {

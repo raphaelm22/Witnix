@@ -17,7 +17,7 @@ Selos: **Aceita** (decidida), **Aceita · a confirmar** (decidida, depende de um
 
 **O que este documento decide**
 - **Processos.** UI, Host de captura e Worker de inferência são separados. A gravação sobrevive a uma queda da UI ou da GPU (ADR-01). Um quarto executável, o servidor MCP, é iniciado pelas ferramentas de IA (ADR-17).
-- **O Host manda.** Ele é dono da gravação e da fila de jobs e escreve na pasta da gravação. A única exceção são as capturas de tela, que o app grava (ADR-02, ADR-03, ADR-04).
+- **O Host manda.** Ele é dono da gravação e da fila de jobs e escreve na pasta da gravação. A única exceção são as imagens das notas (capturas de tela e imagens coladas), que o app grava (ADR-02, ADR-03, ADR-04).
 - **Jobs seriais.** Os lotes da transcrição ao vivo passam à frente a cada fronteira de lote (ADR-05).
 - **IPC e UI.** Os processos se comunicam por named pipe com StreamJsonRpc, restrito ao usuário atual. A UI é Avalonia (ADR-06, ADR-07).
 - **Inferência.** No Windows, OpenVINO na GPU Intel, com a CPU como fallback (ADR-08), e CUDA e DirectML na GPU NVIDIA (ADR-16). No macOS, whisper.cpp e ONNX Runtime (ADR-18).
@@ -248,7 +248,7 @@ flowchart LR
   WK -.->|"4 · lê áudio (inclusive crescendo)"| REC
   HOST <-->|"5 · lê e grava perfis (opt-in)"| VP
   APP -.->|"6 · lê para exibir"| REC
-  APP -->|"7 · grava capturas de tela"| REC
+  APP -->|"7 · grava as imagens das notas"| REC
   AI <-->|"8 · MCP por stdio"| MCP
   MCP -.->|"9 · lê"| REC
   MCP <-->|"10 · busca por significado,<br/>reunião ao vivo, notas"| HOST
@@ -267,7 +267,7 @@ flowchart LR
 4. O áudio não passa pelo pipe: o Worker lê os arquivos do disco.
 5. Os perfis de voz só são gravados com a opção ligada, e são relidos antes de cada escrita.
 6. A UI lê os arquivos da gravação para exibir.
-7. As capturas de tela são a exceção ao item 3 (ADR-04).
+7. As imagens das notas são a exceção ao item 3 (ADR-04).
 8. A ferramenta de IA inicia o `Witnix.Mcp` e fala com ele por stdio.
 9. O MCP lê as gravações direto do disco.
 10. O que só o Host sabe ou pode escrever passa por ele, pelo mesmo pipe da UI.
@@ -437,11 +437,11 @@ O Core não referencia nada de plataforma. A plataforma é escolhida no build (`
 - **Worker sob demanda.** O Host sobe o Worker quando precisa dele. Depois de 45 s sem uso, o Worker sai e libera a memória (`src/Witnix.Host/WorkerSupervisor.cs`).
 - **Iniciar com o Windows.** É uma opção da instalação pelo Velopack. O app abre na bandeja.
 
-**ADR-04 · O Host é o único que escreve na pasta da gravação, com exceção das capturas de tela** [Aceita]
+**ADR-04 · O Host é o único que escreve na pasta da gravação, com exceção das imagens das notas** [Aceita]
 
 - **Quem escreve.** O Worker devolve os resultados pelo IPC. As edições da UI e as notas do MCP também passam pelo Host. O Host grava o áudio, `metadata.json`, `transcript.json`, `transcript.txt`, `speaker_names.json`, `notes.txt`, `speaker_embeddings.json`, `voice_matches.json` e `embeddings.dotnet.npz`. O JSON é gravado de forma atômica.
 - **Um escritor por vez.** `metadata.json`, a transcrição e os nomes dos falantes são lidos, alterados e gravados sob uma única trava (`src/Witnix.Host/RecordingStore.cs`). Os perfis de voz têm trava própria. Uma correção feita enquanto um job termina não se perde.
-- **Exceção: capturas de tela.** O app grava cada uma direto em `screenshots/`, como um PNG novo, com nome único, e nunca o reescreve (`src/Witnix.App/Screenshots.cs`).
+- **Exceção: imagens das notas.** O app grava cada captura de tela e cada imagem colada direto em `screenshots/`, num arquivo novo, com nome único, e nunca o reescreve. São PNG, menos a cópia de um arquivo colado, que fica como é (`src/Witnix.App/Screenshots.cs`).
 - **Excluir.** O Host manda a pasta, ou só o áudio, para a Lixeira. Quando a Lixeira não aceita, o app pede confirmação antes de apagar de vez (`src/Witnix.Host/RecycleBin.cs`).
 - **Ao fim da diarização,** o Host aplica só os falantes sobre o `transcript.json` atual, para preservar edições feitas no meio.
 - **Ao começar a gravar,** o Host grava um `metadata.json` provisório, sem fim. Isso identifica a gravação em andamento e permite recuperá-la depois de uma queda.

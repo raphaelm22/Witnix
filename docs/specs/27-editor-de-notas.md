@@ -45,6 +45,7 @@ Provado em 2026-12-23, num app de teste em NativeAOT (Windows, Avalonia 12.2.2, 
 | Captura de tela | `![](arquivo.png)` | a imagem, com até 520 px de altura; um clique abre no programa de imagens | arquivo ausente ou fora da pasta da gravação: o nome, em itálico, que não abre nada |
 | Sair das notas | foco vai para outra parte da janela | salva; menus da barra, o link e trocar de janela não contam como sair | — |
 | Bloco de um agente | `── Resumo · … ──` | um título pequeno sob uma linha; com o cursor nela, a linha como está escrita | — |
+| Colar uma imagem | imagem copiada, ou arquivos de imagem copiados | vai para `screenshots/` da gravação e aparece no cursor; num bloco de código, depois dele. Com texto junto (células do Excel), cola o texto | não deu para salvar: o motivo, no aviso de erro da janela |
 | Tarefa feita | `- [x] texto` | riscada e esmaecida; com o cursor nela, só riscada | — |
 | Clique em hora, link ou imagem | ninguém escrevendo | abre ou toca, e o foco fica onde estava | — |
 | Barra | ninguém escrevendo | não mostra estado; um botão age onde o cursor ficou ou, se ninguém clicou, no fim | — |
@@ -87,6 +88,7 @@ Provado em 2026-12-23, num app de teste em NativeAOT (Windows, Avalonia 12.2.2, 
 - AC10: Given uma captura de tela nas notas, when leio ou escrevo, then vejo a imagem, e um clique nela a abre.
 - AC11: Given as notas só sendo lidas, when clico numa hora, num link ou numa imagem, then não começo a escrever; when clico no texto, then o cursor fica ali e nada rola.
 - AC12: Given notas longas, when vou a uma hora ou ao último bloco acrescentado, then ele fica à vista e o cursor não muda de lugar.
+- AC13: Given uma imagem na área de transferência, when colo nas notas com o teclado ou pelo menu, then ela aparece onde está o cursor, e Ctrl+Z a tira.
 
 ## Verification
 - `dotnet test --solution Witnix.slnx -c Release`: tudo verde.
@@ -108,6 +110,7 @@ Provado em 2026-12-23, num app de teste em NativeAOT (Windows, Avalonia 12.2.2, 
 - Com o Mavalonia 0.43.0, em 2026-12-28, foi de 55,5 MB para 70,9 MB: ele passou a desenhar diagramas Mermaid. O `Svg.Model`, que os desenha, dá dois avisos de trimming (IL2026, `TypeConverter`). O `Witnix.App.csproj` silencia só esses, juntos num IL2104; os dos outros assemblies saem um a um e continuam sendo erro. Num app de teste, seis tipos de diagrama, tarefas e imagens saíram iguais, byte a byte, em JIT e em NativeAOT.
 - Conferido em 2026-12-29: um app de teste em NativeAOT, sem janela na tela, com o `NotesEditor` do app: imagens, título, riscado, dica, cliques, foco e digitação funcionam. O `Witnix.exe` publica sem aviso IL novo, com 70,9 MB.
 - Conferido em 2026-12-23 no exe NativeAOT, em perfil isolado: a barra abre o editor, cria a tarefa e o arquivo é salvo ao fechar, com o resto igual byte a byte. A variante de Mac compila.
+- O `Paste` do Mavalonia só conhece texto, HTML e Markdown: com uma imagem copiada, não fazia nada. `NotesEditor.PasteAsync` trata a imagem antes de passar o resto a ele. Desfazer tira a imagem do texto, e o arquivo fica na pasta, para o refazer. A leitura pelo Avalonia foi conferida em 2026-12-29 com a área de transferência do Windows, num app de teste: DIB de 24 e 32 bits, com e sem transparência, bitmap (PrintScreen), PNG, imagem de navegador e arquivos.
 - Falta conferir à mão: tecla morta, emoji, colar do Word e do Teams, Narrador, e tudo no macOS.
 
 ## Decisions log
