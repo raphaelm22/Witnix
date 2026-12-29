@@ -269,31 +269,41 @@ public class NotesEditorTests : IDisposable
     });
 
     /// The box of a task is the app's, right over the editor's, and there is no bullet beside it.
-    [Fact]
-    public Task A_task_shows_the_box_of_the_app_and_no_bullet() => Ui(async () =>
+    [Theory]
+    [InlineData(ThemeChoice.Dracula)]
+    [InlineData(ThemeChoice.Hero)]
+    public Task A_task_shows_the_box_of_the_app_and_no_bullet(ThemeChoice theme) => Ui(async () =>
     {
-        var o = await OpenAsync("- [x] feita\n- [ ] aberta\n- item\n\n1. [x] numerada\n\n> - [ ] citada");
-        var accent = ((ISolidColorBrush)Themes.Brush("Accent")).Color;
-        Screenshot(o.Window, "notes-boxes");
-        // in the light theme the editor's own box and bullets are the only things this dark
-        static bool Dark(Color c) => c.R < 90 && c.G < 90 && c.B < 90;
-        List<Color> Beside(string text, double from, double to)
+        Themes.Apply(theme);
+        try
         {
-            var at = o.Window.PointAt(text);
-            return Pixels(o.Window, new Rect(at.X + from, at.Y - 9, to - from, 18));
-        }
+            var o = await OpenAsync("- [x] feita\n- [ ] aberta\n- item\n\n1. [x] numerada\n\n> - [ ] citada");
+            var accent = ((ISolidColorBrush)Themes.Brush("Accent")).Color;
+            Screenshot(o.Window, $"notes-boxes-{theme}");
+            // the editor's own box is in the color of the text: nothing else there is this dark, or this light
+            bool OfTheEditor(Color c) => theme == ThemeChoice.Hero ? c.R < 90 && c.G < 90 && c.B < 90 : c.R > 200 && c.G > 200 && c.B > 200;
+            List<Color> Beside(string text, double from, double to)
+            {
+                var at = o.Window.PointAt(text);
+                return Pixels(o.Window, new Rect(at.X + from, at.Y - 9, to - from, 18));
+            }
 
-        foreach (var task in new[] { "feita", "aberta", "numerada", "citada" })
-            Assert.DoesNotContain(Beside(task, -19, -3), Dark);
-        foreach (var (task, done) in new[] { ("feita", true), ("aberta", false), ("numerada", true), ("citada", false) })
-            Assert.Equal(done, Beside(task, -19, -3).Count(c => c == accent) > 40);
-        // where the bullet was there is only the panel; what is drawn over it can round to one more
-        var panel = ((ISolidColorBrush)Themes.Brush("SurfaceLow")).Color;
-        bool Empty(Color c) => Math.Abs(c.R - panel.R) < 3 && Math.Abs(c.G - panel.G) < 3 && Math.Abs(c.B - panel.B) < 3;
-        foreach (var task in new[] { "feita", "aberta", "citada" }) Assert.All(Beside(task, -36, -20), c => Assert.True(Empty(c)));
-        Assert.Contains(Beside("item", -18, -3), c => !Empty(c));
-        Assert.Contains(Beside("numerada", -36, -20), c => !Empty(c)); // its number is there
-        o.Window.Close();
+            foreach (var task in new[] { "feita", "aberta", "numerada", "citada" })
+                Assert.DoesNotContain(Beside(task, -19, -3), OfTheEditor);
+            foreach (var (task, done) in new[] { ("feita", true), ("aberta", false), ("numerada", true), ("citada", false) })
+                Assert.Equal(done, Beside(task, -19, -3).Count(c => c == accent) > 40);
+            // where the bullet was there is only the panel; what is drawn over it can round to one more
+            var panel = ((ISolidColorBrush)Themes.Brush("SurfaceLow")).Color;
+            bool Empty(Color c) => Math.Abs(c.R - panel.R) < 3 && Math.Abs(c.G - panel.G) < 3 && Math.Abs(c.B - panel.B) < 3;
+            foreach (var task in new[] { "feita", "aberta", "citada" }) Assert.All(Beside(task, -36, -20), c => Assert.True(Empty(c)));
+            Assert.Contains(Beside("item", -18, -3), c => !Empty(c));
+            Assert.Contains(Beside("numerada", -36, -20), c => !Empty(c)); // its number is there
+            o.Window.Close();
+        }
+        finally
+        {
+            Themes.Apply(ThemeChoice.Dracula);
+        }
     });
 
     /// Short notes: a picture that loads pushes the text down, and what is drawn over it goes along.
