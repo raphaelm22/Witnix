@@ -25,6 +25,13 @@ public sealed record NotesLink(int Start, int Length, string Label, string Text,
 /// time, which has its place in the audio.
 public readonly record struct NotesTextLink(int Start, int Length, string Url, double? Seconds = null);
 
+/// The line over what was added to the notes ("── Summary · Claude Code · 2026-12-08 11:40 ──"),
+/// and its words without the frame.
+public readonly record struct NotesTitle(int Start, int Length, string Text);
+
+/// A task: where its box is ("[x]"), and the text after it.
+public readonly record struct NotesTask(int Box, int Start, int Length, bool Done, bool Numbered);
+
 /// What the formatting bar does to the notes' Markdown, a line at a time: people write notes in
 /// lines, whether a blank one parts them or not. A line is one thing: a title is in no list. The
 /// lines around it stay what they are, which can take a blank line, as text right after a list
@@ -538,6 +545,30 @@ public static partial class NotesFormat
             if (!taken.Any(s => link.Start <= s.End && s.Start < link.Start + link.Length)) links.Add(link);
         }
         return links;
+    }
+
+    /// The titles of what was added to the notes, and the tasks: what shows otherwise than as text.
+    public static (IReadOnlyList<NotesTitle> Titles, IReadOnlyList<NotesTask> Tasks) TitlesAndTasks(string notes)
+    {
+        List<NotesTitle> titles = [];
+        List<NotesTask> tasks = [];
+        foreach (var paragraph in Markdown.Parse(notes, Pipeline).Descendants<ParagraphBlock>())
+        {
+            var (start, end) = (paragraph.Span.Start, paragraph.Span.End + 1);
+            if (end <= start) continue;
+            if (paragraph.Parent is ListItemBlock { Parent: ListBlock list } item && item[0] == paragraph && BoxAt().Match(notes, start) is { Success: true } box)
+            {
+                tasks.Add(new NotesTask(start, start + box.Length, Math.Max(0, end - start - box.Length), box.Value[1] != ' ', list.IsOrdered));
+                continue;
+            }
+            // the title is a line by itself; what was added can go on right under it
+            var line = notes.AsSpan(start, end - start).IndexOfAny('\r', '\n') is var n && n < 0 ? end - start : n;
+            if (MeetingNotes.TitleIn(notes.Substring(start, line)) is null) continue;
+            var words = string.Concat(paragraph.Inline!.Descendants().TakeWhile(i => i is not LineBreakInline)
+                .Select(i => i switch { LiteralInline l => l.Content.ToString(), CodeInline c => c.Content, HtmlEntityInline e => e.Transcoded.ToString(), _ => "" }));
+            if (MeetingNotes.TitleIn(words) is { Length: > 0 } title) titles.Add(new NotesTitle(start, line, title));
+        }
+        return (titles, tasks);
     }
 
     // without what ends the sentence it is in, or closes what it is inside

@@ -330,5 +330,21 @@ public class NotesFormatTests
         static string Letters(string s) => string.Concat(s.Where(c => char.IsLetter(c) && c != 'x'));
     }
 
+    /// What shows otherwise than as text: the line over what was added, and what is done.
+    [Fact]
+    public void The_titles_of_what_was_added_and_the_tasks_are_found()
+    {
+        const string notes = "um\n\n── Ata · **eu** · 11:40 ──\r\n![](a.png)\n\n> ── Resumo ──\n\n```\n── código ──\n- [x] código\n```\n"
+            + "texto\n── no meio ──\n\n- [x] **feito**\n  segue\n\n  outro\n- [ ] por fazer\n- [x]\n- [ ] \n- item\n1. [X] um\n   - [x] dentro\n\n[x] nem item";
+        var (titles, tasks) = NotesFormat.TitlesAndTasks(notes);
+        string At(int start, int length) => notes.Substring(start, length);
+
+        Assert.Equal([("── Ata · **eu** · 11:40 ──", "Ata · eu · 11:40"), ("── Resumo ──", "Resumo")], titles.Select(t => (At(t.Start, t.Length), t.Text)));
+        Assert.Equal([("**feito**\n  segue", true, false), ("por fazer", false, false), ("", false, false), ("um", true, true), ("dentro", true, false)],
+            tasks.Select(t => (At(t.Start, t.Length), t.Done, t.Numbered)));
+        Assert.All(tasks, t => Assert.StartsWith("[", At(t.Box, 3)));
+        Assert.Equal((0, 0), (NotesFormat.TitlesAndTasks("").Titles.Count, NotesFormat.TitlesAndTasks("").Tasks.Count));
+    }
+
     static int Runs => int.TryParse(Environment.GetEnvironmentVariable("WITNIX_RANDOM_RUNS"), out var n) ? n : 3000;
 }

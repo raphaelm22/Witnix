@@ -114,20 +114,11 @@ public sealed partial class RecordingViewModel : ObservableObject
     public int NotesColumnSpan => NotesExpanded ? 2 : 1;
     public string NotesExpandTip => Tr.Get(NotesExpanded ? "notes.collapse.tip" : "notes.expand.tip");
 
-    /// The notes are read with their pictures; a click writes in them (and when empty).
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowNotesView), nameof(ShowNotesEditor))]
-    public partial bool EditingNotes { get; set; }
-
     public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
-    public bool ShowNotesView => !EditingNotes && HasNotes;
-    public bool ShowNotesEditor => !ShowNotesView;
 
     partial void OnNotesChanged(string value)
     {
         OnPropertyChanged(nameof(HasNotes));
-        OnPropertyChanged(nameof(ShowNotesView));
-        OnPropertyChanged(nameof(ShowNotesEditor));
         OnPropertyChanged(nameof(NotesSaved));
         OnPropertyChanged(nameof(ShowNotesState));
         SetPins();

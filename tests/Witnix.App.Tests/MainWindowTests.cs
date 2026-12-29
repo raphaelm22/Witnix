@@ -1415,10 +1415,14 @@ public class MainWindowTests : IDisposable
 
         rec.Notes = "Pauta\n\n── Screenshot · Witnix · 2026-12-11 10:15 ──\n![](screenshots/screenshot_20261211_101530.png)\n\n![fora](../outside.png)";
         Dispatcher.UIThread.RunJobs();
-        var view = window.FindDescendant<MarkdownView>("NotesView")!;
-        var images = view.GetVisualDescendants().OfType<Image>().ToList();
-        Assert.Single(images); // the one in the recording's folder; a path out of it is only its text
-        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "fora");
+        for (var i = 0; i < 200 && window.Notes().Shown().Count(c => c == '\uFFFC') < 2; i++) // read off the UI thread
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.DoesNotContain("![", window.Notes().Shown()); // of the one out of the recording's folder, its name
+        Assert.True(window.PointAt("![fora]").Y - window.PointAt("── Screenshot").Y > 150); // the other has its height
         Screenshot(window, "notes-with-screenshot");
         window.Close();
     });
@@ -1472,19 +1476,17 @@ public class MainWindowTests : IDisposable
         var rec = vm.Selected!;
         rec.Notes = "# Kickoff\n- **Ana** liga para o cliente\n- [x] contrato\n\n── Summary · Claude Code · 2026-12-08 11:40 ──\nTudo `ok`, ver [site](https://example.com).";
         Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.ShowNotesView);
         var state = window.FindDescendant<StackPanel>("NotesState")!;
         Assert.False(rec.NotesSaved); // typed, not saved yet: "Not saved", before the toolbar
         Assert.True(state.IsEffectivelyVisible);
         Screenshot(window, "notes-unsaved");
         await rec.SaveNotesCommand.ExecuteAsync(null);
         Assert.True(rec.NotesSaved);
-        Assert.False(rec.ShowNotesEditor);
-        var view = window.FindDescendant<MarkdownView>("NotesView")!;
-        Assert.Equal(3, view.Children.Count); // heading, list, what the agent added
-        var texts = view.GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Inlines?.Count > 0 ? t.Inlines.Text : t.Text).ToList();
-        Assert.Contains("Summary · Claude Code · 2026-12-08 11:40", texts);
-        Assert.Contains(texts, t => t?.StartsWith("Tudo ", StringComparison.Ordinal) == true); // the agent's text, under its title
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Summary · Claude Code · 2026-12-08 11:40"], window.Notes().Titles());
+        Assert.Equal(["contrato"], window.Notes().Struck());
+        var shown = window.Notes().Shown();
+        foreach (var markup in new[] { "#", "*", "[x]", "`", "](" }) Assert.DoesNotContain(markup, shown);
 
         rec.ToggleNotesExpandedCommand.Execute(null);
         Assert.True(rec.ShowNotes && !rec.ShowConversation && !rec.ShowTabs);
@@ -1496,100 +1498,69 @@ public class MainWindowTests : IDisposable
         window.Width = 1900;
         rec.Notes += "\n" + string.Join("\n", Enumerable.Range(1, 40).Select(i => $"- line {i}"));
         Dispatcher.UIThread.RunJobs();
-        var notesView = window.FindDescendant<MarkdownView>("NotesView")!;
-        var panel = notesView.FindAncestorOfType<Border>(includeSelf: false)!;
-        while (!panel.Classes.Contains("notes")) panel = panel.FindAncestorOfType<Border>()!;
-        var scroller = notesView.FindAncestorOfType<ScrollViewer>()!;
+        var panel = window.FindDescendant<Border>("NotesPanel")!;
+        var scroller = window.Notes().Scroll();
         var right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
         Assert.InRange(panel.Bounds.Width - right, 0, 6);                     // the scroll bar at the edge
-        var left = notesView.TranslatePoint(new Point(0, 0), panel)!.Value.X;
-        Assert.InRange(left, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20); // in the middle
+        double Left() => window.PointAt("Kickoff").X - panel.TranslatePoint(default, window)!.Value.X;
+        Assert.InRange(Left(), (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20); // in the middle
         Screenshot(window, "notes-expanded-wide");
-        rec.EditingNotes = true;
-        Dispatcher.UIThread.RunJobs();
-        var editor = window.FindDescendant<NotesEditor>("NotesEditor")!.GetVisualDescendants().OfType<ScrollViewer>().First();
-        Assert.InRange(panel.Bounds.Width - editor.TranslatePoint(new Point(editor.Bounds.Width, 0), panel)!.Value.X, 0, 6); // editing too
-        Screenshot(window, "notes-expanded-wide-edit");
-        rec.EditingNotes = false;
         // beside the conversation, dragged wider than the column: the same, in the box's middle
         vm.Selected!.NotesExpanded = false;
         vm.Selected.NotesPanelWidth = 1100;
         Dispatcher.UIThread.RunJobs();
         right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
         Assert.InRange(panel.Bounds.Width - right, 0, 6);
-        left = notesView.TranslatePoint(new Point(0, 0), panel)!.Value.X;
-        Assert.InRange(left, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20);
+        Assert.InRange(Left(), (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20);
         Screenshot(window, "notes-beside-wide");
         vm.Selected.NotesExpanded = true;
         window.Width = width;
         Dispatcher.UIThread.RunJobs();
 
-        rec.EditingNotes = true;
-        Assert.True(rec.ShowNotesEditor);
         rec.ToggleNotesExpandedCommand.Execute(null);
         Assert.True(rec.ShowConversation && rec.ShowNotes);
         Assert.Equal(1, rec.NotesColumn);
 
-        rec.EditingNotes = false;
-        // a click in the formatted notes types where it was: in bold, in a list, on a second line
+        // a click in the notes types where it was: in bold, in a list, on a second line
         rec.Notes = "Intro\n\n- **Ana** liga para o cliente\n\nlinha um\nlinha dois e *mais*";
         Dispatcher.UIThread.RunJobs();
-        var box = window.FindDescendant<NotesEditor>("NotesEditor")!;
-        foreach (var (shown, word) in new[] { ("Ana liga para o cliente", "para"), ("Ana liga para o cliente", "Ana"), ("linha um", "dois"), ("linha um", "mais") })
+        var box = window.Notes();
+        foreach (var word in new[] { "para", "na", "dois", "ais" })
         {
-            rec.EditingNotes = false;
-            Dispatcher.UIThread.RunJobs();
-            var block = window.FindDescendant<MarkdownView>("NotesView")!.GetVisualDescendants().OfType<SelectableTextBlock>()
-                .First(t => (t.Inlines?.Text ?? t.Text)?.StartsWith(shown, StringComparison.Ordinal) == true);
-            var at = (block.Inlines?.Text ?? block.Text)!.IndexOf(word, StringComparison.Ordinal);
-            var r = block.TextLayout.HitTestTextPosition(at);
-            var point = block.TranslatePoint(new Point(r.X + 1, r.Y + r.Height / 2), window)!.Value;
+            var point = window.PointAt(word);
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(rec.EditingNotes, word);
+            Assert.True(box.IsKeyboardFocusWithin, word);
             Assert.Equal((rec.Notes.IndexOf(word, StringComparison.Ordinal), 0), (box.SelectionStart, box.SelectionEnd - box.SelectionStart));
         }
 
-        // the formatted notes select as one text: a drag from beside the last line up to the
-        // first selects all the paragraphs, Ctrl+A too; a click beside a short line types at its end
-        rec.EditingNotes = false;
-        Dispatcher.UIThread.RunJobs();
-        var md = window.FindDescendant<MarkdownView>("NotesView")!;
-        SelectableTextBlock Shown(string start) => md.GetVisualDescendants().OfType<SelectableTextBlock>()
-            .First(t => (t.Inlines?.Text ?? t.Text)?.StartsWith(start, StringComparison.Ordinal) == true);
-        var (first, lastBlock) = (Shown("Intro"), Shown("linha um"));
-        var from = lastBlock.TranslatePoint(new Point(lastBlock.Bounds.Width - 2, lastBlock.Bounds.Height - 4), window)!.Value;
-        var to = first.TranslatePoint(new Point(0, first.Bounds.Height / 2), window)!.Value;
+        // they select as one text: a drag from beside the last line up to the first selects all the
+        // paragraphs, Ctrl+A too; a click beside a short line types at its end
+        var from = window.PointAt("mais") + new Point(200, 0);
+        var to = window.PointAt("Intro") - new Point(1, 0);
         window.MouseDown(from, MouseButton.Left);
         window.MouseMove(new Point(from.X, (from.Y + to.Y) / 2));
         window.MouseMove(to);
         window.MouseUp(to, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
-        Assert.False(rec.EditingNotes); // a drag selects, it does not edit
-        var nl = Environment.NewLine;
-        var all = $"Intro{nl}Ana liga para o cliente{nl}linha um{nl}linha dois e mais";
-        Assert.Equal(all, md.SelectedText());
-        Assert.Equal((0, "linha um".Length + nl.Length + "linha dois e mais".Length), (lastBlock.SelectionStart, lastBlock.SelectionEnd));
-        var beside = first.TranslatePoint(new Point(first.Bounds.Width - 2, first.Bounds.Height / 2), window)!.Value;
+        Assert.Equal(0, box.SelectionStart);
+        Assert.InRange(box.SelectionEnd, rec.Notes.Length - 1, rec.Notes.Length); // inside the italics, or after
+        var beside = window.PointAt("Intro") + new Point(200, 0);
         window.MouseDown(beside, MouseButton.Left);
         window.MouseUp(beside, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.EditingNotes);
-        Assert.Equal("Intro".Length, box.SelectionStart); // the end of that line, not of the notes
-        rec.EditingNotes = false;
-        Dispatcher.UIThread.RunJobs();
-        md = window.FindDescendant<MarkdownView>("NotesView")!;
-        md.Focus();
+        Assert.Equal(("Intro".Length, "Intro".Length), (box.SelectionStart, box.SelectionEnd)); // the end of that line, not of the notes
         window.KeyPress(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
-        Assert.Equal(all, md.SelectedText());
+        Assert.Equal(0, box.SelectionStart);
+        Assert.InRange(box.SelectionEnd, rec.Notes.Length - 1, rec.Notes.Length);
 
         rec.Notes = " ";
-        Assert.True(rec.ShowNotesEditor && !rec.HasNotes); // nothing to read: the editor, to write in
+        Assert.False(rec.HasNotes);
         Dispatcher.UIThread.RunJobs();
         box.FocusText();
-        rec.Notes = "- a"; // writing there stays in the editor
-        Assert.True(rec.ShowNotesEditor);
+        rec.Notes = "- a";
+        Assert.True(box.IsKeyboardFocusWithin); // writing there goes on
         window.Close();
     });
 

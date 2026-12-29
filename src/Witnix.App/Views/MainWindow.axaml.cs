@@ -306,8 +306,8 @@ public sealed partial class MainWindow : Window
             Motion.Slide(() => { }, Motion.Slow, notes);
     }
 
-    /// Where the notes say a time comes into sight; they are read then, as the click left their text.
-    void ShowNoteTime(double seconds) => Dispatcher.UIThread.Post(() => this.FindDescendant<MarkdownView>("NotesView")?.ShowTime(seconds), DispatcherPriority.Background);
+    /// Where the notes say a time comes into sight, once laid out: they may have been in the other tab.
+    void ShowNoteTime(double seconds) => Dispatcher.UIThread.Post(() => this.FindDescendant<NotesEditor>("NotesEditor")?.ShowTime(seconds), DispatcherPriority.Background);
 
     LiveSession? watchedLive;
 
@@ -833,8 +833,8 @@ public sealed partial class MainWindow : Window
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ToggleFindCommand.Execute(null);
     }
 
-    /// The focus is in a text box, or in the notes being written: they have their own undo.
-    bool Typing => FocusManager?.GetFocusedElement() is var focused && (focused is TextBox || Vm?.Selected?.EditingNotes == true && InNotes(focused as Avalonia.Visual));
+    /// The focus is in a text box, or in the notes: they have their own undo.
+    bool Typing => FocusManager?.GetFocusedElement() is var focused && (focused is TextBox || InNotes(focused as Avalonia.Visual));
 
     protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
     {
@@ -981,14 +981,10 @@ public sealed partial class MainWindow : Window
         vm.NotesCopied();
     }
 
-    /// What is selected in the notes, read or being written, as Markdown; null for nothing.
-    string? SelectedNotes()
-    {
-        if (Vm?.Selected is not { } rec) return null;
-        var selected = rec.ShowNotesView ? this.FindDescendant<MarkdownView>("NotesView")?.SelectedRange()
-            : this.FindDescendant<NotesEditor>("NotesEditor") is { } editor ? (editor.SelectionStart, editor.SelectionEnd) : null;
-        return selected is var (start, end) && start < end && NotesEditor.Piece(rec.Notes, start, end) is { Length: > 0 } piece ? piece : null;
-    }
+    /// What is selected in the notes, as Markdown; null for nothing.
+    string? SelectedNotes() =>
+        Vm?.Selected is { } rec && this.FindDescendant<NotesEditor>("NotesEditor") is { } editor && editor.SelectionStart < editor.SelectionEnd
+            && NotesEditor.Piece(rec.Notes, editor.SelectionStart, editor.SelectionEnd) is { Length: > 0 } piece ? piece : null;
 
     internal void OpenFolder()
     {
@@ -1012,8 +1008,8 @@ public sealed partial class MainWindow : Window
         await writer.WriteAsync(rec.ExportText());
     }
 
-    /// Leaving the notes for another part of the window saves them, and they are read again. The
-    /// panel's buttons, its menus and the link's box are still the notes, and so is another window.
+    /// Leaving the notes for another part of the window saves them. The panel's buttons, its menus
+    /// and the link's box are still the notes, and so is another window.
     void OnNotesLostFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
     {
         if (Vm?.Selected is not { } rec) return;
@@ -1023,7 +1019,6 @@ public sealed partial class MainWindow : Window
         {
             if (FocusManager?.GetFocusedElement() is not Avalonia.Visual focused || InNotes(focused) && Vm?.Selected == rec) return;
             await rec.SaveNotesCommand.ExecuteAsync(null);
-            rec.EditingNotes = false;
         });
     }
 
@@ -1035,54 +1030,13 @@ public sealed partial class MainWindow : Window
         return false;
     }
 
-    // writing in the empty notes is editing: the first letter does not turn them into notes to read
-    void OnNotesGotFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
-    {
-        if (Vm?.Selected is { } rec) rec.EditingNotes = true;
-    }
-
-    /// A click in the notes as they are read: the caret where it was, on the same height.
-    void OnNotesEditAt(object? sender, EditAtEventArgs e)
-    {
-        if (sender is not MarkdownView view || this.FindDescendant<NotesEditor>("NotesEditor") is not { Parent: Avalonia.Visual host }) return;
-        var y = view.TranslatePoint(new Avalonia.Point(0, e.Y), host)?.Y - (view.FindAncestorOfType<ScrollViewer>()?.Bounds.Y ?? 0);
-        EditNotes(e.Offset, e.Offset)?.PutTheCaretAt(y ?? 0);
-    }
-
-    /// The notes formatted, with the last block a prompt or an agent added at the top.
+    /// The notes, with the last block a prompt or an agent added at the top; what was being written is saved.
     internal async Task ShowLastAddedNotesAsync()
     {
         if (Vm?.Selected is not { } rec) return;
-        if (rec.EditingNotes) await rec.SaveNotesCommand.ExecuteAsync(null);
-        rec.EditingNotes = false;
+        await rec.SaveNotesCommand.ExecuteAsync(null);
         // once laid out: the notes may have been in the other tab
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (this.FindDescendant<MarkdownView>("NotesView") is not { Parent: ScrollViewer scroll, LastAdded: { } added } view) return;
-            if (Avalonia.VisualExtensions.TranslatePoint(added, default, view) is { } at) scroll.Offset = new Avalonia.Vector(0, at.Y);
-        }, DispatcherPriority.Background);
-    }
-
-    /// The formatting bar over the notes as they are read acts on what is selected there, or at their end.
-    void OnNotesEditRequested(object? sender, EventArgs e)
-    {
-        if (Vm?.Selected is not { EditingNotes: false } rec) return;
-        var selected = rec.ShowNotesView ? this.FindDescendant<MarkdownView>("NotesView")?.SelectedRange() : null;
-        EditNotes(selected?.Start, selected?.End)?.BringTheCaretIntoView();
-    }
-
-    NotesEditor? EditNotes(int? start = null, int? end = null)
-    {
-        if (Vm?.Selected is not { } rec || this.FindDescendant<NotesEditor>("NotesEditor") is not { } editor) return null;
-        editor.Select(start ?? int.MaxValue, end ?? int.MaxValue);
-        rec.EditingNotes = true;
-        editor.FocusText();
-        // the notes that were read are hidden with the focus in them, which takes it from the window once more
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (rec.EditingNotes && Vm?.Selected == rec && FocusManager?.GetFocusedElement() is null) editor.FocusText();
-        }, DispatcherPriority.Loaded);
-        return editor;
+        Dispatcher.UIThread.Post(() => this.FindDescendant<NotesEditor>("NotesEditor")?.ShowLastAdded(), DispatcherPriority.Background);
     }
 
     /// Opens a new issue for text an AI model produced that is wrong or inappropriate.

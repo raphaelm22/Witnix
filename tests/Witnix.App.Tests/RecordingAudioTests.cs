@@ -52,7 +52,7 @@ public class RecordingAudioTests : RecordingPageTests
     {
         var (window, vm) = await OpenAsync(turns: 60, notes: string.Join("\n\n", Enumerable.Repeat("Uma linha", 80)) + "\n\nRever 08:20", audio: 600);
         var rec = vm.Selected!;
-        var notes = All<MarkdownView>(window).Single(v => v.Name == "NotesView").FindAncestorOfType<ScrollViewer>()!;
+        var notes = window.Notes().Scroll();
         Assert.Equal(0, notes.Offset.Y);
 
         Pins(window).Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -178,23 +178,6 @@ public class FinishingTests : IDisposable
         window.Close();
     });
 
-    /// The times shown as links in the formatted notes: the text in the accent color.
-    static List<string?> Times(Window window)
-    {
-        var view = Named<MarkdownView>(window, "NotesView");
-        Assert.True(view.TryFindResource("Accent", view.ActualThemeVariant, out var accent));
-        return [.. view.GetVisualDescendants().OfType<SelectableTextBlock>().SelectMany(t => t.Inlines ?? []).OfType<Run>()
-            .Where(r => Equals(r.Foreground, accent)).Select(r => r.Text)];
-    }
-
-    /// The middle of a piece of the formatted notes.
-    static Point On(Window window, string text)
-    {
-        var block = Named<MarkdownView>(window, "NotesView").GetVisualDescendants().OfType<SelectableTextBlock>().First(t => t.Inlines?.Text?.Contains(text) == true);
-        var r = block.TextLayout.HitTestTextRange(block.Inlines!.Text!.IndexOf(text, StringComparison.Ordinal), text.Length).First();
-        return block.TranslatePoint(r.Center, window)!.Value;
-    }
-
     static void ClickAt(Window window, Point at)
     {
         window.MouseMove(at);
@@ -210,21 +193,19 @@ public class FinishingTests : IDisposable
         var (window, vm, _, player) = await OpenAsync();
         var rec = vm.Selected!;
 
-        Assert.Equal(["02:30", "02:30"], Times(window)); // 12:00 is inside the bold
-        ClickAt(window, On(window, "12:00"));
+        Assert.Equal(["02:30", "12:00", "02:30"], window.Notes().Times());
+        ClickAt(window, window.PointAt("12:00") + new Point(3, 0));
 
         Assert.Equal(720, player.Position);
         Assert.True(rec.Player.IsPlaying);
-        Assert.False(rec.EditingNotes);
+        Assert.False(window.Notes().IsKeyboardFocusWithin);
 
-        ClickAt(window, On(window, "preço"));
-        Assert.True(rec.EditingNotes); // beside a time a click types, as before
+        ClickAt(window, window.PointAt("preço"));
+        Assert.True(window.Notes().IsKeyboardFocusWithin); // beside a time a click types
         Assert.Equal(720, player.Position);
-        rec.EditingNotes = false;
-        Run();
 
-        ClickAt(window, On(window, "99:00"));
-        Assert.True(rec.EditingNotes); // past the end: only text
+        ClickAt(window, window.PointAt("99:00") + new Point(3, 0)); // past the end: only text
+        Assert.Equal(720, player.Position);
         window.Close();
     });
 
@@ -233,25 +214,24 @@ public class FinishingTests : IDisposable
     {
         Make(1, "Um", "[02:30]-[12:00] preço", audio: true);
         var (window, vm, _, _) = await OpenAsync();
-        var view = Named<MarkdownView>(window, "NotesView");
-        var block = view.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+        var view = window.Notes().GetVisualDescendants().OfType<Mavalonia.Markdown.Controls.Rendered.RenderedEditorView>().Single();
+        var ibeam = view.Cursor;
 
-        window.MouseMove(On(window, "02:30"));
+        window.MouseMove(window.PointAt("2:30"));
         Run();
-        Assert.NotNull(ToolTip.GetTip(block));
-        Assert.True(block.IsSet(InputElement.CursorProperty));
-        window.MouseMove(On(window, "preço"));
+        Assert.NotNull(ToolTip.GetTip(view));
+        Assert.NotEqual(ibeam, view.Cursor);
+        window.MouseMove(window.PointAt("reço"));
         Run();
-        Assert.Null(ToolTip.GetTip(block));
+        Assert.Null(ToolTip.GetTip(view));
+        Assert.Equal(ibeam, view.Cursor);
 
-        window.MouseDown(On(window, "02:30"), MouseButton.Left);
-        window.MouseMove(On(window, "preço"));
-        window.MouseUp(On(window, "preço"), MouseButton.Left);
+        window.MouseDown(window.PointAt("2:30"), MouseButton.Left);
+        window.MouseMove(window.PointAt("reço"));
+        window.MouseUp(window.PointAt("reço"), MouseButton.Left);
         Run();
-        Assert.Contains("]-[12:00] ", view.SelectedText());
-        Assert.False(vm.Selected!.Player.IsPlaying); // a drag selects, it does not play
-        view.SelectAll();
-        Assert.Equal("[02:30]-[12:00] preço", view.SelectedText());
+        Assert.Contains("]-[12:00] ", vm.Selected!.Notes[window.Notes().SelectionStart..window.Notes().SelectionEnd]);
+        Assert.False(vm.Selected.Player.IsPlaying); // a drag selects, it does not play
         window.Close();
     });
 
@@ -261,7 +241,7 @@ public class FinishingTests : IDisposable
         Make(1, "Um", "[02:30] preço");
         var (window, _, _, _) = await OpenAsync();
 
-        Assert.Empty(Times(window));
+        Assert.Empty(window.Notes().Times());
         window.Close();
     });
 
@@ -271,16 +251,14 @@ public class FinishingTests : IDisposable
         // recorded from 09:00 to 09:30
         Make(1, "Um", "[09:15] cafezinho\n[02:30] preço", audio: true);
         var (window, vm, _, _) = await OpenAsync();
-        Assert.Equal(["02:30"], Times(window));
+        Assert.Equal(["02:30"], window.Notes().Times());
 
         vm.Selected!.Notes = "";
         vm.Selected.Player.PlayFrom(555);
         InsertTime(window);
         Assert.Equal("[0:09:15] ", vm.Selected.Notes);
 
-        vm.Selected.EditingNotes = false;
-        Run();
-        Assert.Equal(["0:09:15"], Times(window));
+        Assert.Equal(["0:09:15"], window.Notes().Times());
         window.Close();
     });
 

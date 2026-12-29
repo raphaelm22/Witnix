@@ -7,6 +7,8 @@ using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit.Document;
@@ -16,14 +18,15 @@ using Mavalonia.Markdown.Editing;
 using Mavalonia.Markdown.Rendering;
 using Mavalonia.Markdown.Rendering.Texts;
 using Witnix.App.Localization;
+using Witnix.App.Theming;
 using Witnix.Core.Recordings;
 
 namespace Witnix.App.Views;
 
-/// The notes while they are written: formatted, never their Markdown (but for a picture, which
-/// MarkdownView shows when they are read). The text is the Markdown property, as in the file:
-/// what is not edited stays as it was, to the byte. Bold and the like are the editor's own; what
-/// makes a line a title, an item or a quote is NotesFormat.
+/// The notes, read and written in one place: formatted, with their pictures, never their Markdown.
+/// The text is the Markdown property, as in the file: what is not edited stays as it was, to the
+/// byte. Bold and the like are the editor's own; what makes a line a title, an item or a quote is
+/// NotesFormat.
 public sealed partial class NotesEditor : UserControl
 {
     public static readonly StyledProperty<string?> MarkdownProperty =
@@ -31,10 +34,13 @@ public sealed partial class NotesEditor : UserControl
 
     /// The times in the notes that are places in the audio; without it, times are only text.
     public static readonly StyledProperty<Func<string, IReadOnlyList<NoteTime>>?> FindTimesProperty =
-        MarkdownView.FindTimesProperty.AddOwner<NotesEditor>();
+        AvaloniaProperty.Register<NotesEditor, Func<string, IReadOnlyList<NoteTime>>?>(nameof(FindTimes));
 
     /// Runs with the seconds of the time clicked.
-    public static readonly StyledProperty<ICommand?> PlayTimeProperty = MarkdownView.PlayTimeProperty.AddOwner<NotesEditor>();
+    public static readonly StyledProperty<ICommand?> PlayTimeProperty = AvaloniaProperty.Register<NotesEditor, ICommand?>(nameof(PlayTime));
+
+    /// Where the pictures of the notes are: the recording's folder.
+    public static readonly StyledProperty<string?> FolderProperty = AvaloniaProperty.Register<NotesEditor, string?>(nameof(Folder));
 
     /// The widest the text gets: a column in the middle, the scroll bar at the right edge.
     public static readonly StyledProperty<double> ColumnWidthProperty =
@@ -43,21 +49,30 @@ public sealed partial class NotesEditor : UserControl
     public string? Markdown { get => GetValue(MarkdownProperty); set => SetValue(MarkdownProperty, value); }
     public Func<string, IReadOnlyList<NoteTime>>? FindTimes { get => GetValue(FindTimesProperty); set => SetValue(FindTimesProperty, value); }
     public ICommand? PlayTime { get => GetValue(PlayTimeProperty); set => SetValue(PlayTimeProperty, value); }
+    public string? Folder { get => GetValue(FolderProperty); set => SetValue(FolderProperty, value); }
     public double ColumnWidth { get => GetValue(ColumnWidthProperty); set => SetValue(ColumnWidthProperty, value); }
 
-    const string TimeLink = "witnix-time:";
+    // what a link of the editor's leads to: a place in the audio (its seconds, and which of the
+    // times it is: the same one can be written twice), or, for the title of what was added,
+    // nowhere (it is how its line is written in no color, for Ink to write it)
+    const string TimeLink = "witnix-time:", TitleLink = "witnix-title:";
 
     /// The text, the selection or the format of what is typed next is another.
     public event EventHandler? StateChanged;
 
     readonly RenderedEditorView view;
+    readonly ScrollViewer scroll;
+    readonly Ink ink;
     RenderedEditor? editor;
-    bool linking, reverting, blockTakenBack;
+    NotesPictures? pictures;
+    bool marking, reverting, blockTakenBack;
 
     public NotesEditor()
     {
         InitializeComponent();
         view = Box.GetLogicalDescendants().OfType<RenderedEditorView>().Single();
+        scroll = (ScrollViewer)view.Parent!;
+        Layers.Children.Add(ink = new Ink(this));
         // the editor's own styles name colors of the Fluent theme: these are the app's
         foreach (var (property, key) in new (AvaloniaProperty, string)[]
                  {
@@ -67,13 +82,23 @@ public sealed partial class NotesEditor : UserControl
                  })
             view.Bind(property, this.GetResourceObservable(key));
         view.HeadingFontSizes = [20, 15];
-        view.MonospaceFontFamily = MarkdownView.Mono;
+        view.MonospaceFontFamily = new FontFamily("Cascadia Mono, Consolas, monospace");
         view.ColoursCode = false;
 
         Box.LinkClicked += OnLinkClicked;
-        ActualThemeVariantChanged += (_, _) => LinkSoon();
+        ActualThemeVariantChanged += (_, _) => MarkSoon();
         Box.AttachedToVisualTree += (_, _) => Follow();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
+        AddHandler(PointerPressedEvent, (_, _) => (reading, focused) = (!view.IsFocused, TopLevel.GetTopLevel(this)?.FocusManager.GetFocusedElement()), RoutingStrategies.Tunnel);
+        view.AddHandler(PointerMovedEvent, OnPointAt, RoutingStrategies.Bubble, handledEventsToo: true); // the view gives itself a cursor first
+        view.PointerExited += (_, _) => Hover(null);
+        view.GotFocus += (_, _) => OnCaretMoved();
+        view.LostFocus += (_, _) => OnCaretMoved();
+        view.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty) ink.InvalidateVisual();
+        };
+        scroll.ScrollChanged += (_, _) => ink.InvalidateVisual();
         ContextFlyout = null;
         Box.ContextFlyout = MakeMenu();
         Start("");
@@ -115,13 +140,14 @@ public sealed partial class NotesEditor : UserControl
         Box.Document = new TextDocument(text);
         Box.Document.TextChanged += OnTextChanged;
         Follow();
-        LinkSoon();
+        MarkSoon();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
         Start(Markdown ?? "");
+        scroll.Offset = default;
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -129,7 +155,13 @@ public sealed partial class NotesEditor : UserControl
         base.OnPropertyChanged(change);
         if (Box is null) return; // still being made
         if (change.Property == MarkdownProperty) Take(Markdown ?? "");
-        else if (change.Property == FindTimesProperty) LinkSoon();
+        else if (change.Property == FindTimesProperty) MarkSoon();
+        else if (change.Property == FolderProperty)
+        {
+            // another loader each time: two recordings can have pictures of the same name
+            pictures = new NotesPictures(Folder ?? "", view.FontFamily);
+            Box.LoadImage = pictures.LoadAsync;
+        }
         else if (change.Property == BoundsProperty || change.Property == ColumnWidthProperty)
         {
             var side = Math.Max(24, (Bounds.Width - ColumnWidth) / 2);
@@ -138,7 +170,8 @@ public sealed partial class NotesEditor : UserControl
     }
 
     /// The notes as they are now elsewhere. What was added at their end (an agent, a screenshot)
-    /// is added here too, the caret and what can be undone staying as they are.
+    /// is added here too, the caret and what can be undone staying as they are; a caret that was
+    /// left at the end of the notes stays there.
     void Take(string text)
     {
         var mine = Document.Text;
@@ -150,11 +183,12 @@ public sealed partial class NotesEditor : UserControl
     void AddAtTheEnd(string block)
     {
         var selection = Box.Selection;
+        var atTheEnd = selection.IsEmpty && selection.Caret == Document.TextLength && !view.IsFocused;
         Document.UndoStack.StartUndoGroup();
         Document.Insert(Document.TextLength, block);
         Document.UndoStack.Push(new Added(this, block));
         Document.UndoStack.EndUndoGroup();
-        Box.Selection = selection;
+        Box.Selection = atTheEnd ? TextSelection.CaretAt(Document.TextLength) : selection;
     }
 
     /// Tells that undoing has taken back what was added from outside, not what was typed.
@@ -204,7 +238,7 @@ public sealed partial class NotesEditor : UserControl
     {
         if (reverting) return;
         SetCurrentValue(MarkdownProperty, Document.Text);
-        LinkSoon();
+        MarkSoon();
     }
 
     /// The editor behind the view is another for each document, and there is none out of a window.
@@ -214,43 +248,182 @@ public sealed partial class NotesEditor : UserControl
         editor?.Changed -= OnEditorChanged;
         editor = view.Editor;
         editor?.Changed += OnEditorChanged;
+        OnEditorChanged(null, EventArgs.Empty);
+    }
+
+    void OnEditorChanged(object? sender, EventArgs e)
+    {
+        OnCaretMoved();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    void OnEditorChanged(object? sender, EventArgs e) => StateChanged?.Invoke(this, EventArgs.Empty);
+    // ---- what is marked in the text ----
+
+    // drawn behind what is done: a line through the middle of each line of its text
+    IBrush strike = Brushes.Transparent;
+    IBrush? strikeOf;           // the color it was made of
+
+    // behind the box of a task, in no color: they tell Ink where the boxes are, as the text moves
+    static readonly IBrush BulletBox = new ImmutableSolidColorBrush(0x00000000), NumberedBox = new ImmutableSolidColorBrush(0x00000001);
+
+    IReadOnlyList<NotesTitle> titles = [];
+    NotesTitle? written;        // the title the caret is in, which shows as it is written
+    string? lit, hovered;       // the time just gone to, and what is under the pointer
+
+    /// Finds the addresses, the times, the titles and what is done again, once the text has stopped changing.
+    void MarkSoon()
+    {
+        if (marking) return;
+        marking = true;
+        Dispatcher.UIThread.Post(Mark, DispatcherPriority.Background);
+    }
+
+    void Mark()
+    {
+        marking = false;
+        var text = Document.Text;
+        (titles, var tasks) = NotesFormat.TitlesAndTasks(text);
+        written = WrittenTitle();
+        if (Themes.Brush("Text") != strikeOf) (strikeOf, strike) = (Themes.Brush("Text"), Strike(Themes.Brush("Text")));
+        // the hour in the title of what was added is not a place in the audio
+        var links = NotesFormat.TextLinks(text, FindTimes).Where(l => !titles.Any(t => l.Start < t.Start + t.Length && t.Start < l.Start + l.Length))
+            .Select((l, i) => (Range: Range(l.Start, l.Length), Target: l.Seconds is { } s ? $"{TimeTarget(s)}{i}" : l.Url, IsTime: l.Seconds is not null)).ToList();
+        bool IsLit((SourceRange, string Target, bool IsTime) link) => link.IsTime && (link.Target == lit || link.Target == hovered);
+        IReadOnlyList<SourceLink> leads = [.. titles.Where(t => t != written).Select(t => new SourceLink(Range(t.Start, t.Length), TitleLink + t.Text) { Foreground = Brushes.Transparent }),
+            .. links.Select(l => new SourceLink(l.Range, l.Target) { Foreground = IsLit(l) ? Themes.Brush("OnAccent") : null })];
+        // a time that plays is on a chip
+        IReadOnlyList<SourceHighlight> behind = [.. links.Where(l => l.IsTime).Select(l => new SourceHighlight(l.Range, Themes.Brush(IsLit(l) ? "Accent" : "AccentSoft"))),
+            .. tasks.Where(t => t is { Done: true, Length: > 0 }).Select(t => new SourceHighlight(Range(t.Start, t.Length), strike)),
+            .. tasks.Select(t => new SourceHighlight(Range(t.Box, 3), t.Numbered ? NumberedBox : BulletBox))];
+        // the editor moves what it has with the text, and lays all of it out again for what is new
+        if (!Box.Links.SequenceEqual(leads)) Box.Links = leads;
+        if (!Box.Highlights.SequenceEqual(behind)) Box.Highlights = behind;
+        ink.InvalidateVisual();
+
+        static SourceRange Range(int start, int length) => new(start, start + length);
+    }
+
+    static bool IsTime(string? target) => target?.StartsWith(TimeLink, StringComparison.Ordinal) == true;
+
+    static string TimeTarget(double seconds) => string.Create(CultureInfo.InvariantCulture, $"{TimeLink}{seconds}@");
+
+    static IBrush Strike(IBrush text)
+    {
+        const double from = 0.56, to = 0.62; // of the height of a line
+        var ink = text is ISolidColorBrush { Color: var c } ? c : Colors.Gray;
+        return new ImmutableLinearGradientBrush(
+            [new(0, Colors.Transparent), new(from, Colors.Transparent), new(from, ink), new(to, ink), new(to, Colors.Transparent), new(1, Colors.Transparent)],
+            startPoint: new RelativePoint(0, 0, RelativeUnit.Relative), endPoint: new RelativePoint(0, 1, RelativeUnit.Relative));
+    }
+
+    /// The caret is in this piece of the text, or what is selected starts there.
+    bool IsWriting(SourceRange range) => view.IsFocused && Box.Selection.Anchor >= range.Start && Box.Selection.Anchor <= range.End;
+
+    NotesTitle? WrittenTitle() => titles.Cast<NotesTitle?>().FirstOrDefault(t => IsWriting(new SourceRange(t!.Value.Start, t.Value.Start + t.Value.Length)));
+
+    void OnCaretMoved()
+    {
+        if (WrittenTitle() != written) MarkSoon();
+        ink.InvalidateVisual();
+    }
 
     // ---- where the text leads ----
 
-    /// Finds the addresses and times again, once the text has stopped changing.
-    void LinkSoon()
-    {
-        if (linking) return;
-        linking = true;
-        Dispatcher.UIThread.Post(() =>
-        {
-            linking = false;
-            var links = NotesFormat.TextLinks(Document.Text, FindTimes);
-            Box.Links = [.. links.Select(l => new SourceLink(new SourceRange(l.Start, l.Start + l.Length),
-                l.Seconds is { } s ? TimeLink + s.ToString(CultureInfo.InvariantCulture) : l.Url))];
-            // as they are read: a time that plays is on a chip
-            Box.Highlights = [.. links.Where(l => l.Seconds is not null).Select(l => new SourceHighlight(new SourceRange(l.Start, l.Start + l.Length), Theming.Themes.Brush("AccentSoft")))];
-        }, DispatcherPriority.Background);
-    }
+    // as the button was pressed on the notes: whether they were only read, and where the focus was
+    bool reading;
+    IInputElement? focused;
 
     async void OnLinkClicked(object? sender, LinkClickedEventArgs e)
     {
         e.Handled = true;
-        if (e.Target.StartsWith(TimeLink, StringComparison.Ordinal))
+        if (TipOf(e.Target) is null) return;
+        // going where it leads is not writing: the keys stay whose they were
+        if (reading) TopLevel.GetTopLevel(this)?.FocusManager.Focus(focused);
+        if (IsTime(e.Target))
+            PlayTime?.Execute(double.Parse(e.Target.AsSpan(TimeLink.Length..e.Target.IndexOf('@')), CultureInfo.InvariantCulture));
+        else if (pictures?.FileOf(e.Target) is { } file) (OpenFile ?? Open)(file);
+        else if (TopLevel.GetTopLevel(this) is { } top)
         {
-            if (double.TryParse(e.Target.AsSpan(TimeLink.Length), CultureInfo.InvariantCulture, out var seconds)) PlayTime?.Execute(seconds);
-            return;
-        }
-        if (Uri.TryCreate(e.Target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto" && TopLevel.GetTopLevel(this) is { } top)
+            var uri = new Uri(e.Target);
             await (OpenLink?.Invoke(uri) ?? top.Launcher.LaunchUriAsync(uri));
+        }
     }
 
-    /// The tests put here one that opens nothing.
+    /// In the program that shows pictures.
+    static void Open(string file)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { }
+    }
+
+    /// The tests put here ones that open nothing.
     internal Func<Uri, Task<bool>>? OpenLink { get; set; }
+    internal Action<string>? OpenFile { get; set; }
+
+    /// What to say of what is under the pointer; null for what a click only puts the caret in.
+    string? TipOf(string? target)
+    {
+        if (target is null || target.StartsWith(TitleLink, StringComparison.Ordinal)) return null;
+        if (IsTime(target))
+            return Box.Links.FirstOrDefault(l => l.Target == target) is { Target: not null } time ? Tr.Format("notes.time.tip", Document.GetText(time.Range.Start, time.Range.Length)) : null;
+        if (pictures?.FileOf(target) is { } file) return Path.GetFileName(file);
+        return Uri.TryCreate(target, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto" ? uri.ToString() : null;
+    }
+
+    static readonly Cursor Hand = new(StandardCursorType.Hand);
+
+    void OnPointAt(object? sender, PointerEventArgs e) =>
+        Hover(e.Properties.IsLeftButtonPressed ? null : TargetAt(view, e.GetPosition(view), e.KeyModifiers));
+
+    /// A hand and a tip over what leads somewhere, and a time lights up.
+    void Hover(string? target)
+    {
+        var tip = TipOf(target);
+        if (tip is null) target = null;
+        else view.Cursor = Hand;
+        if (target == hovered) return;
+        var was = hovered;
+        hovered = target;
+        ToolTip.SetTip(view, tip);
+        if (IsTime(was) || IsTime(target)) Mark();
+    }
+
+    // ---- what is to be seen ----
+
+    IDisposable? unlight;
+
+    /// Where the notes say a time comes into sight, and its chip lights up for a moment.
+    public void ShowTime(double seconds)
+    {
+        unlight?.Dispose();
+        Mark();
+        if (Box.Links.FirstOrDefault(l => l.Target.StartsWith(TimeTarget(seconds), StringComparison.Ordinal)) is not { Target: not null } time) return;
+        lit = time.Target;
+        Mark();
+        unlight = DispatcherTimer.RunOnce(() =>
+        {
+            lit = null;
+            Mark();
+        }, TimeSpan.FromSeconds(1.6));
+        if (PlaceInTheNotes(time.Range.Start) is not { } at) return;
+        const double edge = 24;
+        var (top, bottom) = (at.Top - scroll.Offset.Y, at.Bottom - scroll.Offset.Y);
+        if (top < edge || bottom > scroll.Viewport.Height - edge) Motion.ScrollTo(scroll, at.Top - scroll.Viewport.Height / 3);
+    }
+
+    /// The last block that was added to the notes comes to the top.
+    public void ShowLastAdded()
+    {
+        Mark();
+        if (titles.Count > 0 && PlaceInTheNotes(titles[^1].Start) is { } at) scroll.Offset = new Vector(0, Math.Max(0, at.Top - view.Padding.Top));
+    }
+
+    /// Where a place in the Markdown is, from the top of the notes; null when they are not in a window.
+    Rect? PlaceInTheNotes(int offset)
+    {
+        UpdateLayout();
+        return editor is null ? null : PlaceOf(view, editor.Rendered, offset);
+    }
 
     // ---- the caret ----
 
@@ -268,15 +441,6 @@ public sealed partial class NotesEditor : UserControl
     {
         UpdateLayout();
         view.BringIntoView(CaretInTheView());
-    }
-
-    /// Scrolls so that the caret is <paramref name="y"/> down from the top of the editor: where the
-    /// same text was in the notes as they were read.
-    public void PutTheCaretAt(double y)
-    {
-        UpdateLayout();
-        if (Box.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() is not { } scroll) return;
-        scroll.Offset = new Vector(0, Math.Clamp(scroll.Offset.Y + Box.CaretRectangle.Center.Y - y, 0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height)));
     }
 
     Rect CaretInTheView() => Box.CaretRectangle.Translate(-view.TranslatePoint(default, Box)!.Value).Inflate(new Thickness(0, 4));
