@@ -12,7 +12,8 @@ public interface IWhisperEngine : IDisposable
     List<WhisperChunk> Generate(float[] speech, string? language);
 }
 
-public readonly record struct WhisperChunk(double Start, double End, string Text);
+/// Language: the one the text was heard in, when the engine says it (OpenVINO's does not).
+public readonly record struct WhisperChunk(double Start, double End, string Text, string? Language = null);
 
 /// A GPU backend that failed to load or to run; the caller goes on on the CPU.
 public sealed class GpuBackendException(string message, Exception? inner = null) : Exception(message, inner);

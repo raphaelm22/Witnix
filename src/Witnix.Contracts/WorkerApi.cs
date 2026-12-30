@@ -81,9 +81,9 @@ public sealed record TranscribeRequest(string AudioPath, double OffsetSeconds, s
 
 public sealed record TranscriptSegment(double Start, double End, string Text);
 
-/// Engine: the one that wrote the text. Language: the one it was given or detected, null when
-/// Whisper detected it batch by batch. LightFailed: the light engine was due and could not load
-/// or run, so this is Whisper's; why.
+/// Engine: the one that wrote the text. Language: the one it was given or detected (Whisper's,
+/// the one most of these segments were heard in), null when the engine does not say.
+/// LightFailed: the light engine was due and could not load or run, so this is Whisper's; why.
 public sealed record TranscriptionResult(IReadOnlyList<TranscriptSegment> Segments, double DurationSeconds, string DeviceUsed, double Seconds,
     TranscriptionEngine Engine = TranscriptionEngine.Whisper, string? Language = null, string? LightFailed = null);
 

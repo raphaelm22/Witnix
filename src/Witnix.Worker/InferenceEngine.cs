@@ -181,7 +181,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                         var segments = w.Transcribe(audio, offset, language, Report(progress),
                             e => progress(Fallback("whisper", e)), ct);
                         return new TranscriptionResult(Texts(segments), duration, w.Device ?? "?", sw.Elapsed.TotalSeconds,
-                            TranscriptionEngine.Whisper, language, failed);
+                            TranscriptionEngine.Whisper, language ?? WhisperTranscriber.SpokenLanguage(segments), failed);
                     },
                     models.Log);
             }, ct);

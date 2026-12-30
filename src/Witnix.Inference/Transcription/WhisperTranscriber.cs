@@ -24,7 +24,14 @@ public sealed class WhisperTranscriber(Func<string, IWhisperEngine> open, Silero
 
     public SileroVad Vad => vad;
 
-    public sealed record Segment(double Start, double End, string Text);
+    public sealed record Segment(double Start, double End, string Text, string? Language = null);
+
+    /// The language most of the text was heard in, each batch having been heard on its own; null
+    /// when the engine did not say.
+    public static string? SpokenLanguage(IEnumerable<Segment> segments) => segments
+        .Where(s => !string.IsNullOrEmpty(s.Language))
+        .GroupBy(s => s.Language)
+        .MaxBy(g => g.Sum(s => s.End - s.Start))?.Key;
 
     /// Segments: the batch's text. Until: the second of the recording up to which all is done.
     public readonly record struct Progress(int BatchesDone, int Batches, string Device, IReadOnlyList<Segment> Segments, double Until);
@@ -110,7 +117,7 @@ public sealed class WhisperTranscriber(Func<string, IWhisperEngine> open, Silero
             var text = c.Text.Trim();
             if (text.Length == 0) continue;
             var end = double.IsFinite(c.End) && c.End >= c.Start ? c.End : duration;
-            segments.Add(new Segment(ToOriginal(batch, c.Start, isEnd: false), ToOriginal(batch, end, isEnd: true), text));
+            segments.Add(new Segment(ToOriginal(batch, c.Start, isEnd: false), ToOriginal(batch, end, isEnd: true), text, c.Language));
         }
         return segments;
     }
