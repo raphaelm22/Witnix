@@ -401,6 +401,8 @@
   "mcp.done": "{0}: done. Restart {0} for it to see Witnix.",
   "mcp.removed": "{0}: removed.",
   "mcp.failed": "{0}: it did not work ({1})",
+  "mcp.create_first.claude-desktop": "Claude Desktop has not created its configuration file yet. In Claude, open Settings > Developer > Edit Config, then come back and install again.",
+  "mcp.create_first.vscode": "VS Code has not created its MCP configuration file yet. In VS Code, run the command \"MCP: Open User Configuration\", then come back and install again.",
   "mcp.copy": "Copy configuration",
   "mcp.copy.hint": "For another tool: paste it into its MCP configuration.",
   "mcp.copied": "Configuration copied.",

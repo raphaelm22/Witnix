@@ -78,6 +78,70 @@ public class McpClientsTests : IDisposable
         Assert.Equal("{ broken", File.ReadAllText(desktop.ConfigPath));
     }
 
+    string PrivateAppData => Path.Combine(home, "AppData", "Local", "Packages", "Witnix_x", "LocalCache", "Roaming");
+
+    McpClient Packaged(string id) => McpClient.All(home, appData, PrivateAppData).Single(c => c.Id == id);
+
+    [Theory]
+    [InlineData("claude-desktop")]
+    [InlineData("vscode")]
+    public void From_the_store_package_files_under_appdata_are_written_in_place(string id)
+    {
+        var tool = Packaged(id);
+        var dir = Path.GetDirectoryName(tool.ConfigPath)!;
+        Directory.CreateDirectory(dir);
+        var before = "{\"theme\": \"" + new string('x', 500) + "\"}";
+        File.WriteAllText(tool.ConfigPath, before);
+        // held without sharing deletion: a rename over it would fail
+        using (new FileStream(tool.ConfigPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            tool.Install(Exe);
+
+        Assert.Equal(McpClientStatus.Installed, tool.Status(Exe));
+        Assert.Equal(tool.ConfigPath, Assert.Single(Directory.GetFiles(dir)));
+        Assert.Equal(before, File.ReadAllText(Path.Combine(home, ".witnix", "backup", $"{id}-{Path.GetFileName(tool.ConfigPath)}")));
+
+        // shorter than what was there: nothing of the old text is left at the end
+        File.WriteAllText(tool.ConfigPath, File.ReadAllText(tool.ConfigPath) + new string(' ', 500));
+        tool.Uninstall();
+        Assert.EndsWith("}", File.ReadAllText(tool.ConfigPath));
+        Assert.Equal(McpClientStatus.Available, tool.Status(Exe));
+    }
+
+    [Theory]
+    [InlineData("claude-desktop")]
+    [InlineData("vscode")]
+    public void From_the_store_package_a_missing_file_under_appdata_is_created(string id)
+    {
+        var tool = Packaged(id);
+        Directory.CreateDirectory(Path.GetDirectoryName(tool.ConfigPath)!);
+        tool.Install(Exe);
+        Assert.Equal(McpClientStatus.Installed, tool.Status(Exe));
+    }
+
+    [Theory]
+    [InlineData("claude-desktop")]
+    [InlineData("vscode")]
+    public void A_file_windows_kept_private_to_the_store_package_is_not_an_install(string id)
+    {
+        var tool = Packaged(id);
+        Directory.CreateDirectory(Path.GetDirectoryName(tool.ConfigPath)!);
+        // what Windows does when it keeps the new file to the package
+        var hidden = Path.Combine(PrivateAppData, Path.GetRelativePath(appData, tool.ConfigPath));
+        Directory.CreateDirectory(Path.GetDirectoryName(hidden)!);
+        File.WriteAllText(hidden, "{}");
+
+        Assert.Throws<McpConfigMissingException>(() => tool.Install(Exe));
+        Assert.False(File.Exists(hidden));
+    }
+
+    [Fact]
+    public void From_the_store_package_files_in_the_users_folder_are_still_created()
+    {
+        Directory.CreateDirectory(Path.Combine(home, ".cursor"));
+        Packaged("cursor").Install(Exe);
+        Assert.Equal(McpClientStatus.Installed, Client("cursor").Status(Exe));
+    }
+
     [Fact]
     public void Codex_gets_its_own_toml_table_and_the_rest_stays()
     {

@@ -7,6 +7,8 @@ public static class AppPackage
 
     /// There is no store build on macOS.
     public static bool IsPackaged => false;
+
+    public static string? PrivateAppData => null;
     public const string McpAlias = "Witnix.Mcp";
     public static string AliasPath(string alias) => Path.Combine(AppContext.BaseDirectory, alias);
 
