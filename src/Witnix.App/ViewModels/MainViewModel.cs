@@ -139,12 +139,33 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             if (Live is { } live && string.Equals(live.Directory, u.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) live.Add(u);
         });
-        Themes.Changed += () => post(() =>
+        FollowLook(new(this));
+    }
+
+    /// The theme and the language outlive every view model: they hold it weakly, or none of those
+    /// the tests make would ever go, and each change of language would redo them all.
+    static void FollowLook(WeakReference<MainViewModel> weak)
+    {
+        Themes.Changed += OnTheme;
+        Tr.Instance.Changed += OnLanguage;
+
+        void OnTheme()
         {
-            Selected?.RefreshColors();
-            ShowPeople(); // their avatars
-        });
-        Tr.Instance.Changed += () => post(OnLanguageChanged);
+            if (weak.TryGetTarget(out var vm)) vm.post(vm.OnThemeChanged);
+            else Themes.Changed -= OnTheme;
+        }
+
+        void OnLanguage()
+        {
+            if (weak.TryGetTarget(out var vm)) vm.post(vm.OnLanguageChanged);
+            else Tr.Instance.Changed -= OnLanguage;
+        }
+    }
+
+    void OnThemeChanged()
+    {
+        Selected?.RefreshColors();
+        ShowPeople(); // their avatars
     }
 
     /// Test seam: runs on the thread that read the library, before the list gets it.

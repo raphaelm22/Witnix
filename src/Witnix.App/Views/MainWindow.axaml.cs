@@ -528,7 +528,7 @@ public sealed partial class MainWindow : Window
         Sidebar.ComeIn();
     }
 
-    bool quitting;
+    internal bool quitting; // closing is for good (tests set it, to let go of the window)
     bool leaving; // past every question, waiting for the Host to be let go
 
     /// Raised when recording starts or stops (the tray shows it).

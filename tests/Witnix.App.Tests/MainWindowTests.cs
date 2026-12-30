@@ -26,7 +26,7 @@ public static class TestApp
 /// One headless app per test process, shared by every class that shows windows.
 static class UiSession
 {
-    public static readonly UiDispatcher Instance = new(HeadlessUnitTestSession.StartNew(typeof(TestApp)));
+    public static readonly UiDispatcher Instance = new(HeadlessUnitTestSession.StartNew(typeof(TestApp), AvaloniaTestIsolationLevel.PerAssembly));
 }
 
 /// Runs a test on the UI thread and leaves no window of it open, however it ends: one left by a
@@ -65,10 +65,11 @@ sealed class UiDispatcher
         // the newest first: a dialog before the window it is over
         for (var i = open.Count - 1; i >= 0; i--)
         {
-            if (!open[i].IsVisible) continue;
-            // the app's window only goes to the tray (or asks) when closed
-            if (open[i] is MainWindow) open[i].Hide();
-            else open[i].Close();
+            // the app's window only goes to the tray (or asks) when closed, and its timers would
+            // keep it in memory: some 30 MB for each test, more than a Mac runner has
+            if (open[i] is MainWindow main) main.quitting = true;
+            else if (!open[i].IsVisible) continue;
+            open[i].Close();
         }
         open.Clear();
     }
