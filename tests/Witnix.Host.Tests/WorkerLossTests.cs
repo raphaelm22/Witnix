@@ -187,6 +187,23 @@ public class WorkerLossTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Worker_lost_after_Stop_is_no_failure()
+    {
+        var hold = new TaskCompletionSource();
+        var script = new Script { LiveHold = hold, LiveFails = _ => new ConnectionLostException() };
+        await using var worker = Supervisor(script);
+        var live = Live(Recording("recording_20261224_100000").Directory, worker);
+        await Until(() => Volatile.Read(ref script.LiveHeld) == 1, "no live step in flight");
+
+        live.Stop();
+        hold.SetResult();
+        await live.Running.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Null(live.Failed);
+        Assert.Equal(1, script.LiveCalls);
+    }
+
+    [Fact]
     public async Task After_three_losses_in_a_row_the_job_uses_what_was_done()
     {
         var core = Core();

@@ -128,7 +128,8 @@ sealed class LiveTranscription
                 }
             }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        // stopped: the step in flight is not applied, whether it was cancelled or its Worker was lost
+        catch (Exception e) when (stop.IsCancellationRequested && IsLoss(e)) { }
         catch (Exception e)
         {
             Failed = e;
