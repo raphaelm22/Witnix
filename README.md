@@ -20,7 +20,7 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 
 **Website:** [raphaelm22.github.io/Witnix](https://raphaelm22.github.io/Witnix/)
 
-> **Status:** released. Get the [latest version](https://github.com/raphaelm22/Witnix/releases/latest). See the [architecture](docs/arquitetura/README.md) (in Portuguese).
+> **Status:** released. Get it from the [Microsoft Store](https://apps.microsoft.com/detail/9NP84SMBV7NN) or the [latest release](https://github.com/raphaelm22/Witnix/releases/latest). See the [architecture](docs/arquitetura/README.md) (in Portuguese).
 
 ## Contents
 
@@ -160,7 +160,9 @@ Witnix reads and writes the same recordings folder and the same voice profiles (
 
 ## Install
 
-Download `Witnix-win-Setup.exe` from the [latest release](https://github.com/raphaelm22/Witnix/releases/latest) and run it. It installs for your Windows user only (no administrator rights needed) and updates itself from then on.
+Get Witnix from the [Microsoft Store](https://apps.microsoft.com/detail/9NP84SMBV7NN). The Store signs the app and keeps it updated, with no SmartScreen warning.
+
+Or download `Witnix-win-Setup.exe` from the [latest release](https://github.com/raphaelm22/Witnix/releases/latest) and run it. It installs for your Windows user only (no administrator rights needed) and updates itself from then on. Beta versions and starting with Windows are only in this one.
 
 Until the installer is code signed and known to Windows, Microsoft Defender SmartScreen may say "Windows protected your PC". Choose **More info** and then **Run anyway**. See the [code signing policy](#code-signing-policy).
 

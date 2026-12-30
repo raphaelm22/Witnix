@@ -481,6 +481,7 @@ tbody tr:hover th { color: var(--color-text); }
 .cta h2 { max-width: 24ch; }
 .cta p { max-width: 32rem; font-size: var(--text-md); color: var(--color-text-muted); }
 .cta .actions { justify-content: center; margin-top: var(--space-3); }
+.cta .cta__fine { font-size: var(--text-sm); color: var(--color-text-faint); }
 
 /* ---------- 8. Footer ---------- */
 .site-footer { padding-block: var(--space-8) var(--space-6); border-top: 1px solid var(--color-border); background: var(--color-sunken); font-size: var(--text-sm); color: var(--color-text-faint); }
@@ -542,6 +543,7 @@ tbody tr:hover th { color: var(--color-text); }
   .hero__item:nth-child(3) { animation-delay: 160ms; }
   .hero__item:nth-child(4) { animation-delay: 240ms; }
   .hero__item:nth-child(5) { animation-delay: 300ms; }
+  .hero__item:nth-child(6) { animation-delay: 340ms; }
   .hero__shot { animation: shot-in 1000ms var(--ease-out) 300ms both; }
 
   .wave i { animation: bar 1.2s var(--ease-in-out) infinite; }
