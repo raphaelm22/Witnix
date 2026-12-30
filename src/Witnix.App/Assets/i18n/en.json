@@ -64,6 +64,7 @@
   "recording.reprocess.tip": "Transcribes and identifies the speakers again, with the current settings",
   "recording.reprocess_best": "Transcribe again in the best quality",
   "recording.reprocess_best.download": "Transcribe again in the best quality ({0} download)",
+  "recording.reprocess_best.running": "This recording is being transcribed: ask once it is done",
   "recording.reprocess_best.tip": "Uses Whisper, which makes fewer mistakes, mainly in English terms",
   "recording.rename": "Rename",
   "row.more": "More actions",

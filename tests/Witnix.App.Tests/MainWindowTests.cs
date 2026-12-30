@@ -292,7 +292,12 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public ModelsStatus Models = new([new("whisper", false, 1_500_000_000, false), new("vad", true, 1_000_000, false),
         new("segmentation", false, 6_000_000, false), new("embedder", false, 27_000_000, false), new("plda", false, 0, true)]);
     public AudioTest AudioResult = new(0.3f, null, 0, null);
-    public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default) => Task.FromResult(Models);
+    public int BestAsked;
+    public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default)
+    {
+        if (bestQuality) BestAsked++;
+        return Task.FromResult(Models);
+    }
     public string? Gpu { get; set; }
     public Task<string?> GetUsableGpuAsync(CancellationToken ct = default) => Task.FromResult(Gpu);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default)

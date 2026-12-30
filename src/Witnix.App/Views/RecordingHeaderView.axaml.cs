@@ -68,8 +68,9 @@ public sealed partial class RecordingHeaderView : UserControl
 
     void OnMoreOpening(object? sender, EventArgs e)
     {
-        if (sender is MenuFlyout menu && menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.Name == "MenuBest") is { } best)
-            window?.SayRedoBest(best);
+        if (DataContext is ViewModels.RecordingViewModel { CanRedoBest: true } && sender is MenuFlyout menu
+            && menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.Name == "MenuBest") is { } best)
+            window?.ShowRedoBest(best);
     }
 
     async void OnDelete(object? sender, RoutedEventArgs e)

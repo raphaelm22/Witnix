@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Witnix.Contracts;
 using Witnix.App.Localization;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
@@ -283,6 +284,50 @@ public class MainWindowPartsTests : IDisposable
         menu.Close();
         window.Close();
         System.Globalization.CultureInfo.CurrentCulture = culture;
+    });
+
+    [Fact]
+    public Task The_best_quality_waits_while_its_recording_is_being_transcribed() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var rec = vm.Selected!;
+        var row = Find<Border>(window, b => b.Classes.Contains("row") && b.DataContext == vm.SelectedItem);
+        var menu = row.ContextMenu!;
+        var more = Find<Button>(window, b => b.Flyout is MenuFlyout);
+        var header = ((MenuFlyout)more.Flyout!).Items;
+        MenuItem Best(Avalonia.Controls.ItemCollection items) => items.OfType<MenuItem>().Single(i => i.Name is "MenuBest" or "MenuReprocessBest");
+        void Check(bool enabled, string tip)
+        {
+            more.Flyout!.ShowAt(more);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal((enabled, tip), (Best(header).IsEnabled, (string)ToolTip.GetTip(Best(header))!));
+            Assert.True(ToolTip.GetShowOnDisabled(Best(header)));
+            more.Flyout!.Hide();
+            row.RaiseEvent(new ContextRequestedEventArgs());
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal((enabled, tip), (Best(menu.Items).IsEnabled, (string)ToolTip.GetTip(Best(menu.Items))!));
+            Assert.True(ToolTip.GetShowOnDisabled(Best(menu.Items)));
+            menu.Close();
+        }
+
+        // nothing to ask the Worker for a text that cannot be made again
+        more.Flyout!.ShowAt(more);
+        Dispatcher.UIThread.RunJobs();
+        more.Flyout.Hide();
+        Assert.Equal(0, host.BestAsked);
+
+        Transcribed(rec, TranscriptionEngine.Light);
+        var dir = rec.Folder.Directory;
+        host.Raise(host.State with { CurrentJob = new JobState(dir, JobStages.Transcribing, 0, 0, null), QueuedJobs = [dir] });
+        Dispatcher.UIThread.RunJobs();
+        Check(false, Tr.Get("recording.reprocess_best.running"));
+        Assert.Equal(0, host.BestAsked);
+
+        // only queued: the request still reaches its job
+        host.Raise(host.State with { CurrentJob = null, QueuedJobs = [dir] });
+        Dispatcher.UIThread.RunJobs();
+        Check(true, Tr.Get("recording.reprocess_best.tip"));
+        window.Close();
     });
 
     [Fact]

@@ -64,6 +64,7 @@
   "recording.reprocess.tip": "Transcreve e identifica os falantes outra vez, com as configurações atuais",
   "recording.reprocess_best": "Transcrever de novo com melhor qualidade",
   "recording.reprocess_best.download": "Transcrever de novo com melhor qualidade (download de {0})",
+  "recording.reprocess_best.running": "Esta gravação está sendo transcrita: peça quando terminar",
   "recording.reprocess_best.tip": "Usa o Whisper, que erra menos, principalmente termos em inglês",
   "recording.rename": "Renomear",
   "row.more": "Mais ações",

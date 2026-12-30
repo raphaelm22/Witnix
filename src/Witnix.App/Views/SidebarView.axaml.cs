@@ -670,7 +670,7 @@ public sealed partial class SidebarView : UserControl
             if (item.Name == "MenuReprocessBest")
             {
                 item.IsVisible = count <= 1 && rec?.CanRedoBest == true;
-                if (item.IsVisible) window?.SayRedoBest(item);
+                if (item.IsVisible) window?.ShowRedoBest(item);
             }
             if (item.Name == "MenuSelect")
             {
