@@ -83,7 +83,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 41 | Documento de arquitetura atualizado | 16 | 33,37,40 | — | witnix | 04,05 | P | integrate | 0 | | 41-documento-de-arquitetura.md |
 | 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
 | 43 | Worker lento, aviso do job, cancelamento, registro do microfone e pastas presas | 17 | 31,42 | — | witnix | | M | review | 0 | | — |
-| 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | code | 0 | | 44-transcricao-leve.md |
+| 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | code | 1 | | 44-transcricao-leve.md |
 | 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | spec | 0 | | 45-rascunho-ao-vivo.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
@@ -183,3 +183,5 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-29 item 27, etapa 2 feita na mesma branch, com o tamanho aceito pelo usuário: as notas são lidas e escritas num só lugar, com as imagens; `MarkdownView` saiu. Ficam, da leitura, o título do que um agente acrescentou, o risco nas tarefas feitas, o clique que abre a imagem e a rolagem até uma hora ou o último bloco. Seguem pendentes os testes à mão e no macOS.
 - 2026-12-30 itens 44 e 45 criados (Atena) a partir do teste do TinyASR nas reuniões do usuário. Pedido dele: opção leve, e transcrição durante a chamada descartada quando houver GPU, com opções que levem à escolha certa. Confirmado pelo usuário: GPU Intel também conta como GPU; quem atualiza sem GPU fica no Whisper e recebe a sugestão. Não publicar antes de 2027-01-12 (licença Apache 2.0 de 2026-12-29).
 - 2026-12-30 onda 18 (item 44) iniciada com `/squad:build`, no worktree `.claude/worktrees/44-transcricao-leve`, branch `feat/44-transcricao-leve`, baseline 30ff6cb. Dois construtores em sequência: motor e Host, depois telas e documentos.
+- 2026-12-30 item 44 construído em duas partes, com a branch atualizada sobre a `main` (PRs 103 e 104). AC1 e AC3 a AC7 com prova; do AC2, só a regra, sem gravação na GPU. Nas 14 reuniões do teste, 16,9% de diferença para o Parakeet e 70 min de áudio em 61 s na CPU. O TinyASR não aceita o VAD do app: vai um segundo, de 2,2 MB. "Detectar" baixa 68 MB.
+- 2026-12-30 item 44, revisão (outro modelo): 10 achados, todos conferidos no código e aceitos. O grave: melhor qualidade numa reunião continuada com texto ao vivo pendente perdia o começo. Somados dois da sessão: o aviso do modelo pequeno com GPU, e a melhor qualidade usando um modelo pequeno. Loop 1.

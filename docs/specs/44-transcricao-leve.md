@@ -56,7 +56,10 @@ Grupo **Qualidade**, o primeiro da página, com três opções de rádio. A etiq
 Aviso abaixo das opções, só fora do recomendado, com o botão **Usar o recomendado**:
 - Leve com GPU: "Este computador tem uma GPU ({GPU}). A melhor qualidade roda nela e erra menos."
 - Melhor qualidade sem GPU: "Sem GPU, o texto pode levar de 6 a 18 minutos por hora de reunião."
-- Whisper tiny, base ou small, com idioma português: "O modo Leve é mais rápido e erra menos que este modelo."
+- Whisper tiny, base ou small, com idioma português e sem GPU: "O modo Leve é mais rápido e erra menos que este modelo."
+- O mesmo modelo com GPU, também em Automático: "O modelo {modelo} erra mais em português. O recomendado é o Large v3 turbo."
+
+"Usar o recomendado" volta para Automático e, se o aviso era do modelo, também para o Large v3 turbo.
 
 "Modelo do Whisper" e "Processar em" vão para **Avançado**, recolhido. O modelo fica desabilitado quando o Whisper não é usado.
 
@@ -69,6 +72,12 @@ Aviso abaixo das opções, só fora do recomendado, com o botão **Usar o recome
 | GPU ainda não identificada ao abrir a tela | A tela abre na hora; etiqueta e aviso aparecem quando a resposta chega |
 | Download do modelo leve falha | Mesmo tratamento do Whisper: retoma, confere o hash e mostra o erro |
 | Biblioteca não carrega (CPU antiga, antivírus) | O job segue no Whisper e o aviso do job diz isso |
+| Biblioteca derruba o Worker no meio da transcrição | A segunda tentativa é com o Whisper, no dispositivo escolhido, e o aviso do job diz isso |
+| Ao vivo, idioma sem certeza depois dos três trechos | O ao vivo passa para o Whisper; se o modelo não foi baixado, o job faz tudo depois |
+| "Processar em: GPU Intel" num computador só com NVIDIA | Conta como sem GPU: é na CPU que o Whisper rodaria |
+| Melhor qualidade pedida numa reunião continuada com texto ao vivo pendente | O texto ao vivo é descartado e a reunião é refeita do começo |
+| Melhor qualidade com tiny, base ou small configurado | Usa o Large v3 turbo; o tamanho anunciado é o dele |
+| Gravação sendo transcrita agora | O item de melhor qualidade fica desabilitado; o pedido não é gravado |
 | Reunião importante feita no Leve | Menu "Transcrever de novo com melhor qualidade", com o tamanho do download se faltar o modelo |
 
 ## Decisões técnicas
@@ -88,8 +97,8 @@ Aviso abaixo das opções, só fora do recomendado, com o botão **Usar o recome
   como `silero_vad_tinyasr.onnx` (o `models/silero_vad.onnx.gz` da mesma revisão, aberto; 2,2 MB, MIT).
 - **Quem decide o motor.** Uma regra pura no Core, `Resolve(escolha, temGpu, idioma)`, usada pelo Worker, que é quem conhece as GPUs. Idioma
   fora dos seis, escrito à mão nas configurações, também dá Whisper. O Worker devolve ao Host o motor usado.
-- **Refazer com melhor qualidade.** `EnqueueAsync(dir, bestQuality)` marca o pedido no metadata da gravação, e o job usa o Whisper e
-  tira a marca ao salvar o texto. Assim o pedido sobrevive à queda do Host.
+- **Refazer com melhor qualidade.** `EnqueueAsync(dir, bestQuality)` marca o pedido no metadata da gravação, e o job usa o Whisper. A
+  marca sai quando o job sai da fila: no fim, no cancelamento ou na falha. Assim o pedido sobrevive à queda do Host.
 - **Metadata.** `transcribed_with`: `whisper` ou `light`. Sem a chave, é Whisper.
 
 ## Code map
