@@ -192,10 +192,7 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
             var models = await api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model,
                 Settings.Transcription.Engine, Settings.Transcription.Language, ct);
             bool Has(string n) => models.Models.Any(m => m.Name == n && m.Present);
-            // what the first transcription would download: the model, and on NVIDIA the CUDA runtime
-            var missing = models.Models.Where(m => ModelsStatus.IsForTranscription(m.Name) && m.Name != "vad" && !m.Present).Sum(m => m.Bytes);
-            if (missing == 0) Add("check.whisper", CheckLevel.Ok, "check.whisper.ok");
-            else Add("check.whisper", CheckLevel.Warning, "check.whisper.download", FormatSize(missing));
+            checks.Add(TranscriptionCheck(models, Settings.Transcription.Model));
             var token = HuggingFaceToken is not null;
             switch (Settings.Diarization.Enabled, Has("plda"), token)
             {
@@ -211,6 +208,19 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
             Add("check.worker", CheckLevel.Error, "check.worker.failed", e.Message);
         }
         return checks;
+    }
+
+    /// What transcribes here and whether it is on disk.
+    internal static StatusCheck TranscriptionCheck(ModelsStatus models, string? whisperModel)
+    {
+        StatusCheck Check(CheckLevel level, string detail, params string[] args) => new("check.whisper", level, detail, args);
+        var model = WhisperModels.Get(whisperModel).Id;
+        if (models.LightUnavailable is { } why) return Check(CheckLevel.Warning, "check.whisper.no_light", model, why);
+        // what the first transcription would download (on NVIDIA, the CUDA runtime too)
+        var missing = models.Models.Where(m => ModelsStatus.IsForTranscription(m.Name) && m.Name != "vad" && !m.Present).Sum(m => m.Bytes);
+        if (models.Engine == TranscriptionEngine.Light)
+            return missing == 0 ? Check(CheckLevel.Ok, "check.whisper.light.ok") : Check(CheckLevel.Warning, "check.whisper.light.download", FormatSize(missing));
+        return missing == 0 ? Check(CheckLevel.Ok, "check.whisper.ok", model) : Check(CheckLevel.Warning, "check.whisper.download", model, FormatSize(missing));
     }
 
     /// "800 MB", "2.2 GB" (decimal units, as download sizes are usually given).
