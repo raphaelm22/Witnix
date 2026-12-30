@@ -4,7 +4,7 @@ type: feature
 status: ready
 risk: medium
 created: 2026-12-30
-baseline: "23897b3"
+baseline: "6b643d9"
 plan: docs/specs/plan.md#45
 ---
 
@@ -46,7 +46,7 @@ Configurações > Transcrição, grupo **Durante a reunião**, logo abaixo de Qu
 | Opção | Texto |
 |---|---|
 | Rascunho leve · Recomendado | Final no Whisper: "Quase não usa o computador. Depois de parar, é descartado e refeito com melhor qualidade." Final no Leve: "Quase não usa o computador. O texto fica pronto segundos depois de parar." |
-| Whisper ao vivo | "Usa a GPU a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito." |
+| Whisper ao vivo | "Usa a GPU a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito." Sem GPU, no lugar da primeira frase: "Usa bastante o processador a reunião toda." |
 
 - Com o final no Leve, "Whisper ao vivo" aparece desabilitado: "Disponível com Melhor qualidade".
 - Com "Whisper ao vivo" escolhido e nenhum aviso em Qualidade: "O rascunho leve deixa a GPU livre durante a reunião, e o texto final erra

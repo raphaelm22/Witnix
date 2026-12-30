@@ -84,7 +84,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
 | 43 | Worker lento, aviso do job, cancelamento, registro do microfone e pastas presas | 17 | 31,42 | — | witnix | | M | review | 0 | | — |
 | 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | integrate | 1 | | 44-transcricao-leve.md |
-| 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | code | 0 | | 45-rascunho-ao-vivo.md |
+| 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | code | 1 | | 45-rascunho-ao-vivo.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -188,3 +188,6 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-30 item 44, conferência das correções (outro modelo): as 12 valem, com dois defeitos menores, corrigidos com teste: texto do Whisper marcado como Leve, e o "ao vivo" preso no Whisper depois de escolher o idioma. 1.659 testes, 0 falhas, 27 pulados; Windows e Mac sem avisos. Os testes da interface chegam a 12 GB de memória (não medido se já era assim antes). Falta validar: gravação real na GPU (AC2), o app publicado e um antivírus corporativo.
 - 2026-12-30 onda 18 (item 44) integrada: PR 106, merge 23897b3, com o sim do usuário e o CI verde (build, testes, instalador). Falta validar no app publicado. A memória dos testes da interface já era alta antes (8,5 GB, segundo a branch local `fix/memoria-dos-testes-do-app`, que não está na `main`).
 - 2026-12-30 onda 19 (item 45) iniciada, com o sim do usuário, na branch `feat/45-rascunho-ao-vivo`, baseline 23897b3. Decidido na spec: quem atualiza continua no Whisper ao vivo; o rascunho nunca passa para o Whisper, e sem certeza do idioma é descartado. Dois construtores em sequência: motor e Host, depois telas e documentos.
+- 2026-12-30 item 45 construído em duas partes. Simulação ao vivo nos 14 trechos de 5 min, na CPU: rascunho a 17,8% do Parakeet (arquivo inteiro: 16,9%), texto na tela em 18 s na mediana e 35,7 s no pior caso (1 de 1.138 acima de 35 s), 3,6% de um núcleo, 0,3 s para o fim depois de parar.
+- 2026-12-30 item 45, revisão (outro modelo): 10 achados, nenhum grave, todos conferidos e aceitos. Nenhum caminho perde texto final nem mistura rascunho com Whisper. Os médios: reunião continuada presa em "está sendo feita", linhas ao vivo que somem depois de parar, checagem de idioma sem fim, mensagem errada quando o download falha, e faltas de teste. Loop 1.
+- 2026-12-30 PR 108 na `main` (6b643d9): os testes da interface usam 2,4 GB em vez de 12 GB e levam 5 min em vez de 9.
