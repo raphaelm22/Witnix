@@ -628,7 +628,6 @@
   "report.title": "Report a problem",
   "report.hint": "Is a text by the AI, in a transcript or in the notes, wrong or inappropriate? Tell us on GitHub. Nothing is sent from your meetings: you write what you choose.",
   "report.open": "Open GitHub",
-  "report.tip": "Report wrong or inappropriate AI-generated text",
   "folder.none": "No folder",
   "folder.move": "Move to…",
   "folder.move.tip": "Move to another folder",

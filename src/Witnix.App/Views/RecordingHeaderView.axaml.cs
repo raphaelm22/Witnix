@@ -66,6 +66,11 @@ public sealed partial class RecordingHeaderView : UserControl
         if (window is not null) await window.ReprocessBestAsync();
     }
 
+    async void OnReportProblem(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.ReportProblemAsync();
+    }
+
     void OnMoreOpening(object? sender, EventArgs e)
     {
         if (DataContext is ViewModels.RecordingViewModel { CanRedoBest: true } && sender is MenuFlyout menu

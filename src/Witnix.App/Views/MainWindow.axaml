@@ -1435,9 +1435,6 @@
                                     </MenuFlyout>
                                   </Button.Flyout>
                                 </Button>
-                                <Button x:Name="NotesReport" Classes="ghost icononly" Click="OnReportProblem" ToolTip.Tip="{l:T report.tip}" AutomationProperties.Name="{l:T report.tip}">
-                                  <v:IconView Data="{StaticResource Icon.report}" />
-                                </Button>
                                 <Button x:Name="NotesExpand" Classes="ghost icononly" Command="{Binding ToggleNotesExpandedCommand}" ToolTip.Tip="{Binding NotesExpandTip}" AutomationProperties.Name="{Binding NotesExpandTip}"
                                         IsVisible="{Binding ShowNotesExpand}">
                                   <Panel>

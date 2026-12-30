@@ -137,6 +137,20 @@ public class RecordingHeaderTests : RecordingPageTests
     });
 
     [Fact]
+    public Task The_recording_menu_has_report_a_problem_before_delete_and_the_notes_bar_has_none() => Ui(async () =>
+    {
+        var (window, _) = await OpenAsync();
+        var menu = window.GetVisualDescendants().OfType<Button>().Select(b => b.Flyout).OfType<MenuFlyout>()
+            .Single(f => f.Items.OfType<MenuItem>().Any(i => i.Header as string == Tr.Get("recording.delete")));
+        var headers = menu.Items.OfType<MenuItem>().Select(i => i.Header as string).ToList();
+        var report = headers.IndexOf(Tr.Get("report.title"));
+        Assert.True(report >= 0, "the menu has the report item");
+        Assert.True(report < headers.IndexOf(Tr.Get("recording.delete")), "and it comes before delete");
+        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => b.Name == "NotesReport");
+        window.Close();
+    });
+
+    [Fact]
     public Task A_recording_without_text_has_nobody_in_it() => Ui(async () =>
     {
         var (window, vm) = await OpenAsync(turns: 0);
