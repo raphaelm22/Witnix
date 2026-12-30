@@ -87,8 +87,8 @@ sealed class HostLink : IHostApi
         Call(h => h.AnswerMeetingEndAsync(keepRecording, ct));
     public Task DismissErrorAsync(CancellationToken ct = default) =>
         Call(h => h.DismissErrorAsync(ct));
-    public Task EnqueueAsync(string recordingDirectory, CancellationToken ct = default) =>
-        Call(h => h.EnqueueAsync(recordingDirectory, ct));
+    public Task EnqueueAsync(string recordingDirectory, bool bestQuality = false, CancellationToken ct = default) =>
+        Call(h => h.EnqueueAsync(recordingDirectory, bestQuality, ct));
     public Task CancelJobAsync(CancellationToken ct = default) =>
         Call(h => h.CancelJobAsync(ct));
     public Task<IReadOnlyList<SearchHit>> SearchAsync(string query, bool semantic, CancellationToken ct = default) =>
@@ -159,8 +159,10 @@ sealed class HostLink : IHostApi
         Call(h => h.SetHuggingFaceTokenAsync(token, ct));
     public Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default) =>
         Call(h => h.CheckHuggingFaceTokenAsync(token, ct));
-    public Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default) =>
-        Call(h => h.GetModelsStatusAsync(ct));
+    public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default) =>
+        Call(h => h.GetModelsStatusAsync(bestQuality, ct));
+    public Task<string?> GetUsableGpuAsync(CancellationToken ct = default) =>
+        Call(h => h.GetUsableGpuAsync(ct));
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default) =>
         Call(h => h.DownloadModelsAsync(ct));
     public Task<AudioTest> TestAudioAsync(string? micDeviceId, string? outputDeviceId, CancellationToken ct = default) =>

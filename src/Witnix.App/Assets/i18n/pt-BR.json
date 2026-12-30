@@ -235,6 +235,7 @@
   "job.error.speakers": "“{0}” foi transcrita, mas não deu para identificar quem falou. O texto está salvo. Use Transcrever de novo para tentar outra vez.",
   "job.error.speaker_models": "“{0}” foi transcrita sem identificar quem falou: não foi possível baixar os modelos de voz ({1}).",
   "job.error.voices": "“{0}” foi transcrita, mas os nomes das vozes conhecidas não foram aplicados ({1}).",
+  "job.error.light_engine": "“{0}” foi transcrita com o Whisper: não foi possível usar o motor leve neste computador ({1}).",
   "error.choose_app": "Escolha pelo menos um app, ou grave todo o áudio do sistema.",
   "error.record": "Não foi possível gravar: {0}",
   "error.delete": "Não foi possível excluir a gravação: {0}",

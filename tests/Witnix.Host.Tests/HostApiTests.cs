@@ -86,7 +86,7 @@ public class HostApiTests : IDisposable
         var refused = await Assert.ThrowsAsync<RemoteInvocationException>(() => api.SetLiveTranscriptionAsync(true, ct));
         Assert.Contains("Nothing is being recorded", refused.Message);
 
-        await api.EnqueueAsync(@"C:\rec\recording_20261023_100000", ct);
+        await api.EnqueueAsync(@"C:\rec\recording_20261023_100000", ct: ct);
         var got = await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
         Assert.Equal([@"C:\rec\recording_20261023_100000"], got.QueuedJobs);
 

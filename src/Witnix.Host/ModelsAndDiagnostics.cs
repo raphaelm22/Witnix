@@ -26,14 +26,34 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
         else secrets.Set(SecretNames.HuggingFaceToken, token.Trim());
     }
 
+    // the computer's GPUs do not change while the Host runs
+    (bool Asked, string? Name) gpu;
+
+    public async Task<string?> GetUsableGpuAsync(CancellationToken ct)
+    {
+        if (gpu.Asked) return gpu.Name;
+        if (Worker is null) throw new InvalidOperationException("No Worker.");
+        using var lease = await Worker.AcquireAsync(ct);
+        var name = UsableGpu(await lease.Api.GetDevicesAsync(ct));
+        gpu = (true, name);
+        return name;
+    }
+
+    /// The GPU Whisper would take among the Worker's devices: NVIDIA first, then Intel, or the
+    /// Mac's.
+    internal static string? UsableGpu(IReadOnlyList<string> devices) => new[] { "CUDA:", "GPU:", "METAL:" }
+        .SelectMany(kind => devices.Where(d => d.StartsWith(kind, StringComparison.Ordinal)).Select(d => d[kind.Length..]))
+        .FirstOrDefault();
+
     /// One model download at a time: the first-run guide's and a job's would write the same files.
     public SemaphoreSlim ModelsGate { get; } = new(1, 1);
 
-    public async Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct)
+    public async Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality, CancellationToken ct)
     {
+        var engine = bestQuality ? TranscriptionEngine.Whisper : Settings.Transcription.Engine;
         if (Worker is null) throw new InvalidOperationException("No Worker.");
         using var lease = await Worker.AcquireAsync(ct);
-        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model, ct);
+        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model, engine, Settings.Transcription.Language, ct);
     }
 
     /// What the settings need: transcription always; speakers when on and the PLDA is there or a
@@ -54,16 +74,17 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
             var api = lease.Api;
             var device = JobRunner.DeviceFor(Settings);
             var token = HuggingFaceToken;
-            var status = await api.GetModelsStatusAsync(device, Settings.Transcription.Model, ct);
+            var (model, engine, language) = (Settings.Transcription.Model, Settings.Transcription.Engine, Settings.Transcription.Language);
+            var status = await api.GetModelsStatusAsync(device, model, engine, language, ct);
             var diarize = Settings.Diarization.Enabled && (status.Models.Any(m => m.Name == "plda" && m.Present) || token is not null);
             try
             {
-                return await api.EnsureModelsAsync(diarize, token, device, Settings.Transcription.Model, ct);
+                return await api.EnsureModelsAsync(diarize, token, device, model, engine, language, ct);
             }
             catch (StreamJsonRpc.RemoteInvocationException e) when (diarize)
             {
                 HostLog.Write($"speaker models unavailable: {e.Message}");
-                await api.EnsureModelsAsync(false, token, device, Settings.Transcription.Model, ct);
+                await api.EnsureModelsAsync(false, token, device, model, engine, language, ct);
                 throw new InvalidOperationException(e.Message, e);
             }
         }
@@ -168,10 +189,11 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
                 case (false, true): Add("check.gpu", CheckLevel.Ok, "check.gpu.ok", string.Join(", ", intel)); break;
                 default: Add("check.gpu", CheckLevel.Warning, "check.gpu.none"); break;
             }
-            var models = await api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model, ct);
+            var models = await api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model,
+                Settings.Transcription.Engine, Settings.Transcription.Language, ct);
             bool Has(string n) => models.Models.Any(m => m.Name == n && m.Present);
             // what the first transcription would download: the model, and on NVIDIA the CUDA runtime
-            var missing = models.Models.Where(m => m.Name is "whisper" or "nvidia" && !m.Present).Sum(m => m.Bytes);
+            var missing = models.Models.Where(m => ModelsStatus.IsForTranscription(m.Name) && m.Name != "vad" && !m.Present).Sum(m => m.Bytes);
             if (missing == 0) Add("check.whisper", CheckLevel.Ok, "check.whisper.ok");
             else Add("check.whisper", CheckLevel.Warning, "check.whisper.download", FormatSize(missing));
             var token = HuggingFaceToken is not null;

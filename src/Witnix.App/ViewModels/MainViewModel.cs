@@ -731,6 +731,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     {
         var name = Find(p.RecordingDirectory)?.FullTitle ?? Path.GetFileName(p.RecordingDirectory);
         var key = p.Code is JobErrors.NoAudio or JobErrors.Stuck or JobErrors.EngineStopped or JobErrors.Speakers or JobErrors.SpeakerModels or JobErrors.Voices
+            or JobErrors.LightEngine
             ? p.Code : JobErrors.Failed;
         return Tr.Format("job.error." + key, name, p.Detail ?? "");
     }

@@ -51,7 +51,8 @@ sealed class LiveRuns(SemaphoreSlim recordingGate, Func<AppSettings> settings, F
             if (current is { Stopped: false }) return;
             var resume = current?.Snapshot; // what a run that gave up had done counts too
             var run = new LiveTranscription(dir, recording.CaptureDirectory, recording.Offset, ct => w.AcquireAsync(ct),
-                Settings.Transcription.ModelLanguage(), JobRunner.DeviceFor(Settings), resume, Settings.Transcription.Model);
+                Settings.Transcription.Language, JobRunner.DeviceFor(Settings), resume, Settings.Transcription.Model,
+                engine: Settings.Transcription.Engine);
             run.Updated += u => publish(u);
             _ = run.Running.ContinueWith(_ =>
             {

@@ -132,7 +132,8 @@ sealed class HostCore
     public void SetHuggingFaceToken(string? token) => models.SetHuggingFaceToken(token);
     public SemaphoreSlim ModelsGate => models.ModelsGate;
     public event EventHandler<WorkerProgress>? ModelsProgress;
-    public Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct) => models.GetModelsStatusAsync(ct);
+    public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality, CancellationToken ct) => models.GetModelsStatusAsync(bestQuality, ct);
+    public Task<string?> GetUsableGpuAsync(CancellationToken ct) => models.GetUsableGpuAsync(ct);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct) => models.DownloadModelsAsync(ct);
     public static Task<AudioTest> TestAudioAsync(string? micId, string? outputId, CancellationToken ct) => ModelsAndDiagnostics.TestAudioAsync(micId, outputId, ct);
     public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync(CancellationToken ct) => models.GetSystemStatusAsync(ct);
@@ -172,6 +173,9 @@ sealed class HostCore
 
     internal IRecycleBin RecycleBin { get => deletion.RecycleBin; set => deletion.RecycleBin = value; }
     public void Enqueue(string dir) => deletion.Enqueue(dir);
+    /// What the user asked for: the request for the best quality lasts until it is met or the
+    /// recording is asked for again.
+    public void Enqueue(string dir, bool bestQuality) => deletion.Enqueue(dir, bestQuality);
     public DeleteResult Delete(IReadOnlyList<string> dirs) => deletion.Delete(dirs);
     public DeleteResult DeletePermanently(IReadOnlyList<string> dirs) => deletion.DeletePermanently(dirs);
     public DeleteResult DeleteAudio(IReadOnlyList<string> dirs) => deletion.DeleteAudio(dirs);

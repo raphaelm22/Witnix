@@ -72,7 +72,7 @@ sealed class HostService : IHostApi, IDisposable
     public Task SetMicGainAsync(float gain, CancellationToken ct = default) => Run(() => core.SetMicGain(gain));
     public Task AnswerMeetingEndAsync(bool keepRecording, CancellationToken ct = default) => core.AnswerMeetingEndAsync(keepRecording);
     public Task DismissErrorAsync(CancellationToken ct = default) => Run(core.DismissError);
-    public Task EnqueueAsync(string recordingDirectory, CancellationToken ct = default) => Run(() => core.Enqueue(recordingDirectory));
+    public Task EnqueueAsync(string recordingDirectory, bool bestQuality = false, CancellationToken ct = default) => Run(() => core.Enqueue(recordingDirectory, bestQuality));
     public Task CancelJobAsync(CancellationToken ct = default) => Run(() => core.Runner?.CancelCurrent());
 
     public Task<IReadOnlyList<Core.Search.SearchHit>> SearchAsync(string query, bool semantic, CancellationToken ct = default) =>
@@ -151,7 +151,9 @@ sealed class HostService : IHostApi, IDisposable
     public Task<bool> HasHuggingFaceTokenAsync(CancellationToken ct = default) => Task.FromResult(core.HuggingFaceToken is not null);
     public Task SetHuggingFaceTokenAsync(string? token, CancellationToken ct = default) => Run(() => core.SetHuggingFaceToken(token));
     public Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default) => core.CheckHuggingFaceTokenAsync(token, ct);
-    public Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default) => core.GetModelsStatusAsync(ct);
+    public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default) => core.GetModelsStatusAsync(bestQuality, ct);
+
+    public Task<string?> GetUsableGpuAsync(CancellationToken ct = default) => core.GetUsableGpuAsync(ct);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default) => core.DownloadModelsAsync(ct);
     public Task<AudioTest> TestAudioAsync(string? micDeviceId, string? outputDeviceId, CancellationToken ct = default) =>
         HostCore.TestAudioAsync(micDeviceId, outputDeviceId, ct);

@@ -8,6 +8,7 @@ using Witnix.Inference.Diarization;
 using Witnix.Inference.Nvidia;
 using Witnix.Inference.OpenVino;
 using Witnix.Inference.Search;
+using Witnix.Inference.Tiny;
 using Witnix.Inference.Transcription;
 using Witnix.Worker.Models;
 
@@ -27,6 +28,8 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
     // one per Whisper model used since the Worker started (the setting changed mid-session):
     // a job and a live step may still be on the previous one, and the Worker exits when idle
     readonly Dictionary<string, WhisperTranscriber> whispers = [];
+    // on a gate of its own: it runs on the CPU and never waits for the GPU
+    WhisperTranscriber? light;
     Diarizer? diarizer;
     SentenceEmbedder? embedder;
 
@@ -37,13 +40,26 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         return new EmbedResult(SentenceEmbedder.ModelId, embedder.Embed(texts));
     }, ct);
 
+    SileroVad Vad()
+    {
+        lock (loading) return vad ??= new SileroVad(models.VadPath);
+    }
+
+    /// The light engine behind the same VAD batches as Whisper.
+    WhisperTranscriber Light()
+    {
+        var shared = Vad();
+        lock (loading)
+            return light ??= new WhisperTranscriber(_ => new TinyAsr(models.TinyDir, models.TinyVadPath, models.LightLibrary), shared, new PriorityGate());
+    }
+
     WhisperTranscriber Whisper(WhisperModel model)
     {
+        var shared = Vad();
         lock (loading)
         {
-            vad ??= new SileroVad(models.VadPath);
             if (!whispers.TryGetValue(model.Id, out var w))
-                whispers[model.Id] = w = new WhisperTranscriber(device => OpenWhisper(model, device), vad, gpu);
+                whispers[model.Id] = w = new WhisperTranscriber(device => OpenWhisper(model, device), shared, gpu);
             return w;
         }
     }
@@ -83,6 +99,37 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         if (error is not null) progress(Fallback("whisper", error));
     }
 
+    /// The engine that transcribes here, never Auto, and why it is not the light one when that was
+    /// due and cannot be used. A Mac has no light engine: all its GPUs run Whisper.
+    internal static (TranscriptionEngine Engine, string? LightUnavailable) ResolveEngine(TranscriptionEngine choice, Device device,
+        string? language, string libraryDir)
+    {
+        if (OperatingSystem.IsMacOS()) return (TranscriptionEngine.Whisper, null);
+        var engine = LightEngine.Resolve(choice, choice == TranscriptionEngine.Auto && HasGpu(device), language);
+        return engine == TranscriptionEngine.Light && TinyAsr.Unavailable(libraryDir) is { } why
+            ? (TranscriptionEngine.Whisper, why)
+            : (engine, null);
+    }
+
+    /// Whether Whisper has a GPU to run on here: an NVIDIA or an Intel one, unless the CPU is
+    /// asked for.
+    static bool HasGpu(Device device)
+    {
+        if (device == Device.Cpu) return false;
+        if (NvidiaGpu.Available) return true;
+        try
+        {
+            return OvDevices.IntelGpus().Count > 0;
+        }
+        catch (Exception e) when (e is DllNotFoundException or OpenVinoException)
+        {
+            return false;
+        }
+    }
+
+    static bool IsLightFailure(Exception e) => e is TinyAsrException or DllNotFoundException or BadImageFormatException
+        or EntryPointNotFoundException or IOException or UnauthorizedAccessException;
+
     /// The engine device for a requested one: Auto prefers an NVIDIA GPU, then the Intel GPU
     /// (OpenVINO falls back to the CPU when there is none). NVIDIA asked for but not usable
     /// here goes the Auto way.
@@ -104,27 +151,76 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         await jobs.WaitAsync(ct);
         try
         {
-            return await Task.Run(() =>
+            return await Task.Run(async () =>
             {
                 var sw = Stopwatch.StartNew();
                 var model = WhisperModels.Get(r.WhisperModel);
+                var audio = AudioFile.ReadMono16k(r.AudioPath);
+                var offset = Math.Clamp((int)(r.OffsetSeconds * AudioFile.SpeechRate), 0, audio.Length);
+                var duration = audio.Length / (double)AudioFile.SpeechRate;
+                var (engine, lightFailed) = ResolveEngine(r.Engine, r.Device, r.Language, models.LightLibrary);
+                if (engine == TranscriptionEngine.Light)
+                {
+                    try
+                    {
+                        if (TranscribeLight(audio, offset, r.Language, progress, ct) is { } done)
+                            return new TranscriptionResult(done.Segments, duration, "CPU", sw.Elapsed.TotalSeconds,
+                                TranscriptionEngine.Light, done.Language);
+                        models.Log("light engine: the language could not be told with confidence, transcribing with Whisper");
+                    }
+                    catch (Exception e) when (IsLightFailure(e))
+                    {
+                        lightFailed = e.Message;
+                    }
+                }
+                if (lightFailed is not null) models.Log("light engine: " + lightFailed + "; transcribing with Whisper");
+                // the Host downloaded for the engine that was due, not for this one
+                if (engine == TranscriptionEngine.Light || lightFailed is not null)
+                    await models.EnsureWhisperAsync(ResolveDevice(r.Device), model, progress, ct);
                 var w = Whisper(model);
                 progress(new WorkerProgress(WorkerStage.Load, 0, 1, "whisper"));
                 LoadWhisper(w, model, r.Device, progress, ct);
                 progress(new WorkerProgress(WorkerStage.Load, 1, 1, w.Device));
-                var audio = AudioFile.ReadMono16k(r.AudioPath);
-                var offset = Math.Clamp((int)(r.OffsetSeconds * AudioFile.SpeechRate), 0, audio.Length);
-                var segments = w.Transcribe(audio, offset, LanguageFor(model, r.Language),
-                    p => progress(new WorkerProgress(WorkerStage.Transcribe, p.BatchesDone, p.Batches, p.Device, Texts(p.Segments), p.Until)),
+                var language = LanguageFor(model, r.Language);
+                var segments = w.Transcribe(audio, offset, language, Report(progress),
                     e => progress(Fallback("whisper", e)), ct);
-                return new TranscriptionResult(Texts(segments),
-                    audio.Length / (double)AudioFile.SpeechRate, w.Device ?? "?", sw.Elapsed.TotalSeconds);
+                return new TranscriptionResult(Texts(segments), duration, w.Device ?? "?", sw.Elapsed.TotalSeconds,
+                    TranscriptionEngine.Whisper, language, lightFailed);
             }, ct);
         }
         finally
         {
             jobs.Release();
         }
+    }
+
+    static Action<WhisperTranscriber.Progress> Report(Action<WorkerProgress> progress) =>
+        p => progress(new WorkerProgress(WorkerStage.Transcribe, p.BatchesDone, p.Batches, p.Device, Texts(p.Segments), p.Until));
+
+    /// Null when the recording's language cannot be told: Whisper takes it then. A recording
+    /// without speech has no language to tell, and no text.
+    (List<TranscriptSegment> Segments, string? Language)? TranscribeLight(float[] audio, int offset, string? language,
+        Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        var w = Light();
+        progress(new WorkerProgress(WorkerStage.Load, 0, 1, "light"));
+        w.Load("CPU");
+        progress(new WorkerProgress(WorkerStage.Load, 1, 1, w.Device));
+        if (language is null)
+        {
+            // one language per recording, told from all of it, not from the part asked for
+            var regions = w.Vad.SpeechRegions(audio, WhisperTranscriber.MaxBatchSeconds);
+            if (regions.Count == 0) return ([], null);
+            language = DetectLanguage(audio, regions);
+            if (language is null) return null;
+        }
+        return (Texts(w.Transcribe(audio, offset, language, Report(progress), ct: ct)), language);
+    }
+
+    string? DetectLanguage(float[] audio, List<(int Start, int End)> regions)
+    {
+        using var lid = new TinyLid(models.LidPath, models.TinyVadPath, models.LightLibrary);
+        return TinyLid.Pick(audio, regions, lid.Detect);
     }
 
     public async Task<LiveResult> LiveTranscribeAsync(LiveRequest r, Action<WorkerProgress> progress, CancellationToken ct)
@@ -135,12 +231,25 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
             return await Task.Run(() =>
             {
                 var model = WhisperModels.Get(r.WhisperModel);
-                var w = Whisper(model);
-                if (w.Device is null) LoadWhisper(w, model, r.Device, progress, ct);
+                var isLight = ResolveEngine(r.Engine, r.Device, r.Language, models.LightLibrary).Engine == TranscriptionEngine.Light;
+                var w = isLight ? Light() : Whisper(model);
+                if (w.Device is null)
+                {
+                    if (isLight) w.Load("CPU");
+                    else LoadWhisper(w, model, r.Device, progress, ct);
+                }
                 var (mix, peak, tracks) = ReadLiveMix(r);
                 if (mix.Length == 0) return new LiveResult([], r.DoneUntil, r.Peak);
-                var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, LanguageFor(model, r.Language), e => progress(Fallback("whisper", e)), ct);
-                return new LiveResult(Texts(step.Segments), step.DoneUntil, peak);
+                var language = isLight ? r.Language : LanguageFor(model, r.Language);
+                if (isLight && language is null)
+                {
+                    // not before there is enough for a step; unsure, the speech waits for more of it
+                    if (mix.Length >= (LiveStep.SettleSeconds + LiveStep.MinBatchSeconds) * AudioFile.SpeechRate)
+                        language = DetectLanguage(mix, w.Vad.SpeechRegions(mix, WhisperTranscriber.MaxBatchSeconds));
+                    if (language is null) return new LiveResult([], r.DoneUntil, r.Peak);
+                }
+                var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, language, e => progress(Fallback("whisper", e)), ct);
+                return new LiveResult(Texts(step.Segments), step.DoneUntil, peak, isLight ? language : null);
             }, ct);
         }
         finally
@@ -219,6 +328,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
     public void Dispose()
     {
         foreach (var w in whispers.Values) w.Dispose();
+        light?.Dispose();
         diarizer?.Dispose();
         embedder?.Dispose();
         vad?.Dispose();

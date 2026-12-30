@@ -235,6 +235,7 @@
   "job.error.speakers": "“{0}” was transcribed, but who spoke could not be told. The text is saved. Use Transcribe again for another try.",
   "job.error.speaker_models": "“{0}” was transcribed without telling who spoke: the voice models could not be downloaded ({1}).",
   "job.error.voices": "“{0}” was transcribed, but the names of the known voices were not applied ({1}).",
+  "job.error.light_engine": "“{0}” was transcribed with Whisper: the light engine could not be used on this computer ({1}).",
   "error.choose_app": "Choose at least one app, or record the whole system audio.",
   "error.record": "Could not record: {0}",
   "error.delete": "Could not delete the recording: {0}",

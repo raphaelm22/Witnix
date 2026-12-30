@@ -17,7 +17,7 @@ sealed class RecordingDeletion(Func<AppSettings> settings, JobQueue queue, Func<
     /// The Windows Recycle Bin, set by Program; tests never reach it.
     internal IRecycleBin RecycleBin { get; set; } = new NoRecycleBin();
 
-    public void Enqueue(string dir)
+    public void Enqueue(string dir, bool? bestQuality = null)
     {
         lock (deletingAudio)
         {
@@ -28,6 +28,8 @@ sealed class RecordingDeletion(Func<AppSettings> settings, JobQueue queue, Func<
             // its tracks are not mixed yet (a stop that failed is still to be run again)
             if (stopPending(dir) || new RecordingFolder(dir).ReadMetadata(retry: true) is { IsOpen: true })
                 throw new InvalidOperationException("The recording is not saved yet: it can be transcribed once it is.");
+            // before it is queued, so that the job reads it; null leaves what was asked before
+            if (bestQuality is { } best) RecordingStore.Update(new RecordingFolder(dir), m => m.BestQuality = best);
             queue.Enqueue(dir);
         }
         publish();
