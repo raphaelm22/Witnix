@@ -90,6 +90,25 @@ public sealed class RecordingMetadata(JsonObject node)
         }
     }
 
+    /// The engine that wrote the text. Recordings without the key are Whisper's.
+    public Settings.TranscriptionEngine TranscribedWith
+    {
+        get => Str("transcribed_with") == "light" ? Settings.TranscriptionEngine.Light : Settings.TranscriptionEngine.Whisper;
+        set => Node["transcribed_with"] = value == Settings.TranscriptionEngine.Light ? "light" : "whisper";
+    }
+
+    /// "Transcribe again in the best quality" was asked: kept here until that text is saved, so
+    /// the request outlives the Host.
+    public bool BestQuality
+    {
+        get => Node["best_quality"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+        set
+        {
+            if (value) Node["best_quality"] = true;
+            else Node.Remove("best_quality");
+        }
+    }
+
     /// Started (or continued) and never stopped: in progress, or interrupted by a crash.
     public bool IsOpen => StoppedAt is null || IsContinuing;
 
