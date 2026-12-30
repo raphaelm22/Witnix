@@ -3,6 +3,7 @@ using Witnix.App.Localization;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Contracts;
+using Witnix.Core.Settings;
 
 namespace Witnix.App.Tests;
 
@@ -110,6 +111,66 @@ public sealed class SetupViewModelTests
         Assert.Equal(Tr.Format("setup.audio.mic_refused", "mic: 0x80070057"), vm.MicResult);
         Assert.Equal(Tr.Format("setup.audio.system_refused", "out: 0x80070057"), vm.SystemResult);
         Assert.NotEqual("setup.audio.mic_refused", Tr.Get("setup.audio.mic_refused"));
+    });
+
+    static async Task<SetupViewModel> AtModelsAsync(TranscriptionEngine choice, ModelsStatus status, string? gpu = null,
+        ComputeDevice device = ComputeDevice.Auto)
+    {
+        Tr.Instance.Use("pt-BR");
+        var host = new FakeHost(Path.GetTempPath()) { HasToken = false, Models = status, Gpu = gpu };
+        host.Settings.Transcription.Engine = choice;
+        host.Settings.Transcription.Device = device;
+        var vm = new SetupViewModel(host, host.Settings, a => a()) { HasQuality = true };
+        await vm.LoadAsync();
+        for (var i = 0; i < 3; i++) await vm.SkipStepCommand.ExecuteAsync(null);
+        return vm;
+    }
+
+    static ModelsStatus Light(string? unavailable = null) => new([
+        new("light", false, LightEngine.LatinPackBytes, false), new("light_fr_de", false, LightEngine.FrenchGermanPackBytes, false),
+        new("lid", false, LightEngine.DetectorBytes, false), new("vad", true, 1_245_151, false), new("plda", false, 0, true),
+    ], TranscriptionEngine.Light, unavailable);
+
+    static ModelsStatus Whisper(string? unavailable = null) => new([
+        new("whisper", false, 828_000_000, false), new("vad", true, 1_245_151, false), new("plda", false, 0, true),
+    ], TranscriptionEngine.Whisper, unavailable);
+
+    [Fact]
+    public Task A_new_install_without_a_GPU_is_told_it_gets_the_light_mode_and_its_download() => Ui(async () =>
+    {
+        var vm = await AtModelsAsync(TranscriptionEngine.Auto, Light());
+
+        Assert.Equal("Neste computador: leve, porque não há GPU que o Witnix use.", vm.ModeText);
+        Assert.Equal(Tr.Format("setup.models.size", "68 MB"), vm.ModelsText);
+        Assert.False(vm.ModelsReady);
+    });
+
+    [Fact]
+    public Task A_computer_with_a_GPU_is_told_it_gets_the_best_quality_on_it() => Ui(async () =>
+    {
+        var vm = await AtModelsAsync(TranscriptionEngine.Auto, Whisper(), gpu: "Intel Arc");
+
+        Assert.Equal("Neste computador: melhor qualidade, na Intel Arc.", vm.ModeText);
+        Assert.Equal(Tr.Format("setup.models.size", "828 MB"), vm.ModelsText);
+    });
+
+    [Theory]
+    [InlineData(TranscriptionEngine.Whisper, "setup.models.mode.whisper")]
+    [InlineData(TranscriptionEngine.Light, "setup.models.mode.light")]
+    public Task A_mode_that_was_chosen_is_named(TranscriptionEngine choice, string text) => Ui(async () =>
+    {
+        var vm = await AtModelsAsync(choice, choice == TranscriptionEngine.Light ? Light() : Whisper(), gpu: "Intel Arc");
+
+        Assert.Equal(Tr.Get(text), vm.ModeText);
+        Assert.NotEqual(text, vm.ModeText);
+    });
+
+    [Fact]
+    public Task A_light_engine_that_cannot_run_here_is_said() => Ui(async () =>
+    {
+        var vm = await AtModelsAsync(TranscriptionEngine.Auto, Whisper("tinyasr.dll is missing"));
+
+        Assert.Equal(Tr.Get("setup.models.mode.no_light"), vm.ModeText);
     });
 
     [Fact]

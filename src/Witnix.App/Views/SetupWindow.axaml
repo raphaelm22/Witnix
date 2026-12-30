@@ -80,6 +80,7 @@
       <StackPanel Spacing="12" t:Motion.Cascade="True" t:Motion.Page="{Binding StepText}" IsVisible="{Binding IsModels}">
         <TextBlock Text="{l:T setup.models.title}" Classes="title" />
         <TextBlock Text="{l:T setup.models.text}" Classes="hint" />
+        <TextBlock x:Name="ModeLine" Text="{Binding ModeText}" TextWrapping="Wrap" IsVisible="{Binding ModeText, Converter={x:Static ObjectConverters.IsNotNull}}" />
         <TextBlock Text="{Binding ModelsText}" Classes="name" />
         <Button Classes="primary" Content="{l:T setup.models.download}" Command="{Binding DownloadCommand}"
                 IsVisible="{Binding !ModelsReady}" IsEnabled="{Binding !Downloading}" HorizontalAlignment="Left" />
