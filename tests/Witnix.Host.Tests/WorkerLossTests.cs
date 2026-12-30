@@ -79,7 +79,12 @@ public class WorkerLossTests : IDisposable
 
         public Task<WorkerHello> HelloAsync(int contractVersion, string secret, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> GetDevicesAsync(CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, string? whisperModel, TranscriptionEngine engine, string? language, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, string? whisperModel, TranscriptionEngine engine, string? language, CancellationToken ct = default)
+        {
+            if (script.Ensure is not { } ensure) throw new NotSupportedException();
+            ensure(engine, language);
+            return Task.FromResult(script.Status!(engine));
+        }
         public Task<DiarizationResult> DiarizeAsync(DiarizeRequest request, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<EmbedResult> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default) => throw new NotSupportedException();
         public Task ShutdownAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -103,6 +108,8 @@ public class WorkerLossTests : IDisposable
         public readonly List<string?> Models = [];
         public readonly List<LiveRequest> Live = [];
         public Func<TranscriptionEngine, ModelsStatus>? Status;
+        /// A download asked for; Status then says what is there.
+        public Action<TranscriptionEngine, string?>? Ensure;
         public Func<int, Exception?>? StatusFails;
         public Func<TranscriptionResult, TranscriptionResult>? Result;
         public string? Detected;

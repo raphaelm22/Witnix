@@ -32,7 +32,7 @@ public sealed class StopFailureTests : IDisposable
     }
 
     /// One second of audio, delivered at Start.
-    sealed class FakeMic : ICaptureSource
+    internal sealed class FakeMic : ICaptureSource
     {
         public string Name => "fake mic";
         public int SampleRate => AudioFile.SpeechRate;

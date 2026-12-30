@@ -355,4 +355,44 @@ public sealed class LiveDraftJobTests : IDisposable
 
         Assert.Empty(core.State.PromptRuns ?? []);
     }
+
+    [Fact]
+    public async Task A_meeting_followed_live_fetches_the_model_drafts_on_the_CPU_and_is_redone_after_Stop()
+    {
+        var core = Core(TranscriptionEngine.Auto, language: null, minDuration: 0);
+        var settings = core.Settings.Clone();
+        settings.General.MinRecordingLength = 0;
+        core.SaveSettings(settings);
+        var earlier = new RecordingFolder(Directory.CreateDirectory(Path.Combine(home, "recordings", "recording_20261201_100000")).FullName);
+        earlier.SaveTranscript(Transcript.Create("fr", 1));
+        var there = false;
+        var fetched = new List<(TranscriptionEngine, string?)>();
+        var script = Script(final: TranscriptionEngine.Whisper);
+        script.Status = e => new([new("light", there || e != TranscriptionEngine.Light, 1, false)],
+            e == TranscriptionEngine.Auto ? TranscriptionEngine.Whisper : e);
+        script.Ensure = (e, language) =>
+        {
+            fetched.Add((e, language));
+            there = true;
+        };
+        await using var worker = Supervisor(script);
+        core.Worker = worker;
+        core.LivePoll = TimeSpan.FromMilliseconds(10);
+        core.CaptureSources = () => (null, [new StopFailureTests.FakeMic()]);
+        await core.StartRecordingAsync(new StartRecording("mic", null, null, CaptureSystem: false));
+
+        await core.SetLiveTranscriptionAsync(true);
+        await Until(() => core.CurrentLiveTranscript()?.Segments.Count == 3);
+        Assert.True(core.State.LiveDraft);
+        Assert.True(core.CurrentLiveTranscript()!.Draft);
+        var dir = (await core.StopRecordingAsync())!;
+        Start(core, worker);
+        await Done(core);
+
+        Assert.Equal([(TranscriptionEngine.Light, (string?)null)], fetched);
+        Assert.All(script.Live, r => Assert.Equal((TranscriptionEngine.Light, "fr"), (r.Engine, r.Language)));
+        Assert.Equal((TranscriptionEngine.Whisper, 0d), (Assert.Single(script.Jobs).Engine, script.Jobs[0].OffsetSeconds));
+        Assert.Equal(["job"], Texts(new RecordingFolder(dir)));
+        Assert.False(core.State.LiveDraft);
+    }
 }
