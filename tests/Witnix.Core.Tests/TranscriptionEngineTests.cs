@@ -97,3 +97,20 @@ public class TranscriptionEngineTests : IDisposable
     public void The_light_download_is_the_language_pack_or_both_with_the_detector(string? language, long bytes) =>
         Assert.Equal(bytes, LightEngine.DownloadBytes(language));
 }
+
+public sealed class BestQualityModelTests
+{
+    [Theory]
+    [InlineData("tiny", "large-v3-turbo")]
+    [InlineData("tiny.en", "large-v3-turbo")]
+    [InlineData("base", "large-v3-turbo")]
+    [InlineData("base.en", "large-v3-turbo")]
+    [InlineData("small", "large-v3-turbo")]
+    [InlineData("small.en", "large-v3-turbo")]
+    [InlineData("medium", "medium")]
+    [InlineData("medium.en", "medium.en")]
+    [InlineData("large-v3", "large-v3")]
+    [InlineData(null, "large-v3-turbo")]
+    public void The_best_quality_never_uses_a_small_model(string? configured, string used) =>
+        Assert.Equal(used, WhisperModels.ForBestQuality(configured));
+}

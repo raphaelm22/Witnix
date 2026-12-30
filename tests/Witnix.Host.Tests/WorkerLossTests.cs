@@ -38,6 +38,7 @@ public class WorkerLossTests : IDisposable
         public async Task<ModelsStatus> GetModelsStatusAsync(Device device, string? whisperModel, TranscriptionEngine engine, string? language, CancellationToken ct = default)
         {
             lock (script.Asked) script.Asked.Add((engine, language));
+            lock (script.Models) script.Models.Add(whisperModel);
             if (script.StatusFails?.Invoke(script.Asked.Count) is { } fails) throw fails;
             await Alive();
             return script.Status?.Invoke(engine) ?? new([new("whisper", true, 1, false), new("vad", true, 1, false)],
@@ -98,6 +99,7 @@ public class WorkerLossTests : IDisposable
         public int LiveHeld;
         public readonly List<TranscribeRequest> Jobs = [];
         public readonly List<(TranscriptionEngine Engine, string? Language)> Asked = [];
+        public readonly List<string?> Models = [];
         public readonly List<LiveRequest> Live = [];
         public Func<TranscriptionEngine, ModelsStatus>? Status;
         public Func<int, Exception?>? StatusFails;

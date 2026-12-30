@@ -53,7 +53,8 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
         var engine = bestQuality ? TranscriptionEngine.Whisper : Settings.Transcription.Engine;
         if (Worker is null) throw new InvalidOperationException("No Worker.");
         using var lease = await Worker.AcquireAsync(ct);
-        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model, engine, Settings.Transcription.Language, ct);
+        var model = bestQuality ? WhisperModels.ForBestQuality(Settings.Transcription.Model) : Settings.Transcription.Model;
+        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), model, engine, Settings.Transcription.Language, ct);
     }
 
     /// What the settings need: transcription always; speakers when on and the PLDA is there or a

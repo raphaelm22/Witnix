@@ -217,10 +217,11 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         var choice = bestQuality ? TranscriptionEngine.Whisper : settings.Transcription.Engine;
         var engine = progress.Engine ?? (forceCpu && choice == TranscriptionEngine.Auto ? TranscriptionEngine.Whisper : choice);
         var language = settings.Transcription.Language;
+        var whisperModel = bestQuality ? WhisperModels.ForBestQuality(settings.Transcription.Model) : settings.Transcription.Model;
 
         // models: download what is missing; full diarization only with the PLDA or a token for it
         var token = core.HuggingFaceToken;
-        var status = await Watched("models", device, c => api.GetModelsStatusAsync(device, settings.Transcription.Model, engine, language, c), ct);
+        var status = await Watched("models", device, c => api.GetModelsStatusAsync(device, whisperModel, engine, language, c), ct);
         progress.Engine ??= status.Engine;
         engine = progress.Engine.Value;
         progress.LightUnavailable ??= status.LightUnavailable;
@@ -232,7 +233,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             await core.ModelsGate.WaitAsync(ct);
             try
             {
-                status = await Watched("model download", device, c => api.EnsureModelsAsync(canDiarize, token, device, settings.Transcription.Model, engine, language, c), ct);
+                status = await Watched("model download", device, c => api.EnsureModelsAsync(canDiarize, token, device, whisperModel, engine, language, c), ct);
             }
             catch (RemoteInvocationException e) when (canDiarize)
             {
@@ -240,7 +241,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
                 HostLog.Write($"speaker models unavailable: {e.Message}");
                 problem = new JobProblem(dir, JobErrors.SpeakerModels, e.Message);
                 canDiarize = false;
-                status = await Watched("model download", device, c => api.EnsureModelsAsync(false, token, device, settings.Transcription.Model, engine, language, c), ct);
+                status = await Watched("model download", device, c => api.EnsureModelsAsync(false, token, device, whisperModel, engine, language, c), ct);
             }
             finally
             {
@@ -268,8 +269,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             await AddLiveResultAsync(dir, from, bestQuality, progress);
             var (segmentsDone, until) = progress.Transcribed;
             var start = Math.Max(from, until);
-            HostLog.Write(FormattableString.Invariant($"transcription: from {start:0} s, {engine} engine, model {settings.Transcription.Model ?? "default"}, asked for on {device}"));
-            var t = await Watched("transcription", device, c => api.TranscribeAsync(new TranscribeRequest(audio, start, language, device, settings.Transcription.Model, engine), c), ct);
+            HostLog.Write(FormattableString.Invariant($"transcription: from {start:0} s, {engine} engine, model {whisperModel ?? "default"}, asked for on {device}"));
+            var t = await Watched("transcription", device, c => api.TranscribeAsync(new TranscribeRequest(audio, start, language, device, whisperModel, engine), c), ct);
             progress.LightUnavailable ??= t.LightFailed;
             progress.Saved = SaveText(rec, earlier, from, t.Language ?? settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
                 segmentsDone.Concat(t.Segments));

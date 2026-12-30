@@ -122,6 +122,26 @@ public sealed class TranscriptionEngineJobTests : IDisposable
         Assert.Equal(TranscriptionEngine.Whisper, after.TranscribedWith);
     }
 
+    [Theory]
+    [InlineData("small", "large-v3-turbo")]
+    [InlineData("tiny.en", "large-v3-turbo")]
+    [InlineData("medium", "medium")]
+    public async Task The_best_quality_announces_and_uses_the_same_model(string configured, string used)
+    {
+        var core = Core(TranscriptionEngine.Light, language: configured.EndsWith(".en") ? "en" : "pt", model: configured);
+        var script = new Script();
+        await using var worker = new WorkerSupervisor("stand-in") { StandIn = () => new FakeWorker(script) };
+        core.Worker = worker;
+
+        await core.GetModelsStatusAsync(bestQuality: true, TestContext.Current.CancellationToken);
+        core.Enqueue(Recording().Directory, bestQuality: true);
+        _ = new JobRunner(core, worker).RunAsync(exit.Token);
+        await Until(() => core.Queue.Snapshot().Count == 0 && core.State.CurrentJob is null);
+
+        Assert.Equal([used, used], script.Models);
+        Assert.Equal(used, Assert.Single(script.Jobs).WhisperModel);
+    }
+
     [Fact]
     public async Task The_best_quality_of_a_continued_meeting_discards_the_live_text_still_waiting()
     {
