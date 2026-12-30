@@ -21,7 +21,8 @@ public sealed class AppSettings
     public string? ImportedFrom { get; set; }
 
     /// What an install that never had settings starts with.
-    public static AppSettings NewInstall() => new() { Transcription = { Engine = TranscriptionEngine.Auto } };
+    public static AppSettings NewInstall() =>
+        new() { Transcription = { Engine = TranscriptionEngine.Auto, LiveEngine = LiveEngine.Light } };
 
     /// The saved settings; a new install's when the file is missing. A corrupt file is moved aside as
     /// ".bak" and defaults are used, as the Python app does. Throws when the file is there but
@@ -112,6 +113,9 @@ public sealed class TranscriptionSettings
     /// Whisper is what settings saved before the choice existed mean; only a new install starts
     /// on Auto (AppSettings.NewInstall), so an update changes nobody's engine.
     public TranscriptionEngine Engine { get; set; } = TranscriptionEngine.Whisper;
+    /// The engine of the text while recording. As Engine: settings from before the choice mean
+    /// Whisper, and only a new install starts on the light draft.
+    public LiveEngine LiveEngine { get; set; } = LiveEngine.Whisper;
     /// Recordings shorter than this many seconds are not transcribed automatically.
     public int MinDuration { get; set; } = 10;
 

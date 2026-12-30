@@ -103,6 +103,7 @@ sealed class HostCore
         var settings = imported?.Settings ?? AppSettings.NewInstall();
         // without a settings.json this is a new install of this app, whatever the Python app had
         settings.Transcription.Engine = TranscriptionEngine.Auto;
+        settings.Transcription.LiveEngine = LiveEngine.Light;
         if (imported?.HuggingFaceToken is { } token && secrets.Get(SecretNames.HuggingFaceToken) is null)
             secrets.Set(SecretNames.HuggingFaceToken, token);
         settings.Save(Paths.Settings);
