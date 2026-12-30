@@ -23,8 +23,8 @@ public interface ISettingsStore
     Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync();
     Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync();
 
-    /// The GPU Whisper can run on here, whatever the settings say; null when there is none.
-    Task<string?> GetUsableGpuAsync();
+    /// The GPUs Whisper can run on here, whatever the settings say.
+    Task<Gpus> GetUsableGpusAsync();
 
     /// Every recording with what it takes on disk.
     Task<IReadOnlyList<StorageRecording>> ListStorageAsync();
@@ -377,8 +377,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // asked of the Host once, after the page is up: until it answers (or if it cannot) nothing
     // is said about this computer
-    bool gpuAsked, gpuKnown;
-    string? gpuName;
+    bool gpuAsked;
+    Gpus? gpus;
+    bool gpuKnown => gpus is not null;
 
     async Task AskGpuAsync()
     {
@@ -386,19 +387,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         gpuAsked = true;
         try
         {
-            gpuName = await store.GetUsableGpuAsync();
+            gpus = await store.GetUsableGpusAsync();
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             AppLog.Write("usable GPU not known: " + e.Message);
             return;
         }
-        gpuKnown = true;
         WeighQuality();
     }
 
-    // "Process on: CPU" is a computer without a GPU
-    string? UsableGpu => Device.Value == ComputeDevice.Cpu ? null : gpuName;
+    // the one "Process on" would use: with none, the computer counts as without a GPU
+    string? UsableGpu => gpus?.For(Device.Value);
 
     public bool ShowRecommended => gpuKnown;
 

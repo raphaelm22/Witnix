@@ -111,12 +111,17 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
             : (engine, null);
     }
 
-    /// Whether Whisper has a GPU to run on here: an NVIDIA or an Intel one, unless the CPU is
-    /// asked for.
-    static bool HasGpu(Device device)
+    /// Whether Whisper has a GPU to run on here with the device asked for.
+    static bool HasGpu(Device device) => new Gpus(NvidiaGpu.Available ? "NVIDIA" : null, HasIntelGpu() ? "GPU" : null).For(device switch
     {
-        if (device == Device.Cpu) return false;
-        if (NvidiaGpu.Available) return true;
+        Device.Cpu => ComputeDevice.Cpu,
+        Device.Gpu => ComputeDevice.Gpu,
+        Device.Nvidia => ComputeDevice.Nvidia,
+        _ => ComputeDevice.Auto,
+    }) is not null;
+
+    static bool HasIntelGpu()
+    {
         try
         {
             return OvDevices.IntelGpus().Count > 0;

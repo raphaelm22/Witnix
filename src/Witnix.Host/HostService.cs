@@ -153,7 +153,7 @@ sealed class HostService : IHostApi, IDisposable
     public Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default) => core.CheckHuggingFaceTokenAsync(token, ct);
     public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default) => core.GetModelsStatusAsync(bestQuality, ct);
 
-    public Task<string?> GetUsableGpuAsync(CancellationToken ct = default) => core.GetUsableGpuAsync(ct);
+    public Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default) => core.GetUsableGpusAsync(ct);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default) => core.DownloadModelsAsync(ct);
     public Task<AudioTest> TestAudioAsync(string? micDeviceId, string? outputDeviceId, CancellationToken ct = default) =>
         HostCore.TestAudioAsync(micDeviceId, outputDeviceId, ct);

@@ -1469,7 +1469,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     Task ISettingsStore.SaveAsync(AppSettings updated) => SaveSettingsAsync(updated);
     Task ISettingsStore.SaveTokenAsync(string? token) => host.SetHuggingFaceTokenAsync(token);
     Task<TokenCheck> ISettingsStore.CheckTokenAsync(string? token) => host.CheckHuggingFaceTokenAsync(token);
-    Task<string?> ISettingsStore.GetUsableGpuAsync() => host.GetUsableGpuAsync();
+    Task<Gpus> ISettingsStore.GetUsableGpusAsync() => host.GetUsableGpusAsync();
 
     public async Task SaveSettingsAsync(AppSettings updated)
     {

@@ -161,8 +161,8 @@ sealed class HostLink : IHostApi
         Call(h => h.CheckHuggingFaceTokenAsync(token, ct));
     public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default) =>
         Call(h => h.GetModelsStatusAsync(bestQuality, ct));
-    public Task<string?> GetUsableGpuAsync(CancellationToken ct = default) =>
-        Call(h => h.GetUsableGpuAsync(ct));
+    public Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default) =>
+        Call(h => h.GetUsableGpusAsync(ct));
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default) =>
         Call(h => h.DownloadModelsAsync(ct));
     public Task<AudioTest> TestAudioAsync(string? micDeviceId, string? outputDeviceId, CancellationToken ct = default) =>

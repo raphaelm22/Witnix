@@ -27,6 +27,7 @@ namespace Witnix.Contracts;
 [JsonSerializable(typeof(IReadOnlyList<SearchHit>))]
 [JsonSerializable(typeof(IReadOnlyDictionary<string, string>))]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(Gpus))]
 [JsonSerializable(typeof(IReadOnlyList<VoiceProfileInfo>))]
 [JsonSerializable(typeof(IReadOnlyList<StatusCheck>))]
 [JsonSerializable(typeof(IReadOnlyList<string>))]

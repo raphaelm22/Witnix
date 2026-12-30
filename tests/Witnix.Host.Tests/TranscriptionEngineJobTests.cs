@@ -451,10 +451,10 @@ public sealed class TranscriptionEngineJobTests : IDisposable
     }
 
     [Theory]
-    [InlineData("CPU,GPU:Intel Arc,CUDA:RTX 4070", "RTX 4070")]
-    [InlineData("CPU,NPU,GPU:Intel Arc", "Intel Arc")]
-    [InlineData("CPU,METAL:Apple M3", "Apple M3")]
-    [InlineData("CPU,NPU", null)]
-    public void The_usable_GPU_is_the_one_Whisper_would_take(string devices, string? expected) =>
-        Assert.Equal(expected, ModelsAndDiagnostics.UsableGpu(devices.Split(',')));
+    [InlineData("CPU,GPU:Intel Arc,CUDA:RTX 4070", "RTX 4070", "Intel Arc", null)]
+    [InlineData("CPU,NPU,GPU:Intel Arc", null, "Intel Arc", null)]
+    [InlineData("CPU,METAL:Apple M3", null, null, "Apple M3")]
+    [InlineData("CPU,NPU", null, null, null)]
+    public void The_GPUs_are_told_apart_among_the_devices(string devices, string? nvidia, string? intel, string? apple) =>
+        Assert.Equal(new Gpus(nvidia, intel, apple), ModelsAndDiagnostics.UsableGpus(devices.Split(',')));
 }

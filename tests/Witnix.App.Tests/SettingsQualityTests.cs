@@ -15,6 +15,8 @@ public sealed class SettingsQualityTests
 {
     const string Gpu = "NVIDIA GeForce RTX 5070";
 
+    static Gpus Nvidia(string? name) => new(name, null);
+
     static Task Ui(Func<Task> test) => UiSession.Instance.Dispatch(async () => { await test(); return true; }, CancellationToken.None);
 
     static (SettingsViewModel Vm, FakeSettingsStore Store) Make(TranscriptionEngine engine = TranscriptionEngine.Auto, string? language = "pt",
@@ -24,7 +26,7 @@ public sealed class SettingsQualityTests
         var store = new FakeSettingsStore
         {
             Current = new AppSettings { Transcription = { Engine = engine, Language = language, Model = model, Device = device } },
-            Gpu = Task.FromResult(gpu),
+            Gpu = Task.FromResult(Nvidia(gpu)),
         };
         var vm = new SettingsViewModel(store.Current.Clone(), hasToken: true, store: store) { HasQuality = quality };
         return (vm, store);
@@ -40,7 +42,7 @@ public sealed class SettingsQualityTests
     public Task The_page_waits_for_no_answer_to_open_and_says_nothing_until_it_comes() => Ui(async () =>
     {
         var (vm, store) = Make(TranscriptionEngine.Light);
-        var answer = new TaskCompletionSource<string?>();
+        var answer = new TaskCompletionSource<Gpus>();
         store.Gpu = answer.Task;
         var asking = vm.OpenedAsync("transcription");
 
@@ -51,7 +53,7 @@ public sealed class SettingsQualityTests
 
         var changed = new List<string?>();
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-        answer.SetResult(Gpu);
+        answer.SetResult(Nvidia(Gpu));
         await asking;
 
         Assert.True(vm.ShowRecommended);
@@ -65,7 +67,7 @@ public sealed class SettingsQualityTests
     public Task A_question_that_fails_shows_no_tag_and_no_warning() => Ui(async () =>
     {
         var (vm, store) = Make(TranscriptionEngine.Whisper);
-        store.Gpu = Task.FromException<string?>(new InvalidOperationException("No Worker."));
+        store.Gpu = Task.FromException<Gpus>(new InvalidOperationException("No Worker."));
         await vm.OpenedAsync("transcription");
 
         Assert.False(vm.ShowRecommended);
@@ -123,6 +125,22 @@ public sealed class SettingsQualityTests
         Assert.NotEqual(small, vm.WarningText); // no GPU is still said
     });
 
+    [Fact]
+    public Task With_the_Intel_GPU_chosen_it_is_the_one_named_and_without_one_there_is_none() => Ui(async () =>
+    {
+        var (vm, store) = Make(device: ComputeDevice.Gpu);
+        store.Gpu = Task.FromResult(new Gpus(Gpu, "Intel Arc"));
+        await OpenedAsync(vm);
+        Assert.Equal("Neste computador: melhor qualidade, na Intel Arc.", vm.AutomaticText);
+        vm.Device = vm.Devices.Single(d => d.Value == ComputeDevice.Auto);
+        Assert.Equal($"Neste computador: melhor qualidade, na {Gpu}.", vm.AutomaticText);
+        Assert.Equal(1, store.GpuAsked);
+
+        var (other, _) = Make(device: ComputeDevice.Gpu);
+        await OpenedAsync(other);
+        Assert.Equal("Neste computador: leve, porque não há GPU que o Witnix use.", other.AutomaticText);
+    });
+
     [Theory]
     [InlineData("pt", 32)]
     [InlineData("fr", 32)]
@@ -145,7 +163,7 @@ public sealed class SettingsQualityTests
         var dir = Directory.CreateTempSubdirectory("witnix-old-").FullName;
         var path = Path.Combine(dir, "settings.json");
         File.WriteAllText(path, """{"transcription": {"model": "small"}}""");
-        var store = new FakeSettingsStore { Current = AppSettings.Load(path), Gpu = Task.FromResult(gpu) };
+        var store = new FakeSettingsStore { Current = AppSettings.Load(path), Gpu = Task.FromResult(Nvidia(gpu)) };
         var vm = new SettingsViewModel(store.Current.Clone(), hasToken: true, store: store) { HasQuality = true };
 
         await OpenedAsync(vm);

@@ -114,3 +114,25 @@ public sealed class BestQualityModelTests
     public void The_best_quality_never_uses_a_small_model(string? configured, string used) =>
         Assert.Equal(used, WhisperModels.ForBestQuality(configured));
 }
+
+public sealed class UsableGpuTests
+{
+    [Theory]
+    [InlineData(ComputeDevice.Auto, "rtx", "arc", "rtx")]
+    [InlineData(ComputeDevice.Auto, null, "arc", "arc")]
+    [InlineData(ComputeDevice.Nvidia, "rtx", "arc", "rtx")]
+    [InlineData(ComputeDevice.Nvidia, null, "arc", "arc")] // not there: as Automatic
+    [InlineData(ComputeDevice.Gpu, "rtx", "arc", "arc")]
+    [InlineData(ComputeDevice.Gpu, "rtx", null, null)] // Whisper would run on the CPU
+    [InlineData(ComputeDevice.Cpu, "rtx", "arc", null)]
+    [InlineData(ComputeDevice.Auto, null, null, null)]
+    public void A_GPU_counts_only_when_the_device_chosen_would_use_it(ComputeDevice device, string? nvidia, string? intel, string? used) =>
+        Assert.Equal(used, new Gpus(nvidia, intel).For(device));
+
+    [Theory]
+    [InlineData(ComputeDevice.Gpu, "m3")]
+    [InlineData(ComputeDevice.Nvidia, "m3")]
+    [InlineData(ComputeDevice.Cpu, null)]
+    public void The_Mac_has_one_GPU_whatever_the_settings_brought(ComputeDevice device, string? used) =>
+        Assert.Equal(used, new Gpus(null, null, "m3").For(device));
+}

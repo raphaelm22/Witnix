@@ -175,10 +175,9 @@ public partial interface IHostApi
     /// sizes. bestQuality: what transcribing again in the best quality would need.
     Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default);
 
-    /// The name of the GPU Whisper can run on here (NVIDIA, else Intel, else Apple's), null when
-    /// there is none. About the hardware only: with "Process on: CPU" chosen, the screens count
-    /// it as none.
-    Task<string?> GetUsableGpuAsync(CancellationToken ct = default);
+    /// The GPUs Whisper can run on here. About the hardware only: which of them counts depends
+    /// on "Process on" (Gpus.For), which the screens apply as it is changed.
+    Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default);
 
     /// Downloads what the current settings need and is missing (the speaker models only with
     /// speakers on and a token, or with them already there), reporting through ModelsProgress.

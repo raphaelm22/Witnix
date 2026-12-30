@@ -208,7 +208,7 @@ public sealed partial class SetupViewModel : ObservableObject
         if (status.Engine == TranscriptionEngine.Light) return Tr.Get("settings.quality.auto.no_gpu");
         try
         {
-            return settings.Transcription.Device != ComputeDevice.Cpu && await host.GetUsableGpuAsync() is { } gpu
+            return (await host.GetUsableGpusAsync()).For(settings.Transcription.Device) is { } gpu
                 ? Tr.Format("settings.quality.auto.gpu", gpu)
                 : Tr.Get("setup.models.mode.whisper");
         }

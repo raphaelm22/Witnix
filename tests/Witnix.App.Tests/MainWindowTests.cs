@@ -298,8 +298,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         if (bestQuality) BestAsked++;
         return Task.FromResult(Models);
     }
-    public string? Gpu { get; set; }
-    public Task<string?> GetUsableGpuAsync(CancellationToken ct = default) => Task.FromResult(Gpu);
+    public Gpus Gpus { get; set; } = new(null, null);
+    public Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default) => Task.FromResult(Gpus);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default)
     {
         Calls.Add("download");
@@ -366,9 +366,9 @@ sealed class FakeSettingsStore : ISettingsStore
     public IReadOnlyList<AiToolInfo> Tools = [new("claude-code", "Claude Code")];
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync() => Task.FromResult(Tools);
 
-    public Task<string?> Gpu = Task.FromResult<string?>(null);
+    public Task<Gpus> Gpu = Task.FromResult(new Gpus(null, null));
     public int GpuAsked;
-    public Task<string?> GetUsableGpuAsync()
+    public Task<Gpus> GetUsableGpusAsync()
     {
         GpuAsked++;
         return Gpu;

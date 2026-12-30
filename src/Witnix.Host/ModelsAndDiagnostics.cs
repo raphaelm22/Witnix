@@ -27,23 +27,22 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
     }
 
     // the computer's GPUs do not change while the Host runs
-    (bool Asked, string? Name) gpu;
+    Gpus? gpus;
 
-    public async Task<string?> GetUsableGpuAsync(CancellationToken ct)
+    public async Task<Gpus> GetUsableGpusAsync(CancellationToken ct)
     {
-        if (gpu.Asked) return gpu.Name;
+        if (gpus is not null) return gpus;
         if (Worker is null) throw new InvalidOperationException("No Worker.");
         using var lease = await Worker.AcquireAsync(ct);
-        var name = UsableGpu(await lease.Api.GetDevicesAsync(ct));
-        gpu = (true, name);
-        return name;
+        return gpus = UsableGpus(await lease.Api.GetDevicesAsync(ct));
     }
 
-    /// The GPU Whisper would take among the Worker's devices: NVIDIA first, then Intel, or the
-    /// Mac's.
-    internal static string? UsableGpu(IReadOnlyList<string> devices) => new[] { "CUDA:", "GPU:", "METAL:" }
-        .SelectMany(kind => devices.Where(d => d.StartsWith(kind, StringComparison.Ordinal)).Select(d => d[kind.Length..]))
-        .FirstOrDefault();
+    /// The first GPU of each kind among the Worker's devices.
+    internal static Gpus UsableGpus(IReadOnlyList<string> devices)
+    {
+        string? First(string kind) => devices.FirstOrDefault(d => d.StartsWith(kind, StringComparison.Ordinal))?[kind.Length..];
+        return new(First("CUDA:"), First("GPU:"), First("METAL:"));
+    }
 
     /// One model download at a time: the first-run guide's and a job's would write the same files.
     public SemaphoreSlim ModelsGate { get; } = new(1, 1);

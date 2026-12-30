@@ -133,7 +133,7 @@ sealed class HostCore
     public SemaphoreSlim ModelsGate => models.ModelsGate;
     public event EventHandler<WorkerProgress>? ModelsProgress;
     public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality, CancellationToken ct) => models.GetModelsStatusAsync(bestQuality, ct);
-    public Task<string?> GetUsableGpuAsync(CancellationToken ct) => models.GetUsableGpuAsync(ct);
+    public Task<Gpus> GetUsableGpusAsync(CancellationToken ct) => models.GetUsableGpusAsync(ct);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct) => models.DownloadModelsAsync(ct);
     public static Task<AudioTest> TestAudioAsync(string? micId, string? outputId, CancellationToken ct) => ModelsAndDiagnostics.TestAudioAsync(micId, outputId, ct);
     public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync(CancellationToken ct) => models.GetSystemStatusAsync(ct);

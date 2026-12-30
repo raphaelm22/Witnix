@@ -117,7 +117,7 @@ public sealed class SetupViewModelTests
         ComputeDevice device = ComputeDevice.Auto)
     {
         Tr.Instance.Use("pt-BR");
-        var host = new FakeHost(Path.GetTempPath()) { HasToken = false, Models = status, Gpu = gpu };
+        var host = new FakeHost(Path.GetTempPath()) { HasToken = false, Models = status, Gpus = new(gpu, null) };
         host.Settings.Transcription.Engine = choice;
         host.Settings.Transcription.Device = device;
         var vm = new SetupViewModel(host, host.Settings, a => a()) { HasQuality = true };
