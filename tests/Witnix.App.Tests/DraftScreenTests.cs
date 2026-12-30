@@ -1,4 +1,5 @@
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -163,11 +164,23 @@ public sealed class DraftScreenTests : IDisposable
         var (window, _, host) = await OpenAsync();
         host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = rec.Directory });
         host.Raise(host.State with { LiveTranscribing = true, LiveDraft = true });
+        host.RaiseLive(Draft(rec.Directory));
+        Run();
+        // announced only when the name of something already there changes, not when it shows up
+        var note = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "RestartedNote" && t.IsEffectivelyVisible);
+        Assert.Equal(0, note.Bounds.Height);
+        var heard = new List<object?>();
+        ControlAutomationPeer.CreatePeerForElement(note).PropertyChanged += (_, e) =>
+        {
+            if (e.Property == AutomationElementIdentifiers.NameProperty) heard.Add(e.NewValue);
+        };
+
         host.RaiseLive(new(rec.Directory, 0, [], Draft: true, StartsOver: true));
         Run();
 
-        var said = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsEffectivelyVisible && t.Text == Tr.Get("live.restarted"));
-        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(said));
+        Assert.Equal([Tr.Get("live.restarted")], heard);
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(note));
+        Assert.True(note.Bounds.Height > 0);
         window.Close();
     });
 

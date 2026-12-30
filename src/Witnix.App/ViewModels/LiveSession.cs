@@ -27,8 +27,9 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
 
     /// The text was redone from the start in another language.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(ShowText))]
+    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(ShowText), nameof(RestartedText))]
     public partial bool Restarted { get; private set; }
+    public string RestartedText => Restarted ? Tr.Get("live.restarted") : "";
 
     /// What the option in use does, over the button that turns it on.
     [ObservableProperty] public partial string Hint { get; set; } = "";
@@ -126,6 +127,7 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
             ProblemDetail = state.LiveProblem;
         }
         OnPropertyChanged(nameof(Problem)); // the app's language may be another
+        OnPropertyChanged(nameof(RestartedText));
     }
 
     /// Segments from index From onwards; ones already shown are skipped.

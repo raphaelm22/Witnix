@@ -1335,7 +1335,8 @@
                               <Panel>
                                 <ScrollViewer x:Name="LiveScroll" Classes="talkbody" t:Motion.Enter="Rise" IsVisible="{Binding ShowText}">
                                   <StackPanel Classes="talkbody">
-                                    <TextBlock Text="{l:T live.restarted}" Classes="muted" TextWrapping="Wrap" t:Motion.Enter="Fade" IsVisible="{Binding Restarted}" Margin="88,10,12,0" AutomationProperties.LiveSetting="Polite" />
+                                    <!-- always there, with no height until it has something to say: a screen reader is told of a text that changes, not of one that shows up -->
+                                    <TextBlock x:Name="RestartedNote" Text="{Binding RestartedText}" Classes="muted" Classes.silent="{Binding !Restarted}" TextWrapping="Wrap" Padding="0,10,0,0" Margin="88,0,12,0" AutomationProperties.LiveSetting="Polite" />
                                     <TextBlock Text="{l:T live.waiting}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" t:Motion.Enter="Fade" IsVisible="{Binding WaitingForText}" Margin="12,10,12,0" />
                                     <ItemsControl ItemsSource="{Binding Lines}">
                                       <ItemsControl.ItemTemplate>
