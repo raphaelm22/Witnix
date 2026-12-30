@@ -73,7 +73,7 @@ sealed class HostService : IHostApi, IDisposable
     public Task AnswerMeetingEndAsync(bool keepRecording, CancellationToken ct = default) => core.AnswerMeetingEndAsync(keepRecording);
     public Task DismissErrorAsync(CancellationToken ct = default) => Run(core.DismissError);
     public Task EnqueueAsync(string recordingDirectory, bool bestQuality = false, CancellationToken ct = default) => Run(() => core.Enqueue(recordingDirectory, bestQuality));
-    public Task CancelJobAsync(CancellationToken ct = default) => Run(() => core.Runner?.CancelCurrent());
+    public Task CancelJobAsync(CancellationToken ct = default) => Run(() => core.Runner?.CancelByUser());
 
     public Task<IReadOnlyList<Core.Search.SearchHit>> SearchAsync(string query, bool semantic, CancellationToken ct = default) =>
         core.SearchAsync(query, semantic, ct);

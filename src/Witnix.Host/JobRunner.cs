@@ -100,14 +100,16 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
                 if (problem is not null) core.SetJobProblem(problem);
                 if (meetingEnd) AfterMeeting(dir);
             }
-            catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+            // whatever the killed Worker's call ends in: a job stopped on purpose has not failed
+            catch (Exception) when (job.IsCancellationRequested && !stop.IsCancellationRequested)
             {
-                core.SetError(null); // cancelled by the user
+                core.SetError(null);
             }
             catch (Exception e) when (!stop.IsCancellationRequested)
             {
                 HostLog.Write($"job failed: {Path.GetFileName(dir)}: {e}");
                 core.SetJobProblem(ProblemOf(dir, e));
+                DropBestQuality(dir);
             }
             catch (Exception)
             {
@@ -166,6 +168,15 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         if (currentDir is { } dir) core.Queue.Complete(dir);
         currentJob?.Cancel();
         worker.Kill();
+    }
+
+    /// The user gave the job up; CancelCurrent alone is also how a delete stops one that may go
+    /// back to the queue.
+    public void CancelByUser()
+    {
+        var dir = currentDir;
+        CancelCurrent();
+        if (dir is not null) DropBestQuality(dir);
     }
 
     /// Returns what went partly wrong (the speakers could not be identified), or null.
@@ -254,7 +265,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         if (progress.Saved is null)
         {
             core.SetJob(new JobState(dir, JobStages.Transcribing, 0, 0, null));
-            await AddLiveResultAsync(dir, from, progress);
+            await AddLiveResultAsync(dir, from, bestQuality, progress);
             var (segmentsDone, until) = progress.Transcribed;
             var start = Math.Max(from, until);
             HostLog.Write(FormattableString.Invariant($"transcription: from {start:0} s, {engine} engine, model {settings.Transcription.Model ?? "default"}, asked for on {device}"));
@@ -262,7 +273,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             progress.LightUnavailable ??= t.LightFailed;
             progress.Saved = SaveText(rec, earlier, from, t.Language ?? settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
                 segmentsDone.Concat(t.Segments));
-            MarkEngine(rec, t.Engine == TranscriptionEngine.Light || progress.LiveLight, progress.Saved.Value.Kept, bestQuality);
+            MarkEngine(rec, t.Engine == TranscriptionEngine.Light || progress.LiveLight, progress.Saved.Value.Kept);
             core.NotifyRecordingChanged(dir);
         }
         var (transcript, firstNew) = progress.Saved.Value;
@@ -324,21 +335,39 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         // 3) speakers onto the transcript as it is now: edits made meanwhile are kept
         if (SaveSpeakers(rec, transcript, labels, firstNew, settings.Diarization.VoiceProfiles ? voices : null, core.VoiceProfiles) is { } held)
             problem = new JobProblem(dir, JobErrors.Voices, held);
-        if (pending is not null) RecordingStore.Update(rec, m => m.TranscribeFrom = null);
+        // the request for the best quality is met only now: a Host that dies during the speakers
+        // must not redo the text with the other engine
+        if (pending is not null || bestQuality)
+            RecordingStore.Update(rec, m =>
+            {
+                m.TranscribeFrom = null;
+                if (bestQuality) m.BestQuality = false;
+            });
         core.NotifyRecordingChanged(dir);
         if (progress.LightUnavailable is not { } why) return problem;
         HostLog.Write($"light engine not used: {why}");
         return problem ?? new JobProblem(dir, JobErrors.LightEngine, why);
     }
 
-    /// Which engine wrote the text now saved; with any of it light, the whole is marked so. The
-    /// request for the best quality is met.
-    static void MarkEngine(RecordingFolder rec, bool light, int kept, bool bestQuality) => RecordingStore.Update(rec, m =>
-    {
+    /// Which engine wrote the text now saved; with any of it light, the whole is marked so.
+    static void MarkEngine(RecordingFolder rec, bool light, int kept) => RecordingStore.Update(rec, m =>
         m.TranscribedWith = light || (kept > 0 && m.TranscribedWith == TranscriptionEngine.Light)
-            ? TranscriptionEngine.Light : TranscriptionEngine.Whisper;
-        if (bestQuality) m.BestQuality = false;
-    });
+            ? TranscriptionEngine.Light : TranscriptionEngine.Whisper);
+
+    /// The job left the queue without its text (cancelled, or failed for good): what was asked
+    /// for it must not reach a later one. A held file only leaves the request there.
+    static void DropBestQuality(string dir)
+    {
+        try
+        {
+            var rec = new RecordingFolder(dir);
+            if (rec.LoadMetadata() is { BestQuality: true }) RecordingStore.Update(rec, m => m.BestQuality = false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"request for the best quality not dropped: {Path.GetFileName(dir)}: {e.Message}");
+        }
+    }
 
     /// Saves the new text. For a continued part (`earlier` is what was there when it started)
     /// only what comes from `from` on is replaced: the rest is read again now, with the
@@ -409,10 +438,13 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 
     /// What live transcription covered, even when it gave up: a step cut short is never applied.
     /// Nothing when there was none.
-    async Task AddLiveResultAsync(string dir, double from, Progress progress)
+    /// With the best quality it is taken and thrown away: it covers only the part that was being
+    /// recorded, and the whole meeting is done again.
+    async Task AddLiveResultAsync(string dir, double from, bool bestQuality, Progress progress)
     {
         if (core.TakeLive(dir) is not { } live) return;
         await live.Running;
+        if (bestQuality) return;
         var (segments, doneUntil) = live.Result;
         progress.LiveLight = live.Light && segments.Count > 0;
         progress.Add(segments, from + doneUntil / 16000.0);

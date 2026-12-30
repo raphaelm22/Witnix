@@ -28,8 +28,10 @@ sealed class RecordingDeletion(Func<AppSettings> settings, JobQueue queue, Func<
             // its tracks are not mixed yet (a stop that failed is still to be run again)
             if (stopPending(dir) || new RecordingFolder(dir).ReadMetadata(retry: true) is { IsOpen: true })
                 throw new InvalidOperationException("The recording is not saved yet: it can be transcribed once it is.");
-            // before it is queued, so that the job reads it; null leaves what was asked before
-            if (bestQuality is { } best) RecordingStore.Update(new RecordingFolder(dir), m => m.BestQuality = best);
+            // before it is queued, so that the job reads it; null leaves what was asked before. The
+            // job under way has read it already: written now, it would only be stale
+            if (bestQuality is { } best && !string.Equals(state().CurrentJob?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase))
+                RecordingStore.Update(new RecordingFolder(dir), m => m.BestQuality = best);
             queue.Enqueue(dir);
         }
         publish();

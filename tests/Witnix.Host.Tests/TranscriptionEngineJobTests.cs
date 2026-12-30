@@ -123,6 +123,132 @@ public sealed class TranscriptionEngineJobTests : IDisposable
     }
 
     [Fact]
+    public async Task The_best_quality_of_a_continued_meeting_discards_the_live_text_still_waiting()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var rec = Recording();
+        var metadata = rec.LoadMetadata()!;
+        metadata.TranscribeFrom = 30;
+        rec.WriteMetadata(metadata);
+        var script = new Script { Status = e => Status(e) };
+        await using var worker = new WorkerSupervisor("stand-in") { StandIn = () => new FakeWorker(script) };
+        var live = new LiveTranscription(rec.Directory, rec.Directory, 30, ct => worker.AcquireAsync(ct), "pt", Device.Auto,
+            poll: TimeSpan.FromMilliseconds(10), engine: TranscriptionEngine.Light);
+        await Until(() => live.Result.DoneUntil >= 3 * 16000);
+        live.Stop();
+        core.AddLive(rec.Directory, live);
+        core.Enqueue(rec.Directory, bestQuality: true);
+
+        _ = new JobRunner(core, worker).RunAsync(exit.Token);
+        await Until(() => core.Queue.Snapshot().Count == 0 && core.State.CurrentJob is null);
+
+        Assert.Equal(0, Assert.Single(script.Jobs).OffsetSeconds);
+        Assert.Equal(["job"], rec.ReadTranscript()!.Segments.Select(s => s.Text));
+        Assert.Equal(TranscriptionEngine.Whisper, rec.LoadMetadata()!.TranscribedWith);
+        Assert.Null(core.TakeLive(rec.Directory)); // not left for a later job
+    }
+
+    [Fact]
+    public async Task The_request_for_the_best_quality_outlives_a_host_that_quits_during_the_speakers()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var rec = Recording();
+        var script = new Script { Speakers = _ => new TaskCompletionSource().Task };
+        core.Enqueue(rec.Directory, bestQuality: true);
+        await using var worker = new WorkerSupervisor("stand-in") { StandIn = () => new FakeWorker(script) };
+        var loop = new JobRunner(core, worker).RunAsync(exit.Token);
+        await Until(() => script.SpeakerCalls == 1);
+
+        Assert.True(rec.LoadMetadata()!.BestQuality); // the text is saved, the job is not over
+        exit.Cancel();
+        await loop;
+
+        Assert.True(rec.LoadMetadata()!.BestQuality);
+        Assert.Single(core.Queue.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Cancelling_drops_the_request_and_stopping_the_job_to_delete_does_not(bool byUser)
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var rec = Recording();
+        var script = new Script { Transcribing = _ => new TaskCompletionSource().Task };
+        core.Enqueue(rec.Directory, bestQuality: true);
+        await using var worker = new WorkerSupervisor("stand-in") { StandIn = () => new FakeWorker(script) };
+        var runner = new JobRunner(core, worker);
+        _ = runner.RunAsync(exit.Token);
+        await Until(() => script.Jobs.Count == 1);
+
+        if (byUser) runner.CancelByUser();
+        else runner.CancelCurrent();
+        await Until(() => core.State.CurrentJob is null);
+
+        Assert.Equal(!byUser, rec.LoadMetadata()!.BestQuality);
+    }
+
+    [Fact]
+    public async Task A_job_that_fails_for_good_drops_the_request()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var rec = Recording();
+        core.Enqueue(rec.Directory, bestQuality: true);
+
+        var problem = await RunQueued(core, new Script { Transcribing = _ => throw new RemoteInvocationException("driver", -32000, errorData: null) });
+
+        Assert.Equal(JobErrors.Failed, problem?.Code);
+        Assert.False(rec.LoadMetadata()!.BestQuality);
+    }
+
+    [Fact]
+    public async Task A_held_metadata_file_does_not_end_the_job_loop()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var (rec, next) = (Recording(), Recording("recording_20261230_110000"));
+        FileStream? held = null;
+        var script = new Script
+        {
+            Transcribing = call =>
+            {
+                if (call > 1) return Task.CompletedTask;
+                held = new FileStream(rec.PathOf("metadata.json"), FileMode.Open, FileAccess.Read, FileShare.None);
+                throw new RemoteInvocationException("driver", -32000, errorData: null);
+            },
+        };
+        core.Enqueue(rec.Directory, bestQuality: true);
+        core.Queue.Enqueue(next.Directory);
+
+        try { await RunQueued(core, script); }
+        finally { held?.Dispose(); }
+
+        Assert.Equal("job", Assert.Single(next.ReadTranscript()!.Segments).Text);
+    }
+
+    [Fact]
+    public async Task The_best_quality_asked_for_the_job_under_way_is_not_written()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var (rec, waiting) = (Recording(), Recording("recording_20261230_110000"));
+        var finish = new TaskCompletionSource();
+        var script = new Script { Transcribing = call => call == 1 ? finish.Task : Task.CompletedTask };
+        core.Queue.Enqueue(rec.Directory);
+        core.Queue.Enqueue(waiting.Directory);
+        await using var worker = new WorkerSupervisor("stand-in") { StandIn = () => new FakeWorker(script) };
+        _ = new JobRunner(core, worker).RunAsync(exit.Token);
+        await Until(() => script.Jobs.Count == 1);
+
+        core.Enqueue(rec.Directory, bestQuality: true);
+        core.Enqueue(waiting.Directory, bestQuality: true); // queued only: its job will read it
+
+        Assert.False(rec.LoadMetadata()!.BestQuality);
+        Assert.True(waiting.LoadMetadata()!.BestQuality);
+        finish.SetResult();
+        await Until(() => core.Queue.Snapshot().Count == 0 && core.State.CurrentJob is null);
+        Assert.Equal([TranscriptionEngine.Light, TranscriptionEngine.Whisper], script.Jobs.Select(j => j.Engine));
+    }
+
+    [Fact]
     public async Task Asking_again_without_it_drops_the_request_for_the_best_quality()
     {
         var core = Core(TranscriptionEngine.Light);
