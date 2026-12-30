@@ -667,6 +667,11 @@ public sealed partial class SidebarView : UserControl
         {
             var all = item.Name is "MenuMove" or "MenuDelete";
             item.IsEnabled = all || (rec is not null && count <= 1 && (item.Name != "MenuReprocess" || !rec.IsOpen));
+            if (item.Name == "MenuReprocessBest")
+            {
+                item.IsVisible = count <= 1 && rec?.CanRedoBest == true;
+                if (item.IsVisible) window?.ShowRedoBest(item);
+            }
             if (item.Name == "MenuSelect")
             {
                 item.IsVisible = !vm.BatchActive; // then the rows have their boxes
@@ -693,6 +698,11 @@ public sealed partial class SidebarView : UserControl
     }
 
     void OnOpenFolder(object? sender, RoutedEventArgs e) => window?.OpenFolder();
+
+    async void OnReprocessBest(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.ReprocessBestAsync();
+    }
 
     async void OnReprocess(object? sender, RoutedEventArgs e)
     {

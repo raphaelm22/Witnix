@@ -5,10 +5,12 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Witnix.Contracts;
 using Witnix.App.Localization;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
 
 namespace Witnix.App.Tests;
 
@@ -214,6 +216,117 @@ public class MainWindowPartsTests : IDisposable
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Dispatcher.UIThread.RunJobs();
         Assert.EndsWith("continue recording_20261023_100000", host.Calls.Last(c => c.StartsWith("start ")));
+        window.Close();
+    });
+
+    static void Transcribed(RecordingViewModel rec, TranscriptionEngine engine)
+    {
+        var metadata = rec.Folder.LoadMetadata()!;
+        metadata.TranscribedWith = engine;
+        rec.Folder.WriteMetadata(metadata);
+        rec.Reload();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Theory]
+    [InlineData(false, "Transcrever de novo com melhor qualidade (download de 1,5 GB)")]
+    [InlineData(true, "Transcrever de novo com melhor qualidade")]
+    public Task A_text_made_by_the_light_mode_can_be_made_again_in_the_best_quality(bool modelOnDisk, string text) => Ui(async () =>
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        var (window, vm, host) = await OpenAsync();
+        host.Models = new([new("whisper", modelOnDisk, 1_500_000_000, false), new("vad", true, 1_000_000, false), new("segmentation", false, 6_000_000, false)]);
+        var rec = vm.Selected!;
+        var row = Find<Border>(window, b => b.Classes.Contains("row") && b.DataContext == vm.SelectedItem);
+        var menu = row.ContextMenu!;
+        var more = Find<Button>(window, b => b.Flyout is MenuFlyout);
+        var header = ((MenuFlyout)more.Flyout!).Items;
+        MenuItem Best(Avalonia.Controls.ItemCollection items) => items.OfType<MenuItem>().Single(i => i.Name is "MenuBest" or "MenuReprocessBest");
+        void OpenRow()
+        {
+            row.RaiseEvent(new ContextRequestedEventArgs());
+            Dispatcher.UIThread.RunJobs();
+        }
+        void OpenHeader()
+        {
+            more.Flyout!.ShowAt(more);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        // a text of Whisper's has nothing better to be made with
+        OpenRow();
+        Assert.False(Best(menu.Items).IsVisible);
+        menu.Close();
+        OpenHeader();
+        Assert.False(Best(header).IsVisible);
+        more.Flyout!.Hide();
+
+        Transcribed(rec, TranscriptionEngine.Light);
+        OpenHeader();
+        Assert.True(Best(header).IsVisible);
+        Assert.Equal(text, Best(header).Header);
+        Click(Best(header));
+        Assert.Equal("enqueue recording_20261023_100000 best", host.Calls[^1]);
+        more.Flyout!.Hide();
+
+        OpenRow();
+        Assert.True(Best(menu.Items).IsVisible && Best(menu.Items).IsEnabled);
+        Assert.Equal(text, Best(menu.Items).Header);
+        host.Calls.Clear();
+        Click(Best(menu.Items));
+        Assert.Equal(["enqueue recording_20261023_100000 best"], host.Calls);
+        menu.Close();
+
+        List(window).SelectedItems!.Add(vm.Recordings[1]); // several: it is about one
+        OpenRow();
+        Assert.False(Best(menu.Items).IsVisible);
+        menu.Close();
+        window.Close();
+        System.Globalization.CultureInfo.CurrentCulture = culture;
+    });
+
+    [Fact]
+    public Task The_best_quality_waits_while_its_recording_is_being_transcribed() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var rec = vm.Selected!;
+        var row = Find<Border>(window, b => b.Classes.Contains("row") && b.DataContext == vm.SelectedItem);
+        var menu = row.ContextMenu!;
+        var more = Find<Button>(window, b => b.Flyout is MenuFlyout);
+        var header = ((MenuFlyout)more.Flyout!).Items;
+        MenuItem Best(Avalonia.Controls.ItemCollection items) => items.OfType<MenuItem>().Single(i => i.Name is "MenuBest" or "MenuReprocessBest");
+        void Check(bool enabled, string tip)
+        {
+            more.Flyout!.ShowAt(more);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal((enabled, tip), (Best(header).IsEnabled, (string)ToolTip.GetTip(Best(header))!));
+            Assert.True(ToolTip.GetShowOnDisabled(Best(header)));
+            more.Flyout!.Hide();
+            row.RaiseEvent(new ContextRequestedEventArgs());
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal((enabled, tip), (Best(menu.Items).IsEnabled, (string)ToolTip.GetTip(Best(menu.Items))!));
+            Assert.True(ToolTip.GetShowOnDisabled(Best(menu.Items)));
+            menu.Close();
+        }
+
+        // nothing to ask the Worker for a text that cannot be made again
+        more.Flyout!.ShowAt(more);
+        Dispatcher.UIThread.RunJobs();
+        more.Flyout.Hide();
+        Assert.Equal(0, host.BestAsked);
+
+        Transcribed(rec, TranscriptionEngine.Light);
+        var dir = rec.Folder.Directory;
+        host.Raise(host.State with { CurrentJob = new JobState(dir, JobStages.Transcribing, 0, 0, null), QueuedJobs = [dir] });
+        Dispatcher.UIThread.RunJobs();
+        Check(false, Tr.Get("recording.reprocess_best.running"));
+        Assert.Equal(0, host.BestAsked);
+
+        // only queued: the request still reaches its job
+        host.Raise(host.State with { CurrentJob = null, QueuedJobs = [dir] });
+        Dispatcher.UIThread.RunJobs();
+        Check(true, Tr.Get("recording.reprocess_best.tip"));
         window.Close();
     });
 

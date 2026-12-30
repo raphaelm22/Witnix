@@ -926,6 +926,23 @@ public sealed partial class MainWindow : Window
         if (Vm is { } vm) await vm.ReprocessCommand.ExecuteAsync(null);
     }
 
+    internal async Task ReprocessBestAsync()
+    {
+        if (Vm is { } vm) await vm.ReprocessBestCommand.ExecuteAsync(null);
+    }
+
+    /// The menu opens with the action's name; the download it needs, if any, follows it. While
+    /// the recording is being transcribed there is nothing to ask for: its job has read what it
+    /// was asked already.
+    internal async void ShowRedoBest(MenuItem item)
+    {
+        var running = Vm?.SelectedItem?.IsRunning == true;
+        item.Header = Tr.Get("recording.reprocess_best");
+        item.IsEnabled = !running;
+        ToolTip.SetTip(item, Tr.Get(running ? "recording.reprocess_best.running" : "recording.reprocess_best.tip"));
+        if (!running && Vm is { } vm) item.Header = await vm.RedoBestTextAsync();
+    }
+
     async void OnTranscribe(object? sender, RoutedEventArgs e) => await ReprocessAsync();
 
     internal async Task CopyPathAsync()

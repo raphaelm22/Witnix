@@ -77,7 +77,7 @@
         <Button Classes="ghost toolbar" Width="32" Height="32" ToolTip.Tip="{l:T menu.tip}">
           <v:IconView FillData="{StaticResource Icon.more.Fill}" />
           <Button.Flyout>
-            <MenuFlyout Placement="BottomEdgeAlignedRight">
+            <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnMoreOpening">
               <MenuItem Header="{l:T recording.find}" InputGesture="{x:Static v:Shortcuts.Find}" Command="{Binding ToggleFindCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.search}" /></MenuItem.Icon></MenuItem>
               <MenuItem Header="{l:T recording.undo}" InputGesture="{x:Static v:Shortcuts.Undo}" Command="{Binding UndoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.undo}" /></MenuItem.Icon></MenuItem>
               <MenuItem Header="{l:T recording.redo}" InputGesture="{x:Static v:Shortcuts.Redo}" Command="{Binding RedoCommand}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.redo}" /></MenuItem.Icon></MenuItem>
@@ -85,6 +85,7 @@
               <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
               <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
               <MenuItem Header="{l:T recording.reprocess}" Click="OnReprocess" IsVisible="{Binding !IsOpen}" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
+              <MenuItem x:Name="MenuBest" Header="{l:T recording.reprocess_best}" Click="OnReprocessBest" IsVisible="{Binding CanRedoBest}" ToolTip.ShowOnDisabled="True"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
               <Separator />
               <MenuItem Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
             </MenuFlyout>

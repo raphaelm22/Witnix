@@ -30,6 +30,7 @@ public sealed partial class SettingsWindow : Window
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(SettingsViewModel.Category) or nameof(SettingsViewModel.Search)) ShowPages();
+            else if (e.PropertyName == nameof(SettingsViewModel.AdvancedOpen)) ShowAdvanced();
         };
         Opened += (_, _) =>
         {
@@ -62,11 +63,13 @@ public sealed partial class SettingsWindow : Window
             var key = page.Tag as string ?? "";
             var shown = false;
             foreach (var group in page.Children.OfType<StackPanel>()) group.IsVisible = false;
-            foreach (var setting in page.GetLogicalDescendants().OfType<Border>().Where(b => b.Classes.Contains("setting")))
+            var settings = page.GetLogicalDescendants().OfType<Border>().Where(b => b.Classes.Contains("setting")).ToList();
+            var folded = Folded(vm, query, settings);
+            foreach (var setting in settings)
             {
                 // "unavailable": not on this system or build. A class, as IsVisible is written here
                 setting.IsVisible = !setting.Classes.Contains("unavailable")
-                    && (query.Length == 0 || TranscriptSearch.Fold(TextOf(setting)).Contains(query, StringComparison.Ordinal));
+                    && (folded.TryGetValue(setting, out var open) ? open : query.Length == 0 || Matches(setting, query));
                 shown |= setting.IsVisible;
                 // a line of a panel: the group shows with its first one, which has no rule over it
                 if (setting.GetLogicalAncestors().OfType<StackPanel>().FirstOrDefault(p => p.Classes.Contains("group")) is not { } its) continue;
@@ -87,6 +90,37 @@ public sealed partial class SettingsWindow : Window
             page.IsVisible = on;
             if (on && animate) Motion.Cascade(page);
         }
+    }
+
+    static bool Matches(Control setting, string query) => TranscriptSearch.Fold(TextOf(setting)).Contains(query, StringComparison.Ordinal);
+
+    /// What "Avançado" holds and its own line, each shown or not: folded away unless opened; while
+    /// searching, what is found in it, under its line. Where there is no quality to choose
+    /// (macOS) nothing is folded, and these settings are like any other.
+    Dictionary<Border, bool> Folded(SettingsViewModel vm, string query, List<Border> settings)
+    {
+        var shown = new Dictionary<Border, bool>();
+        if (!vm.HasQuality || !settings.Contains(AdvancedLine)) return shown;
+        var inside = settings.Where(s => s.Classes.Contains("advanced")).ToList();
+        var whole = query.Length > 0 && Matches(AdvancedLine, query);
+        foreach (var setting in inside)
+            shown[setting] = query.Length == 0 ? vm.AdvancedOpen : whole || Matches(setting, query);
+        shown[AdvancedLine] = query.Length == 0 || whole || shown.ContainsValue(true);
+        ShowFold(inside.Any(s => shown[s]));
+        return shown;
+    }
+
+    void ShowAdvanced()
+    {
+        if (Vm is not { HasQuality: true } vm || vm.Search.Trim().Length > 0) return;
+        ModelSetting.IsVisible = DeviceSetting.IsVisible = vm.AdvancedOpen;
+        ShowFold(vm.AdvancedOpen);
+    }
+
+    void ShowFold(bool open)
+    {
+        AdvancedButton.IsOpen = open;
+        AdvancedButton.Classes.Set("collapsed", !open);
     }
 
     void OnOpenStorage(object? sender, RoutedEventArgs e)

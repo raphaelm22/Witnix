@@ -20,7 +20,10 @@ public sealed class AppSettings
     /// Where the settings were imported from, if they were.
     public string? ImportedFrom { get; set; }
 
-    /// The saved settings; defaults when the file is missing. A corrupt file is moved aside as
+    /// What an install that never had settings starts with.
+    public static AppSettings NewInstall() => new() { Transcription = { Engine = TranscriptionEngine.Auto } };
+
+    /// The saved settings; a new install's when the file is missing. A corrupt file is moved aside as
     /// ".bak" and defaults are used, as the Python app does. Throws when the file is there but
     /// cannot be read, so it is never taken for defaults and saved over. `retry` waits up to
     /// about a second for a held file: not for the UI thread.
@@ -32,7 +35,7 @@ public sealed class AppSettings
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new AppSettings();
+            return NewInstall();
         }
         catch (JsonException)
         {
@@ -106,6 +109,9 @@ public sealed class TranscriptionSettings
     /// The Whisper model, by WhisperModels id. Smaller is faster and lighter on memory, larger
     /// is more accurate.
     public string Model { get; set; } = WhisperModels.DefaultId;
+    /// Whisper is what settings saved before the choice existed mean; only a new install starts
+    /// on Auto (AppSettings.NewInstall), so an update changes nobody's engine.
+    public TranscriptionEngine Engine { get; set; } = TranscriptionEngine.Whisper;
     /// Recordings shorter than this many seconds are not transcribed automatically.
     public int MinDuration { get; set; } = 10;
 

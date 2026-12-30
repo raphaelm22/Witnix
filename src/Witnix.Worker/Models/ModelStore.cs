@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Witnix.Contracts;
 using Witnix.Core.Settings;
 using Witnix.Inference.Nvidia;
+using Witnix.Inference.Tiny;
 
 namespace Witnix.Worker.Models;
 
@@ -46,6 +47,27 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
     const string CuBlasUrl = "https://developer.download.nvidia.com/compute/cuda/redist/libcublas/windows-x86_64/libcublas-windows-x86_64-13.10.0.20-archive.zip";
     const string CuBlasSha256 = "468d90ff5680fd08fd9130e6e443c6e0c934f2f98b6ae4189960b9d9039e8969";
     const long CuBlasBytes = 426_404_439;
+
+    // the light engine's packs: the .gz files of this revision, checked as they are and kept unpacked
+    const string TinyRepo = "TelegramMessenger/TinyASR";
+    const string TinyRevision = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239";
+
+    sealed record LightFile(string Name, string File, string Sha256, long Bytes);
+
+    static readonly LightFile LatinPack = new("light", TinyAsr.LatinPack, "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20", LightEngine.LatinPackBytes);
+    static readonly LightFile FrenchGermanPack = new("light_fr_de", TinyAsr.FrenchGermanPack, "bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226", LightEngine.FrenchGermanPackBytes);
+    static readonly LightFile Lid = new("lid", TinyLid.Model, "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876", LightEngine.DetectorBytes);
+
+    /// One language needs its pack; detecting it needs both and the detector.
+    static LightFile[] LightFiles(string? language) => language is null ? [LatinPack, FrenchGermanPack, Lid]
+        : TinyAsr.PackFor(language) == TinyAsr.FrenchGermanPack ? [FrenchGermanPack] : [LatinPack];
+
+    public string TinyDir => Path.Combine(modelsDir, "tinyasr");
+    public string LidPath => Path.Combine(TinyDir, TinyLid.Model);
+    /// The VAD TinyASR reads; it ships with the app, as VadPath does.
+    public string TinyVadPath { get; } = Path.Combine(AppContext.BaseDirectory, "models", "silero_vad_tinyasr.onnx");
+    /// Where the light engine's library is looked for.
+    internal string LightLibrary { get; set; } = TinyAsr.DefaultDirectory;
 
     public string VadPath { get; } = Path.Combine(AppContext.BaseDirectory, "models", "silero_vad_v6.onnx");
     public string SegmentationPath => Path.Combine(modelsDir, "segmentation-3.0", "model.onnx");
@@ -128,14 +150,18 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
         }
     }
 
-    /// What transcribing on `device` with `whisperModel` (a WhisperModels id) needs, then the
-    /// rest. "whisper" is the model of the device's engine; "nvidia" (the CUDA runtime) is
-    /// listed only for an NVIDIA GPU.
-    public ModelsStatus Status(Device device, string? whisperModel)
+    /// What transcribing on `device` with `engine` in `language` needs, then the rest. For
+    /// Whisper (`whisperModel`: a WhisperModels id), "whisper" is the model of the device's
+    /// engine and "nvidia" (the CUDA runtime) is listed only for an NVIDIA GPU; for the light
+    /// engine, the packs of the language.
+    public ModelsStatus Status(Device device, string? whisperModel, TranscriptionEngine engine, string? language)
     {
+        var (resolved, unavailable) = InferenceEngine.ResolveEngine(engine, device, language, LightLibrary);
         var m = WhisperModels.Get(whisperModel);
         return new([
-        .. OperatingSystem.IsMacOS() ? [new("whisper", File.Exists(GgmlPath(m)), m.GgmlBytes, false)]
+        .. resolved == TranscriptionEngine.Light
+            ? LightFiles(language).Select(f => new ModelState(f.Name, File.Exists(Path.Combine(TinyDir, f.File)), f.Bytes, false))
+            : OperatingSystem.IsMacOS() ? [new("whisper", File.Exists(GgmlPath(m)), m.GgmlBytes, false)]
             : InferenceEngine.ResolveDevice(device) == "NVIDIA"
             ? new ModelState[] { new("whisper", File.Exists(GgmlPath(m)), m.GgmlBytes, false), new("nvidia", NvidiaRuntimeReady, CudaRuntimeBytes + CuBlasBytes, false) }
             : [new("whisper", WhisperDir(m) is not null, m.OpenVinoBytes, false)],
@@ -144,7 +170,7 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
         new("embedder", File.Exists(EmbedderPath), 26_539_657, false),
         new("plda", PldaPaths is not null, 0, true),
         new("search", File.Exists(MiniLmModelPath) && File.Exists(MiniLmVocabPath), 90_636_722, false),
-        ]);
+        ], resolved, unavailable);
     }
 
     /// The semantic search model (all-MiniLM-L6-v2, Apache-2.0), downloaded on the first search.
@@ -156,15 +182,37 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
             await DownloadAsync(HfUrl(MiniLmRepo, MiniLmRevision, "vocab.txt"), MiniLmVocabPath, MiniLmVocabSha256, null, "search vocabulary", progress, ct);
     }
 
-    public async Task EnsureAsync(bool diarization, string? token, Device device, string? whisperModel, Action<WorkerProgress> progress, CancellationToken ct)
+    public async Task EnsureAsync(bool diarization, string? token, Device device, string? whisperModel, TranscriptionEngine engine, string? language,
+        Action<WorkerProgress> progress, CancellationToken ct)
     {
-        await EnsureWhisperAsync(InferenceEngine.ResolveDevice(device), WhisperModels.Get(whisperModel), progress, ct);
+        if (InferenceEngine.ResolveEngine(engine, device, language, LightLibrary).Engine == TranscriptionEngine.Light)
+            foreach (var f in LightFiles(language))
+            {
+                var target = Path.Combine(TinyDir, f.File);
+                if (!File.Exists(target))
+                    await DownloadGzAsync(HfUrl(TinyRepo, TinyRevision, $"models/{f.File}.gz"), target, f.Sha256, $"TinyASR {f.File}", progress, ct);
+            }
+        else await EnsureWhisperAsync(InferenceEngine.ResolveDevice(device), WhisperModels.Get(whisperModel), progress, ct);
         if (!diarization) return;
         if (!File.Exists(SegmentationPath))
             await DownloadAsync(HfUrl(SegmentationRepo, SegmentationRevision, "model.onnx"), SegmentationPath, SegmentationSha256, null, "segmentation", progress, ct);
         if (!File.Exists(EmbedderPath))
             await DownloadAsync(EmbedderUrl, EmbedderPath, EmbedderSha256, null, "embedder", progress, ct);
         await EnsurePldaAsync(token, progress, ct);
+    }
+
+    /// Downloads a gzipped file, checks the hash of what was downloaded and keeps it unpacked.
+    internal async Task DownloadGzAsync(string url, string target, string sha256, string label, Action<WorkerProgress> progress, CancellationToken ct)
+    {
+        var gz = target + ".gz";
+        if (!Matches(gz, sha256)) await DownloadAsync(url, gz, sha256, null, label, progress, ct);
+        // under another name until whole: a file in place is taken as complete
+        var part = target + ".unpacked";
+        await using (var packed = new GZipStream(File.OpenRead(gz), CompressionMode.Decompress))
+        await using (var file = File.Create(part))
+            await packed.CopyToAsync(file, ct);
+        File.Move(part, target, overwrite: true);
+        File.Delete(gz);
     }
 
     /// The only gated files: downloaded with the user's token.

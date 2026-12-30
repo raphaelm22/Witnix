@@ -157,7 +157,7 @@
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#local-private"/></svg></span>
           <h3>Transcrição local e privada</h3>
-          <p>O Whisper large-v3-turbo roda numa GPU NVIDIA (CUDA), numa GPU Intel (OpenVINO) ou na CPU. Seu áudio nunca vai para um serviço de transcrição.</p>
+          <p>O Whisper large-v3-turbo roda numa GPU NVIDIA (CUDA), numa GPU Intel (OpenVINO) ou na CPU; sem uma GPU compatível, um motor leve (TinyASR) é mais rápido. Seu áudio nunca vai para um serviço de transcrição.</p>
         </article>
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#speakers"/></svg></span>
@@ -250,7 +250,7 @@
             <span class="step__num" aria-hidden="true">02</span>
           </div>
           <h3>Transcreva e identifique</h3>
-          <p>Depois de Parar, ou enquanto você fala, o Whisper transforma o áudio em texto na sua GPU ou CPU, e a diarização separa quem falou. Vozes conhecidas recebem o nome de volta.</p>
+          <p>Depois de Parar, ou enquanto você fala, o Whisper na sua GPU, ou um motor leve na sua CPU, transforma o áudio em texto, e a diarização separa quem falou. Vozes conhecidas recebem o nome de volta.</p>
         </li>
         <li class="card step" data-reveal>
           <div class="step__top">
@@ -339,7 +339,7 @@
           <h3>Sistema</h3>
           <ul class="checklist">
             <li>Windows 10 ou 11 (gravar só os apps escolhidos exige Windows 11).</li>
-            <li>GPU é opcional: sem uma, tudo roda na CPU, mais devagar.</li>
+            <li>GPU é opcional: sem uma, tudo roda na CPU, no Windows com um motor leve (TinyASR); o Whisper também funciona ali, mais devagar.</li>
           </ul>
         </div>
         <div class="card req" data-reveal>
@@ -384,7 +384,7 @@
         </details>
         <details>
           <summary>Preciso de placa de vídeo?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>Não, a CPU funciona, só que mais devagar: 15 minutos levam cerca de 265 s na CPU do notebook medido, 129 s na GPU Intel dele e cerca de 20 s numa GPU NVIDIA RTX 5070 Laptop. Com a transcrição ao vivo ligada, quase todo esse trabalho já está feito quando a reunião termina.</p></div>
+          <div class="faq__body"><p>Não. Sem uma GPU compatível, um motor leve (TinyASR) transcreve na CPU, com mais erros em termos em inglês. Ainda dá para escolher o Whisper ali, só que mais devagar: 15 minutos levam cerca de 265 s na CPU do notebook medido, contra 129 s na GPU Intel dele e cerca de 20 s numa GPU NVIDIA RTX 5070 Laptop. Com a transcrição ao vivo ligada, quase todo esse trabalho já está feito quando a reunião termina.</p></div>
         </details>
         <details>
           <summary>Como funciona a integração com IA?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
@@ -396,7 +396,7 @@
         </details>
         <details>
           <summary>Quais idiomas ele transcreve?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>A transcrição usa o Whisper large-v3-turbo, que é multilíngue. As medições desta página vêm de reuniões em português. A interface está disponível em português (Brasil) e inglês.</p></div>
+          <div class="faq__body"><p>A transcrição usa o Whisper large-v3-turbo, que é multilíngue, ou, em computadores sem uma GPU compatível, um motor leve (TinyASR) que fala português, inglês, espanhol, francês, alemão e italiano. As medições desta página vêm de reuniões em português. A interface está disponível em português (Brasil) e inglês.</p></div>
         </details>
       </div>
     </div>

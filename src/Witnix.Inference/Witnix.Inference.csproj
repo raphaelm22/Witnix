@@ -2,6 +2,7 @@
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OpenVinoDir>$(MSBuildThisFileDirectory)..\..\third_party\openvino\</OpenVinoDir>
+    <TinyAsrDir>$(MSBuildThisFileDirectory)..\..\third_party\tinyasr\</TinyAsrDir>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Condition="'$(WitnixPlatform)' != 'Mac'" />
@@ -16,6 +17,10 @@
   <!-- OpenVINO GenAI runtime (build/fetch-openvino.ps1), copied next to the app in openvino\ -->
   <ItemGroup Condition="Exists('$(OpenVinoDir)VERSION')">
     <None Include="$(OpenVinoDir)*.*" Link="openvino\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- TinyASR, the light engine (build/build-tinyasr.ps1), copied next to the app in tinyasr\ -->
+  <ItemGroup Condition="Exists('$(TinyAsrDir)VERSION') And '$(WitnixPlatform)' != 'Mac'">
+    <None Include="$(TinyAsrDir)*.*" Link="tinyasr\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- DirectML.dll next to the app, not Windows' older copy: the package copies it only for x64
        platform targets, and these projects are AnyCPU -->

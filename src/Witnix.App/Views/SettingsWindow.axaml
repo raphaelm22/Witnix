@@ -104,6 +104,31 @@
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+    <!-- the quality: each choice is a whole row, with its text under its name -->
+    <Style Selector="RadioButton.quality">
+      <Setter Property="Padding" Value="12,0,0,0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <!-- down to where the radio's circle is, at the middle of a one line control -->
+    <Style Selector="RadioButton.quality > StackPanel">
+      <Setter Property="Margin" Value="0,6,0,0" />
+    </Style>
+    <!-- the line that folds and unfolds what follows it -->
+    <Style Selector="Button.fold">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Padding" Value="16,12" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="CornerRadius" Value="0" />
+    </Style>
+    <Style Selector="v|IconView.chevron">
+      <Setter Property="Data" Value="{StaticResource Icon.chevron-down}" />
+    </Style>
+    <Style Selector="Button.collapsed v|IconView.chevron">
+      <Setter Property="Turn" Value="-90" />
+    </Style>
     <Style Selector="ComboBox.pick">
       <Setter Property="Width" Value="304" />
       <Setter Property="FontSize" Value="13" />
@@ -498,6 +523,45 @@
           <!-- transcription -->
           <StackPanel Classes="page" Tag="transcription">
             <TextBlock Classes="pagetitle" Text="{l:T settings.cat.transcription}" />
+            <StackPanel x:Name="QualityGroup" Classes="group">
+              <TextBlock Classes="name" Text="{l:T settings.group.quality}" />
+              <Border Classes="panel">
+                <Border Classes="setting line" Classes.unavailable="{Binding !HasQuality}" Tag="qualidade quality motor engine whisper tinyasr gpu cpu">
+                  <StackPanel Margin="16,8,16,16" Spacing="8">
+                    <RadioButton x:Name="AutomaticRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsAutomatic}" AutomationProperties.Name="{l:T settings.quality.auto}" AutomationProperties.HelpText="{Binding AutomaticHelp}">
+                      <StackPanel Spacing="2">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                          <TextBlock Classes="option" Text="{l:T settings.quality.auto}" />
+                          <Border x:Name="RecommendedTag" Classes="pill accent" VerticalAlignment="Center" IsVisible="{Binding ShowRecommended}">
+                            <TextBlock Text="{l:T settings.quality.recommended}" />
+                          </Border>
+                        </StackPanel>
+                        <TextBlock Classes="about" Text="{Binding AutomaticText}" IsVisible="{Binding ShowAutomaticText}" />
+                      </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="BestRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsBestQuality}" AutomationProperties.Name="{l:T settings.quality.whisper}" AutomationProperties.HelpText="{l:T settings.quality.whisper.about}">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="option" Text="{l:T settings.quality.whisper}" />
+                        <TextBlock Classes="about" Text="{l:T settings.quality.whisper.about}" />
+                      </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="LightRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsLight}" AutomationProperties.Name="{l:T settings.quality.light}" AutomationProperties.HelpText="{Binding LightText}">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="option" Text="{l:T settings.quality.light}" />
+                        <TextBlock Classes="about" Text="{Binding LightText}" />
+                      </StackPanel>
+                    </RadioButton>
+                    <Border x:Name="QualityWarningBox" Classes="notice caution" Margin="0,8,0,0" t:Motion.Enter="Drop" IsVisible="{Binding HasWarning}">
+                      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8" Margin="0,4">
+                        <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Foreground="{DynamicResource Caution}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding WarningText}" TextWrapping="Wrap" FontSize="13" LineHeight="20" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="RecommendedButton" Grid.Row="1" Grid.Column="1" Classes="subtle" HorizontalAlignment="Left" BorderThickness="1" BorderBrush="{DynamicResource FieldLine}" Content="{l:T settings.quality.use_recommended}" Command="{Binding UseRecommendedCommand}" />
+                      </Grid>
+                    </Border>
+                  </StackPanel>
+                </Border>
+              </Border>
+            </StackPanel>
             <StackPanel Classes="group">
               <TextBlock Classes="name" Text="{l:T settings.auto_transcribe.title}" />
               <Border Classes="panel">
@@ -537,16 +601,25 @@
                       <ComboBox Classes="pick control" ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" AutomationProperties.Name="{l:T settings.language}" />
                     </Grid>
                   </Border>
-                  <Border Classes="setting line">
+                  <Border x:Name="AdvancedLine" Classes="setting line" Classes.unavailable="{Binding !HasQuality}">
+                    <v:FoldButton x:Name="AdvancedButton" Classes="ghost fold collapsed" Command="{Binding ToggleAdvancedCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <v:IconView Classes="chevron" Width="13" Height="13" />
+                        <TextBlock Classes="option" Text="{l:T settings.advanced}" />
+                      </StackPanel>
+                    </v:FoldButton>
+                  </Border>
+                  <Border x:Name="ModelSetting" Classes="setting line advanced" t:Motion.Enter="Drop">
                     <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
                       <StackPanel Classes="says">
                         <TextBlock Classes="option" Text="{l:T settings.model}" />
-                        <TextBlock Classes="about" Text="{l:T settings.model.hint}" />
+                        <TextBlock Classes="about" Text="{l:T settings.model.hint}" IsVisible="{Binding CanChooseModel}" />
+                        <TextBlock x:Name="ModelUnused" Classes="about" Text="{l:T settings.model.unused}" IsVisible="{Binding ModelUnused}" />
                       </StackPanel>
-                      <ComboBox Classes="pick control" ItemsSource="{Binding WhisperModelChoices}" SelectedItem="{Binding WhisperModel}" AutomationProperties.Name="{l:T settings.model}" />
+                      <ComboBox x:Name="ModelBox" Classes="pick control" IsEnabled="{Binding CanChooseModel}" ItemsSource="{Binding WhisperModelChoices}" SelectedItem="{Binding WhisperModel}" AutomationProperties.Name="{l:T settings.model}" />
                     </Grid>
                   </Border>
-                  <Border Classes="setting line" Tag="gpu cpu nvidia intel">
+                  <Border x:Name="DeviceSetting" Classes="setting line advanced" Tag="gpu cpu nvidia intel" t:Motion.Enter="Drop">
                     <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
                       <StackPanel Classes="says">
                         <TextBlock Classes="option" Text="{l:T settings.device}" />

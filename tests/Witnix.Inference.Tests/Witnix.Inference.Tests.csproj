@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Witnix.Audio\Witnix.Audio.csproj" />
+    <!-- the VADs the Worker ships: Witnix's for the batches, and the one TinyASR reads -->
+    <None Include="..\..\src\Witnix.Worker\Assets\silero_vad_v6.onnx" Link="silero_vad_v6.onnx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\Witnix.Worker\Assets\silero_vad_tinyasr.onnx" Link="silero_vad_tinyasr.onnx" CopyToOutputDirectory="PreserveNewest" />
+
     <ProjectReference Include="..\..\src\Witnix.Inference\Witnix.Inference.csproj" />
   </ItemGroup>
 </Project>

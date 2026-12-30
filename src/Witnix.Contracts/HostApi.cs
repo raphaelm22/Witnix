@@ -48,7 +48,9 @@ public partial interface IHostApi
     Task DismissErrorAsync(CancellationToken ct = default);
 
     /// Queues a recording for transcription again (after a failure, or with new settings).
-    Task EnqueueAsync(string recordingDirectory, CancellationToken ct = default);
+    /// bestQuality: with Whisper, whatever the settings say, kept in the recording until that
+    /// text is saved.
+    Task EnqueueAsync(string recordingDirectory, bool bestQuality = false, CancellationToken ct = default);
 
     /// Cancels the running job at once (the Worker is restarted) and moves on to the next.
     Task CancelJobAsync(CancellationToken ct = default);
@@ -169,8 +171,13 @@ public partial interface IHostApi
     /// Asks Hugging Face whether a token (null: the saved one) can download the speaker models.
     Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default);
 
-    /// Which models the current settings need on disk (device and speakers), and their sizes.
-    Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default);
+    /// Which models the current settings need on disk (engine, device and speakers), and their
+    /// sizes. bestQuality: what transcribing again in the best quality would need.
+    Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default);
+
+    /// The GPUs Whisper can run on here. About the hardware only: which of them counts depends
+    /// on "Process on" (Gpus.For), which the screens apply as it is changed.
+    Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default);
 
     /// Downloads what the current settings need and is missing (the speaker models only with
     /// speakers on and a token, or with them already there), reporting through ModelsProgress.
@@ -281,6 +288,8 @@ public static class JobErrors
     public const string Speakers = "speakers";
     public const string SpeakerModels = "speaker_models";
     public const string Voices = "voices";
+    /// The light engine could not be used: the text is Whisper's.
+    public const string LightEngine = "light_engine";
 }
 
 /// Why the voice is not being recorded, when it is not the user's own mute (MicMuted).

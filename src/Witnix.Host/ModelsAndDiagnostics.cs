@@ -26,14 +26,34 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
         else secrets.Set(SecretNames.HuggingFaceToken, token.Trim());
     }
 
+    // the computer's GPUs do not change while the Host runs
+    Gpus? gpus;
+
+    public async Task<Gpus> GetUsableGpusAsync(CancellationToken ct)
+    {
+        if (gpus is not null) return gpus;
+        if (Worker is null) throw new InvalidOperationException("No Worker.");
+        using var lease = await Worker.AcquireAsync(ct);
+        return gpus = UsableGpus(await lease.Api.GetDevicesAsync(ct));
+    }
+
+    /// The first GPU of each kind among the Worker's devices.
+    internal static Gpus UsableGpus(IReadOnlyList<string> devices)
+    {
+        string? First(string kind) => devices.FirstOrDefault(d => d.StartsWith(kind, StringComparison.Ordinal))?[kind.Length..];
+        return new(First("CUDA:"), First("GPU:"), First("METAL:"));
+    }
+
     /// One model download at a time: the first-run guide's and a job's would write the same files.
     public SemaphoreSlim ModelsGate { get; } = new(1, 1);
 
-    public async Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct)
+    public async Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality, CancellationToken ct)
     {
+        var engine = bestQuality ? TranscriptionEngine.Whisper : Settings.Transcription.Engine;
         if (Worker is null) throw new InvalidOperationException("No Worker.");
         using var lease = await Worker.AcquireAsync(ct);
-        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model, ct);
+        var model = bestQuality ? WhisperModels.ForBestQuality(Settings.Transcription.Model) : Settings.Transcription.Model;
+        return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), model, engine, Settings.Transcription.Language, ct);
     }
 
     /// What the settings need: transcription always; speakers when on and the PLDA is there or a
@@ -54,16 +74,17 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
             var api = lease.Api;
             var device = JobRunner.DeviceFor(Settings);
             var token = HuggingFaceToken;
-            var status = await api.GetModelsStatusAsync(device, Settings.Transcription.Model, ct);
+            var (model, engine, language) = (Settings.Transcription.Model, Settings.Transcription.Engine, Settings.Transcription.Language);
+            var status = await api.GetModelsStatusAsync(device, model, engine, language, ct);
             var diarize = Settings.Diarization.Enabled && (status.Models.Any(m => m.Name == "plda" && m.Present) || token is not null);
             try
             {
-                return await api.EnsureModelsAsync(diarize, token, device, Settings.Transcription.Model, ct);
+                return await api.EnsureModelsAsync(diarize, token, device, model, engine, language, ct);
             }
             catch (StreamJsonRpc.RemoteInvocationException e) when (diarize)
             {
                 HostLog.Write($"speaker models unavailable: {e.Message}");
-                await api.EnsureModelsAsync(false, token, device, Settings.Transcription.Model, ct);
+                await api.EnsureModelsAsync(false, token, device, model, engine, language, ct);
                 throw new InvalidOperationException(e.Message, e);
             }
         }
@@ -168,12 +189,10 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
                 case (false, true): Add("check.gpu", CheckLevel.Ok, "check.gpu.ok", string.Join(", ", intel)); break;
                 default: Add("check.gpu", CheckLevel.Warning, "check.gpu.none"); break;
             }
-            var models = await api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model, ct);
+            var models = await api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), Settings.Transcription.Model,
+                Settings.Transcription.Engine, Settings.Transcription.Language, ct);
             bool Has(string n) => models.Models.Any(m => m.Name == n && m.Present);
-            // what the first transcription would download: the model, and on NVIDIA the CUDA runtime
-            var missing = models.Models.Where(m => m.Name is "whisper" or "nvidia" && !m.Present).Sum(m => m.Bytes);
-            if (missing == 0) Add("check.whisper", CheckLevel.Ok, "check.whisper.ok");
-            else Add("check.whisper", CheckLevel.Warning, "check.whisper.download", FormatSize(missing));
+            checks.Add(TranscriptionCheck(models, Settings.Transcription.Model));
             var token = HuggingFaceToken is not null;
             switch (Settings.Diarization.Enabled, Has("plda"), token)
             {
@@ -189,6 +208,19 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
             Add("check.worker", CheckLevel.Error, "check.worker.failed", e.Message);
         }
         return checks;
+    }
+
+    /// What transcribes here and whether it is on disk.
+    internal static StatusCheck TranscriptionCheck(ModelsStatus models, string? whisperModel)
+    {
+        StatusCheck Check(CheckLevel level, string detail, params string[] args) => new("check.whisper", level, detail, args);
+        var model = WhisperModels.Get(whisperModel).Id;
+        if (models.LightUnavailable is { } why) return Check(CheckLevel.Warning, "check.whisper.no_light", model, why);
+        // what the first transcription would download (on NVIDIA, the CUDA runtime too)
+        var missing = models.Models.Where(m => ModelsStatus.IsForTranscription(m.Name) && m.Name != "vad" && !m.Present).Sum(m => m.Bytes);
+        if (models.Engine == TranscriptionEngine.Light)
+            return missing == 0 ? Check(CheckLevel.Ok, "check.whisper.light.ok") : Check(CheckLevel.Warning, "check.whisper.light.download", FormatSize(missing));
+        return missing == 0 ? Check(CheckLevel.Ok, "check.whisper.ok", model) : Check(CheckLevel.Warning, "check.whisper.download", model, FormatSize(missing));
     }
 
     /// "800 MB", "2.2 GB" (decimal units, as download sizes are usually given).

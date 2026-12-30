@@ -72,6 +72,10 @@ public sealed partial class SetupViewModel : ObservableObject
     // --- models ---
 
     [ObservableProperty] public partial string? ModelsText { get; set; }
+    /// "Neste computador: ...": which engine transcribes here and why.
+    [ObservableProperty] public partial string? ModeText { get; set; }
+    /// False on macOS, which has one engine and nothing to say about it.
+    public bool HasQuality { get; init; } = !OperatingSystem.IsMacOS();
     [ObservableProperty] public partial bool ModelsReady { get; set; }
     [ObservableProperty] public partial bool Downloading { get; set; }
     [ObservableProperty] public partial double Progress { get; set; }
@@ -186,11 +190,32 @@ public sealed partial class SetupViewModel : ObservableObject
         ModelsError = null;
         try
         {
-            ShowModels(await host.GetModelsStatusAsync());
+            var status = await host.GetModelsStatusAsync();
+            ShowModels(status);
+            ModeText = HasQuality ? await ModeOfAsync(status) : null;
         }
         catch (Exception e)
         {
             ModelsError = Tr.Format("setup.models.failed", e.Message);
+        }
+    }
+
+    async Task<string?> ModeOfAsync(ModelsStatus status)
+    {
+        if (status.LightUnavailable is not null) return Tr.Get("setup.models.mode.no_light");
+        if (settings.Transcription.Engine != TranscriptionEngine.Auto)
+            return Tr.Get(status.Engine == TranscriptionEngine.Light ? "setup.models.mode.light" : "setup.models.mode.whisper");
+        if (status.Engine == TranscriptionEngine.Light) return Tr.Get("settings.quality.auto.no_gpu");
+        try
+        {
+            return (await host.GetUsableGpusAsync()).For(settings.Transcription.Device) is { } gpu
+                ? Tr.Format("settings.quality.auto.gpu", gpu)
+                : Tr.Get("setup.models.mode.whisper");
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // the name is all that is missing: the mode is still said
+            return Tr.Get("setup.models.mode.whisper");
         }
     }
 
@@ -200,7 +225,7 @@ public sealed partial class SetupViewModel : ObservableObject
     {
         var plda = status.Models.Any(m => m.Name == "plda" && m.Present);
         var speakers = Diarization && (plda || HasToken);
-        var needed = status.Models.Where(m => m.Name is "whisper" or "vad" or "nvidia"
+        var needed = status.Models.Where(m => ModelsStatus.IsForTranscription(m.Name)
             || (speakers && m.Name is "segmentation" or "embedder" or "plda")).ToList();
         missingBytes = needed.Where(m => !m.Present).Sum(m => m.Bytes);
         ModelsReady = needed.All(m => m.Present);

@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      # the light engine is compiled from source (Rust is on the runner), so its calls are tested
+      - run: pwsh build/build-tinyasr.ps1
       - run: dotnet build Witnix.slnx -c Release
       # real-recordings contract tests skip themselves without WITNIX_RECORDINGS
       - run: dotnet test --solution Witnix.slnx -c Release --no-build

@@ -14,7 +14,7 @@
 
 ## What is Witnix?
 
-Witnix is a free, open-source Windows app that records your calls and turns them into searchable transcripts on your own PC. It captures your microphone and the system audio, transcribes with Whisper on an NVIDIA GPU, an Intel GPU or the CPU, tells the speakers apart, and remembers known voices across meetings, so names stay put. Nothing is sent to a transcription service: the audio and the text stay on your disk.
+Witnix is a free, open-source Windows app that records your calls and turns them into searchable transcripts on your own PC. It captures your microphone and the system audio, transcribes with Whisper on an NVIDIA or Intel GPU (or, without one, with a light engine on the CPU), tells the speakers apart, and remembers known voices across meetings, so names stay put. Nothing is sent to a transcription service: the audio and the text stay on your disk.
 
 Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-meetings-with-claude-copilot-and-cursor-mcp), so Claude, GitHub Copilot, Cursor and other AI tools can answer questions about your meetings, quote them and write minutes. It reads your recordings and changes nothing; its only action is turning on live transcription of the meeting being recorded, after asking you.
 
@@ -63,6 +63,7 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 
 **Transcription and speakers**
 - Transcribes with Whisper large-v3-turbo on an NVIDIA GPU (CUDA, through whisper.cpp), an Intel GPU (OpenVINO), or the CPU; optionally while recording, so the text is ready seconds after Stop.
+- On Windows without a supported GPU, a light engine ([TinyASR](https://github.com/dkaraush/tinyasr)) transcribes on the CPU several times faster, with more mistakes in English terms and, at times, a short passage missed. **Settings > Transcription** offers Automatic (the recommendation for your computer), Best quality (Whisper) and Light (TinyASR); a meeting made by the light engine can be transcribed again in the best quality.
 - Tells who spoke (pyannote community-1, reimplemented in .NET) and recognises known voices across meetings (opt-in).
 - The transcript turn by turn: who spoke and when, beside what they said as one paragraph; click the time or a sentence to listen from there, double-click a sentence to correct it. Initials avatars, and your own turns marked (told apart by the microphone track).
 
@@ -91,7 +92,7 @@ Then your AI assistant can read them. Witnix ships an [MCP server](#use-your-mee
 ## How it works
 
 1. **Record.** Press Start. Witnix records your microphone and the system audio (what you hear from the call) as separate tracks. On Windows 11 it can capture only chosen apps instead.
-2. **Transcribe.** After Stop, or while recording if you turn live transcription on, Whisper large-v3-turbo turns speech into text. It runs on an NVIDIA GPU (whisper.cpp with CUDA), an Intel GPU (OpenVINO) or the CPU.
+2. **Transcribe.** After Stop, or while recording if you turn live transcription on, Whisper large-v3-turbo turns speech into text. It runs on an NVIDIA GPU (whisper.cpp with CUDA), an Intel GPU (OpenVINO) or the CPU. Without a supported GPU, a new install on Windows uses the light engine, TinyASR, instead.
 3. **Identify speakers.** Speaker diarization (pyannote community-1, reimplemented in .NET) splits the conversation by speaker. With voice profiles on, people you have named before are recognised in later meetings.
 4. **Review and search.** Play, correct, tag, annotate and export the transcript, and search all meetings by text or by meaning.
 5. **Ask your AI.** The MCP server lets AI tools read your meetings and add to their notes.
@@ -102,7 +103,7 @@ The app runs as three processes (UI, capture, inference), so a GPU driver hang c
 
 - **Transcription and diarization run locally.** The audio is never uploaded to a transcription or AI service.
 - **No bot joins the call.** Witnix records the audio your PC plays and captures, like any recorder on your machine.
-- **What does use the network:** downloading the models on first use (from Hugging Face and the Witnix releases; on an NVIDIA GPU also the CUDA runtime from nuget.org and NVIDIA's redistributable archive), checking your Hugging Face token, and checking for updates on GitHub. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for where each model comes from.
+- **What does use the network:** downloading the models on first use (from Hugging Face and the Witnix releases; for the light engine, TinyASR's models from [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) on Hugging Face, about 32 MB for one language or 68 MB to detect it; on an NVIDIA GPU also the CUDA runtime from nuget.org and NVIDIA's redistributable archive), checking your Hugging Face token, and checking for updates on GitHub. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for where each model comes from.
 - **No telemetry, no Witnix account.** The app sends no usage data anywhere.
 - **Voice profiles are opt-in**, because voice embeddings are biometric data. You can manage and delete them in the settings.
 - **The Hugging Face token lives in the Windows Credential Manager**, not in a settings file.
@@ -179,7 +180,7 @@ A build that is not signed with a Developer ID is refused when it is first opene
 ## Requirements
 
 - Windows 10 or 11 (per-app capture needs Windows 11), or a Mac with Apple silicon and macOS 14.4 or newer.
-- A GPU is optional: without one everything runs on the CPU, slower.
+- A GPU is optional: without one everything runs on the CPU. There the light engine (TinyASR, shipped; its models are a ~32 MB or ~68 MB download) is the recommended one on Windows; Whisper also works, slower.
   - NVIDIA: a driver for CUDA 13 or newer and a Turing GPU (GeForce RTX 20 series) or newer. Nothing else to install: the CUDA build of whisper.cpp and NVIDIA's cuBLAS (~570 MB) and the model (~1.6 GB) are downloaded on the first transcription. Chosen automatically, or in Settings > Transcription.
   - Intel: the integrated or Arc GPU, through OpenVINO (shipped).
 - For speaker diarization, a free Hugging Face token with the terms of [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) accepted, as in TalkTrack. Settings > Speakers walks through it and checks the token.
@@ -199,10 +200,10 @@ Witnix records the microphone and the system audio, so it does not depend on the
 Windows refused to open the audio stream for Witnix. When it happens with every microphone and output, the usual cause is security software that only lets trusted applications capture audio (host intrusion prevention, on a company computer for example; [Kaspersky documents this](https://support.kaspersky.com/KESWin/14.0/en-US/134861.htm)). Other apps, such as Teams, may keep working because they are already trusted. Ask for Witnix to be marked as trusted, or ask your IT team. The host log (`~/.witnix/logs`) records each device, format and error code.
 
 **Do I need a GPU?**
-No. Without a GPU everything runs on the CPU, slower (a 15 min meeting: 265 s of transcription on the CPU, 129 s on an Intel GPU, about 20 s on an NVIDIA RTX 5070 Laptop). NVIDIA (RTX 20 series or newer) and Intel integrated or Arc GPUs are supported.
+No. NVIDIA (RTX 20 series or newer) and Intel integrated or Arc GPUs are supported, and run Whisper (a 15 min meeting: 129 s of transcription on an Intel GPU, about 20 s on an NVIDIA RTX 5070 Laptop). Without one, a new install on Windows uses the light engine, TinyASR, on the CPU: about 75 times faster than real time where it was measured, against 10 for Whisper large-v3-turbo, with more mistakes in English terms and a few more short passages missed. You can still choose Whisper there (6 to 18 minutes per hour of meeting). Updating from an earlier version keeps Whisper until you choose otherwise.
 
 **Which languages does it transcribe?**
-Whisper large-v3-turbo is a multilingual model. In the settings you can let it detect the language spoken in the meeting or pick one (Portuguese, English, Spanish, French, German, Italian). The measurements above are from meetings in Portuguese. The app itself is in English and Portuguese (Brazil).
+Whisper large-v3-turbo is a multilingual model, and the light engine speaks Portuguese, English, Spanish, French, German and Italian. In the settings you can have the language spoken in the meeting detected or pick one of those six. The measurements above are from meetings in Portuguese. The app itself is in English and Portuguese (Brazil).
 
 **Is Witnix free?**
 Yes. It is open source under the MIT license. Full speaker diarization needs a free Hugging Face account.

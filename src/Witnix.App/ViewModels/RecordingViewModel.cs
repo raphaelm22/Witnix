@@ -153,6 +153,9 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     [ObservableProperty] public partial string Details { get; set; } = "";
     [ObservableProperty] public partial bool HasTranscript { get; set; }
+
+    /// The text was made by the light mode: Whisper can make it again.
+    [ObservableProperty] public partial bool CanRedoBest { get; set; }
     [ObservableProperty] public partial bool IsOpen { get; set; }
     [ObservableProperty] public partial string AudioDeletedText { get; set; } = "";
     [ObservableProperty] public partial string EmptyMessage { get; set; } = "";
@@ -479,6 +482,7 @@ public sealed partial class RecordingViewModel : ObservableObject
             return;
         }
         HasTranscript = transcript is not null;
+        CanRedoBest = HasTranscript && meta is { IsOpen: false, TranscribedWith: Core.Settings.TranscriptionEngine.Light };
         SetEmptyMessage();
         if (transcript is null)
         {

@@ -116,7 +116,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task SetMicGainAsync(float g, CancellationToken ct = default) => Task.CompletedTask;
     public Task AnswerMeetingEndAsync(bool keep, CancellationToken ct = default) { Calls.Add($"meeting-end keep={keep}"); return Task.CompletedTask; }
     public Task DismissErrorAsync(CancellationToken ct = default) { Calls.Add("dismiss-error"); return Task.CompletedTask; }
-    public Task EnqueueAsync(string d, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d)); return Task.CompletedTask; }
+    public Task EnqueueAsync(string d, bool bestQuality = false, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d) + (bestQuality ? " best" : "")); return Task.CompletedTask; }
     public Task CancelJobAsync(CancellationToken ct = default) { Calls.Add("cancel"); return Task.CompletedTask; }
     public readonly List<string> Searches = [];
     public Func<string, Task>? SearchGate;
@@ -292,7 +292,14 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public ModelsStatus Models = new([new("whisper", false, 1_500_000_000, false), new("vad", true, 1_000_000, false),
         new("segmentation", false, 6_000_000, false), new("embedder", false, 27_000_000, false), new("plda", false, 0, true)]);
     public AudioTest AudioResult = new(0.3f, null, 0, null);
-    public Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default) => Task.FromResult(Models);
+    public int BestAsked;
+    public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default)
+    {
+        if (bestQuality) BestAsked++;
+        return Task.FromResult(Models);
+    }
+    public Gpus Gpus { get; set; } = new(null, null);
+    public Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default) => Task.FromResult(Gpus);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default)
     {
         Calls.Add("download");
@@ -358,6 +365,14 @@ sealed class FakeSettingsStore : ISettingsStore
 
     public IReadOnlyList<AiToolInfo> Tools = [new("claude-code", "Claude Code")];
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync() => Task.FromResult(Tools);
+
+    public Task<Gpus> Gpu = Task.FromResult(new Gpus(null, null));
+    public int GpuAsked;
+    public Task<Gpus> GetUsableGpusAsync()
+    {
+        GpuAsked++;
+        return Gpu;
+    }
 
     public Exception? DeleteFails;
 

@@ -13,6 +13,8 @@ Witnix uses the software and models below. Models are downloaded on first use un
 | Model | License | How it is obtained |
 |---|---|---|
 | [Silero VAD](https://github.com/snakers4/silero-vad) v6 | MIT | Shipped in the installer |
+| [Silero VAD](https://github.com/snakers4/silero-vad), a second copy as TinyASR reads it (`src/Witnix.Worker/Assets/silero_vad_tinyasr.onnx`) | MIT | Shipped in the Windows installer |
+| [TinyASR](https://github.com/dkaraush/tinyasr) language packs and language detector ([TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)), trained on [YODAS](https://huggingface.co/datasets/espnet/yodas) v3 (CC BY 3.0) | Apache-2.0 | Downloaded from Hugging Face, only to transcribe with the light engine |
 | [OpenVINO/whisper-large-v3-turbo-int8-ov](https://huggingface.co/OpenVINO/whisper-large-v3-turbo-int8-ov), from OpenAI Whisper | MIT | Downloaded from Hugging Face |
 | [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0), Copyright (c) 2022 CNRS, ONNX conversion by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) ([csukuangfj/sherpa-onnx-pyannote-segmentation-3-0](https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0)) | MIT | Downloaded from Hugging Face |
 | [WeSpeaker](https://github.com/wenet-e2e/wespeaker) voxceleb_resnet34_LM | CC-BY-4.0 | Speaker embedder built from it (pyannote's weighted statistics pooling on the public model's trunk), downloaded from the Witnix releases. Attribution: H. Wang et al., "Wespeaker: A research and production oriented speaker embedding learning toolkit", ICASSP 2023 |
@@ -27,6 +29,7 @@ The licenses of the segmentation copy and of the community-1 PLDA are to be conf
 | Library | License |
 |---|---|
 | .NET runtime | MIT |
+| [TinyASR](https://github.com/dkaraush/tinyasr) library (`tinyasr.dll`, built from a pinned commit and shipped on Windows) | Apache-2.0 (license text in `tinyasr/LICENSE-tinyasr.txt`) |
 | [OpenVINO](https://github.com/openvinotoolkit/openvino) and [OpenVINO GenAI](https://github.com/openvinotoolkit/openvino.genai) runtime (shipped) | Apache-2.0 (license text in `openvino/LICENSE-openvino.txt`) |
 | [oneTBB](https://github.com/uxlfoundation/oneTBB) (shipped with OpenVINO) | Apache-2.0 |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime), DirectML build (Windows) and the standard one (macOS) | MIT |

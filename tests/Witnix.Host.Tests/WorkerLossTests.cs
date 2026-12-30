@@ -21,7 +21,7 @@ public class WorkerLossTests : IDisposable
     }
 
     /// One second of audio is one segment. A killed Worker breaks the call in flight.
-    sealed class FakeWorker(Script script) : IWorkerApi, IDisposable
+    internal sealed class FakeWorker(Script script) : IWorkerApi, IDisposable
     {
         readonly TaskCompletionSource killed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -35,24 +35,30 @@ public class WorkerLossTests : IDisposable
             if (killed.Task.IsCompleted) throw new ConnectionLostException();
         }
 
-        public async Task<ModelsStatus> GetModelsStatusAsync(Device device, string? whisperModel, CancellationToken ct = default)
+        public async Task<ModelsStatus> GetModelsStatusAsync(Device device, string? whisperModel, TranscriptionEngine engine, string? language, CancellationToken ct = default)
         {
+            lock (script.Asked) script.Asked.Add((engine, language));
+            lock (script.Models) script.Models.Add(whisperModel);
+            if (script.StatusFails?.Invoke(script.Asked.Count) is { } fails) throw fails;
             await Alive();
-            return new([new("whisper", true, 1, false), new("vad", true, 1, false)]);
+            return script.Status?.Invoke(engine) ?? new([new("whisper", true, 1, false), new("vad", true, 1, false)],
+                engine == TranscriptionEngine.Auto ? TranscriptionEngine.Whisper : engine);
         }
 
         public async Task<LiveResult> LiveTranscribeAsync(LiveRequest r, CancellationToken ct = default)
         {
             await Alive();
+            lock (script.Live) script.Live.Add(r);
             if (Volatile.Read(ref script.LiveHold) is { } hold)
             {
                 Interlocked.Increment(ref script.LiveHeld);
                 await Alive(hold.Task);
             }
             if (script.LiveFails?.Invoke(Interlocked.Increment(ref script.LiveCalls)) is { } e) throw e;
+            if (script.LiveAnswer?.Invoke(r) is { } answer) return answer;
             if (r.DoneUntil >= script.LiveSeconds * 16000L) return new([], r.DoneUntil, r.Peak);
             var at = r.DoneUntil / 16000;
-            return new([new(at, at + 1, "live " + at)], r.DoneUntil + 16000, r.Peak);
+            return new([new(at, at + 1, "live " + at)], r.DoneUntil + 16000, r.Peak, script.Detected);
         }
 
         public async Task<TranscriptionResult> TranscribeAsync(TranscribeRequest r, CancellationToken ct = default)
@@ -60,7 +66,8 @@ public class WorkerLossTests : IDisposable
             lock (script.Jobs) script.Jobs.Add(r);
             foreach (var p in script.Heard?.Invoke(script.Jobs.Count) ?? []) Progress?.Invoke(this, p);
             await Alive(script.Transcribing?.Invoke(script.Jobs.Count));
-            return new([new(r.OffsetSeconds, r.OffsetSeconds + 1, "job")], 60, "CPU", 1);
+            var result = new TranscriptionResult([new(r.OffsetSeconds, r.OffsetSeconds + 1, "job")], 60, "CPU", 1, r.Engine, r.Language);
+            return script.Result?.Invoke(result) ?? result;
         }
 
         public async Task<string[]> SimpleDiarizeAsync(SimpleDiarizeRequest r, CancellationToken ct = default)
@@ -72,13 +79,13 @@ public class WorkerLossTests : IDisposable
 
         public Task<WorkerHello> HelloAsync(int contractVersion, string secret, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> GetDevicesAsync(CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, string? whisperModel, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, string? whisperModel, TranscriptionEngine engine, string? language, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<DiarizationResult> DiarizeAsync(DiarizeRequest request, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<EmbedResult> EmbedAsync(IReadOnlyList<string> texts, CancellationToken ct = default) => throw new NotSupportedException();
         public Task ShutdownAsync(CancellationToken ct = default) => Task.CompletedTask;
     }
 
-    sealed class Script
+    internal sealed class Script
     {
         public int LiveSeconds = 1000;
         public int LiveCalls;
@@ -92,6 +99,14 @@ public class WorkerLossTests : IDisposable
         public TaskCompletionSource? LiveHold;
         public int LiveHeld;
         public readonly List<TranscribeRequest> Jobs = [];
+        public readonly List<(TranscriptionEngine Engine, string? Language)> Asked = [];
+        public readonly List<string?> Models = [];
+        public readonly List<LiveRequest> Live = [];
+        public Func<TranscriptionEngine, ModelsStatus>? Status;
+        public Func<int, Exception?>? StatusFails;
+        public Func<TranscriptionResult, TranscriptionResult>? Result;
+        public string? Detected;
+        public Func<LiveRequest, LiveResult?>? LiveAnswer;
     }
 
     static WorkerSupervisor Supervisor(Script script) => new("stand-in") { StandIn = () => new FakeWorker(script) };

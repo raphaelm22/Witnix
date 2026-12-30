@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using Witnix.Contracts;
+using Witnix.Core.Settings;
 using Witnix.Worker.Models;
 
 namespace Witnix.Worker;
@@ -25,10 +26,11 @@ sealed class WorkerService(string expectedSecret, CancellationTokenSource exit, 
         return Task.FromResult(new WorkerHello(Ipc.ContractVersion, AppVersion, Environment.ProcessId));
     }
 
-    public Task<ModelsStatus> GetModelsStatusAsync(Device device, string? whisperModel, CancellationToken ct = default)
+    public Task<ModelsStatus> GetModelsStatusAsync(Device device, string? whisperModel, TranscriptionEngine engine, string? language,
+        CancellationToken ct = default)
     {
         Demand();
-        return Task.FromResult(models.Status(device, whisperModel));
+        return Task.Run(() => models.Status(device, whisperModel, engine, language), ct);
     }
 
     public Task<IReadOnlyList<string>> GetDevicesAsync(CancellationToken ct = default)
@@ -43,11 +45,12 @@ sealed class WorkerService(string expectedSecret, CancellationTokenSource exit, 
         ], ct);
     }
 
-    public async Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, string? whisperModel, CancellationToken ct = default)
+    public async Task<ModelsStatus> EnsureModelsAsync(bool diarization, string? huggingFaceToken, Device device, string? whisperModel,
+        TranscriptionEngine engine, string? language, CancellationToken ct = default)
     {
         Demand();
-        await models.EnsureAsync(diarization, huggingFaceToken, device, whisperModel, Report, ct);
-        return models.Status(device, whisperModel);
+        await models.EnsureAsync(diarization, huggingFaceToken, device, whisperModel, engine, language, Report, ct);
+        return models.Status(device, whisperModel, engine, language);
     }
 
     public Task<TranscriptionResult> TranscribeAsync(TranscribeRequest request, CancellationToken ct = default)

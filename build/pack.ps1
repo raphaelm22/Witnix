@@ -12,6 +12,7 @@ $releases = Join-Path $root "artifacts/releases"
 if ($Step -ne "pack") {
     Remove-Item -Recurse -Force $publish -ErrorAction SilentlyContinue
     & (Join-Path $PSScriptRoot "fetch-openvino.ps1")
+    & (Join-Path $PSScriptRoot "build-tinyasr.ps1")
 
     # NativeAOT finds the linker through vswhere, which is not on PATH outside a VS prompt
     $installer = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer"

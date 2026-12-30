@@ -1,5 +1,6 @@
 using Witnix.Audio;
 using Witnix.Contracts;
+using Witnix.Core.Settings;
 
 namespace Witnix.Host;
 
@@ -19,12 +20,23 @@ sealed class LiveTranscription
     long doneUntil;
     float peak;
     double? cutAt;
+    bool light;
+    // the language the light engine detected, for the steps that follow
+    string? detected;
+    // it could not tell the language: what follows is Whisper's
+    bool unsure;
 
     public string RecordingDirectory { get; }
     public Task Running { get; }
 
     /// New segments, as they arrive (on a thread pool thread).
     public event Action<LiveUpdate>? Updated;
+
+    /// What it has transcribed, it did with the light engine.
+    public bool Light
+    {
+        get { lock (segments) return light; }
+    }
 
     public Exception? Failed { get; private set; }
 
@@ -49,11 +61,12 @@ sealed class LiveTranscription
     }
 
     /// Where a run stopped, for the next one to carry on from.
-    public sealed record Progress(IReadOnlyList<TranscriptSegment> Segments, long DoneUntil, float Peak);
+    public sealed record Progress(IReadOnlyList<TranscriptSegment> Segments, long DoneUntil, float Peak, bool Light = false, string? Language = null,
+        bool LanguageUnsure = false);
 
     public Progress Snapshot
     {
-        get { lock (segments) return new Progress(segments.ToList(), doneUntil, peak); }
+        get { lock (segments) return new Progress(segments.ToList(), doneUntil, peak, light, detected, unsure); }
     }
 
     readonly string captureDirectory;
@@ -66,7 +79,8 @@ sealed class LiveTranscription
     /// (turned off, then on again), so nothing is transcribed twice.
     public LiveTranscription(string recordingDirectory, string captureDirectory, double offset,
         Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, Progress? resumeFrom = null,
-        string? whisperModel = null, TimeSpan? poll = null)
+        string? whisperModel = null, TimeSpan? poll = null,
+        TranscriptionEngine engine = TranscriptionEngine.Whisper)
     {
         this.poll = poll ?? Poll;
         RecordingDirectory = recordingDirectory;
@@ -77,8 +91,11 @@ sealed class LiveTranscription
             segments.AddRange(resumeFrom.Segments);
             doneUntil = resumeFrom.DoneUntil;
             peak = resumeFrom.Peak;
+            light = resumeFrom.Light;
+            detected = resumeFrom.Language;
+            unsure = resumeFrom.LanguageUnsure;
         }
-        Running = Task.Run(() => LoopAsync(worker, language, device, whisperModel));
+        Running = Task.Run(() => LoopAsync(worker, language, device, whisperModel, engine));
     }
 
     public LiveTranscription(string recordingDirectory, Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device,
@@ -90,7 +107,8 @@ sealed class LiveTranscription
     /// Losses of the Worker in a row before giving up: one is what a cancelled job costs.
     const int MaxLosses = 3;
 
-    async Task LoopAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, string? whisperModel)
+    async Task LoopAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, string? whisperModel,
+        TranscriptionEngine engine)
     {
         using var tick = new PeriodicTimer(poll);
         var losses = 0;
@@ -100,7 +118,7 @@ sealed class LiveTranscription
             {
                 try
                 {
-                    await StepAsync(worker, language, device, whisperModel);
+                    await StepAsync(worker, language, device, whisperModel, engine);
                     losses = 0;
                 }
                 // the next step asks for another Worker and goes on from DoneUntil
@@ -119,16 +137,20 @@ sealed class LiveTranscription
 
     static bool IsLoss(Exception e) => e is WorkerLostException or OperationCanceledException || WorkerLostException.Is(e);
 
-    async Task StepAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, string? whisperModel)
+    async Task StepAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, string? whisperModel,
+        TranscriptionEngine engine)
     {
         using var lease = await worker(stop.Token);
         var api = lease.Api;
-        var status = await api.GetModelsStatusAsync(device, whisperModel, stop.Token);
+        // unsure of the language is of no matter once one was chosen (live turned off and on again)
+        var due = unsure && language is null ? TranscriptionEngine.Whisper : engine;
+        var status = await api.GetModelsStatusAsync(device, whisperModel, due, language ?? detected, stop.Token);
         if (!status.TranscriptionReady) return; // not downloaded yet: the job will do it all
         var mics = new[] { RecordingCapture.MicFile, RecordingCapture.Mic1RawFile, RecordingCapture.Mic2RawFile }
             .Select(f => Path.Combine(captureDirectory, f)).Where(File.Exists).ToList();
         var system = Path.Combine(captureDirectory, RecordingCapture.SystemFile);
-        var r = await api.LiveTranscribeAsync(new LiveRequest(mics, File.Exists(system) ? system : null, doneUntil, peak, language, device, whisperModel), stop.Token);
+        var r = await api.LiveTranscribeAsync(new LiveRequest(mics, File.Exists(system) ? system : null, doneUntil, peak, language ?? detected, device,
+            whisperModel, status.Engine), stop.Token);
         var added = offset == 0 ? r.Segments : r.Segments.Select(s => s with { Start = s.Start + offset, End = s.End + offset }).ToList();
         int from;
         lock (segments)
@@ -137,6 +159,9 @@ sealed class LiveTranscription
             segments.AddRange(added);
             doneUntil = r.DoneUntil;
             peak = r.Peak;
+            detected ??= r.Language;
+            unsure |= r.LanguageUnsure;
+            light |= status.Engine == TranscriptionEngine.Light && added.Count > 0;
         }
         if (added.Count > 0) Updated?.Invoke(new LiveUpdate(RecordingDirectory, from, added));
     }

@@ -20,7 +20,7 @@ Selos: **Aceita** (decidida), **Aceita · a confirmar** (decidida, depende de um
 - **O Host manda.** Ele é dono da gravação e da fila de jobs e escreve na pasta da gravação. A única exceção são as imagens das notas (capturas de tela e imagens coladas), que o app grava (ADR-02, ADR-03, ADR-04).
 - **Jobs seriais.** Os lotes da transcrição ao vivo passam à frente a cada fronteira de lote (ADR-05).
 - **IPC e UI.** Os processos se comunicam por named pipe com StreamJsonRpc, restrito ao usuário atual. A UI é Avalonia (ADR-06, ADR-07).
-- **Inferência.** No Windows, OpenVINO na GPU Intel, com a CPU como fallback (ADR-08), e CUDA e DirectML na GPU NVIDIA (ADR-16). No macOS, whisper.cpp e ONNX Runtime (ADR-18).
+- **Inferência.** No Windows, OpenVINO na GPU Intel, com a CPU como fallback (ADR-08), e CUDA e DirectML na GPU NVIDIA (ADR-16). No macOS, whisper.cpp e ONNX Runtime (ADR-18). Sem GPU no Windows, há um motor leve, o TinyASR (ADR-21).
 - **Modelos.** Vêm de fontes públicas, baixados no primeiro uso. A identificação completa de falantes exige o token do Hugging Face (ADR-09, a confirmar).
 - **Dados.**
   - Gravações e perfis de voz são lidos e gravados no lugar.
@@ -493,6 +493,7 @@ Vale para o Windows. O macOS está no ADR-18.
 - **Mesmo motor, diferente do Python.** O Python troca de motor porque a falha comum lá é pacote ausente ou driver. No .NET, o OpenVINO vai dentro do instalador, e o plugin de CPU não usa o driver da GPU.
 - **Modelo.** O usuário escolhe o modelo Whisper nas configurações (`src/Witnix.Core/Settings/WhisperModels.cs`).
 - **Transcrição ao vivo.** Funciona na GPU e na CPU. O usuário a liga a cada reunião.
+- **Sem GPU.** O Whisper deixa de ser o único motor: ver ADR-21.
 - **NVIDIA.** Ver ADR-16. O "GPU" do OpenVINO é sempre uma GPU Intel: o plugin de GPU também lista GPUs de outros fabricantes via OpenCL (uma NVIDIA aparece como `GPU.1`), e o app não roda OpenVINO nelas.
 
 **ADR-09 · Os modelos de diarização vêm de fontes públicas, baixados no primeiro uso** [Aceita · a confirmar]
@@ -628,6 +629,38 @@ Vale para o Windows. O macOS está no ADR-18.
 - **Privacidade.** Com a opção ligada, o texto vai para o serviço da ferramenta. O áudio não é enviado.
 - **Fontes:** `src/Witnix.Host/MeetingPrompts.cs`, `src/Witnix.Core/Ai/`, `docs/specs/21-prompt-pos-reuniao.md`.
 
+**ADR-21 · Sem GPU, a transcrição pode usar um motor leve (TinyASR) na CPU, com o usuário no controle** [Aceita]
+
+Vale para o Windows. No macOS toda GPU da Apple roda o Whisper, e a opção não aparece.
+
+- **Contexto.** Sem GPU, o Whisper leva de 6 a 18 min por hora de reunião (medido em dois notebooks), e quem quer velocidade só tinha o Whisper small, que erra mais.
+- **Decisão.**
+  - A tela oferece **Automático**, **Melhor qualidade** (Whisper) e **Leve** (TinyASR). Automático usa o Whisper onde há GPU (NVIDIA do ADR-16 ou Intel do ADR-08) e o Leve onde não há. AMD, NVIDIA antiga e "Processar em: CPU" contam como sem GPU.
+  - Sair do recomendado é permitido: a tela escreve a consequência e volta com um clique. Nenhuma escolha é bloqueada, e uma falha da GPU continua indo para o Whisper na CPU, não para o Leve.
+  - Atualizar o app não troca o motor de ninguém: sem a chave nova em `settings.json` vale "Melhor qualidade", e só uma instalação nova começa em Automático.
+  - Uma regra pura no Core (`LightEngine.Resolve`) decide, usada pelo Worker, que é quem conhece as GPUs. Um idioma fora de pt, en, es, it, fr e de dá Whisper.
+  - O TinyASR recebe os lotes do VAD do Witnix, como o Whisper. A biblioteca é compilada de um commit fixo (`build/build-tinyasr.ps1`), e os modelos têm revisão e SHA-256 fixos, baixados de `TelegramMessenger/TinyASR` no Hugging Face: ~32 MB para um idioma, ~68 MB para detectar.
+  - Uma reunião feita no Leve pode ser refeita com "Transcrever de novo com melhor qualidade".
+- **Medido** (5 min de cada uma de 14 reuniões em português; o árbitro é o Parakeet, não há transcrição humana):
+
+| | Difere do árbitro | Trechos perdidos | Termos em inglês | Velocidade na CPU |
+|---|---|---|---|---|
+| Whisper turbo | 16,7% | 2 | 71 | 10x |
+| TinyASR | 16,9% | 11 | 28 | 75x |
+| Whisper small (6 reuniões; TinyASR nas mesmas: 17,5%) | 24,6% | — | — | 9 a 10x |
+
+- **Leitura dos números.** Os 11 termos contados foram escolhidos entre os que o TinyASR errava, então a diferença média é menor. A média geral empata, mas o TinyASR perde trechos e jargão: por isso nunca é o recomendado onde há GPU.
+- **Descartadas.**
+  - Recomendar o Leve em todos os computadores: perde trechos e termos em inglês.
+  - Recomendar o Whisper small sem GPU: erra mais que o TinyASR e é ~8 vezes mais lento.
+  - O modo arquivo do próprio TinyASR: perde fala depois de pausas (issue 107 do projeto) e foi pior nas medições (18,0%).
+  - Cair para o Leve quando a GPU falha: o usuário não pediu um texto com mais erros.
+- **Consequências.**
+  - Uma segunda biblioteca nativa e um segundo VAD (`silero_vad_tinyasr.onnx`) no instalador do Windows, e o build passa a exigir Rust.
+  - Se a biblioteca não carregar (CPU antiga, antivírus) ou derrubar o Worker, a transcrição segue no Whisper e o app avisa. Ao vivo, sem certeza do idioma depois de três trechos, também segue no Whisper.
+  - A primeira versão com o TinyASR não sai antes de 2027-01-12: a licença Apache 2.0 é de 2026-12-29, e o projeto só adota versões com duas semanas.
+- **Fontes:** `src/Witnix.Inference/Tiny/`, `src/Witnix.Core/Settings/TranscriptionEngine.cs`, `docs/specs/44-transcricao-leve.md`.
+
 ## 5. Impacto
 
 | Repositório | O que muda | Quem implementa | Tamanho | Migração |
@@ -644,7 +677,7 @@ Vale para o Windows. O macOS está no ADR-18.
   - Os logs não levam texto de reunião nem nomes de falantes.
 - **O Worker cai ou trava.**
   - O Host percebe que perdeu o Worker, ou que ele ficou tempo demais sem avançar. O limite acompanha o computador (`WorkerWatch`): 10 min antes do primeiro lote; depois, 6 vezes o lote mais lento, entre 5 e 20 min; na CPU, 20 min. O tempo em suspensão não conta.
-  - Ele mata o processo, sobe outro e segue o job uma vez, forçando a CPU, de onde parou: os lotes já transcritos ficam, e com o texto salvo só os falantes são refeitos.
+  - Ele mata o processo, sobe outro e segue o job uma vez, de onde parou, forçando a CPU (ou, se era o motor leve que transcrevia, com o Whisper no dispositivo escolhido, ADR-21): os lotes já transcritos ficam, e com o texto salvo só os falantes são refeitos.
   - O log diz a etapa, o dispositivo, a duração dos lotes e, a cada minuto de silêncio, quanto de CPU e memória o Worker usou: é o que separa um Worker lento de um travado.
   - Se falhar de novo, o job é marcado como falho, o áudio fica preservado e o usuário pode reprocessar.
   - Erro de arquivo não gera nova tentativa: o job falha na hora.
