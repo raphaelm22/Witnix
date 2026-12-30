@@ -213,7 +213,8 @@ sealed class LiveTranscription
             {
                 asked = language ?? spoken ?? guess?.Invoke() ?? "en";
                 spoken = asked;
-                if (language is null && !confirmed) check = checks;
+                // the checks hear the recording from its start: not asked for once none is left
+                if (language is null && !confirmed && checks < LightEngine.LanguageCheckSeconds.Count) check = checks;
                 Publish(); // a draft started over says so before its first new line
             }
         var mics = new[] { RecordingCapture.MicFile, RecordingCapture.Mic1RawFile, RecordingCapture.Mic2RawFile }

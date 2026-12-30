@@ -100,7 +100,8 @@ sealed class LiveRuns(SemaphoreSlim recordingGate, Func<AppSettings> settings, F
             if (Drafts.Save(run)) HostLog.Write($"the draft of {Path.GetFileName(dir)} was saved");
             Remove(dir);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        // whatever is wrong with the files, the job loop that asks for this goes on
+        catch (Exception e)
         {
             HostLog.Write($"the draft of {Path.GetFileName(dir)} was not saved: {e.Message}");
         }

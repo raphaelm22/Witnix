@@ -103,6 +103,20 @@ public sealed class LiveDraftRunTests : IDisposable
     }
 
     [Fact]
+    public async Task With_every_check_made_none_is_asked_for_again()
+    {
+        var script = Draft();
+        await using var worker = Supervisor(script);
+
+        var run = Run(worker, resume: new LiveTranscription.Progress([], 16000, 0.5f, Language: "it", Checks: 6));
+        await Until(() => script.Live.Count >= 1);
+        await Stop(run);
+
+        Assert.Null(script.Live[0].LanguageChecks);
+        Assert.False(run.LanguageHolds(null));
+    }
+
+    [Fact]
     public async Task Turned_on_again_the_checks_go_on_from_where_they_were()
     {
         var script = Draft();
