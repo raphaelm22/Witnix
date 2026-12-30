@@ -191,8 +191,10 @@ sealed class WorkerSupervisor(string workerPath, params string[] extraArgs) : IA
     {
         if (StandIn is not null)
         {
-            (Api as IDisposable)?.Dispose();
+            // forgotten first: who is told by its end asks for another at once
+            var killed = Api;
             Api = null;
+            (killed as IDisposable)?.Dispose();
             return;
         }
         try

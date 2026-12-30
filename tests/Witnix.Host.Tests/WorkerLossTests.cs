@@ -27,7 +27,11 @@ public class WorkerLossTests : IDisposable
 
         public event EventHandler<WorkerProgress>? Progress;
 
-        public void Dispose() => killed.TrySetResult();
+        public void Dispose()
+        {
+            killed.TrySetResult();
+            script.Killed?.Invoke();
+        }
 
         async Task Alive(Task? work = null)
         {
@@ -111,6 +115,8 @@ public class WorkerLossTests : IDisposable
         /// A download asked for; Status then says what is there.
         public Action<TranscriptionEngine, string?>? Ensure;
         public Func<int, Exception?>? StatusFails;
+        /// The Worker is gone, and whoever killed it has not been told yet.
+        public Action? Killed;
         public Func<TranscriptionResult, TranscriptionResult>? Result;
         public string? Detected;
         public Func<LiveRequest, LiveResult?>? LiveAnswer;
@@ -149,6 +155,26 @@ public class WorkerLossTests : IDisposable
     static string[] Texts(LiveTranscription live) => live.Result.Segments.Select(s => s.Text).ToArray();
 
     static string[] Expected(int count) => Enumerable.Range(0, count).Select(i => "live " + i).ToArray();
+
+    /// The job that lost its Worker asks for another while the thread that killed it is at it.
+    [Fact]
+    public async Task A_worker_being_killed_is_not_handed_out_again()
+    {
+        var script = new Script();
+        await using var worker = Supervisor(script);
+        var lost = await worker.EnsureRunningAsync(TestContext.Current.CancellationToken);
+        IWorkerApi? next = null;
+        script.Killed = () =>
+        {
+            script.Killed = null;
+            next = worker.EnsureRunningAsync().GetAwaiter().GetResult();
+        };
+
+        worker.Kill();
+
+        Assert.NotSame(lost, next);
+        Assert.Same(next, worker.Api);
+    }
 
     [Fact]
     public async Task Cancelling_a_job_does_not_end_live_transcription()
