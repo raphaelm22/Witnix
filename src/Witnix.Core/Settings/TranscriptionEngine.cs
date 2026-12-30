@@ -11,7 +11,7 @@ public enum TranscriptionEngine
 }
 
 /// Why a choice is worse than the recommended one (Automatic) on this computer.
-public enum QualityWarning { None, LightWithGpu, WhisperWithoutGpu, SmallModelInPortuguese }
+public enum QualityWarning { None, LightWithGpu, WhisperWithoutGpu, SmallModelInPortuguese, SmallModelWithGpu }
 
 /// The light engine (TinyASR, on the CPU): what it speaks, what it weighs and when it is used.
 public static class LightEngine
@@ -38,12 +38,16 @@ public static class LightEngine
         _ => LatinPackBytes,
     };
 
-    /// Automatic is never warned about: it is the recommendation. With more than one reason, the
-    /// small model's comes first, as it is about both speed and mistakes.
-    public static QualityWarning Warning(TranscriptionEngine choice, bool hasGpu, string? language, string? whisperModel) =>
-        choice == TranscriptionEngine.Auto ? QualityWarning.None
-        : Resolve(choice, hasGpu, language) == TranscriptionEngine.Light ? hasGpu ? QualityWarning.LightWithGpu : QualityWarning.None
-        : choice != TranscriptionEngine.Whisper ? QualityWarning.None
-        : language == "pt" && WhisperModels.Get(whisperModel).Id is "tiny" or "base" or "small" ? QualityWarning.SmallModelInPortuguese
-        : hasGpu ? QualityWarning.None : QualityWarning.WhisperWithoutGpu;
+    /// Automatic is the recommendation, but where it runs Whisper it runs the model chosen: only a
+    /// small one is warned about there. With more than one reason, the small model's comes first,
+    /// as it is the one that costs most mistakes.
+    public static QualityWarning Warning(TranscriptionEngine choice, bool hasGpu, string? language, string? whisperModel)
+    {
+        if (Resolve(choice, hasGpu, language) == TranscriptionEngine.Light)
+            return choice == TranscriptionEngine.Light && hasGpu ? QualityWarning.LightWithGpu : QualityWarning.None;
+        if (choice == TranscriptionEngine.Light) return QualityWarning.None;
+        if (language == "pt" && WhisperModels.IsSmall(whisperModel))
+            return hasGpu ? QualityWarning.SmallModelWithGpu : QualityWarning.SmallModelInPortuguese;
+        return choice == TranscriptionEngine.Whisper && !hasGpu ? QualityWarning.WhisperWithoutGpu : QualityWarning.None;
+    }
 }

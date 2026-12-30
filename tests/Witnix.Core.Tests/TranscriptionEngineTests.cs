@@ -73,14 +73,15 @@ public class TranscriptionEngineTests : IDisposable
     [InlineData(TranscriptionEngine.Whisper, false, "en", "large-v3-turbo", QualityWarning.WhisperWithoutGpu)]
     [InlineData(TranscriptionEngine.Whisper, true, "pt", "large-v3-turbo", QualityWarning.None)]
     [InlineData(TranscriptionEngine.Whisper, false, null, "medium", QualityWarning.WhisperWithoutGpu)]
-    // a small multilingual model in Portuguese: the light engine is better, with a GPU or not
-    [InlineData(TranscriptionEngine.Whisper, true, "pt", "tiny", QualityWarning.SmallModelInPortuguese)]
-    [InlineData(TranscriptionEngine.Whisper, true, "pt", "base", QualityWarning.SmallModelInPortuguese)]
+    // a small multilingual model in Portuguese: the light engine beats it without a GPU, the default model with one
+    [InlineData(TranscriptionEngine.Whisper, true, "pt", "tiny", QualityWarning.SmallModelWithGpu)]
+    [InlineData(TranscriptionEngine.Whisper, true, "pt", "base", QualityWarning.SmallModelWithGpu)]
     [InlineData(TranscriptionEngine.Whisper, false, "pt", "small", QualityWarning.SmallModelInPortuguese)]
     [InlineData(TranscriptionEngine.Whisper, true, "en", "small", QualityWarning.None)]
     [InlineData(TranscriptionEngine.Whisper, true, null, "small", QualityWarning.None)]
-    // Automatic is the recommendation itself
-    [InlineData(TranscriptionEngine.Auto, true, "pt", "small", QualityWarning.None)]
+    // Automatic is the recommendation itself, but it runs the model chosen
+    [InlineData(TranscriptionEngine.Auto, true, "pt", "small", QualityWarning.SmallModelWithGpu)]
+    [InlineData(TranscriptionEngine.Auto, true, "pt", "medium", QualityWarning.None)]
     [InlineData(TranscriptionEngine.Auto, false, "pt", "small", QualityWarning.None)]
     // a language the light engine does not speak is Whisper's whatever was chosen
     [InlineData(TranscriptionEngine.Light, true, "ja", "large-v3-turbo", QualityWarning.None)]

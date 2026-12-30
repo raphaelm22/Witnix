@@ -278,6 +278,7 @@
   "settings.quality.warning.gpu": "This computer has a GPU ({0}). The best quality runs on it and makes fewer mistakes.",
   "settings.quality.warning.no_gpu": "Without a GPU, the text can take 6 to 18 minutes per hour of meeting.",
   "settings.quality.warning.small": "The Light mode is faster and makes fewer mistakes than this model.",
+  "settings.quality.warning.small_gpu": "The {0} model makes more mistakes in Portuguese. The recommended one is Large v3 turbo.",
   "settings.quality.use_recommended": "Use the recommended one",
   "settings.model.unused": "Not used: the Light mode does not run Whisper.",
   "settings.group.screen": "On screen",

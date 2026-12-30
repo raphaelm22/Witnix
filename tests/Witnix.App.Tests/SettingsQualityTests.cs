@@ -105,6 +105,51 @@ public sealed class SettingsQualityTests
         Assert.Equal("O modo Leve é mais rápido e erra menos que este modelo.", vm.WarningText);
     });
 
+    [Theory]
+    [InlineData(TranscriptionEngine.Auto)]
+    [InlineData(TranscriptionEngine.Whisper)]
+    public Task With_a_GPU_a_small_model_is_warned_and_the_recommended_one_is_a_click_away(TranscriptionEngine engine) => Ui(async () =>
+    {
+        var (vm, store) = Make(engine, model: "small");
+        await OpenedAsync(vm);
+        Assert.Equal("O modelo Small erra mais em português. O recomendado é o Large v3 turbo.", vm.WarningText);
+        Assert.True(vm.ShowRecommended);
+
+        vm.UseRecommendedCommand.Execute(null);
+
+        Assert.True(vm.IsAutomatic);
+        Assert.False(vm.HasWarning);
+        await vm.FlushAsync();
+        Assert.Equal((TranscriptionEngine.Auto, WhisperModels.DefaultId),
+            (store.Current.Transcription.Engine, store.Current.Transcription.Model));
+    });
+
+    [Fact]
+    public Task The_warning_is_gone_even_when_Automatic_would_raise_one_about_the_model() => Ui(async () =>
+    {
+        var (vm, _) = Make(TranscriptionEngine.Light, model: "small");
+        await OpenedAsync(vm);
+
+        vm.UseRecommendedCommand.Execute(null);
+
+        Assert.False(vm.HasWarning);
+        Assert.Equal(WhisperModels.DefaultId, vm.WhisperModel.Value);
+    });
+
+    [Fact]
+    public Task Where_Automatic_does_not_run_Whisper_the_model_is_left_as_it_is() => Ui(async () =>
+    {
+        var (vm, _) = Make(TranscriptionEngine.Light, gpu: null, model: "small");
+        await OpenedAsync(vm);
+        vm.IsBestQuality = true;
+        vm.Language = vm.Languages.Single(l => l.Value == "en"); // a warning, not about the model
+
+        vm.UseRecommendedCommand.Execute(null);
+
+        Assert.False(vm.HasWarning);
+        Assert.Equal("small", vm.WhisperModel.Value);
+    });
+
     [Fact]
     public Task The_device_and_the_language_are_weighed_at_once() => Ui(async () =>
     {

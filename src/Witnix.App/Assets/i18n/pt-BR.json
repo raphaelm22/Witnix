@@ -278,6 +278,7 @@
   "settings.quality.warning.gpu": "Este computador tem uma GPU ({0}). A melhor qualidade roda nela e erra menos.",
   "settings.quality.warning.no_gpu": "Sem GPU, o texto pode levar de 6 a 18 minutos por hora de reunião.",
   "settings.quality.warning.small": "O modo Leve é mais rápido e erra menos que este modelo.",
+  "settings.quality.warning.small_gpu": "O modelo {0} erra mais em português. O recomendado é o Large v3 turbo.",
   "settings.quality.use_recommended": "Usar o recomendado",
   "settings.model.unused": "Sem uso: o modo Leve não usa o Whisper.",
   "settings.group.screen": "Na tela",

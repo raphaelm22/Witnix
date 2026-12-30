@@ -419,6 +419,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         QualityWarning.LightWithGpu => Tr.Format("settings.quality.warning.gpu", UsableGpu!),
         QualityWarning.WhisperWithoutGpu => Tr.Get("settings.quality.warning.no_gpu"),
         QualityWarning.SmallModelInPortuguese => Tr.Get("settings.quality.warning.small"),
+        QualityWarning.SmallModelWithGpu => Tr.Format("settings.quality.warning.small_gpu",
+            Tr.Get("settings.model." + WhisperModel.Value.Replace(".en", "", StringComparison.Ordinal))),
         _ => "",
     };
 
@@ -438,7 +440,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    void UseRecommended() => Engine = TranscriptionEngine.Auto;
+    void UseRecommended()
+    {
+        var aboutTheModel = Warning is QualityWarning.SmallModelInPortuguese or QualityWarning.SmallModelWithGpu;
+        Engine = TranscriptionEngine.Auto;
+        // Automatic may run the model chosen, and the button must not trade one warning for another
+        if (aboutTheModel || HasWarning) WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.DefaultId);
+    }
 
     /// "Avançado": the Whisper model and where to process.
     [ObservableProperty] public partial bool AdvancedOpen { get; set; }
