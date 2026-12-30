@@ -37,6 +37,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      - run: pwsh build/build-tinyasr.ps1
       - run: dotnet build Witnix.slnx -c Release
       - run: dotnet test --solution Witnix.slnx -c Release --no-build
 
