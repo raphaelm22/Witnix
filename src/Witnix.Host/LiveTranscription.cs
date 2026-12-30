@@ -23,6 +23,8 @@ sealed class LiveTranscription
     bool light;
     // the language the light engine detected, for the steps that follow
     string? detected;
+    // it could not tell the language: what follows is Whisper's
+    bool unsure;
 
     public string RecordingDirectory { get; }
     public Task Running { get; }
@@ -59,11 +61,12 @@ sealed class LiveTranscription
     }
 
     /// Where a run stopped, for the next one to carry on from.
-    public sealed record Progress(IReadOnlyList<TranscriptSegment> Segments, long DoneUntil, float Peak, bool Light = false, string? Language = null);
+    public sealed record Progress(IReadOnlyList<TranscriptSegment> Segments, long DoneUntil, float Peak, bool Light = false, string? Language = null,
+        bool LanguageUnsure = false);
 
     public Progress Snapshot
     {
-        get { lock (segments) return new Progress(segments.ToList(), doneUntil, peak, light, detected); }
+        get { lock (segments) return new Progress(segments.ToList(), doneUntil, peak, light, detected, unsure); }
     }
 
     readonly string captureDirectory;
@@ -90,6 +93,7 @@ sealed class LiveTranscription
             peak = resumeFrom.Peak;
             light = resumeFrom.Light;
             detected = resumeFrom.Language;
+            unsure = resumeFrom.LanguageUnsure;
         }
         Running = Task.Run(() => LoopAsync(worker, language, device, whisperModel, engine));
     }
@@ -138,7 +142,8 @@ sealed class LiveTranscription
     {
         using var lease = await worker(stop.Token);
         var api = lease.Api;
-        var status = await api.GetModelsStatusAsync(device, whisperModel, engine, language ?? detected, stop.Token);
+        var status = await api.GetModelsStatusAsync(device, whisperModel, unsure ? TranscriptionEngine.Whisper : engine, language ?? detected,
+            stop.Token);
         if (!status.TranscriptionReady) return; // not downloaded yet: the job will do it all
         var mics = new[] { RecordingCapture.MicFile, RecordingCapture.Mic1RawFile, RecordingCapture.Mic2RawFile }
             .Select(f => Path.Combine(captureDirectory, f)).Where(File.Exists).ToList();
@@ -154,6 +159,7 @@ sealed class LiveTranscription
             doneUntil = r.DoneUntil;
             peak = r.Peak;
             detected ??= r.Language;
+            unsure |= r.LanguageUnsure;
             light |= status.Engine == TranscriptionEngine.Light && added.Count > 0;
         }
         if (added.Count > 0) Updated?.Invoke(new LiveUpdate(RecordingDirectory, from, added));

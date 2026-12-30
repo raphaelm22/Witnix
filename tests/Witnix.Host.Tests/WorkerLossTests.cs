@@ -55,6 +55,7 @@ public class WorkerLossTests : IDisposable
                 await Alive(hold.Task);
             }
             if (script.LiveFails?.Invoke(Interlocked.Increment(ref script.LiveCalls)) is { } e) throw e;
+            if (script.LiveAnswer?.Invoke(r) is { } answer) return answer;
             if (r.DoneUntil >= script.LiveSeconds * 16000L) return new([], r.DoneUntil, r.Peak);
             var at = r.DoneUntil / 16000;
             return new([new(at, at + 1, "live " + at)], r.DoneUntil + 16000, r.Peak, script.Detected);
@@ -105,6 +106,7 @@ public class WorkerLossTests : IDisposable
         public Func<int, Exception?>? StatusFails;
         public Func<TranscriptionResult, TranscriptionResult>? Result;
         public string? Detected;
+        public Func<LiveRequest, LiveResult?>? LiveAnswer;
     }
 
     static WorkerSupervisor Supervisor(Script script) => new("stand-in") { StandIn = () => new FakeWorker(script) };

@@ -11,7 +11,7 @@ public sealed unsafe class TinyLid : IDisposable
 {
     public const string Model = "tinylid.bin";
     public const double SureEnough = 0.6;
-    const int Stretches = 3;
+    public const int Stretches = 3;
 
     IntPtr model;
 

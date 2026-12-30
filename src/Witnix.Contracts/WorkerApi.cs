@@ -95,8 +95,10 @@ public sealed record DiarizeRequest(string AudioPath, Device Device, int? MaxSpe
 public sealed record LiveRequest(IReadOnlyList<string> MicPaths, string? SystemPath, long DoneUntil, float Peak, string? Language, Device Device, string? WhisperModel = null,
     TranscriptionEngine Engine = TranscriptionEngine.Whisper);
 
-/// Language: what the light engine detected, for the next steps to be given.
-public sealed record LiveResult(IReadOnlyList<TranscriptSegment> Segments, long DoneUntil, float Peak, string? Language = null);
+/// Language: what the light engine detected, for the next steps to be given. LanguageUnsure: it
+/// could not tell it from all it had to hear, so the steps that follow are Whisper's.
+public sealed record LiveResult(IReadOnlyList<TranscriptSegment> Segments, long DoneUntil, float Peak, string? Language = null,
+    bool LanguageUnsure = false);
 
 public sealed record SpeakerTurn(double Start, double End, string Speaker);
 

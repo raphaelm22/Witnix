@@ -243,10 +243,22 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                 var language = isLight ? r.Language : LanguageFor(model, r.Language);
                 if (isLight && language is null)
                 {
-                    // not before there is enough for a step; unsure, the speech waits for more of it
-                    if (mix.Length >= (LiveStep.SettleSeconds + LiveStep.MinBatchSeconds) * AudioFile.SpeechRate)
-                        language = DetectLanguage(mix, w.Vad.SpeechRegions(mix, WhisperTranscriber.MaxBatchSeconds));
-                    if (language is null) return new LiveResult([], r.DoneUntil, r.Peak);
+                    // not before there is enough for a step
+                    if (mix.Length < (LiveStep.SettleSeconds + LiveStep.MinBatchSeconds) * AudioFile.SpeechRate)
+                        return new LiveResult([], r.DoneUntil, r.Peak);
+                    TinyLid? lid = null; // loaded only if there is speech to hear
+                    (string? Language, bool Unsure, int Silence) told;
+                    try
+                    {
+                        told = TellLive(mix, w.Vad.SpeechRegions(mix, WhisperTranscriber.MaxBatchSeconds),
+                            speech => (lid ??= new TinyLid(models.LidPath, models.TinyVadPath, models.LightLibrary)).Detect(speech));
+                    }
+                    finally
+                    {
+                        lid?.Dispose();
+                    }
+                    if (told.Language is null) return new LiveResult([], r.DoneUntil + told.Silence, r.Peak, LanguageUnsure: told.Unsure);
+                    language = told.Language;
                 }
                 var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, language, e => progress(Fallback("whisper", e)), ct);
                 return new LiveResult(Texts(step.Segments), step.DoneUntil, peak, isLight ? language : null);
@@ -256,6 +268,21 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         {
             live.Release();
         }
+    }
+
+    /// The language of a live recording from what has been written of it. Unsure only once every
+    /// stretch Pick listens to was there to hear: the last one still short may yet settle it.
+    /// Silence: the samples before the first speech, consumed as LiveStep consumes them.
+    internal static (string? Language, bool Unsure, int Silence) TellLive(float[] mix, List<(int Start, int End)> regions,
+        Func<float[], (string? Language, float Probability)> detect)
+    {
+        var limit = mix.Length - (int)(LiveStep.SettleSeconds * AudioFile.SpeechRate);
+        var silence = Math.Max(0, Math.Min(regions.Count > 0 ? regions[0].Start : limit, limit));
+        if (TinyLid.Pick(mix, regions, detect) is { } language) return (language, false, silence);
+        var stretches = WhisperTranscriber.PlanBatches(regions, WhisperTranscriber.MaxBatchSeconds * AudioFile.SpeechRate);
+        var heard = stretches.Count > TinyLid.Stretches || (stretches.Count == TinyLid.Stretches
+            && stretches[^1].Sum(r => r.End - r.Start) >= LiveStep.MinBatchSeconds * AudioFile.SpeechRate);
+        return (null, heard, silence);
     }
 
     static List<TranscriptSegment> Texts(IEnumerable<WhisperTranscriber.Segment> segments) =>

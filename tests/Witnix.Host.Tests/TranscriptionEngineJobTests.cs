@@ -351,6 +351,35 @@ public sealed class TranscriptionEngineJobTests : IDisposable
     }
 
     [Fact]
+    public async Task A_live_language_nobody_is_sure_of_goes_over_to_Whisper_and_stays_there()
+    {
+        var script = new Script
+        {
+            Status = e => Status(e == TranscriptionEngine.Auto ? TranscriptionEngine.Light : e),
+            LiveAnswer = r => r.Engine == TranscriptionEngine.Light ? new([], r.DoneUntil, r.Peak, LanguageUnsure: true) : null,
+        };
+        await using var worker = new WorkerSupervisor("stand-in") { StandIn = () => new FakeWorker(script) };
+        var dir = Recording().Directory;
+        LiveTranscription Run(LiveTranscription.Progress? resume) => new(dir, dir, 0, ct => worker.AcquireAsync(ct), null, Device.Auto, resume,
+            poll: TimeSpan.FromMilliseconds(10), engine: TranscriptionEngine.Auto);
+
+        var live = Run(null);
+        await Until(() => live.Result.DoneUntil >= 2 * 16000);
+        live.Stop();
+        await live.Running;
+        var resumed = Run(live.Snapshot);
+        var steps = script.Live.Count;
+        await Until(() => script.Live.Count > steps);
+        resumed.Stop();
+        await resumed.Running;
+
+        Assert.Equal(TranscriptionEngine.Light, script.Live[0].Engine);
+        Assert.All(script.Live.Skip(1), r => Assert.Equal(TranscriptionEngine.Whisper, r.Engine));
+        Assert.All(script.Asked.Skip(1), a => Assert.Equal(TranscriptionEngine.Whisper, a.Engine));
+        Assert.False(live.Light); // Whisper wrote all of it
+    }
+
+    [Fact]
     public void A_new_install_starts_on_automatic_and_an_updated_one_keeps_Whisper()
     {
         var paths = new AppPaths(home);
