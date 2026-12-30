@@ -657,7 +657,7 @@ Vale para o Windows. No macOS toda GPU da Apple roda o Whisper, e a opção não
   - Cair para o Leve quando a GPU falha: o usuário não pediu um texto com mais erros.
 - **Consequências.**
   - Uma segunda biblioteca nativa e um segundo VAD (`silero_vad_tinyasr.onnx`) no instalador do Windows, e o build passa a exigir Rust.
-  - Se a biblioteca não carregar (CPU antiga, antivírus), a transcrição segue no Whisper e o app avisa.
+  - Se a biblioteca não carregar (CPU antiga, antivírus) ou derrubar o Worker, a transcrição segue no Whisper e o app avisa. Ao vivo, sem certeza do idioma depois de três trechos, também segue no Whisper.
   - A primeira versão com o TinyASR não sai antes de 2027-01-12: a licença Apache 2.0 é de 2026-12-29, e o projeto só adota versões com duas semanas.
 - **Fontes:** `src/Witnix.Inference/Tiny/`, `src/Witnix.Core/Settings/TranscriptionEngine.cs`, `docs/specs/44-transcricao-leve.md`.
 
@@ -677,7 +677,7 @@ Vale para o Windows. No macOS toda GPU da Apple roda o Whisper, e a opção não
   - Os logs não levam texto de reunião nem nomes de falantes.
 - **O Worker cai ou trava.**
   - O Host percebe que perdeu o Worker, ou que ele ficou tempo demais sem avançar. O limite acompanha o computador (`WorkerWatch`): 10 min antes do primeiro lote; depois, 6 vezes o lote mais lento, entre 5 e 20 min; na CPU, 20 min. O tempo em suspensão não conta.
-  - Ele mata o processo, sobe outro e segue o job uma vez, forçando a CPU, de onde parou: os lotes já transcritos ficam, e com o texto salvo só os falantes são refeitos.
+  - Ele mata o processo, sobe outro e segue o job uma vez, de onde parou, forçando a CPU (ou, se era o motor leve que transcrevia, com o Whisper no dispositivo escolhido, ADR-21): os lotes já transcritos ficam, e com o texto salvo só os falantes são refeitos.
   - O log diz a etapa, o dispositivo, a duração dos lotes e, a cada minuto de silêncio, quanto de CPU e memória o Worker usou: é o que separa um Worker lento de um travado.
   - Se falhar de novo, o job é marcado como falho, o áudio fica preservado e o usuário pode reprocessar.
   - Erro de arquivo não gera nova tentativa: o job falha na hora.
