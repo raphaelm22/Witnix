@@ -457,7 +457,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     // --- during the meeting: who writes while it is recorded ---
 
     // whether the final text is the light engine's; null while that hangs on a GPU not known yet
-    bool? FinalIsLight => LiveTexts.FinalIsLight(Engine, Language.Value, gpuKnown ? UsableGpu is not null : null);
+    // null while not known
+    bool? HasUsableGpu => gpuKnown ? UsableGpu is not null : null;
+    bool? FinalIsLight => LiveTexts.FinalIsLight(Engine, Language.Value, HasUsableGpu);
 
     // shown as chosen, except where the final text leaves no choice: the choice itself is kept
     public bool IsLiveDraft
@@ -476,7 +478,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string LiveDraftText => LiveTexts.Draft(FinalIsLight);
 
-    public string LiveWhisperText => Tr.Get(CanLiveWhisper ? "settings.live.whisper.about" : "settings.live.whisper.unavailable");
+    public string LiveWhisperText => CanLiveWhisper ? LiveTexts.Whisper(HasUsableGpu) : Tr.Get("settings.live.whisper.unavailable");
 
     /// The draft is offered beside Whisper live, unless Quality already has its own notice.
     public bool SuggestsDraft => gpuKnown && IsLiveWhisper && FinalIsLight == false && !HasWarning;

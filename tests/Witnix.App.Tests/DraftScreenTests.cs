@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -73,6 +74,8 @@ public sealed class DraftScreenTests : IDisposable
     [InlineData(TranscriptionEngine.Auto, LiveEngine.Light, false, "settings.live.draft.about.ready")]
     [InlineData(TranscriptionEngine.Auto, LiveEngine.Whisper, true, "settings.live.whisper.about")]
     [InlineData(TranscriptionEngine.Auto, LiveEngine.Whisper, false, "settings.live.draft.about.ready")]
+    [InlineData(TranscriptionEngine.Whisper, LiveEngine.Whisper, true, "settings.live.whisper.about")]
+    [InlineData(TranscriptionEngine.Whisper, LiveEngine.Whisper, false, "settings.live.whisper.about.cpu")]
     public Task Transcribe_now_explains_the_option_in_use(TranscriptionEngine engine, LiveEngine live, bool gpu, string key) => Ui(async () =>
     {
         var rec = Make("recording_20261023_100000", transcript: false);
@@ -133,7 +136,8 @@ public sealed class DraftScreenTests : IDisposable
 
         session.Show(recording with { LiveTranscribing = false, LiveProblem = "offline", LiveDownloadFailed = download });
 
-        Assert.Equal(Tr.Get(download ? "live.download_failed" : "live.error"), session.Problem);
+        // nothing is promised of the text: automatic transcription may be off
+        Assert.Equal(download ? Tr.Get("live.download_failed") : "A transcrição ao vivo parou de funcionar. A gravação continua.", session.Problem);
         await Task.CompletedTask;
     });
 
@@ -150,6 +154,21 @@ public sealed class DraftScreenTests : IDisposable
         Assert.False(session.WaitingForText); // not "the text shows up within seconds" again
         Assert.True(session.ShowText);
         await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_screen_reader_hears_that_the_draft_started_over() => Ui(async () =>
+    {
+        var rec = Make("recording_20261023_100000", transcript: false);
+        var (window, _, host) = await OpenAsync();
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = rec.Directory });
+        host.Raise(host.State with { LiveTranscribing = true, LiveDraft = true });
+        host.RaiseLive(new(rec.Directory, 0, [], Draft: true, StartsOver: true));
+        Run();
+
+        var said = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsEffectivelyVisible && t.Text == Tr.Get("live.restarted"));
+        Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(said));
+        window.Close();
     });
 
     [Fact]

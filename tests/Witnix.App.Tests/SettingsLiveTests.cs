@@ -17,6 +17,8 @@ public sealed class SettingsLiveTests
     const string Ready = "Quase não usa o computador. O texto fica pronto segundos depois de parar.";
     const string Unknown = "Quase não usa o computador.";
     const string Whisper = "Usa a GPU a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito.";
+    const string WhisperOnCpu = "Usa bastante o processador a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito.";
+    const string WhisperSomewhere = "Usa o Whisper a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito.";
 
     static Task Ui(Func<Task> test) => UiSession.Instance.Dispatch(async () => { await test(); return true; }, TestContext.Current.CancellationToken);
 
@@ -53,7 +55,7 @@ public sealed class SettingsLiveTests
         Assert.Equal(!draftChecked, vm.IsLiveWhisper);
         Assert.Equal(whisperOffered, vm.CanLiveWhisper);
         Assert.Equal(draftText, vm.LiveDraftText);
-        Assert.Equal(whisperOffered ? Whisper : "Disponível com Melhor qualidade", vm.LiveWhisperText);
+        Assert.Equal(!whisperOffered ? "Disponível com Melhor qualidade" : hasGpu ? Whisper : WhisperOnCpu, vm.LiveWhisperText);
         Assert.Equal(suggests, vm.SuggestsDraft);
     });
 
@@ -65,7 +67,7 @@ public sealed class SettingsLiveTests
         store.Gpu = answer.Task;
         var asking = vm.OpenedAsync("transcription");
 
-        Assert.Equal((Unknown, Whisper), (vm.LiveDraftText, vm.LiveWhisperText));
+        Assert.Equal((Unknown, WhisperSomewhere), (vm.LiveDraftText, vm.LiveWhisperText));
         Assert.True(vm.CanLiveWhisper);
         Assert.False(vm.SuggestsDraft);
 
@@ -75,7 +77,9 @@ public sealed class SettingsLiveTests
         await asking;
 
         Assert.Equal(Redone, vm.LiveDraftText);
+        Assert.Equal(Whisper, vm.LiveWhisperText);
         Assert.True(vm.SuggestsDraft);
+        Assert.Contains(nameof(vm.LiveWhisperText), changed);
         Assert.Contains(nameof(vm.LiveDraftText), changed);
         Assert.Contains(nameof(vm.SuggestsDraft), changed);
     });

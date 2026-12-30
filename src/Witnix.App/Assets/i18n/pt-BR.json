@@ -836,6 +836,8 @@
   "settings.live.draft.about.unknown": "Quase não usa o computador.",
   "settings.live.whisper": "Whisper ao vivo",
   "settings.live.whisper.about": "Usa a GPU a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito.",
+  "settings.live.whisper.about.cpu": "Usa bastante o processador a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito.",
+  "settings.live.whisper.about.unknown": "Usa o Whisper a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito.",
   "settings.live.whisper.unavailable": "Disponível com Melhor qualidade",
   "settings.live.suggestion": "O rascunho leve deixa a GPU livre durante a reunião, e o texto final erra menos.",
   "draft.mark": "Rascunho",
@@ -848,7 +850,7 @@
   "draft.prompt_waits": "Os prompts esperam o texto final.",
   "live.downloading": "Baixando o modelo do rascunho ({0})",
   "live.download_failed": "Não foi possível baixar o modelo do rascunho. Verifique a internet e tente de novo.",
-  "live.error": "A transcrição ao vivo parou de funcionar. A gravação continua, e o texto é feito depois.",
+  "live.error": "A transcrição ao vivo parou de funcionar. A gravação continua.",
   "live.start_failed": "Não foi possível ligar a transcrição ao vivo: {0}",
   "live.restarted": "A reunião está em outro idioma: o rascunho recomeçou do início."
 }

@@ -836,6 +836,8 @@
   "settings.live.draft.about.unknown": "Hardly uses the computer.",
   "settings.live.whisper": "Live Whisper",
   "settings.live.whisper.about": "Uses the GPU for the whole meeting. The text is ready seconds after you stop, but has a few more mistakes than the redone one.",
+  "settings.live.whisper.about.cpu": "Uses the processor heavily for the whole meeting. The text is ready seconds after you stop, but has a few more mistakes than the redone one.",
+  "settings.live.whisper.about.unknown": "Runs Whisper for the whole meeting. The text is ready seconds after you stop, but has a few more mistakes than the redone one.",
   "settings.live.whisper.unavailable": "Available with Best quality",
   "settings.live.suggestion": "The light draft leaves the GPU free during the meeting, and the final text has fewer mistakes.",
   "draft.mark": "Draft",
@@ -848,7 +850,7 @@
   "draft.prompt_waits": "Prompts wait for the final text.",
   "live.downloading": "Downloading the draft’s model ({0})",
   "live.download_failed": "The draft’s model could not be downloaded. Check the internet connection and try again.",
-  "live.error": "Live transcription stopped working. The recording goes on, and the text is made afterwards.",
+  "live.error": "Live transcription stopped working. The recording goes on.",
   "live.start_failed": "Live transcription could not be turned on: {0}",
   "live.restarted": "The meeting is in another language: the draft started over."
 }

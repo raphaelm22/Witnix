@@ -18,12 +18,12 @@ public sealed partial class MainViewModel
     {
         var transcription = settings.Transcription;
         var mac = OperatingSystem.IsMacOS();
-        var light = mac ? false : LiveTexts.FinalIsLight(transcription.Engine, transcription.Language,
-            gpus is null ? null : gpus.For(transcription.Device) is not null);
+        bool? gpu = gpus is null ? null : gpus.For(transcription.Device) is not null;
+        var light = mac ? false : LiveTexts.FinalIsLight(transcription.Engine, transcription.Language, gpu);
         if (Selected is { } open) open.FinalIsLight = light;
-        if (Live is { } live) live.Hint = mac ? Tr.Get("live.start_hint") : LiveTexts.About(transcription.LiveEngine, light);
+        if (Live is { } live) live.Hint = mac ? Tr.Get("live.start_hint") : LiveTexts.About(transcription.LiveEngine, light, gpu);
         // asked only when something on screen waits for it
-        if (light is null && (Live is not null || Selected is { PromptWaits: true })) _ = AskGpusAsync();
+        if (Live is not null && gpus is null && !mac || light is null && Selected is { PromptWaits: true }) _ = AskGpusAsync();
     }
 
     async Task AskGpusAsync()
