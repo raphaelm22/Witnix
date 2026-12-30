@@ -83,6 +83,8 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 41 | Documento de arquitetura atualizado | 16 | 33,37,40 | — | witnix | 04,05 | P | integrate | 0 | | 41-documento-de-arquitetura.md |
 | 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
 | 43 | Worker lento, aviso do job, cancelamento, registro do microfone e pastas presas | 17 | 31,42 | — | witnix | | M | review | 0 | | — |
+| 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | code | 0 | | 44-transcricao-leve.md |
+| 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | spec | 0 | | 45-rascunho-ao-vivo.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -179,3 +181,5 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-28 item 43, microfone: o Teams ainda perde o microfone no começo de algumas gravações, mesmo com a regra do item 42, e a causa segue aberta. O log passa a dizer cada microfone que o Teams pega e solta (também antes da gravação), se está mudo no Windows, o padrão para chamadas, e se chega som ao que o Witnix abriu.
 - 2026-12-28 item 27: o autor do Mavalonia aceitou as tarefas (PR 2) e fez as imagens no editor. Pacote dele, 0.43.0, no lugar do nosso fork, na branch `feat/notas-visao-unica`. O `Witnix.exe` cresce 15,4 MB, por causa dos diagramas.
 - 2026-12-29 item 27, etapa 2 feita na mesma branch, com o tamanho aceito pelo usuário: as notas são lidas e escritas num só lugar, com as imagens; `MarkdownView` saiu. Ficam, da leitura, o título do que um agente acrescentou, o risco nas tarefas feitas, o clique que abre a imagem e a rolagem até uma hora ou o último bloco. Seguem pendentes os testes à mão e no macOS.
+- 2026-12-30 itens 44 e 45 criados (Atena) a partir do teste do TinyASR nas reuniões do usuário. Pedido dele: opção leve, e transcrição durante a chamada descartada quando houver GPU, com opções que levem à escolha certa. Confirmado pelo usuário: GPU Intel também conta como GPU; quem atualiza sem GPU fica no Whisper e recebe a sugestão. Não publicar antes de 2027-01-12 (licença Apache 2.0 de 2026-12-29).
+- 2026-12-30 onda 18 (item 44) iniciada com `/squad:build`, no worktree `.claude/worktrees/44-transcricao-leve`, branch `feat/44-transcricao-leve`, baseline 30ff6cb. Dois construtores em sequência: motor e Host, depois telas e documentos.
