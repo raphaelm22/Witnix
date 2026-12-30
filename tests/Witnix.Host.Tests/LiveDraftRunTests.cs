@@ -117,6 +117,39 @@ public sealed class LiveDraftRunTests : IDisposable
     }
 
     [Fact]
+    public async Task After_the_last_check_no_later_step_asks_for_one()
+    {
+        var script = Draft();
+        // as the Worker answers: the count it was given, one more for a check made, 0 when it was given none
+        script.LiveAnswer = r => new([], r.DoneUntil, r.Peak, r.Language, r.LanguageChecks is { } done ? done + 1 : 0);
+        await using var worker = Supervisor(script);
+
+        var run = Run(worker, resume: new LiveTranscription.Progress([], 16000, 0.5f, Language: "it", Checks: 5));
+        await Until(() => script.Live.Count >= 4);
+        await Stop(run);
+
+        Assert.Equal([(int?)5, null, null, null], script.Live.Take(4).Select(r => r.LanguageChecks));
+    }
+
+    [Fact]
+    public async Task Another_language_with_nothing_shown_yet_says_nothing_started_over()
+    {
+        var script = Draft();
+        script.LiveAnswer = r => r.LanguageChecks is not null && r.DoneUntil == 2 * 16000
+            ? new([], r.DoneUntil, r.Peak, "fr", 2, LanguageConfirmed: true)
+            : new([], r.DoneUntil + 16000, r.Peak, r.Language, r.LanguageChecks ?? 2);
+        await using var worker = Supervisor(script);
+        var updates = new List<LiveUpdate>();
+
+        var run = Run(worker, updates: updates);
+        await Until(() => script.Live.Count >= 5);
+        await Stop(run);
+
+        Assert.Equal("fr", run.Language);
+        Assert.Empty(updates);
+    }
+
+    [Fact]
     public async Task Turned_on_again_the_checks_go_on_from_where_they_were()
     {
         var script = Draft();

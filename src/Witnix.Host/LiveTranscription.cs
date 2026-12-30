@@ -229,13 +229,15 @@ sealed class LiveTranscription
             {
                 if (heard != asked && doneUntil > 0)
                 {
+                    // with nothing shown, there is nothing to say was redone
+                    startsOver |= segments.Count > 0;
                     segments.Clear();
                     doneUntil = 0;
-                    startsOver = true;
                 }
                 else doneUntil = r.DoneUntil;
                 spoken = heard;
-                checks = r.LanguageChecks;
+                // a step that asked for no check is answered with none made: the count stays
+                if (check is not null) checks = r.LanguageChecks;
                 confirmed |= r.LanguageConfirmed;
             }
             else doneUntil = r.DoneUntil;
