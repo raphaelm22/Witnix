@@ -108,16 +108,16 @@ Aviso abaixo das opções, só fora do recomendado, com o botão **Usar o recome
 - `src/Witnix.App/ViewModels/SettingsViewModel.cs`, `SetupViewModel.cs`, `Views/SettingsWindow.axaml`.
 
 ## Tasks
-- [ ] `build/build-tinyasr.ps1`, `.github/workflows/*.yml`, `Witnix.Inference.csproj`: compilar a DLL (1,2 MB, `c-api`) do commit fixo e levá-la no instalador
-- [ ] `src/Witnix.Inference/Tiny/TinyAsr.cs`, `TinyLid.cs`: `IWhisperEngine` pela C API (`Device` = "CPU", até 4 threads) e detecção de idioma
-- [ ] `src/Witnix.Core/Settings/AppSettings.cs`: `Transcription.Engine` (`auto`, `whisper`, `light`) e a regra pura de resolução, com testes
-- [ ] `src/Witnix.Contracts/WorkerApi.cs`, `HostApi.cs`, `Ipc.cs`: motor nos pedidos, GPU utilizável para a tela; subir `ContractVersion`
-- [ ] `ModelStore.cs`: pacotes `en-es-it-pt` (32 MB), `fr-de` (32 MB) e `tinylid` (4 MB); `Status` e `Ensure` por motor
-- [ ] `InferenceEngine.cs`, `JobRunner.cs`: usar o motor resolvido e gravar no metadata qual foi usado
-- [ ] `SettingsViewModel.cs`, `SettingsWindow.axaml`, `en.json`, `pt-BR.json`: grupo Qualidade, etiqueta, avisos, Avançado
-- [ ] `SetupViewModel.cs`: o passo Modelos diz o que foi escolhido, por quê e o tamanho
-- [ ] `RecordingViewModel.cs`: "Transcrever de novo com melhor qualidade", só em texto feito no Leve
-- [ ] `docs/arquitetura/README.md` (ADR-21), `README.md`, `THIRD-PARTY-NOTICES.md` (Apache 2.0; dados YODAS, CC BY 3.0)
+- [x] `build/build-tinyasr.ps1`, `.github/workflows/*.yml`, `Witnix.Inference.csproj`: compilar a DLL (1,2 MB, `c-api`) do commit fixo e levá-la no instalador
+- [x] `src/Witnix.Inference/Tiny/TinyAsr.cs`, `TinyLid.cs`: `IWhisperEngine` pela C API (`Device` = "CPU", até 4 threads) e detecção de idioma
+- [x] `src/Witnix.Core/Settings/AppSettings.cs`: `Transcription.Engine` (`auto`, `whisper`, `light`) e a regra pura de resolução, com testes
+- [x] `src/Witnix.Contracts/WorkerApi.cs`, `HostApi.cs`, `Ipc.cs`: motor nos pedidos, GPU utilizável para a tela; subir `ContractVersion`
+- [x] `ModelStore.cs`: pacotes `en-es-it-pt` (32 MB), `fr-de` (32 MB) e `tinylid` (4 MB); `Status` e `Ensure` por motor
+- [x] `InferenceEngine.cs`, `JobRunner.cs`: usar o motor resolvido e gravar no metadata qual foi usado
+- [x] `SettingsViewModel.cs`, `SettingsWindow.axaml`, `en.json`, `pt-BR.json`: grupo Qualidade, etiqueta, avisos, Avançado
+- [x] `SetupViewModel.cs`: o passo Modelos diz o que foi escolhido, por quê e o tamanho
+- [x] `RecordingViewModel.cs`: "Transcrever de novo com melhor qualidade", só em texto feito no Leve
+- [x] `docs/arquitetura/README.md` (ADR-21), `README.md`, `THIRD-PARTY-NOTICES.md` (Apache 2.0; dados YODAS, CC BY 3.0)
 
 ## Acceptance criteria
 - AC1: Given instalação nova sem GPU, when o guia chega em Modelos, then o motor é o Leve e o download da transcrição é de até 70 MB.

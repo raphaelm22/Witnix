@@ -83,7 +83,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 41 | Documento de arquitetura atualizado | 16 | 33,37,40 | — | witnix | 04,05 | P | integrate | 0 | | 41-documento-de-arquitetura.md |
 | 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
 | 43 | Worker lento, aviso do job, cancelamento, registro do microfone e pastas presas | 17 | 31,42 | — | witnix | | M | review | 0 | | — |
-| 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | code | 1 | | 44-transcricao-leve.md |
+| 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | integrate | 1 | | 44-transcricao-leve.md |
 | 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | spec | 0 | | 45-rascunho-ao-vivo.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
@@ -185,3 +185,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-30 onda 18 (item 44) iniciada com `/squad:build`, no worktree `.claude/worktrees/44-transcricao-leve`, branch `feat/44-transcricao-leve`, baseline 30ff6cb. Dois construtores em sequência: motor e Host, depois telas e documentos.
 - 2026-12-30 item 44 construído em duas partes, com a branch atualizada sobre a `main` (PRs 103 e 104). AC1 e AC3 a AC7 com prova; do AC2, só a regra, sem gravação na GPU. Nas 14 reuniões do teste, 16,9% de diferença para o Parakeet e 70 min de áudio em 61 s na CPU. O TinyASR não aceita o VAD do app: vai um segundo, de 2,2 MB. "Detectar" baixa 68 MB.
 - 2026-12-30 item 44, revisão (outro modelo): 10 achados, todos conferidos no código e aceitos. O grave: melhor qualidade numa reunião continuada com texto ao vivo pendente perdia o começo. Somados dois da sessão: o aviso do modelo pequeno com GPU, e a melhor qualidade usando um modelo pequeno. Loop 1.
+- 2026-12-30 item 44, conferência das correções (outro modelo): as 12 valem, com dois defeitos menores, corrigidos com teste: texto do Whisper marcado como Leve, e o "ao vivo" preso no Whisper depois de escolher o idioma. 1.659 testes, 0 falhas, 27 pulados; Windows e Mac sem avisos. Os testes da interface chegam a 12 GB de memória (não medido se já era assim antes). Falta validar: gravação real na GPU (AC2), o app publicado e um antivírus corporativo.
