@@ -67,7 +67,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             lock (gate)
             {
                 if (reaches <= until) return;
-                PartLight |= InLight;
+                PartLight |= InLight && batch.Count > 0;
                 segments.AddRange(batch);
                 until = reaches;
             }
@@ -284,6 +284,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             core.SetJob(new JobState(dir, JobStages.Transcribing, 0, 0, null));
             await AddLiveResultAsync(dir, from, bestQuality, progress);
             var (segmentsDone, until) = progress.Transcribed;
+            // of the text that is kept: a switch inside the Worker does this attempt's part again
+            var keptLight = progress.PartLight;
             var start = Math.Max(from, until);
             HostLog.Write(FormattableString.Invariant($"transcription: from {start:0} s, {engine} engine, model {whisperModel ?? "default"}, asked for on {device}"));
             // until the Worker says it went over to Whisper
@@ -293,7 +295,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             progress.LightUnavailable ??= t.LightFailed;
             progress.Saved = SaveText(rec, earlier, from, t.Language ?? settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
                 segmentsDone.Concat(t.Segments));
-            MarkEngine(rec, t.Engine == TranscriptionEngine.Light || progress.PartLight, progress.Saved.Value.Kept);
+            MarkEngine(rec, t.Engine == TranscriptionEngine.Light || keptLight, progress.Saved.Value.Kept);
             core.NotifyRecordingChanged(dir);
         }
         var (transcript, firstNew) = progress.Saved.Value;

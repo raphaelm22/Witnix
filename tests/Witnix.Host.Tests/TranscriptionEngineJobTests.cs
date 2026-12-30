@@ -348,6 +348,40 @@ public sealed class TranscriptionEngineJobTests : IDisposable
         Assert.Equal(TranscriptionEngine.Light, rec.LoadMetadata()!.TranscribedWith);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_part_the_light_engine_wrote_nothing_of_is_not_marked_as_light(bool lost)
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var rec = Recording();
+        var text = Transcript.Create("pt", 30);
+        text.Add(0, 1, "before");
+        rec.SaveTranscript(text);
+        var metadata = rec.LoadMetadata()!;
+        metadata.TranscribeFrom = 30;
+        rec.WriteMetadata(metadata);
+        var script = lost
+            // the engine tells where it starts before it has any text
+            ? new Script
+            {
+                Heard = call => call == 1 ? [new(WorkerStage.Transcribe, 0, 3, "CPU", [], 30)] : [],
+                Transcribing = call => call == 1 ? throw new ConnectionLostException() : Task.CompletedTask,
+            }
+            // the Worker's own switch does it all again: the batch is not in the text saved
+            : new Script
+            {
+                Heard = _ => [new(WorkerStage.Transcribe, 1, 3, "CPU", [new(30, 40, "light")], 40)],
+                Result = r => r with { Engine = TranscriptionEngine.Whisper, LightFailed = "stopped" },
+            };
+        core.Queue.Enqueue(rec.Directory);
+
+        await RunQueued(core, script);
+
+        Assert.Equal(["before", "job"], rec.ReadTranscript()!.Segments.Select(s => s.Text));
+        Assert.Equal(TranscriptionEngine.Whisper, rec.LoadMetadata()!.TranscribedWith);
+    }
+
     [Fact]
     public async Task A_worker_lost_after_it_had_gone_over_to_Whisper_tries_again_on_the_CPU()
     {
@@ -438,6 +472,22 @@ public sealed class TranscriptionEngineJobTests : IDisposable
         Assert.All(script.Live.Skip(1), r => Assert.Equal(TranscriptionEngine.Whisper, r.Engine));
         Assert.All(script.Asked.Skip(1), a => Assert.Equal(TranscriptionEngine.Whisper, a.Engine));
         Assert.False(live.Light); // Whisper wrote all of it
+    }
+
+    [Fact]
+    public async Task A_language_chosen_after_live_was_unsure_brings_the_light_engine_back()
+    {
+        var script = new Script { Status = e => Status(e == TranscriptionEngine.Auto ? TranscriptionEngine.Light : e) };
+        await using var worker = new WorkerSupervisor("stand-in") { StandIn = () => new FakeWorker(script) };
+        var dir = Recording().Directory;
+
+        var live = new LiveTranscription(dir, dir, 0, ct => worker.AcquireAsync(ct), "pt", Device.Auto,
+            new LiveTranscription.Progress([], 0, 0, LanguageUnsure: true), poll: TimeSpan.FromMilliseconds(10), engine: TranscriptionEngine.Auto);
+        await Until(() => live.Result.DoneUntil >= 16000);
+        live.Stop();
+        await live.Running;
+
+        Assert.Equal((TranscriptionEngine.Light, "pt"), (script.Live[0].Engine, script.Live[0].Language));
     }
 
     [Fact]

@@ -142,8 +142,9 @@ sealed class LiveTranscription
     {
         using var lease = await worker(stop.Token);
         var api = lease.Api;
-        var status = await api.GetModelsStatusAsync(device, whisperModel, unsure ? TranscriptionEngine.Whisper : engine, language ?? detected,
-            stop.Token);
+        // unsure of the language is of no matter once one was chosen (live turned off and on again)
+        var due = unsure && language is null ? TranscriptionEngine.Whisper : engine;
+        var status = await api.GetModelsStatusAsync(device, whisperModel, due, language ?? detected, stop.Token);
         if (!status.TranscriptionReady) return; // not downloaded yet: the job will do it all
         var mics = new[] { RecordingCapture.MicFile, RecordingCapture.Mic1RawFile, RecordingCapture.Mic2RawFile }
             .Select(f => Path.Combine(captureDirectory, f)).Where(File.Exists).ToList();
