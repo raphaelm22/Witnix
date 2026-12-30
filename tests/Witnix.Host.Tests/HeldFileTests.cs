@@ -5,6 +5,7 @@ using Witnix.Core.VoiceProfiles;
 namespace Witnix.Host.Tests;
 
 /// Voice profiles or settings held by another program: nothing is lost and nothing else fails.
+[Collection("HostLog")]
 public sealed class HeldFileTests : IDisposable
 {
     readonly string home = Directory.CreateTempSubdirectory("tt-held-").FullName;
@@ -74,7 +75,7 @@ public sealed class HeldFileTests : IDisposable
         AssertProfilesIntact(text);
         Assert.Equal("Bruno", rec.ReadSpeakerNames()["SPEAKER_00"]);
         Assert.Equal([rec.Directory], changed);
-        Assert.Contains("voice profiles", string.Concat(Directory.GetFiles(Paths.Logs).Select(File.ReadAllText)));
+        Assert.Contains("voice profiles", LogFiles.Text(Paths.Logs));
     }
 
     [Fact]
@@ -131,7 +132,7 @@ public sealed class HeldFileTests : IDisposable
 
         var held = Hold(path);
         // longer than one round of retries
-        var release = Task.Delay(1800, TestContext.Current.CancellationToken).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+        var release = Later.Run(1800, held.Dispose);
         var core = new HostCore(paths, new MemorySecrets(), exit);
         await release;
 

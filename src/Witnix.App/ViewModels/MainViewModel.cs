@@ -81,7 +81,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// Recording and not paused (the pulsing dot).
     public bool IsCapturing => IsRecording && !IsPaused;
 
-    partial void OnIsRecordingChanged(bool value) => OnPropertyChanged(nameof(IsCapturing));
+    partial void OnIsRecordingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsCapturing));
+        if (value) HostNotice = null; // an "interrupted" notice is old news once recording again
+    }
     [ObservableProperty] public partial bool IsBusy { get; set; }
     [ObservableProperty] public partial string RecordButtonText { get; set; } = "";
     [ObservableProperty] public partial string Elapsed { get; set; } = "00:00";
@@ -96,9 +100,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     /// The recording in progress, or the one just stopped until its transcript arrives.
     [ObservableProperty] public partial LiveSession? Live { get; set; }
 
+    /// The job in full, for the tips: "Transcribing 3/7 · GPU".
     [ObservableProperty] public partial string JobText { get; set; } = "";
-    [ObservableProperty] public partial string JobDetail { get; set; } = "";
     [ObservableProperty] public partial double JobProgress { get; set; }
+
+    /// What is being done, and how much of it ("42%"), for the recording it is done to.
+    [ObservableProperty] public partial string JobStage { get; set; } = "";
+    [ObservableProperty] public partial string JobPercent { get; set; } = "";
     [ObservableProperty] public partial bool JobIndeterminate { get; set; }
     [ObservableProperty] public partial bool HasJob { get; set; }
     [ObservableProperty] public partial string? Error { get; set; }
@@ -148,11 +156,12 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         ReadView();
         var devices = await host.ListDevicesAsync();
         Microphones.Clear();
-        foreach (var m in devices.Microphones.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name))) Microphones.Add(m);
+        foreach (var m in Shown(devices.Microphones)) Microphones.Add(m);
         Outputs.Clear();
-        foreach (var o in devices.Outputs.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name))) Outputs.Add(o);
-        Microphone = Microphones.FirstOrDefault(m => m.Name == settings.Audio.LastMic) ?? Microphones.FirstOrDefault(m => m.IsDefault) ?? Microphones.FirstOrDefault();
-        Output = Outputs.FirstOrDefault(o => o.IsDefault) ?? Outputs.FirstOrDefault();
+        foreach (var o in Shown(devices.Outputs)) Outputs.Add(o);
+        Microphone = Microphones.FirstOrDefault(m => m.Name == settings.Audio.LastMic) ?? StandIn(Microphones);
+        missedMic = settings.Audio.LastMic is { Length: > 0 } last && Microphone?.Name != last ? (last, Microphone?.Id) : null;
+        Output = StandIn(Outputs);
         FillSecondMicrophones();
         Microphone2 = (settings.Audio.MicCount == 2 ? SecondMicrophones.FirstOrDefault(m => m.Name == settings.Audio.LastMic2) : null) ?? SecondMicrophones[0];
         MicGain = settings.Audio.MicGain;
@@ -164,9 +173,66 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (Live is { } live && await host.GetLiveTranscriptAsync() is { } sofar) live.Add(sofar);
     }
 
-    void FillSecondMicrophones()
+    IEnumerable<AudioEndpoint> Shown(IEnumerable<AudioEndpoint> devices) => devices.Where(d => !settings.Audio.HiddenDevices.Contains(d.Name));
+
+    static AudioEndpoint? StandIn(IReadOnlyCollection<AudioEndpoint> devices) => devices.FirstOrDefault(d => d.IsDefault) ?? devices.FirstOrDefault();
+
+    /// The microphone the user has used and that is not connected, and the id of the one selected
+    /// in its place: it is selected again when it comes back, unless another was chosen meanwhile.
+    (string Name, string? InItsPlace)? missedMic;
+
+    /// The devices as they are now: what was connected after the app opened shows up, and what was
+    /// unplugged goes. The choices stay, but for one that is gone; a selected output that is the
+    /// system's default follows it to another device, as the sound does.
+    /// Not while recording: then the panel shows what is being recorded.
+    internal async Task RefreshDevicesAsync()
     {
-        var keep = Microphone2?.Id;
+        AudioDevices found;
+        try
+        {
+            found = await host.ListDevicesAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            return; // the next look finds them
+        }
+        if (IsRecording || chosen is not null) return;
+        var (mics, outputs) = (Shown(found.Microphones).ToList(), Shown(found.Outputs).ToList());
+        if (!Microphones.SequenceEqual(mics))
+        {
+            var had = Microphone;
+            var second = Microphone2?.Id;
+            if (missedMic is { } gone && gone.InItsPlace != had?.Id) missedMic = null; // the user chose another
+            var back = mics.FirstOrDefault(m => m.Name == missedMic?.Name);
+            var next = back ?? mics.FirstOrDefault(m => m.Id == had?.Id);
+            if (next is null)
+            {
+                next = StandIn(mics);
+                if ((missedMic?.Name ?? had?.Name) is { } name) missedMic = (name, next?.Id);
+            }
+            else if (back is not null) missedMic = null;
+            Replace(Microphones, mics);
+            Microphone = next;
+            FillSecondMicrophones(second);
+        }
+        if (!Outputs.SequenceEqual(outputs))
+        {
+            var had = Output;
+            Replace(Outputs, outputs);
+            Output = (had is { IsDefault: false } ? outputs.FirstOrDefault(o => o.Id == had.Id) : null) ?? StandIn(outputs);
+        }
+
+        static void Replace(ObservableCollection<AudioEndpoint> list, List<AudioEndpoint> now)
+        {
+            list.Clear();
+            foreach (var d in now) list.Add(d);
+        }
+    }
+
+    void FillSecondMicrophones() => FillSecondMicrophones(Microphone2?.Id);
+
+    void FillSecondMicrophones(string? keep)
+    {
         SecondMicrophones.Clear();
         SecondMicrophones.Add(NoSecondMic);
         foreach (var m in Microphones) SecondMicrophones.Add(m);
@@ -317,9 +383,15 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     /// "Recording now" in the sidebar: the recording in progress.
     [RelayCommand]
-    void ShowLive()
+    void ShowLive() => GoTo(Recordings.FirstOrDefault(r => r.IsRecording));
+
+    /// The folded sidebar's mark of a job: the recording it is about, which says how far it is.
+    [RelayCommand]
+    void ShowRunning() => GoTo(Recordings.FirstOrDefault(r => r.IsRunning));
+
+    void GoTo(RecordingItem? item)
     {
-        if (Recordings.FirstOrDefault(r => r.IsRecording) is not { } item) return;
+        if (item is null) return;
         ClearSearch();
         if (!Visible(item)) ClearListFilter();
         SelectedItem = item;
@@ -437,13 +509,17 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (value is not null && collapsed.Count > 0 && !FoldersView) post(RebuildEntries);
         // the same recording (the list was reloaded): the open view keeps what is being typed
         if (value is not null && Selected is { } open && string.Equals(open.Folder.Directory, value.Directory, StringComparison.OrdinalIgnoreCase)) return;
+        // chosen without the focus leaving the notes (a key, a link to a recording): they are saved all the same
+        Selected?.SaveNotesCommand.Execute(null);
+        KeepUnsaved(Selected);
         Selected?.Detach();
-        Selected = value is null ? null : new RecordingViewModel(host, value.Directory, player, () => knownNames, () => TagFilters.Select(t => t.Name).ToList())
+        Selected = value is null ? null : Reopen(value) ?? new RecordingViewModel(host, value.Directory, player, () => knownNames, () => TagFilters.Select(t => t.Name).ToList())
         {
             Item = value,
             Wide = Wide,
             NotesPanelWidth = NotesWidth,
             MeetingName = MeetingNameOf(value.Directory),
+            Prompt = PromptViewOf(value.Directory),
         };
         AttachLive();
         UpdateCanContinue();
@@ -577,6 +653,9 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         var wasRecordingDir = lastState?.RecordingDirectory;
         var wasAutoStartedBy = lastState?.AutoStartedBy;
         lastState = s;
+        applyingMute = true; // the Host's own word: not to be sent back to it
+        MicMuted = s.MicMuted || s.VoiceOff != VoiceOff.None; // the button turns it on either way
+        applyingMute = false;
         MeetingName = s.MeetingName;
         if (s.AutoStartedBy is { } app && app != wasAutoStartedBy) AutoRecordingStarted?.Invoke(app, s.MeetingName);
         IsRecording = s.Recording != RecordingStatus.Idle;
@@ -617,16 +696,84 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             if (!live.HasLines) Live = null;
         }
 
-        Warning = s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : null;
-        Error = s.LastError;
+        Warning = s.DiskWrite == DiskWrite.Retrying ? Tr.Get("warning.disk_retrying")
+            : s.DiskWrite == DiskWrite.Lost ? Tr.Get(s.RecordingDirectory is null ? "warning.disk_lost_saved" : "warning.disk_lost")
+            : s.MicStalled ? Tr.Get("warning.mic_stalled") : s.SystemStalled ? Tr.Get("warning.system_stalled")
+            : s.SystemAudioSilent ? Tr.Get("warning.system_silent") : VoiceOffText(s.VoiceOff);
+        ShowHostError(s);
         MeetingEnd = s.MeetingEnd;
         UpdateMeetingEndText();
         ShowJob(s);
+        ApplyPrompts(s);
         UpdateQueueStatus();
         // its files changed as the recording stopped; and what was held is tried again
         if (s.RecordingDirectory is null && wasRecordingDir is not null) OnRecordingChanged(wasRecordingDir);
         RetryUnread();
         UpdateCanContinue();
+        NotifyAlerts();
+        FloatingBarChanged?.Invoke();
+    }
+
+    (string? Error, JobProblem? Problem) hostErrors;
+    string? hostErrorText;
+
+    /// The Host's error, put on screen when it changes: one closed here does not come back with
+    /// the next state, and one still showing follows the language and the recording's name.
+    void ShowHostError(HostState s)
+    {
+        var now = (s.LastError, s.JobProblem);
+        if (now == hostErrors && (Error is null || Error != hostErrorText)) return;
+        hostErrors = now;
+        Error = hostErrorText = s.LastError ?? (s.JobProblem is { } p ? JobProblemText(p) : null);
+    }
+
+    string JobProblemText(JobProblem p)
+    {
+        var name = Find(p.RecordingDirectory)?.FullTitle ?? Path.GetFileName(p.RecordingDirectory);
+        var key = p.Code is JobErrors.NoAudio or JobErrors.Stuck or JobErrors.EngineStopped or JobErrors.Speakers or JobErrors.SpeakerModels or JobErrors.Voices
+            or JobErrors.LightEngine
+            ? p.Code : JobErrors.Failed;
+        return Tr.Format("job.error." + key, name, p.Detail ?? "");
+    }
+
+    /// Something that decides whether the floating bar shows may have changed: the recording,
+    /// or the settings.
+    public event Action? FloatingBarChanged;
+
+    /// The settings as last read or saved.
+    public UiSettings Ui => settings.Ui;
+
+    /// The bar was dragged: that is where it comes back.
+    public async Task SaveFloatingBarPositionAsync(int x, int y)
+    {
+        if ((settings.Ui.FloatingBarX, settings.Ui.FloatingBarY) == (x, y)) return;
+        (settings.Ui.FloatingBarX, settings.Ui.FloatingBarY) = (x, y);
+        await TrySaveSettingsAsync(settings);
+    }
+
+    static string? VoiceOffText(VoiceOff why) => why switch
+    {
+        VoiceOff.MutedInMeeting => Tr.Get("warning.voice_muted_in_meeting"),
+        VoiceOff.NoMeetingMicrophone => Tr.Get("warning.voice_no_meeting_mic"),
+        _ => null,
+    };
+
+    /// Nothing is heard from the microphone: it stopped, or was muted here or in the meeting.
+    public bool MicAlert => IsRecording && (MicMuted || lastState?.MicStalled == true);
+
+    public string MicAlertText => VoiceOffText(lastState?.VoiceOff ?? VoiceOff.None) ?? Tr.Get(MicMuted ? "bar.mic.muted" : "warning.mic_stalled");
+
+    /// Nothing has come from the system audio, or it stopped coming.
+    public bool SystemAlert => IsRecording && (lastState?.SystemStalled == true || lastState?.SystemAudioSilent == true);
+
+    public string SystemAlertText => Tr.Get(lastState?.SystemStalled == true ? "warning.system_stalled" : "warning.system_silent");
+
+    void NotifyAlerts()
+    {
+        OnPropertyChanged(nameof(MicAlert));
+        OnPropertyChanged(nameof(MicAlertText));
+        OnPropertyChanged(nameof(SystemAlert));
+        OnPropertyChanged(nameof(SystemAlertText));
     }
 
     /// Tries again what was held. With nothing new in it, only the row is updated; the open view
@@ -651,22 +798,18 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         HasJob = s.CurrentJob is not null;
         if (s.CurrentJob is { } j)
         {
-            var name = Recordings.FirstOrDefault(r => string.Equals(r.Directory, j.RecordingDirectory, StringComparison.OrdinalIgnoreCase))?.FullTitle
-                       ?? Path.GetFileName(j.RecordingDirectory);
             // a download counts bytes
             var count = j.Total <= 0 ? "" : j.Stage == JobStages.Downloading ? $" {100 * j.Done / j.Total}%" : $" {j.Done}/{j.Total}";
             var device = j.Device is null ? "" : $" · {j.Device}";
             JobText = $"{Tr.Get("stage." + j.Stage)}{count}{device}";
-            JobDetail = s.QueuedJobs.Count > 1 ? $"{name} · {Tr.Plural("job.queued", s.QueuedJobs.Count - 1)}" : name;
             JobProgress = j.Total > 0 ? 100.0 * j.Done / j.Total : 0;
+            JobStage = Tr.Get("stage." + j.Stage);
+            JobPercent = j.Total > 0 ? $"{100 * j.Done / j.Total}%" : "";
             JobIndeterminate = j.Total <= 0;
         }
         else
         {
             JobText = s.QueuedJobs.Count > 0 ? Tr.Plural("job.queued", s.QueuedJobs.Count) : "";
-            JobDetail = "";
-            JobProgress = 0;
-            JobIndeterminate = false;
         }
     }
 
@@ -676,13 +819,17 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         foreach (var r in Recordings)
         {
             r.MeetingName = MeetingNameOf(r.Directory);
+            r.Interrupted = !IsBeingRecorded(r);
             var running = string.Equals(lastState.CurrentJob?.RecordingDirectory, r.Directory, StringComparison.OrdinalIgnoreCase);
             var queued = lastState.QueuedJobs.Any(q => string.Equals(q, r.Directory, StringComparison.OrdinalIgnoreCase));
-            if (running) r.SetWorking(Tr.Get("status.processing"));
-            else if (queued) r.SetWorking(Tr.Get("status.queued"));
+            if (running || queued) r.SetWorking(Tr.Get(running ? "status.processing" : "status.queued"), running);
             else r.Show();
         }
-        if (Selected is { } open) open.MeetingName = MeetingNameOf(open.Folder.Directory);
+        if (Selected is { } open)
+        {
+            open.MeetingName = MeetingNameOf(open.Folder.Directory);
+            open.SetEmptyMessage();
+        }
     }
 
     /// The meeting's name read so far, for the recording in progress; null for any other.
@@ -759,8 +906,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public void Tick()
     {
         UpdateMeetingEndText();
-        if (++ticks % 3 == 0 && PerApp && CaptureSystem && !IsRecording) _ = RefreshAppsAsync();
+        if (++ticks % 3 == 0 && !IsRecording)
+        {
+            _ = RefreshDevicesAsync();
+            if (PerApp && CaptureSystem) _ = RefreshAppsAsync();
+        }
         ShowElapsed();
+        Selected?.Prompt?.Tick();
     }
 
     TimeSpan recorded;
@@ -775,10 +927,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     }
 
     /// The time recorded: since the start, less the pauses (it stands still while paused).
+    /// Tests stop the clock.
+    internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
     void ShowElapsed()
     {
         if (recordingStartedUtc is not { } t) return;
-        var now = DateTime.UtcNow;
+        var now = UtcNow();
         var e = now - t - TimeSpan.FromSeconds(lastState?.PausedSeconds ?? 0) - (lastState?.PausedAtUtc is { } p ? now - p : TimeSpan.Zero);
         if (e < TimeSpan.Zero) e = TimeSpan.Zero;
         recorded = e;
@@ -853,10 +1008,23 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     CancellationTokenSource? screenshotStatusCts;
 
+    /// ScreenshotStatus is of a picture that reached the notes.
+    [ObservableProperty] public partial bool ScreenshotSaved { get; set; }
+
+    /// Takes off the screen what is not to be in a picture of it, and answers how to put it
+    /// back (set by the floating bar).
+    public Func<Task<Action>>? ClearScreen { get; set; }
+
+
     sealed class NoMeetingWindowException : Exception;
 
     /// The pixels of the screen at this position in the system's list (set by the window).
     public Func<int, (int X, int Y, int Width, int Height)?>? ScreenBounds { get; set; }
+
+    /// The pixels of a screen region, or else of a window; tests replace it.
+    internal Func<(int X, int Y, int Width, int Height)?, nint, Native.ScreenCapture.Shot?> Capture { get; set; } = (region, window) =>
+        window != 0 ? Native.ScreenCapture.CaptureWindow(window)
+        : region is { } r ? Native.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null;
 
     /// A picture of the screen the user is on, saved in the recording's folder and shown in its
     /// notes (an entry under "Screenshot"). Only while a recording is in progress.
@@ -872,15 +1040,23 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             // the meeting's window is found by the Host (UI Automation does not work in this NativeAOT process)
             var window = screen >= 0 ? 0 : await host.GetMeetingWindowAsync();
             if (screen < 0 && window == 0) throw new NoMeetingWindowException();
-            var name = await Task.Run(() =>
+            // a window's picture too: one that cannot draw itself is taken from what is on screen
+            var restore = ClearScreen is { } clear ? await clear() : null;
+            string name;
+            try
             {
-                var shot = screen >= 0
-                    ? region is { } r ? Native.ScreenCapture.CaptureRegion(r.X, r.Y, r.Width, r.Height) : null
-                    : Native.ScreenCapture.CaptureWindow((nint)window);
-                return Screenshots.Save(dir, shot ?? throw new InvalidOperationException("The picture could not be taken."));
-            });
+                name = await Task.Run(() =>
+                {
+                    var shot = Capture(region, (nint)window);
+                    return Screenshots.Save(dir, shot ?? throw new InvalidOperationException("The picture could not be taken."));
+                });
+            }
+            finally
+            {
+                restore?.Invoke();
+            }
             await host.AddNotesAsync(dir, Tr.Get("screenshot.title"), "Witnix", $"![]({name})");
-            SetScreenshotStatus(Tr.Get("screenshot.saved"));
+            SetScreenshotStatus(Tr.Get("screenshot.saved"), saved: true);
         }
         catch (NoMeetingWindowException)
         {
@@ -893,12 +1069,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    void SetScreenshotStatus(string text)
+    void SetScreenshotStatus(string text, bool saved = false)
     {
         screenshotStatusCts?.Cancel();
         var cts = screenshotStatusCts = new CancellationTokenSource();
+        ScreenshotSaved = saved;
         ScreenshotStatus = text;
-        _ = Task.Delay(3000, cts.Token).ContinueWith(_ => post(() => ScreenshotStatus = null), TaskContinuationOptions.OnlyOnRanToCompletion);
+        _ = Task.Delay(3000, cts.Token).ContinueWith(_ => post(() => (ScreenshotStatus, ScreenshotSaved) = (null, false)), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
     /// The header's "Continue recording": another part of the open recording.
@@ -926,6 +1103,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     async Task StartAsync(string? continueDirectory)
     {
+        await RefreshDevicesAsync(); // a headset connected this very moment
         var mic2 = Microphone2 is { Id.Length: > 0 } m2 && m2.Id != Microphone?.Id ? m2 : null;
         var chosen = Apps.Where(a => a.Selected).ToList();
         if (CaptureSystem && PerApp && chosen.Count == 0)
@@ -955,7 +1133,13 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    partial void OnMicMutedChanged(bool value) => _ = host.SetMicMutedAsync(value);
+    bool applyingMute;
+
+    partial void OnMicMutedChanged(bool value)
+    {
+        if (!applyingMute) _ = host.SetMicMutedAsync(value);
+        NotifyAlerts();
+    }
 
     CancellationTokenSource? gainSave;
 
@@ -984,7 +1168,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     [ObservableProperty] public partial double NotesWidthLimit { get; set; } = double.PositiveInfinity; // until the window is measured
 
     /// The notes' width as dragged, as much of it as the window allows.
-    double NotesWidth => UiSettings.Fit(settings.Ui.NotesWidth, UiSettings.DefaultNotesWidth, UiSettings.MinNotesWidth, NotesWidthLimit);
+    double NotesWidth => UiSettings.Fit(settings.Ui.NotesWidth == UiSettings.OldDefaultNotesWidth ? UiSettings.DefaultNotesWidth : settings.Ui.NotesWidth, UiSettings.DefaultNotesWidth, UiSettings.MinNotesWidth, NotesWidthLimit);
 
     partial void OnNotesWidthLimitChanged(double value)
     {
@@ -995,6 +1179,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     public async Task SaveNotesWidthAsync(double width)
     {
         width = Math.Round(width);
+        // as with the sidebar's: the old default means "never chosen"
+        if (width == UiSettings.OldDefaultNotesWidth) width++;
         if (Math.Abs(settings.Ui.NotesWidth - width) < 1) return;
         settings.Ui.NotesWidth = width;
         await TrySaveSettingsAsync(settings);
@@ -1027,6 +1213,12 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
                 return found.Any(d => !listed.Contains(d)) || listed.Any(d => !Directory.Exists(d));
             });
             if (changed) await ReloadRecordingsAsync();
+            // the folders are the same when only the audio came back
+            if (Selected is { AudioDeletedText.Length: > 0 } open && !open.Folder.AudioDeleted())
+            {
+                open.Reload();
+                UpdateCanContinue();
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a drive that went away
     }
@@ -1041,16 +1233,21 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     public Task DeletePermanentlyAsync(IReadOnlyList<RecordingItem> items) => RunDeleteAsync(items, host.DeletePermanentlyAsync);
 
-    async Task<DeleteResult?> RunDeleteAsync(IReadOnlyList<RecordingItem> items,
-        Func<IReadOnlyList<string>, CancellationToken, Task<DeleteResult>> delete)
+    /// The player keeps the audio file open; Windows will not delete a file in use. The open
+    /// recording is left as it is when it is not one of these.
+    void LetGoOf(IEnumerable<string> directories)
     {
-        // the player keeps the audio file open; Windows will not delete a folder with a file in use.
-        // The open recording is left as it is when it is not one of these
-        if (Selected is { } open && items.Any(i => string.Equals(i.Directory, open.Folder.Directory, StringComparison.OrdinalIgnoreCase)))
+        if (Selected is { } open && directories.Contains(open.Folder.Directory, StringComparer.OrdinalIgnoreCase))
         {
             open.Detach();
             player?.Release();
         }
+    }
+
+    async Task<DeleteResult?> RunDeleteAsync(IReadOnlyList<RecordingItem> items,
+        Func<IReadOnlyList<string>, CancellationToken, Task<DeleteResult>> delete)
+    {
+        LetGoOf(items.Select(i => i.Directory));
         try
         {
             var result = await delete(items.Select(i => i.Directory).ToList(), default);
@@ -1061,6 +1258,10 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         {
             Error = Tr.Format("error.delete", e.Message);
             return null;
+        }
+        finally
+        {
+            Selected?.Player.Attach(); // a recording that stayed plays as before
         }
     }
 
@@ -1128,6 +1329,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
+    public void NotesCopied() => Notify(Tr.Get("notes.copied"));
+
     [RelayCommand]
     async Task UndoMoveAsync()
     {
@@ -1169,13 +1372,61 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     Task CancelJobAsync() => host.CancelJobAsync();
 
     [RelayCommand]
-    async Task ReprocessAsync()
+    Task ReprocessAsync() => EnqueueSelectedAsync(bestQuality: false);
+
+    /// With Whisper, whatever the settings say: for a meeting that matters.
+    [RelayCommand]
+    Task ReprocessBestAsync() => EnqueueSelectedAsync(bestQuality: true);
+
+    /// What the menu says of it, with the download when its model is not on disk yet.
+    public async Task<string> RedoBestTextAsync()
     {
-        if (SelectedItem is { } item) await host.EnqueueAsync(item.Directory);
+        try
+        {
+            var status = await host.GetModelsStatusAsync(bestQuality: true);
+            var missing = status.Models.Where(m => ModelsStatus.IsForTranscription(m.Name) && !m.Present).Sum(m => m.Bytes);
+            if (missing > 0) return Tr.Format("recording.reprocess_best.download", SetupViewModel.FormatSize(missing));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            AppLog.Write("best quality download not known: " + e.Message);
+        }
+        return Tr.Get("recording.reprocess_best");
     }
 
+    async Task EnqueueSelectedAsync(bool bestQuality)
+    {
+        if (SelectedItem is not { } item) return;
+        if (new RecordingFolder(item.Directory).AudioDeleted())
+        {
+            Error = Tr.Get("error.audio_deleted");
+            return;
+        }
+        try
+        {
+            await host.EnqueueAsync(item.Directory, bestQuality);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Error = e.Message; // the Host refuses while the audio is being deleted
+        }
+    }
+
+    /// The Host forgets its own too, or it would be back the next time the app opens.
     [RelayCommand]
-    void DismissError() => Error = null;
+    async Task DismissErrorAsync()
+    {
+        Error = null;
+        if (hostErrors == default) return;
+        try
+        {
+            await host.DismissErrorAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // without the Host there is nothing to forget: it starts afresh
+        }
+    }
 
     [RelayCommand]
     void DismissWarning() => Warning = null;
@@ -1184,16 +1435,50 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
 
     AppSettings ISettingsStore.Current => settings;
 
+    async Task<IReadOnlyList<StorageRecording>> ISettingsStore.ListStorageAsync()
+    {
+        var state = await host.GetStateAsync();
+        var busy = state.QueuedJobs.Append(state.RecordingDirectory).Append(state.CurrentJob?.RecordingDirectory)
+            .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var root = settings.Output.Directory;
+        var uses = await Task.Run(() => RecordingStorage.Scan(root));
+        var titles = Recordings.ToDictionary(r => r.Directory, r => r.Title, StringComparer.OrdinalIgnoreCase);
+        return uses.Select(u => new StorageRecording(u, titles.GetValueOrDefault(u.Directory) ?? RecordingItem.DefaultTitle(u.Started),
+            busy.Contains(u.Directory))).ToList();
+    }
+
+    async Task<DeleteResult> ISettingsStore.DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood)
+    {
+        LetGoOf(directories);
+        try
+        {
+            return await ((audioOnly, forGood) switch
+            {
+                (true, false) => host.DeleteAudioAsync(directories),
+                (true, true) => host.DeleteAudioPermanentlyAsync(directories),
+                (false, false) => host.DeleteRecordingsAsync(directories),
+                _ => host.DeletePermanentlyAsync(directories),
+            });
+        }
+        finally
+        {
+            Selected?.Player.Attach(); // audio that stayed plays as before
+        }
+    }
+
     Task ISettingsStore.SaveAsync(AppSettings updated) => SaveSettingsAsync(updated);
     Task ISettingsStore.SaveTokenAsync(string? token) => host.SetHuggingFaceTokenAsync(token);
     Task<TokenCheck> ISettingsStore.CheckTokenAsync(string? token) => host.CheckHuggingFaceTokenAsync(token);
+    Task<Gpus> ISettingsStore.GetUsableGpusAsync() => host.GetUsableGpusAsync();
 
     public async Task SaveSettingsAsync(AppSettings updated)
     {
         if (!await TrySaveSettingsAsync(updated)) return;
         var folderChanged = updated.Output.Directory != settings.Output.Directory;
         settings = updated;
-        ApplyLook(updated);
+        // not ApplyLook: captures follow the box as it is ticked, and this save may be older than it
+        ApplyThemeAndLanguage(updated);
+        FloatingBarChanged?.Invoke();
         if (folderChanged) await ReloadRecordingsAsync();
     }
 
@@ -1212,8 +1497,14 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
     }
 
-    /// Theme and language from the settings.
+    /// Theme, language and what captures see, from the settings as read.
     public static void ApplyLook(AppSettings s)
+    {
+        Program.CaptureExclusion?.Set(s.Ui.HideFromCapture);
+        ApplyThemeAndLanguage(s);
+    }
+
+    static void ApplyThemeAndLanguage(AppSettings s)
     {
         Themes.Apply(s.Ui.Theme);
         if (!string.Equals(Tr.Instance.Language, ResolvedLanguage(s.Ui.Language), StringComparison.OrdinalIgnoreCase)) Tr.Instance.Use(s.Ui.Language);

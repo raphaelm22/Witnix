@@ -21,23 +21,15 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+      # the light engine is compiled from source (Rust is on the runner), so its calls are tested
+      - run: pwsh build/build-tinyasr.ps1
       - run: dotnet build Witnix.slnx -c Release
       # real-recordings contract tests skip themselves without WITNIX_RECORDINGS
       - run: dotnet test --solution Witnix.slnx -c Release --no-build
-
-  # the release builds for macOS too, and a Windows-only call slipped through the PRs once
-  # (the beta had no .dmg): build and test it here, as the release does
-  build-test-mac:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-      - run: dotnet build Witnix.slnx -c Release
-      # the tests that need a sound card or local data are skipped on a runner
-      - run: dotnet test --solution Witnix.slnx -c Release --no-build
+      # the release builds for macOS too, and a Windows-only call slipped through the PRs once
+      # (the beta had no .dmg): compile the Mac variant here, where a runner is always there.
+      # The tests on a real Mac run once a day (ci-mac.yml)
+      - run: dotnet build Witnix.slnx -c Release -p:WitnixPlatform=Mac
 
   pack:
     runs-on: windows-latest

@@ -77,7 +77,7 @@ public class HostApiTests : IDisposable
         api.StateChanged += (_, s) => changed.TrySetResult(s);
         rpc.StartListening();
 
-        Assert.Equal(Ipc.ContractVersion, (await api.HelloAsync(Ipc.ContractVersion, ct)).ContractVersion);
+        Assert.Equal(Ipc.ContractVersion, (await api.HelloAsync(Ipc.ContractVersion, ct: ct)).ContractVersion);
         var idle = await api.GetStateAsync(ct);
         Assert.Equal(RecordingStatus.Idle, idle.Recording);
         Assert.False(idle.LiveTranscribing);
@@ -86,7 +86,7 @@ public class HostApiTests : IDisposable
         var refused = await Assert.ThrowsAsync<RemoteInvocationException>(() => api.SetLiveTranscriptionAsync(true, ct));
         Assert.Contains("Nothing is being recorded", refused.Message);
 
-        await api.EnqueueAsync(@"C:\rec\recording_20261023_100000", ct);
+        await api.EnqueueAsync(@"C:\rec\recording_20261023_100000", ct: ct);
         var got = await changed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
         Assert.Equal([@"C:\rec\recording_20261023_100000"], got.QueuedJobs);
 
@@ -106,7 +106,7 @@ public class HostApiTests : IDisposable
         using var rpc = Ipc.Attach(stream);
         var api = rpc.Attach<IHostApi>();
         rpc.StartListening();
-        await Assert.ThrowsAsync<RemoteInvocationException>(() => api.HelloAsync(Ipc.ContractVersion + 1, ct));
+        await Assert.ThrowsAsync<RemoteInvocationException>(() => api.HelloAsync(Ipc.ContractVersion + 1, ct: ct));
         exit.Cancel();
         await serving;
     }

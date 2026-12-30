@@ -361,14 +361,13 @@ public class FoldersViewTests : IDisposable
     {
         Library();
         var (window, vm, _) = await OpenAsync();
-        Avalonia.Media.Geometry? Arrow() => Row(window, "TreeList", Folder(vm, "Clientes"))
-            .GetVisualDescendants().OfType<IconView>().First().Data;
-        var closed = Arrow();
-        Assert.NotNull(closed);
+        // the icon is an arrow down, turned to the right while the folder is closed
+        double Turn() => Row(window, "TreeList", Folder(vm, "Clientes")).GetVisualDescendants().OfType<IconView>().First().Turn;
+        Assert.Equal(-90, Turn());
 
         Expand(vm, "Clientes");
 
-        Assert.NotSame(closed, Arrow());
+        Assert.Equal(0, Turn());
         window.Close();
     });
 

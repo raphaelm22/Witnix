@@ -129,14 +129,14 @@ static class ScreenshotData
             L(86.9, 92.0, 0, "Nice work. Let's write down the action items before we move on."),
         ],
         """
-        Sprint 42 goals
-        - Ship mobile checkout to 10% of users
+        # Sprint 42 goals
+        - Ship mobile checkout to **10% of users**
         - Keep catalog P95 under 200 ms
 
-        Action items
-        - Bruno: finish payment retries (expired cards)
-        - Carla: share checkout prototype for review
-        - Diego: feature flag + load test before Thursday
+        ## Action items
+        - [ ] Bruno: finish payment retries (expired cards)
+        - [x] Carla: share checkout prototype for review
+        - [ ] Diego: feature flag + load test before Thursday
 
         Baseline: 31% drop-off on the payment step (00:53)
         Rollout owner decided at 01:06
@@ -195,14 +195,14 @@ static class ScreenshotData
             L(86.9, 92.0, 0, "Muito bom. Vamos anotar as ações antes de seguir."),
         ],
         """
-        Metas da sprint 42
-        - Checkout mobile para 10% dos usuários
+        # Metas da sprint 42
+        - Checkout mobile para **10% dos usuários**
         - P95 do catálogo abaixo de 200 ms
 
-        Ações
-        - Bruno: terminar novas tentativas (cartões vencidos)
-        - Carla: compartilhar protótipo do checkout
-        - Diego: feature flag + teste de carga até quinta
+        ## Ações
+        - [ ] Bruno: terminar novas tentativas (cartões vencidos)
+        - [x] Carla: compartilhar protótipo do checkout
+        - [ ] Diego: feature flag + teste de carga até quinta
 
         Base: 31% de abandono no pagamento (00:53)
         Quem cuida da liberação: 01:06

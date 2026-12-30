@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Witnix.App.Localization;
 using Witnix.Contracts;
+using Witnix.Core.Ai;
 using Witnix.Core.Settings;
 
 namespace Witnix.App.ViewModels;
@@ -20,6 +21,17 @@ public interface ISettingsStore
     Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync();
     Task DeleteVoiceProfileAsync(string name);
     Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync();
+    Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync();
+
+    /// The GPUs Whisper can run on here, whatever the settings say.
+    Task<Gpus> GetUsableGpusAsync();
+
+    /// Every recording with what it takes on disk.
+    Task<IReadOnlyList<StorageRecording>> ListStorageAsync();
+
+    /// Deletes the recordings, or only their audio: to the Recycle Bin, or for good once the
+    /// user said so to what cannot go there.
+    Task<DeleteResult> DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood);
 }
 
 /// The settings window, like VS Code's: categories on the left, a search on top, and every change
@@ -56,9 +68,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<Choice<string?>> UiLanguages { get; } =
         [new(Tr.Get("settings.ui_language.system"), null), .. Tr.Instance.Available.Select(l => new Choice<string?>(l.Name, l.Code))];
 
-    public IReadOnlyList<Choice<ThemeChoice>> Themes { get; } =
+    public IReadOnlyList<ThemeOption> Themes { get; } =
     [
-        new(Tr.Get("settings.theme.system"), ThemeChoice.System), new("Dracula", ThemeChoice.Dracula), new("Hero", ThemeChoice.Hero),
+        new(Tr.Get("settings.theme.system"), Tr.Get("settings.theme.system.about"), ThemeChoice.System),
+        new("Dracula", Tr.Get("settings.theme.dark"), ThemeChoice.Dracula), new("Hero", Tr.Get("settings.theme.light"), ThemeChoice.Hero),
     ];
 
     /// Where the "recording started" notice appears: the meeting's screen, or one of the screens.
@@ -77,8 +90,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// The left column. Keys match the pages' tags in the window.
     public IReadOnlyList<SettingsCategory> Categories { get; } =
     [
-        new("appearance", "appearance"), new("recordings", "mic"), new("transcription", "transcribe"), new("speakers", "speakers"),
-        new("voices", "voice-profile"), new("ai", "ai"), new("system", "system"),
+        new("appearance", "appearance"), new("recordings", "mic"), new("storage", "storage"), new("transcription", "transcribe"), new("speakers", "speakers"),
+        new("voices", "voice-profile"), new("ai", "ai"), new("mcp", "connect"), new("system", "system"),
     ];
 
     [ObservableProperty] public partial SettingsCategory Category { get; set; }
@@ -89,9 +102,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial string RecordingsFolder { get; set; }
     [ObservableProperty] public partial Choice<string?> Language { get; set; }
     [ObservableProperty] public partial Choice<ComputeDevice> Device { get; set; }
+    [ObservableProperty] public partial TranscriptionEngine Engine { get; set; }
     [ObservableProperty] public partial Choice<string> WhisperModel { get; set; }
     [ObservableProperty] public partial Choice<string?> UiLanguage { get; set; }
-    [ObservableProperty] public partial Choice<ThemeChoice> Theme { get; set; }
+    [ObservableProperty] public partial ThemeOption Theme { get; set; }
     [ObservableProperty] public partial Choice<int> NoticeScreen { get; set; }
     [ObservableProperty] public partial Choice<int> ScreenshotScreen { get; set; }
     [ObservableProperty] public partial Choice<Core.Settings.NoticeCorner> NoticeCorner { get; set; }
@@ -113,13 +127,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool NameFromMeeting { get; set; }
     List<string> autoRecordApps = [];
     [ObservableProperty] public partial bool CloseToTray { get; set; }
+    [ObservableProperty] public partial bool FloatingBar { get; set; }
 
     // what changes the saved settings (the folder is saved when its box is left, not per key)
     static readonly HashSet<string> Saved =
     [
-        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
+        nameof(Language), nameof(Device), nameof(Engine), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
-        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray),
+        nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray), nameof(FloatingBar), nameof(HideFromCapture),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
         nameof(NameFromMeeting),
     ];
@@ -218,8 +233,47 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    // --- leaving Witnix out of screen sharing and captures ---
+
+    /// Null where there is no way to do it (macOS): the box is not shown.
+    public ICaptureExclusion? CaptureExclusion
+    {
+        get => captureExclusion;
+        init
+        {
+            captureExclusion = value;
+            loading = true; // what was saved, not a change of it
+            HideFromCapture = value?.IsSupported == true && original.Ui.HideFromCapture;
+            loading = false;
+            // on already: asked again, to know whether the system does it
+            if (HideFromCapture) CaptureExclusionFailed = !value!.Set(true);
+        }
+    }
+
+    readonly ICaptureExclusion? captureExclusion;
+
+    public bool CanHideFromCapture => captureExclusion is not null;
+
+    /// False on an older Windows: the box is disabled and says why.
+    public bool HideFromCaptureSupported => captureExclusion?.IsSupported == true;
+
+    [ObservableProperty] public partial bool HideFromCapture { get; set; }
+
+    /// The system did not do it: Witnix may still be seen.
+    [ObservableProperty] public partial bool CaptureExclusionFailed { get; set; }
+
+    // at once, as the theme
+    partial void OnHideFromCaptureChanged(bool value)
+    {
+        if (!loading) CaptureExclusionFailed = captureExclusion?.Set(value) == false;
+    }
+
     /// AI tools that can read the recordings (MCP).
     public McpIntegrationViewModel Mcp { get; }
+
+    /// The prompt run after a meeting.
+    public AiSettingsViewModel Ai { get; }
+    public StorageViewModel Storage { get; }
 
     public SettingsViewModel(AppSettings settings, bool hasToken, McpIntegrationViewModel? mcp = null, ISettingsStore? store = null, string? version = null,
         IReadOnlyList<string>? screens = null)
@@ -229,12 +283,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotScreens = [new(Tr.Get("settings.screenshot.window"), UiSettings.ScreenshotWindow), .. (screens ?? []).Select((name, i) => new Choice<int>(name, i))];
         original = settings;
         this.store = store;
+        Storage = new StorageViewModel(store);
         Mcp = mcp ?? McpIntegrationViewModel.ForCurrentUser();
         VersionText = version is null ? Tr.Get("settings.version.dev") : Tr.Format("settings.version", version);
         Category = Categories[0];
         RecordingsFolder = settings.Output.Directory;
         Language = Languages.FirstOrDefault(l => l.Value == settings.Transcription.Language) ?? Languages[0];
         Device = Devices.FirstOrDefault(d => d.Value == settings.Transcription.Device) ?? Devices[0];
+        Engine = settings.Transcription.Engine;
         WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.Get(settings.Transcription.Model).Id);
         UiLanguage = UiLanguages.FirstOrDefault(l => string.Equals(l.Value, settings.Ui.Language, StringComparison.OrdinalIgnoreCase)) ?? UiLanguages[0];
         Theme = Themes.First(t => t.Value == settings.Ui.Theme);
@@ -259,12 +315,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         AutoRecordSlack = autoRecordApps.Contains(Slack);
         NameFromMeeting = settings.General.NameFromMeeting;
         CloseToTray = settings.General.CloseToTray;
+        FloatingBar = settings.Ui.FloatingBar;
         HasToken = hasToken;
+        Ai = new AiSettingsViewModel(settings.Ai, store, SaveSoon);
         loading = false;
     }
 
     // the theme shows at once
-    partial void OnThemeChanged(Choice<ThemeChoice> value) => Theming.Themes.Apply(value.Value);
+    partial void OnThemeChanged(ThemeOption value) => Theming.Themes.Apply(value.Value);
 
     // An English-only model transcribes English only: choosing one sets the language to
     // English, and choosing another language goes to the multilingual model of the same size.
@@ -283,8 +341,121 @@ public sealed partial class SettingsViewModel : ObservableObject
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (!loading && e.PropertyName is { } name && Saved.Contains(name)) SaveSoon();
+        if (loading || e.PropertyName is not { } name) return;
+        if (Saved.Contains(name)) SaveSoon();
+        if (name is nameof(Engine) or nameof(Device) or nameof(Language) or nameof(WhisperModel)) WeighQuality();
     }
+
+    // --- the quality: which engine, and what is recommended on this computer ---
+
+    /// False on macOS, where every GPU runs Whisper and there is no light engine to choose.
+    public bool HasQuality { get; init; } = !OperatingSystem.IsMacOS();
+
+    public bool IsAutomatic
+    {
+        get => Engine == TranscriptionEngine.Auto;
+        set => Choose(value, TranscriptionEngine.Auto);
+    }
+
+    public bool IsBestQuality
+    {
+        get => Engine == TranscriptionEngine.Whisper;
+        set => Choose(value, TranscriptionEngine.Whisper);
+    }
+
+    public bool IsLight
+    {
+        get => Engine == TranscriptionEngine.Light;
+        set => Choose(value, TranscriptionEngine.Light);
+    }
+
+    // a radio button also reports being unchecked: only the one checked chooses
+    void Choose(bool chosen, TranscriptionEngine engine)
+    {
+        if (chosen) Engine = engine;
+    }
+
+    // asked of the Host once, after the page is up: until it answers (or if it cannot) nothing
+    // is said about this computer
+    bool gpuAsked;
+    Gpus? gpus;
+    bool gpuKnown => gpus is not null;
+
+    async Task AskGpuAsync()
+    {
+        if (gpuAsked || store is null || !HasQuality) return;
+        gpuAsked = true;
+        try
+        {
+            gpus = await store.GetUsableGpusAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            AppLog.Write("usable GPU not known: " + e.Message);
+            return;
+        }
+        WeighQuality();
+    }
+
+    // the one "Process on" would use: with none, the computer counts as without a GPU
+    string? UsableGpu => gpus?.For(Device.Value);
+
+    public bool ShowRecommended => gpuKnown;
+
+    public string? AutomaticText => !gpuKnown ? null
+        : UsableGpu is { } gpu ? Tr.Format("settings.quality.auto.gpu", gpu) : Tr.Get("settings.quality.auto.no_gpu");
+
+    public bool ShowAutomaticText => gpuKnown;
+
+    /// The radio button's content is not read with its name: the tag and the text, for who listens.
+    public string? AutomaticHelp => AutomaticText is { } text ? $"{Tr.Get("settings.quality.recommended")}. {text}" : null;
+
+    public string LightText => Tr.Format("settings.quality.light.about", SetupViewModel.FormatSize(LightEngine.DownloadBytes(Language.Value)));
+
+    QualityWarning Warning => !gpuKnown ? QualityWarning.None
+        : LightEngine.Warning(Engine, UsableGpu is not null, Language.Value, WhisperModel.Value);
+
+    public bool HasWarning => Warning != QualityWarning.None;
+
+    public string WarningText => Warning switch
+    {
+        QualityWarning.LightWithGpu => Tr.Format("settings.quality.warning.gpu", UsableGpu!),
+        QualityWarning.WhisperWithoutGpu => Tr.Get("settings.quality.warning.no_gpu"),
+        QualityWarning.SmallModelInPortuguese => Tr.Get("settings.quality.warning.small"),
+        QualityWarning.SmallModelWithGpu => Tr.Format("settings.quality.warning.small_gpu",
+            Tr.Get("settings.model." + WhisperModel.Value.Replace(".en", "", StringComparison.Ordinal))),
+        _ => "",
+    };
+
+    // Automatic depends on the computer: until it is known, the model is left to be chosen
+    public bool CanChooseModel => !HasQuality || (Engine == TranscriptionEngine.Auto && !gpuKnown)
+        || LightEngine.Resolve(Engine, UsableGpu is not null, Language.Value) == TranscriptionEngine.Whisper;
+
+    public bool ModelUnused => !CanChooseModel;
+
+    void WeighQuality()
+    {
+        foreach (var name in new[]
+        {
+            nameof(IsAutomatic), nameof(IsBestQuality), nameof(IsLight), nameof(ShowRecommended), nameof(AutomaticText),
+            nameof(ShowAutomaticText), nameof(AutomaticHelp), nameof(LightText), nameof(HasWarning), nameof(WarningText), nameof(CanChooseModel), nameof(ModelUnused),
+        }) OnPropertyChanged(name);
+    }
+
+    [RelayCommand]
+    void UseRecommended()
+    {
+        var aboutTheModel = Warning is QualityWarning.SmallModelInPortuguese or QualityWarning.SmallModelWithGpu;
+        Engine = TranscriptionEngine.Auto;
+        // Automatic may run the model chosen, and the button must not trade one warning for another
+        if (aboutTheModel || HasWarning) WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.DefaultId);
+    }
+
+    /// "Avançado": the Whisper model and where to process.
+    [ObservableProperty] public partial bool AdvancedOpen { get; set; }
+
+    [RelayCommand]
+    void ToggleAdvanced() => AdvancedOpen = !AdvancedOpen;
 
     void SaveSoon()
     {
@@ -332,6 +503,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (RecordingsFolder.Trim() is { Length: > 0 } folder) s.Output.Directory = folder;
         s.Transcription.Language = Language.Value;
         s.Transcription.Device = Device.Value;
+        s.Transcription.Engine = Engine;
         s.Transcription.Model = WhisperModel.Value;
         s.Ui.Language = UiLanguage.Value;
         s.Ui.Theme = Theme.Value;
@@ -356,6 +528,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         ];
         s.General.NameFromMeeting = NameFromMeeting;
         s.General.CloseToTray = CloseToTray;
+        Ai.Apply(s.Ai);
+        s.Ui.FloatingBar = FloatingBar;
+        if (HideFromCaptureSupported) s.Ui.HideFromCapture = HideFromCapture;
         return s;
     }
 
@@ -445,6 +620,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         switch (key)
         {
+            case "transcription":
+                await AskGpuAsync();
+                break;
+            case "ai":
+                await Ai.LoadToolsAsync();
+                break;
+            case "storage":
+                await Storage.LoadAsync();
+                break;
             case "speakers" when HasToken && !tokenAsked:
                 tokenAsked = true;
                 await CheckAsync(null);
@@ -518,7 +702,6 @@ public sealed partial class VoiceProfileRow(VoiceProfileInfo info, int index, Fu
     public string Name => info.Name;
     public string Initials => SpeakerViewModel.InitialsOf(info.Name);
     public Avalonia.Media.IBrush Color => Theming.Themes.SpeakerBrush(index);
-    public Avalonia.Media.IBrush AvatarColor => Theming.Themes.SpeakerAvatarBrush(index);
     /// How many recordings the profile has, or that it could not be deleted.
     public string RecordingsText => failed ? Tr.Get("voices.delete_failed") : Tr.Plural("voices.recordings", info.Recordings);
 
@@ -549,8 +732,13 @@ public sealed class StatusRow(StatusCheck check)
     string IconName => check.Level switch { CheckLevel.Ok => "check", CheckLevel.Warning => "alert-triangle", _ => "x-circle" };
     public Avalonia.Media.Geometry? Icon => Theming.Themes.Icon(IconName);
     public Avalonia.Media.Geometry? IconFill => Theming.Themes.Icon(IconName + ".Fill");
-    public Avalonia.Media.IBrush Color => Theming.Themes.Brush(check.Level switch { CheckLevel.Ok => "Good", CheckLevel.Warning => "Caution", _ => "Danger" });
+    public bool IsOk => check.Level == CheckLevel.Ok;
+    public bool IsWarning => check.Level == CheckLevel.Warning;
+    public bool IsError => !IsOk && !IsWarning;
 }
+
+/// A theme to pick: its name, what it is like, and (in the window) a miniature of the app in it.
+public sealed record ThemeOption(string Label, string About, ThemeChoice Value);
 
 public sealed record Choice<T>(string Label, T Value)
 {

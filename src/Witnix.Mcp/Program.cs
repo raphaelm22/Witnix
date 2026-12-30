@@ -2,7 +2,7 @@
 // any other MCP client. It lists, reads and searches; its actions, through the Host (the only
 // writer), are turning on live transcription (start_live_transcription) and adding to a
 // recording's notes after what is there (add_notes).
-// Registered in each client by the app (Settings > AI integration).
+// Registered in each client by the app (Settings > Integrations (MCP)).
 //
 // Usage: Witnix.Mcp [--home <dir>]   (--home: a profile folder other than the user's, for tests)
 

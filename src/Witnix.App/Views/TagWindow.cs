@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Witnix.App.Localization;
+using Witnix.App.Theming;
 using Witnix.App.ViewModels;
 
 namespace Witnix.App.Views;
@@ -45,6 +46,7 @@ public sealed class TagWindow : Window
 
         Content = new StackPanel
         {
+            [Motion.ArriveProperty] = Entrance.Rise,
             Margin = new Thickness(16),
             Spacing = 10,
             Children =

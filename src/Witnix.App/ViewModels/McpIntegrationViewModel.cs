@@ -5,7 +5,7 @@ using Witnix.Core.Integrations;
 
 namespace Witnix.App.ViewModels;
 
-/// Settings > AI integration: registers Witnix.Mcp.exe in the AI tools found on this computer.
+/// Settings > Integrations (MCP): registers Witnix.Mcp.exe in the AI tools found on this computer.
 /// Acts at once (it changes the tools' files, not the app's settings), so Cancel does not undo it.
 public sealed partial class McpIntegrationViewModel : ObservableObject
 {
@@ -22,6 +22,12 @@ public sealed partial class McpIntegrationViewModel : ObservableObject
 
     [ObservableProperty] public partial string Message { get; set; } = "";
 
+    /// The Message says what went wrong.
+    [ObservableProperty] public partial bool Failed { get; set; }
+
+    /// The configuration was just copied: said beside its button for a moment.
+    [ObservableProperty] public partial bool Copied { get; set; }
+
     public McpIntegrationViewModel(IReadOnlyList<McpClient> clients, string serverExe)
     {
         ServerExe = serverExe;
@@ -29,7 +35,7 @@ public sealed partial class McpIntegrationViewModel : ObservableObject
         Clients = clients.Select(c => new McpClientViewModel(c, this)).ToList();
     }
 
-    public static McpIntegrationViewModel ForCurrentUser() => new(McpClient.ForCurrentUser(), DefaultServerExe);
+    public static McpIntegrationViewModel ForCurrentUser() => new(McpClient.ForCurrentUser(Native.AppPackage.PrivateAppData), DefaultServerExe);
 }
 
 public sealed partial class McpClientViewModel : ObservableObject
@@ -58,6 +64,7 @@ public sealed partial class McpClientViewModel : ObservableObject
 
     public bool CanAct => owner.Available && Status != McpClientStatus.NotFound;
     public bool IsInstalled => Status == McpClientStatus.Installed;
+    public bool IsOutdated => Status == McpClientStatus.Outdated;
 
     internal McpClientViewModel(McpClient client, McpIntegrationViewModel owner)
     {
@@ -80,11 +87,13 @@ public sealed partial class McpClientViewModel : ObservableObject
         OnPropertyChanged(nameof(ActionText));
         OnPropertyChanged(nameof(CanAct));
         OnPropertyChanged(nameof(IsInstalled));
+        OnPropertyChanged(nameof(IsOutdated));
     }
 
     [RelayCommand]
     void Act()
     {
+        owner.Failed = false;
         try
         {
             if (Status == McpClientStatus.Installed)
@@ -98,8 +107,14 @@ public sealed partial class McpClientViewModel : ObservableObject
                 owner.Message = Tr.Format("mcp.done", Name);
             }
         }
+        catch (McpConfigMissingException)
+        {
+            owner.Failed = true;
+            owner.Message = Tr.Get("mcp.create_first." + client.Id);
+        }
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
+            owner.Failed = true;
             owner.Message = Tr.Format("mcp.failed", Name, e.Message);
         }
         Refresh();

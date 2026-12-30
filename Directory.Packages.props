@@ -11,7 +11,9 @@
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageVersion Include="Avalonia.Headless" Version="12.2.2" />
     <PackageVersion Include="Avalonia.Skia" Version="12.2.2" />
-    <PackageVersion Include="Markdig" Version="0.45.0" />
+    <PackageVersion Include="Markdig" Version="1.8.0" />
+    <!-- the editor of the notes: the author's package, kept in build/nuget until it is on nuget.org; an exception to the two weeks -->
+    <PackageVersion Include="Mavalonia" Version="0.43.0" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <!-- the DirectML build: CPU as before, plus the speaker embedder on an NVIDIA GPU -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
@@ -19,9 +21,9 @@
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
     <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
-    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
-    <PackageVersion Include="NAudio.Wasapi" Version="3.3.0" />
-    <PackageVersion Include="NLayer" Version="3.0.1" />
+    <PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
+    <PackageVersion Include="NAudio.Wasapi" Version="3.4.0" />
+    <PackageVersion Include="NLayer" Version="3.1.1" />
     <!-- managed side only: the native CUDA runtime (Whisper.net.Runtime.Cuda.Windows, same version) is downloaded on first use -->
     <PackageVersion Include="Whisper.net" Version="1.9.1" />
     <!-- macOS: whisper.cpp with Metal, shipped with the app -->

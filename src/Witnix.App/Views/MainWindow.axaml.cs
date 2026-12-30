@@ -1,13 +1,17 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Witnix.App.Localization;
+using Witnix.App.Theming;
 using Witnix.App.ViewModels;
+using Witnix.Core.Recordings;
 
 namespace Witnix.App.Views;
 
@@ -16,7 +20,12 @@ public sealed partial class MainWindow : Window
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     // the playhead and the highlighted line follow the audio
     readonly DispatcherTimer playback = new() { Interval = TimeSpan.FromMilliseconds(100) };
-    HostConnection? connection;
+    // the view models hold the link; the supervisor puts a connection behind it
+    internal readonly HostLink link = new();
+    internal HostSupervisor? supervisor;
+
+    /// How long quitting waits (tests take it over).
+    internal Func<TimeSpan, Task> QuitDelay { get; set; } = Task.Delay;
     PlayerAdapter? player;
     // made when connecting: Velopack needs the app's startup hook, which tests do not run
     Updates? updates;
@@ -47,12 +56,12 @@ public sealed partial class MainWindow : Window
         // restored from the Recycle Bin meanwhile?
         Activated += async (_, _) => await (Vm?.ReloadIfFoldersChangedAsync() ?? Task.CompletedTask);
         Closing += OnClosing;
-        Closed += async (_, _) =>
+        Closed += (_, _) =>
         {
             clock.Stop();
             playback.Stop();
             player?.Dispose();
-            if (connection is not null) await connection.DisposeAsync();
+            supervisor?.Dispose();
         };
         clock.Tick += (_, _) => Vm?.Tick();
         clock.Start();
@@ -180,12 +189,14 @@ public sealed partial class MainWindow : Window
         }
         SidebarColumn.MaxWidth = Witnix.Core.Settings.UiSettings.SidebarLimit(ClientSize.Width, vm.Wide);
         SidebarColumn.MinWidth = Witnix.Core.Settings.UiSettings.MinSidebarWidth;
-        SetSidebarWidth(vm.SidebarWidth); // aligns, and limits the notes for it
+        // a narrow window keeps more of itself for the recording, unless the list was given its width by hand
+        SetSidebarWidth(!vm.Wide && vm.SidebarWidth == Witnix.Core.Settings.UiSettings.DefaultSidebarWidth
+            ? Witnix.Core.Settings.UiSettings.NarrowSidebarWidth : vm.SidebarWidth); // aligns, and limits the notes for it
         AlignToSidebar();
     }
 
     /// Below this width the notes become a tab instead of a column beside the conversation.
-    const double WideWidth = 1200;
+    const double WideWidth = 1180;
 
     /// For tests and previews: an already built view model.
     public MainWindow(MainViewModel vm) : this()
@@ -196,6 +207,25 @@ public sealed partial class MainWindow : Window
     }
 
     MeetingEndWindow? meetingEndWindow;
+    PromptAskWindow? promptAskWindow;
+
+    void ShowPromptAsk(MainViewModel vm)
+    {
+        if (promptAskWindow is { } open)
+        {
+            promptAskWindow = null;
+            // gone from the Host (answered elsewhere): closing it must not answer
+            if (open.DataContext is PromptAskViewModel old) old.Answered = true;
+            open.Close();
+        }
+        if (vm.PromptAsk is not { } ask) return;
+        var window = promptAskWindow = new PromptAskWindow(ask, ((ISettingsStore)vm).Current.Ui);
+        window.Closed += (_, _) =>
+        {
+            if (promptAskWindow == window) promptAskWindow = null;
+        };
+        window.Show();
+    }
 
     void Watch(MainViewModel vm)
     {
@@ -220,8 +250,12 @@ public sealed partial class MainWindow : Window
             case nameof(MainViewModel.MeetingEnd) when vm.MeetingEnd is null:
                 meetingEndWindow?.Close();
                 break;
+            // "Run a prompt?" also with the window in the tray
+            case nameof(MainViewModel.PromptAsk):
+                ShowPromptAsk(vm);
+                break;
             case nameof(MainViewModel.SidebarCollapsed):
-                FitPanels();
+                Motion.Slide(FitPanels, Motion.Slow, MainColumn, TopSearch);
                 // the focus that was in what folded away goes to what brings it back
                 if (vm.SidebarCollapsed)
                     Dispatcher.UIThread.Post(() =>
@@ -250,10 +284,30 @@ public sealed partial class MainWindow : Window
     /// The recording asks to bring a segment into view (next turn, find, search hit).
     void WatchRecording(RecordingViewModel? rec)
     {
-        if (watchedRecording is not null) watchedRecording.ScrollRequested -= ScrollTo;
+        if (watchedRecording is not null)
+        {
+            watchedRecording.ScrollRequested -= ScrollTo;
+            watchedRecording.FollowRequested -= FollowTo;
+            watchedRecording.NoteTimeRequested -= ShowNoteTime;
+            watchedRecording.PropertyChanged -= OnRecordingChanged;
+        }
         watchedRecording = rec;
-        if (rec is not null) rec.ScrollRequested += ScrollTo;
+        if (rec is null) return;
+        rec.ScrollRequested += ScrollTo;
+        rec.FollowRequested += FollowTo;
+        rec.NoteTimeRequested += ShowNoteTime;
+        rec.PropertyChanged += OnRecordingChanged;
     }
+
+    /// The notes take the conversation's place in sight; giving it back, it is what fades in.
+    void OnRecordingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(RecordingViewModel.NotesExpanded) && Vm?.Selected?.NotesExpanded == true && this.FindDescendant<Border>("NotesPanel") is { } notes)
+            Motion.Slide(() => { }, Motion.Slow, notes);
+    }
+
+    /// Where the notes say a time comes into sight, once laid out: they may have been in the other tab.
+    void ShowNoteTime(double seconds) => Dispatcher.UIThread.Post(() => this.FindDescendant<NotesEditor>("NotesEditor")?.ShowTime(seconds), DispatcherPriority.Background);
 
     LiveSession? watchedLive;
 
@@ -319,6 +373,54 @@ public sealed partial class MainWindow : Window
         list.ScrollIntoView(turn);
     }, DispatcherPriority.Background);
 
+    /// Keeps the sentence being heard in sight: while it is, nothing moves; else it goes to the
+    /// upper third, with what comes next below it. By the sentence, as a turn can be taller than the view.
+    void FollowTo(SegmentViewModel segment) => Dispatcher.UIThread.Post(() =>
+    {
+        if (this.FindDescendant<ListBox>("Transcript") is not { IsEffectivelyVisible: true, Scroll: ScrollViewer scroll } list
+            || segment.Turn is not { } turn || !list.Items.Contains(turn)) return;
+        // far away: this only brings it to the edge of the view
+        var far = list.ContainerFromItem(turn) is null;
+        if (far)
+        {
+            list.ScrollIntoView(turn);
+            list.UpdateLayout();
+        }
+        if (list.ContainerFromItem(turn) is not { } row
+            || Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(row).OfType<TurnText>().FirstOrDefault() is not { } text
+            || text.BoundsOf(segment) is not { } sentence || Avalonia.VisualExtensions.TranslatePoint(text, sentence.Position, scroll) is not { } at) return;
+        const double edge = 32;
+        if (!far && at.Y >= edge && at.Y + sentence.Height <= scroll.Viewport.Height - edge) return;
+        var to = scroll.Offset.Y + at.Y - scroll.Viewport.Height / 3;
+        Motion.ScrollTo(scroll, to);
+    }, DispatcherPriority.Background);
+
+    // the user scrolls the conversation (wheel, bar or keys): it stops following the audio
+    void OnTranscriptAttached(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is not ListBox list) return;
+        list.RemoveHandler(PointerWheelChangedEvent, OnTranscriptWheel);
+        list.RemoveHandler(PointerPressedEvent, OnTranscriptPressed);
+        list.RemoveHandler(KeyDownEvent, OnTranscriptKey);
+        list.AddHandler(PointerWheelChangedEvent, OnTranscriptWheel, RoutingStrategies.Tunnel);
+        list.AddHandler(PointerPressedEvent, OnTranscriptPressed, RoutingStrategies.Tunnel);
+        list.AddHandler(KeyDownEvent, OnTranscriptKey, RoutingStrategies.Tunnel);
+    }
+
+    void OnTranscriptWheel(object? sender, Avalonia.Input.PointerWheelEventArgs e) => Vm?.Selected?.StopFollowing();
+
+    void OnTranscriptPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        if (e.Source is Avalonia.Visual source && Avalonia.VisualTree.VisualExtensions.FindAncestorOfType<Avalonia.Controls.Primitives.ScrollBar>(source, includeSelf: true) is not null)
+            Vm?.Selected?.StopFollowing();
+    }
+
+    void OnTranscriptKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key is Avalonia.Input.Key.Up or Avalonia.Input.Key.Down or Avalonia.Input.Key.PageUp or Avalonia.Input.Key.PageDown or Avalonia.Input.Key.Home or Avalonia.Input.Key.End
+            && e.Source is not TextBox) Vm?.Selected?.StopFollowing();
+    }
+
     /// "Screen 1 (main)", "Screen 2"...: the screens a notice can be sent to, in the system's order.
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -342,18 +444,20 @@ public sealed partial class MainWindow : Window
         if (DataContext is not null) return; // built with its view model (tests, previews)
         try
         {
-            connection = new HostConnection();
-            await connection.ConnectAsync();
+            supervisor = new HostSupervisor(link, HostConnection.ConnectAsync);
+            await supervisor.StartAsync();
+            if (quitting || leaving) return; // quit while connecting: its Host was told to exit
             player = new PlayerAdapter();
-            var vm = new MainViewModel(connection.Api!, a => Dispatcher.UIThread.Post(a), player);
+            var vm = new MainViewModel(link, a => Dispatcher.UIThread.Post(a), player);
             DataContext = vm;
             Watch(vm);
+            Follow(supervisor, vm);
             await vm.LoadAsync();
             FitPanels(); // the widths kept from last time, now that the settings are read
             var settings = await vm.GetSettingsAsync();
             MainViewModel.ApplyLook(settings);
             ShowLoaded();
-            if (!settings.Ui.SetupDone && IsVisible) _ = Dispatcher.UIThread.InvokeAsync(() => FirstRunAsync(vm, connection.Api!));
+            if (!settings.Ui.SetupDone && IsVisible) _ = Dispatcher.UIThread.InvokeAsync(() => FirstRunAsync(vm, link));
             var updates = this.updates = new Updates(settings.Ui.BetaUpdates);
             var updateVm = vm.Updates = new UpdateViewModel(updates, () => _ = QuitAsync(restart: true), a => Dispatcher.UIThread.Post(a));
             // in the background: the window is usable while it checks
@@ -367,6 +471,22 @@ public sealed partial class MainWindow : Window
         {
             Content = new TextBlock { Text = Tr.Format("error.start", e.Message), Margin = new Avalonia.Thickness(24), TextWrapping = Avalonia.Media.TextWrapping.Wrap };
         }
+    }
+
+    static void Follow(HostSupervisor supervisor, MainViewModel vm)
+    {
+        supervisor.Lost += vm.OnHostLost;
+        supervisor.Restored += async () => await vm.OnHostRestoredAsync();
+        supervisor.Failed += vm.OnHostFailed;
+        vm.RetryHost = supervisor.Retry;
+    }
+
+    /// A dialog about the recording in progress closes when the Host, and so the recording, is gone.
+    internal static void CloseIfHostDrops(MainViewModel vm, Window dialog)
+    {
+        void Close() => dialog.Close();
+        vm.HostDropped += Close;
+        dialog.Closed += (_, _) => vm.HostDropped -= Close;
     }
 
     /// The guide, on first run. Someone who already has the models (an update from a version
@@ -401,11 +521,15 @@ public sealed partial class MainWindow : Window
     /// The skeleton goes, the window shows what was read.
     void ShowLoaded()
     {
-        Loading.IsVisible = false;
+        Motion.SetShown(Loading, false);
         Body.IsVisible = TopSearch.IsVisible = TopTools.IsVisible = SidebarToggle.IsVisible = true;
+        // it comes in over the shapes that held its place, the lists' rows one after the other
+        foreach (var part in new Control[] { Body, TopSearch, TopTools, SidebarToggle }) Motion.Enter(part, Entrance.Fade);
+        Sidebar.ComeIn();
     }
 
     bool quitting;
+    bool leaving; // past every question, waiting for the Host to be let go
 
     /// Raised when recording starts or stops (the tray shows it).
     public event Action<bool>? RecordingChanged;
@@ -493,18 +617,16 @@ public sealed partial class MainWindow : Window
         if (Vm?.IsRecording == true)
         {
             e.Cancel = true;
-            _ = QuitAsync();
+            _ = QuitAsync(osShutdown: true);
             return;
         }
         quitting = true;
-        if (connection?.Api is { } api)
+        _ = supervisor?.StopAsync();
+        try
         {
-            try
-            {
-                Task.Run(() => api.ShutdownAsync()).Wait(TimeSpan.FromSeconds(3));
-            }
-            catch (AggregateException) { /* the Host is gone already */ }
+            Task.Run(() => link.ShutdownAsync()).Wait(TimeSpan.FromSeconds(3));
         }
+        catch (AggregateException) { /* the Host is gone already */ }
         updates?.ApplyOnExit(false);
     }
 
@@ -519,27 +641,51 @@ public sealed partial class MainWindow : Window
             Hide();
             return;
         }
-        _ = QuitAsync();
+        _ = QuitAsync(osShutdown: e.CloseReason == WindowCloseReason.OSShutdown);
     }
 
     /// Quitting stops the Host too (pending jobs stay queued on disk and resume next time). A
     /// recording in progress is stopped and saved first, after asking.
-    async Task QuitAsync(bool restart = false)
+    internal async Task QuitAsync(bool restart = false, bool osShutdown = false)
     {
+        // Windows is closing everything: no new Host from before the question on
+        if (osShutdown) _ = supervisor?.StopAsync();
         if (Vm?.IsRecording == true)
         {
             ShowFromTray();
-            var ok = await new ConfirmWindow(Tr.Get("quit.title"), Tr.Get("quit.recording"), Tr.Get("quit.confirm")).ShowDialog<bool>(this);
-            if (!ok) return;
-        }
-        if (connection?.Api is { } api)
-        {
-            try
+            var confirm = new ConfirmWindow(Tr.Get("quit.title"), Tr.Get("quit.recording"), Tr.Get("quit.confirm"));
+            CloseIfHostDrops(Vm, confirm);
+            if (!await confirm.ShowDialog<bool>(this))
             {
-                await api.ShutdownAsync();
+                supervisor?.Resume();
+                return;
             }
-            catch (Exception) { /* the Host is gone already */ }
         }
+        // never in the way of a shutdown
+        else if (!osShutdown && Vm is { HasUnsavedText: true } unsaved)
+        {
+            // a Host that does not answer is not waited for long
+            if (link.Connected) await Task.WhenAny(unsaved.SaveBeforeQuitAsync(), QuitDelay(TimeSpan.FromSeconds(10)));
+            if (unsaved.HasUnsavedText)
+            {
+                ShowFromTray();
+                var why = Tr.Get(link.Connected ? "quit.unsaved_failed" : "quit.unsaved");
+                if (!await new ConfirmWindow(Tr.Get("quit.title"), why, Tr.Get("quit.anyway")).ShowDialog<bool>(this)) return;
+            }
+        }
+        leaving = true;
+        // no reconnection from here on. An attempt under way is waited for, as long as it can
+        // take (30 s for the pipe, 30 s for the Hello), so that no Host it started is left
+        if (supervisor?.StopAsync() is { IsCompleted: false } attempt)
+        {
+            if (!osShutdown) Hide();
+            await Task.WhenAny(attempt, QuitDelay(TimeSpan.FromSeconds(osShutdown ? 5 : 65)));
+        }
+        try
+        {
+            await link.ShutdownAsync();
+        }
+        catch (Exception) { /* the Host is gone already */ }
         updates?.ApplyOnExit(restart);
         quitting = true;
         Close();
@@ -561,6 +707,7 @@ public sealed partial class MainWindow : Window
         {
             Updates = vm.Updates,
             StartAtLogin = Program.StartAtLogin(updates?.IsVelopackInstall == true),
+            CaptureExclusion = Program.CaptureExclusion,
         };
         // as the old title-bar panel did: opening looks again, unless a version is already waiting
         vm.Updates?.OnOpened();
@@ -572,7 +719,7 @@ public sealed partial class MainWindow : Window
             window.Close();
         };
         await window.ShowDialog(this);
-        if (guide && connection?.Api is { } host) await ShowSetupAsync(vm, host, await vm.GetSettingsAsync());
+        if (guide && supervisor is not null) await ShowSetupAsync(vm, link, await vm.GetSettingsAsync());
     }
 
     /// The box correcting a sentence: Enter saves, Esc gives up.
@@ -598,13 +745,15 @@ public sealed partial class MainWindow : Window
 
     /// "Discard" while recording: asks, in a window of its own that keeps the recording by
     /// default (Enter and Escape both keep it), and only then stops and deletes it.
-    async void OnDiscard(object? sender, RoutedEventArgs e)
+    internal async Task DiscardAsync()
     {
         if (Vm is not { Selected: { Live: { CanDiscard: true } live } rec } vm) return;
         var message = rec.PartPending && rec.HasTranscript
             ? Tr.Format("discard.part", live.Elapsed)
             : Tr.Format("discard.message", live.Elapsed);
-        if (await new DiscardWindow(message).ShowDialog<bool>(this)) await vm.DiscardRecordingAsync();
+        var dialog = new DiscardWindow(message);
+        CloseIfHostDrops(vm, dialog);
+        if (await dialog.ShowDialog<bool>(this)) await vm.DiscardRecordingAsync();
     }
 
     /// Deletes every selected recording (Ctrl/Shift+click selects several), after asking.
@@ -678,23 +827,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    void OnTranscriptScrolled(object? sender, ScrollChangedEventArgs e)
-    {
-        // not the scroll of a box inside a turn
-        if (sender is ListBox { Scroll: ScrollViewer scroll } && ReferenceEquals(e.Source, scroll) && Vm?.Selected is { } rec)
-            rec.Scrolled(scroll.Offset.Y, scroll.Extent.Height - scroll.Viewport.Height);
-    }
-
-    void OnFilterKey(object? sender, Avalonia.Input.KeyEventArgs e)
-    {
-        if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ClearFilterCommand.Execute(null);
-    }
-
     void OnFindKey(object? sender, Avalonia.Input.KeyEventArgs e)
     {
         if (e.Key == Avalonia.Input.Key.Enter) Vm?.Selected?.FindNextCommand.Execute(null);
         if (e.Key == Avalonia.Input.Key.Escape) Vm?.Selected?.ToggleFindCommand.Execute(null);
     }
+
+    /// The focus is in a text box, or in the notes: they have their own undo.
+    bool Typing => FocusManager?.GetFocusedElement() is var focused && (focused is TextBox || InNotes(focused as Avalonia.Visual));
 
     protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
     {
@@ -705,7 +845,7 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
         }
         // not from a box: there Escape is about what is typed
-        if (!e.Handled && e.Key == Avalonia.Input.Key.Escape && Vm is { BatchActive: true } batch && FocusManager?.GetFocusedElement() is not TextBox)
+        if (!e.Handled && e.Key == Avalonia.Input.Key.Escape && Vm is { BatchActive: true } batch && !Typing)
         {
             batch.EndBatch();
             e.Handled = true;
@@ -719,7 +859,7 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (!e.Handled && Shortcuts.Redo is { KeyModifiers: not Avalonia.Input.KeyModifiers.Control } redo && redo.Matches(e) && FocusManager?.GetFocusedElement() is not TextBox && Vm?.Selected is { } edited)
+        if (!e.Handled && Shortcuts.Redo is { KeyModifiers: not Avalonia.Input.KeyModifiers.Control } redo && redo.Matches(e) && !Typing && Vm?.Selected is { } edited)
         {
             _ = edited.RedoCommand.ExecuteAsync(null);
             e.Handled = true;
@@ -753,7 +893,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (Vm?.Selected is not { } rec) return;
-        var typing = FocusManager?.GetFocusedElement() is TextBox; // a text box has its own undo
+        var typing = Typing;
         switch (e.Key)
         {
             case Avalonia.Input.Key.F:
@@ -786,10 +926,82 @@ public sealed partial class MainWindow : Window
         if (Vm is { } vm) await vm.ReprocessCommand.ExecuteAsync(null);
     }
 
+    internal async Task ReprocessBestAsync()
+    {
+        if (Vm is { } vm) await vm.ReprocessBestCommand.ExecuteAsync(null);
+    }
+
+    /// The menu opens with the action's name; the download it needs, if any, follows it. While
+    /// the recording is being transcribed there is nothing to ask for: its job has read what it
+    /// was asked already.
+    internal async void ShowRedoBest(MenuItem item)
+    {
+        var running = Vm?.SelectedItem?.IsRunning == true;
+        item.Header = Tr.Get("recording.reprocess_best");
+        item.IsEnabled = !running;
+        ToolTip.SetTip(item, Tr.Get(running ? "recording.reprocess_best.running" : "recording.reprocess_best.tip"));
+        if (!running && Vm is { } vm) item.Header = await vm.RedoBestTextAsync();
+    }
+
+    async void OnTranscribe(object? sender, RoutedEventArgs e) => await ReprocessAsync();
+
     internal async Task CopyPathAsync()
     {
         if (Vm?.Selected is { } rec && Clipboard is { } clipboard) await clipboard.SetTextAsync(rec.Folder.Directory);
     }
+
+    /// Two versions of the same notes: HTML, pasted formatted (Teams, Word), and Markdown for
+    /// where only text goes.
+    async void OnCopyNotes(object? sender, RoutedEventArgs e) => await CopyNotesAsync(c => c.Markdown, formatted: true);
+
+    async void OnCopyNotesText(object? sender, RoutedEventArgs e) => await CopyNotesAsync(c => c.Text);
+
+    async void OnCopyNotesMarkdown(object? sender, RoutedEventArgs e) => await CopyNotesAsync(c => c.Markdown);
+
+    /// The tests put here one that fails.
+    internal IClipboard? NotesClipboard { get; set; }
+
+    /// Only the text goes when not `formatted`: with the HTML there, Word and Teams would take it.
+    /// Each system names the HTML its own way, and takes it as UTF-8 bytes.
+    async Task CopyNotesAsync(Func<NotesCopy, string> text, bool formatted = false)
+    {
+        if (Vm is not { Selected: { } rec } vm || (NotesClipboard ?? Clipboard) is not { } clipboard) return;
+        // an async void handler: an exception here would end the app, and the clipboard fails in
+        // more than one way (another program holding it, access denied)
+        try
+        {
+            var copy = rec.CopyNotes(SelectedNotes());
+            var item = new DataTransferItem();
+            item.Set(DataFormat.Text, text(copy).ReplaceLineEndings());
+            if (formatted)
+            {
+                if (OperatingSystem.IsWindows()) item.Set(DataFormat.CreateBytesPlatformFormat("HTML Format"), NotesExport.WindowsHtml(copy.Html));
+                else item.Set(DataFormat.CreateBytesPlatformFormat("public.html"), NotesExport.HtmlDocument(copy.Html));
+            }
+            var data = new DataTransfer();
+            data.Add(item);
+            await clipboard.SetDataAsync(data);
+        }
+        catch (Exception ex)
+        {
+            vm.Error = Tr.Format("error.copy_notes", ex.Message);
+            return;
+        }
+        try
+        {
+            await clipboard.FlushAsync(); // still there after the app closes
+        }
+        catch (Exception)
+        {
+            // the notes are on the clipboard all the same, while the app runs
+        }
+        vm.NotesCopied();
+    }
+
+    /// What is selected in the notes, as Markdown; null for nothing.
+    string? SelectedNotes() =>
+        Vm?.Selected is { } rec && this.FindDescendant<NotesEditor>("NotesEditor") is { } editor && editor.SelectionStart < editor.SelectionEnd
+            && NotesEditor.Piece(rec.Notes, editor.SelectionStart, editor.SelectionEnd) is { Length: > 0 } piece ? piece : null;
 
     internal void OpenFolder()
     {
@@ -813,60 +1025,35 @@ public sealed partial class MainWindow : Window
         await writer.WriteAsync(rec.ExportText());
     }
 
-    /// Leaving the box saves the notes; they stay as text until switched back to Markdown.
-    async void OnNotesLostFocus(object? sender, RoutedEventArgs e)
+    /// Leaving the notes for another part of the window saves them. The panel's buttons, its menus
+    /// and the link's box are still the notes, and so is another window.
+    void OnNotesLostFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
     {
-        if (Vm?.Selected is { } rec) await rec.SaveNotesCommand.ExecuteAsync(null);
+        if (Vm?.Selected is not { } rec) return;
+        if (e.NewFocusedElement is null) rec.SaveNotesCommand.Execute(null); // the window may be closing
+        // the recording may be another by then: these notes are the ones to save
+        Dispatcher.UIThread.Post(async () =>
+        {
+            if (FocusManager?.GetFocusedElement() is not Avalonia.Visual focused || InNotes(focused) && Vm?.Selected == rec) return;
+            await rec.SaveNotesCommand.ExecuteAsync(null);
+        });
     }
 
-    /// The text being edited is a column of a readable width in the middle, as when it is read;
-    /// the box itself fills the width, so that its scroll bar is at the right edge.
-    void OnNotesBoxSizeChanged(object? sender, SizeChangedEventArgs e)
+    /// In the notes' panel, or in a menu or a box opened from it.
+    bool InNotes(Avalonia.Visual? focused)
     {
-        if (sender is not TextBox box || Vm?.Selected is not { } rec) return;
-        var side = Math.Max(0, (e.NewSize.Width - 12 - rec.NotesMaxWidth) / 2);
-        // inside the box's scroll viewer (its text and placeholder), so its scroll bar stays at the edge
-        if (Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(box).OfType<ScrollViewer>().FirstOrDefault() is { Content: Control text })
-            text.Margin = new Avalonia.Thickness(side, 0, side + 12, 0);
+        for (var v = focused; v is not null and not Window; v = (v as Avalonia.LogicalTree.ILogical)?.LogicalParent as Avalonia.Visual ?? v.GetVisualParent())
+            if (v is Border { Name: "NotesPanel" }) return true;
+        return false;
     }
 
-    // typing in the empty box is editing: the first letter does not turn it into Markdown
-    void OnNotesGotFocus(object? sender, Avalonia.Input.FocusChangedEventArgs e)
+    /// The notes, with the last block a prompt or an agent added at the top; what was being written is saved.
+    internal async Task ShowLastAddedNotesAsync()
     {
-        if (Vm?.Selected is { } rec) rec.EditingNotes = true;
-    }
-
-    /// The switch: the notes as text (the caret at their end) or formatted (saving them).
-    void OnShowNotesText(object? sender, RoutedEventArgs e) => EditNotes();
-
-    async void OnShowNotesFormatted(object? sender, RoutedEventArgs e)
-    {
-        if (Vm?.Selected is not { EditingNotes: true } rec) return;
+        if (Vm?.Selected is not { } rec) return;
         await rec.SaveNotesCommand.ExecuteAsync(null);
-        rec.EditingNotes = false;
-    }
-
-    /// A click in the formatted notes: the text, the caret where it was.
-    void OnNotesEditAt(object? sender, EditAtEventArgs e) => EditNotes(e.Offset);
-
-    TextBox? EditNotes(int? at = null)
-    {
-        if (Vm?.Selected is not { } rec || this.FindDescendant<TextBox>("NotesBox") is not { } box) return null;
-        var caret = Math.Clamp(at ?? (rec.EditingNotes ? box.CaretIndex : int.MaxValue), 0, box.Text?.Length ?? 0);
-        rec.EditingNotes = true;
-        Place(box, caret);
-        Dispatcher.UIThread.Post(() =>
-        {
-            box.Focus();
-            Place(box, caret);
-        }, DispatcherPriority.Loaded);
-        return box;
-
-        static void Place(TextBox box, int caret)
-        {
-            box.SelectionStart = box.SelectionEnd = caret;
-            box.CaretIndex = caret;
-        }
+        // once laid out: the notes may have been in the other tab
+        Dispatcher.UIThread.Post(() => this.FindDescendant<NotesEditor>("NotesEditor")?.ShowLastAdded(), DispatcherPriority.Background);
     }
 
     /// Opens a new issue for text an AI model produced that is wrong or inappropriate (the recording's menu).
@@ -874,15 +1061,15 @@ public sealed partial class MainWindow : Window
         await Launcher.LaunchUriAsync(new Uri(ReportProblem.Url(ReportProblem.CurrentVersion)));
 
     /// Notes get "[mm:ss] " of where the meeting is, or the time of day without audio.
-    void OnInsertTime(object? sender, RoutedEventArgs e)
+    void OnInsertTime(object? sender, EventArgs e)
     {
-        if (EditNotes() is not { } box || Vm is not { } vm) return;
-        var stamp = $"[{vm.NoteTime()}] ";
-        var text = box.Text ?? "";
-        var at = Math.Clamp(box.CaretIndex, 0, text.Length);
-        box.Text = text.Insert(at, stamp);
-        box.CaretIndex = at + stamp.Length;
-        box.Focus();
+        if (Vm is { } vm) this.FindDescendant<NotesEditor>("NotesEditor")?.InsertTime($"[{vm.NoteTime()}]");
+    }
+
+    void OnPasteFailed(object? sender, Exception e)
+    {
+        AppLog.Write("paste: " + e);
+        if (Vm is { } vm) vm.Error = Tr.Format("error.paste_picture", e.Message);
     }
 
     /// Playback through WASAPI; its end is reported on the UI thread.

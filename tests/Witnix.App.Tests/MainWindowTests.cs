@@ -9,6 +9,7 @@ using Witnix.App.Theming;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Contracts;
+using Witnix.Core.Ai;
 using Witnix.Core.Recordings;
 using Witnix.Core.Settings;
 
@@ -93,8 +94,10 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public void RaiseLevels(LevelUpdate l) => Levels?.Invoke(this, l);
     public void RaiseLive(LiveUpdate u) => LiveTranscript?.Invoke(this, u);
 
-    public Task<HostHello> HelloAsync(int v, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
-    public Task<HostState> GetStateAsync(CancellationToken ct = default) => Task.FromResult(State);
+    public Task<HostHello> HelloAsync(int v, ClientKind client = ClientKind.Tool, CancellationToken ct = default) => Task.FromResult(new HostHello(v, "test", 0));
+    public Exception? StateError;
+    public Task<HostState> GetStateAsync(CancellationToken ct = default) =>
+        StateError is { } e ? Task.FromException<HostState>(e) : Task.FromResult(State);
     public AudioDevices Devices = new([new("mic1", "Microfone (Headset)", true)], [new("out1", "Alto-falantes", true)]);
     public Task<AudioDevices> ListDevicesAsync(CancellationToken ct = default) => Task.FromResult(Devices);
     public Task<IReadOnlyList<AudioAppInfo>> ListAppsAsync(CancellationToken ct = default) =>
@@ -112,7 +115,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task SetPausedAsync(bool p, CancellationToken ct = default) { Calls.Add($"pause {p}"); return Task.CompletedTask; }
     public Task SetMicGainAsync(float g, CancellationToken ct = default) => Task.CompletedTask;
     public Task AnswerMeetingEndAsync(bool keep, CancellationToken ct = default) { Calls.Add($"meeting-end keep={keep}"); return Task.CompletedTask; }
-    public Task EnqueueAsync(string d, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d)); return Task.CompletedTask; }
+    public Task DismissErrorAsync(CancellationToken ct = default) { Calls.Add("dismiss-error"); return Task.CompletedTask; }
+    public Task EnqueueAsync(string d, bool bestQuality = false, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d) + (bestQuality ? " best" : "")); return Task.CompletedTask; }
     public Task CancelJobAsync(CancellationToken ct = default) { Calls.Add("cancel"); return Task.CompletedTask; }
     public readonly List<string> Searches = [];
     public Func<string, Task>? SearchGate;
@@ -125,11 +129,27 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task SaveSpeakerNamesAsync(string d, IReadOnlyDictionary<string, string> n, CancellationToken ct = default)
     {
         Calls.Add("names " + string.Join(",", n.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}")));
-        return Task.CompletedTask;
+        return NamesSave?.Invoke() ?? Task.CompletedTask;
     }
-    public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return Task.CompletedTask; }
-    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return Task.CompletedTask; }
+    /// What a names save or a correction does before it answers.
+    public Func<Task>? NamesSave;
+    public Func<string, Task>? SegmentSave;
+    public Task EditSegmentAsync(string d, int i, string t, CancellationToken ct = default) { Calls.Add($"edit {i} {t}"); return SegmentSave?.Invoke(t) ?? Task.CompletedTask; }
+    public Task EditSegmentsAsync(string d, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default)
+    {
+        Calls.Add("edits " + string.Join("; ", edits.Select(e => $"{e.Index} {e.Text}")));
+        return SegmentSave?.Invoke(edits[0].Text) ?? Task.CompletedTask;
+    }
+    /// What a notes save does before it answers (held, fails, writes the file).
+    public Func<string, Task>? NotesSave;
+    public Task SaveNotesAsync(string d, string n, string? loaded = null, CancellationToken ct = default) { Calls.Add("notes " + n); return NotesSave?.Invoke(n) ?? Task.CompletedTask; }
     public Task AddNotesAsync(string d, string? title, string author, string text, CancellationToken ct = default) { Calls.Add("add notes " + text); return Task.CompletedTask; }
+    public IReadOnlyList<AiToolInfo> AiTools = [new("claude-code", "Claude Code")];
+    public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default) => Task.FromResult(AiTools);
+    public Exception? PromptError;
+    public Task RunPromptAsync(string d, AiPrompt p, CancellationToken ct = default) { Calls.Add($"prompt {p.Id} {Path.GetFileName(d)}"); return PromptError is { } e ? Task.FromException(e) : Task.CompletedTask; }
+    public Task CancelPromptAsync(string d, CancellationToken ct = default) { Calls.Add("prompt-cancel " + Path.GetFileName(d)); return Task.CompletedTask; }
+    public Task DismissPromptAskAsync(string d, CancellationToken ct = default) { Calls.Add("prompt-dismiss " + Path.GetFileName(d)); return Task.CompletedTask; }
     public long MeetingWindow { get; set; }
     public Task<long> GetMeetingWindowAsync(CancellationToken ct = default) => Task.FromResult(MeetingWindow);
     public Task<string?> GetSelfSpeakerAsync(string d, CancellationToken ct = default) => Task.FromResult(Self);
@@ -250,6 +270,9 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public DeleteResult Deletion = new([], []);
     public Task<DeleteResult> DeleteRecordingsAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete"); Deleted.AddRange(d); return DeleteError is { } e ? Task.FromException<DeleteResult>(e) : Task.FromResult(Deletion); }
     public Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-permanently " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(new DeleteResult([], [])); }
+    public DeleteResult AudioDeletion = new([], []);
+    public Task<DeleteResult> DeleteAudioAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-audio " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(AudioDeletion); }
+    public Task<DeleteResult> DeleteAudioPermanentlyAsync(IReadOnlyList<string> d, CancellationToken ct = default) { Calls.Add("delete-audio-permanently " + string.Join(",", d.Select(Path.GetFileName))); return Task.FromResult(new DeleteResult([], [])); }
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(Settings);
     public Exception? SaveFails;
     public Task SaveSettingsAsync(AppSettings s, CancellationToken ct = default) { if (SaveFails is { } e) return Task.FromException(e); Settings = s; Calls.Add("settings"); return Task.CompletedTask; }
@@ -262,13 +285,21 @@ sealed class FakeHost(string recordingsDir) : IHostApi
         return Task.FromResult(Check);
     }
     public Task SetHuggingFaceTokenAsync(string? t, CancellationToken ct = default) { Calls.Add("token"); return Task.CompletedTask; }
-    public Task ShutdownAsync(CancellationToken ct = default) => Task.CompletedTask;
+    public int Shutdowns;
+    public Task ShutdownAsync(CancellationToken ct = default) { Shutdowns++; return Task.CompletedTask; }
 
     public event EventHandler<WorkerProgress>? ModelsProgress;
     public ModelsStatus Models = new([new("whisper", false, 1_500_000_000, false), new("vad", true, 1_000_000, false),
         new("segmentation", false, 6_000_000, false), new("embedder", false, 27_000_000, false), new("plda", false, 0, true)]);
     public AudioTest AudioResult = new(0.3f, null, 0, null);
-    public Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default) => Task.FromResult(Models);
+    public int BestAsked;
+    public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default)
+    {
+        if (bestQuality) BestAsked++;
+        return Task.FromResult(Models);
+    }
+    public Gpus Gpus { get; set; } = new(null, null);
+    public Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default) => Task.FromResult(Gpus);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default)
     {
         Calls.Add("download");
@@ -332,6 +363,17 @@ sealed class FakeSettingsStore : ISettingsStore
 
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync() => Task.FromResult<IReadOnlyList<VoiceProfileInfo>>(Profiles.ToList());
 
+    public IReadOnlyList<AiToolInfo> Tools = [new("claude-code", "Claude Code")];
+    public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync() => Task.FromResult(Tools);
+
+    public Task<Gpus> Gpu = Task.FromResult(new Gpus(null, null));
+    public int GpuAsked;
+    public Task<Gpus> GetUsableGpusAsync()
+    {
+        GpuAsked++;
+        return Gpu;
+    }
+
     public Exception? DeleteFails;
 
     public Task DeleteVoiceProfileAsync(string name)
@@ -340,6 +382,23 @@ sealed class FakeSettingsStore : ISettingsStore
         Profiles.RemoveAll(p => p.Name == name);
         Calls.Add("delete " + name);
         return Task.CompletedTask;
+    }
+
+    public List<StorageRecording> Storage = [];
+    public int StorageReads;
+    public DeleteResult Deletion = new([], []);
+
+    public Task<IReadOnlyList<StorageRecording>> ListStorageAsync()
+    {
+        StorageReads++;
+        return Task.FromResult<IReadOnlyList<StorageRecording>>(Storage.ToList());
+    }
+
+    public Task<DeleteResult> DeleteStorageAsync(IReadOnlyList<string> directories, bool audioOnly, bool forGood)
+    {
+        if (DeleteFails is { } e) return Task.FromException<DeleteResult>(e);
+        Calls.Add($"storage {(audioOnly ? "audio" : "all")} {string.Join(",", directories.Select(Path.GetFileName))}{(forGood ? " for good" : "")}");
+        return Task.FromResult(forGood ? new DeleteResult([], []) : Deletion);
     }
 
     public Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync() => Task.FromResult<IReadOnlyList<StatusCheck>>(
@@ -445,7 +504,164 @@ public class MainWindowTests : IDisposable
         Assert.Equal("42 min", vm.Recordings[1].Subtitle);
         Assert.Equal("10:00 · 42 min", vm.Recordings[0].Subtitle);
         Assert.Equal("Transcrevendo 3/7 · GPU", vm.JobText);
-        Assert.Equal("Gravação de 21/10/2026 09:00", vm.JobDetail);
+        window.Close();
+    });
+
+    [Fact]
+    public Task What_is_being_processed_is_said_and_cancelled_in_its_own_conversation() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var job = vm.Recordings[1]; // no transcript yet; the open one has its people
+        T Named<T>(string name) where T : Control => window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+        void Process(RecordingItem item)
+        {
+            host.Raise(host.State with { CurrentJob = new JobState(item.Directory, JobStages.Transcribing, 3, 7, "GPU"), QueuedJobs = [item.Directory] });
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Process(job);
+        Assert.False(Named<Button>("CancelJob").IsEffectivelyVisible); // it is about another
+        vm.ShowRunningCommand.Execute(null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(job, vm.SelectedItem);
+        Assert.True(Named<Button>("CancelJob").IsEffectivelyVisible);
+        Assert.False(Named<StackPanel>("JobAgain").IsEffectivelyVisible); // said beside the stage
+        Screenshot(window, "job-first-time");
+
+        // made again: the people stay, and how far it is goes beside the cancel
+        vm.SelectedItem = vm.Recordings[0];
+        Process(vm.Recordings[0]);
+        Assert.True(vm.Selected!.ShowVoices);
+        var again = Named<StackPanel>("JobAgain");
+        Assert.True(again.IsEffectivelyVisible);
+        Assert.Equal("42%", again.Children.OfType<TextBlock>().Single().Text);
+        Assert.Equal("Transcrevendo 3/7 · GPU", ToolTip.GetTip(again));
+        Screenshot(window, "job-again");
+
+        var cancel = Named<Button>("CancelJob");
+        Assert.True(cancel.Focus());
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("cancel", host.Calls[^1]);
+        host.Raise(host.State with { CurrentJob = null, QueuedJobs = [] });
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(cancel.IsEffectivelyVisible);
+        window.Close();
+    });
+
+    static AudioEndpoint Mic(string id, bool isDefault = false) => new(id, "Microfone " + id, isDefault);
+    static AudioEndpoint Out(string id, bool isDefault = false) => new(id, "Saída " + id, isDefault);
+
+    /// The devices now, and the three seconds until the app looks at them.
+    static void Connected(MainViewModel vm, FakeHost host, AudioEndpoint[] mics, AudioEndpoint[] outputs)
+    {
+        host.Devices = new(mics, outputs);
+        for (var i = 0; i < 3; i++) vm.Tick();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public Task A_headset_connected_after_the_app_opened_shows_beside_the_record_button() => Ui(async () =>
+    {
+        var host = new FakeHost(root) { Devices = new([Mic("mesa", true)], [Out("caixa", true)]) };
+        var (window, vm, _) = await OpenAsync(withHost: host);
+        // the panel open, as the lists are bound to its boxes
+        var opener = window.GetVisualDescendants().OfType<Button>().Single(b => b.Flyout is Flyout { Content: StackPanel { Width: 360 } });
+        opener.Flyout!.ShowAt(opener);
+        Dispatcher.UIThread.RunJobs();
+        var boxes = ((StackPanel)((Flyout)opener.Flyout).Content!).GetVisualDescendants().OfType<ComboBox>().ToList();
+        Assert.Equal(Mic("mesa", true), boxes[0].SelectedItem);
+
+        // Windows makes the headset the default, for the sound and for the microphone
+        Connected(vm, host, [Mic("mesa"), Mic("fone", true)], [Out("caixa"), Out("fone", true)]);
+
+        Assert.Equal(["mesa", "fone"], vm.Microphones.Select(m => m.Id));
+        Assert.Equal(["", "mesa", "fone"], vm.SecondMicrophones.Select(m => m.Id));
+        Assert.Equal(2, boxes[0].ItemCount);
+        Assert.Equal("mesa", vm.Microphone?.Id); // the user's choice
+        Assert.Equal(vm.Microphone, boxes[0].SelectedItem);
+        Assert.Equal("fone", vm.Output?.Id); // the sound goes there now
+        window.Close();
+    });
+
+    [Fact]
+    public Task An_unplugged_microphone_is_selected_again_when_it_is_back_unless_another_was_chosen() => Ui(async () =>
+    {
+        var host = new FakeHost(root) { Devices = new([Mic("mesa", true), Mic("fone"), Mic("webcam")], [Out("caixa", true), Out("fone")]) };
+        host.Settings.Audio.LastMic = "Microfone fone";
+        var (window, vm, _) = await OpenAsync(withHost: host);
+        vm.Output = vm.Outputs[1];
+        vm.Microphone2 = vm.SecondMicrophones.Single(m => m.Id == "webcam");
+        var all = host.Devices;
+
+        Connected(vm, host, [Mic("mesa", true), Mic("webcam")], [Out("caixa", true)]);
+        Assert.Equal(("mesa", "webcam", "caixa"), (vm.Microphone?.Id, vm.Microphone2?.Id, vm.Output?.Id));
+        Connected(vm, host, [.. all.Microphones], [.. all.Outputs]);
+        Assert.Equal(("fone", "webcam"), (vm.Microphone?.Id, vm.Microphone2?.Id));
+
+        Connected(vm, host, [Mic("mesa", true), Mic("webcam")], [Out("caixa", true)]);
+        vm.Microphone = vm.Microphones.Single(m => m.Id == "webcam");
+        Connected(vm, host, [.. all.Microphones], [.. all.Outputs]);
+        Assert.Equal("webcam", vm.Microphone?.Id);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Record_uses_what_was_connected_a_moment_before_and_a_recording_keeps_its_devices() => Ui(async () =>
+    {
+        var host = new FakeHost(root) { Devices = new([Mic("mesa", true)], [Out("caixa", true)]) };
+        var (window, vm, _) = await OpenAsync(withHost: host);
+        host.Devices = new([Mic("fone", true)], [Out("fone", true)]);
+        await vm.ToggleRecordCommand.ExecuteAsync(null);
+        Assert.Contains("start fone fone True", host.Calls);
+
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingMic = Mic("fone", true), RecordingOutput = Out("fone", true) });
+        Dispatcher.UIThread.RunJobs();
+        Connected(vm, host, [Mic("mesa", true)], [Out("caixa", true)]);
+        Assert.Equal(("fone", "fone"), (vm.Microphone?.Id, vm.Output?.Id));
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingMic = null, RecordingOutput = null });
+        Dispatcher.UIThread.RunJobs();
+        Connected(vm, host, [Mic("mesa", true)], [Out("caixa", true)]);
+        Assert.Equal(("mesa", "caixa"), (vm.Microphone?.Id, vm.Output?.Id));
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_failed_job_is_said_with_the_meetings_name_and_once_closed_does_not_come_back() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        var problem = new JobProblem(vm.Recordings[0].Directory, JobErrors.Stuck, "The Worker made no progress for 10 minutes");
+        host.Raise(host.State with { JobProblem = problem });
+        Dispatcher.UIThread.RunJobs();
+        Assert.StartsWith("“Daily do time” não foi transcrita", vm.Error);
+        Assert.DoesNotContain("Worker", vm.Error);
+
+        await vm.DismissErrorCommand.ExecuteAsync(null);
+        Assert.Contains("dismiss-error", host.Calls);
+        host.Raise(host.State with { QueuedJobs = [vm.Recordings[1].Directory] }); // the Host has not forgotten it yet
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(vm.Error);
+
+        // transcribed again, and wrong again
+        host.Raise(host.State with { JobProblem = null });
+        host.Raise(host.State with { JobProblem = problem });
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotNull(vm.Error);
+        window.Close();
+    });
+
+    [Fact]
+    public Task Every_job_error_has_its_words() => Ui(async () =>
+    {
+        var (window, vm, host) = await OpenAsync();
+        foreach (var code in typeof(JobErrors).GetFields().Select(f => (string)f.GetRawConstantValue()!))
+        {
+            host.Raise(host.State with { JobProblem = new JobProblem(vm.Recordings[0].Directory, code, "why") });
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Tr.Format("job.error." + code, "Daily do time", "why"), vm.Error);
+            Assert.StartsWith("“Daily do time”", vm.Error);
+        }
         window.Close();
     });
 
@@ -570,7 +786,8 @@ public class MainWindowTests : IDisposable
         Assert.StartsWith("Bom dia! Do meu lado", rec.Segments[1].Text);
         await rec.RedoCommand.ExecuteAsync(null);
         Assert.StartsWith("Olá! Do meu lado", rec.Segments[1].Text);
-        Assert.Equal(4, host.Calls.Count(c => c.StartsWith("edit ")));
+        Assert.Single(host.Calls, c => c.StartsWith("edits ")); // replace all: one call
+        Assert.Equal(2, host.Calls.Count(c => c.StartsWith("edit "))); // undo and redo: one segment each
         window.Close();
     });
 
@@ -633,7 +850,7 @@ public class MainWindowTests : IDisposable
         Assert.All(rec.Segments, s => Assert.True(s.StartsTurn && s.EndsTurn)); // every segment changes speaker here
         Assert.Equal("sexta-feira, 23 de outubro de 2026", rec.DateText);
         Assert.Equal("10:00 · 42 min", rec.TimeText);
-        Assert.Equal("Transcrita", rec.Item!.Badge);
+        Assert.Equal("", rec.Item!.Status); // what is as it should be takes no badge
         Assert.Equal(["Produto"], rec.Tags.Select(t => t.Name));
         Assert.True(rec.Player.HasAudio);
         Assert.NotNull(rec.Player.Peaks);
@@ -895,8 +1112,7 @@ public class MainWindowTests : IDisposable
         rec.Player.Tick();
         Assert.True(bruno.IsPlaying && bruno.IsCurrent);
         Assert.True(rec.Segments[3].IsCurrent);
-        var current = paragraphs[1].Inlines!.OfType<Avalonia.Controls.Documents.Run>().Where(r => r.Background is not null).Select(r => r.Text);
-        Assert.Equal(["Subi o PR ontem à noite."], current); // the sentence playing is tinted
+        Assert.Equal(["Subi o PR ontem à noite."], paragraphs[1].On("AccentSoft")); // the sentence playing is tinted
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, "conversation-turns");
 
@@ -1034,8 +1250,7 @@ public class MainWindowTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         var para = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TurnText>().Single();
         Assert.True(para.TextLayout.TextLines.Count > 6);
-        string? Hovered() => para.Inlines!.OfType<Avalonia.Controls.Documents.Run>()
-            .SingleOrDefault(r => ReferenceEquals(r.Background, Themes.Brush("SurfaceHover")))?.Text;
+        string? Hovered() => para.On("SurfaceHover").SingleOrDefault();
 
         foreach (var y in new[] { 120.0, 112.0 }) // a line's middle, and the gap above its letters
         {
@@ -1098,7 +1313,7 @@ public class MainWindowTests : IDisposable
     {
         var (window, vm, _) = await OpenAsync();
         var rec = vm.Selected!;
-        Assert.Equal("55 palavras", rec.CountsText);
+        Assert.False(rec.HasFilter);
 
         rec.Filter = "CACHE";
         Assert.Equal([3], rec.Shown.Select(s => s.Index));
@@ -1107,10 +1322,10 @@ public class MainWindowTests : IDisposable
         rec.Filter = "";
         rec.Speakers.Single(s => s.Label == "SPEAKER_00").OnlyCommand.Execute(null);
         Assert.Equal([0, 2, 4], rec.Shown.Select(s => s.Index));
-        Assert.Equal([true, false, false], rec.Shown.Select(s => s.StartsTurn)); // one person: one card
-        Assert.Single(rec.Turns);
-        Assert.Equal([false, false, true], rec.Shown.Select(s => s.EndsTurn));
-        Assert.Equal("Só Ana", rec.SpeakerFilterText);
+        Assert.All(rec.Shown, s => Assert.True(s.StartsTurn && s.EndsTurn)); // what others said between them is only out of sight
+        Assert.Equal(3, rec.Turns.Count);
+        Assert.Equal("3 de 5", rec.FilterCount);
+        Assert.True(rec.Speakers.Single(s => s.Label == "SPEAKER_00").IsFilter);
         Dispatcher.UIThread.RunJobs();
         Screenshot(window, "conversation-filtered");
 
@@ -1166,7 +1381,7 @@ public class MainWindowTests : IDisposable
         window.Width = 1250;
         Dispatcher.UIThread.RunJobs();
         Assert.True(vm.Wide);
-        Assert.True(1250 - 300 - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+        Assert.True(1250 - 300 - vm.Selected.NotesPanelWidth >= UiSettings.MinConversationWidth);
         window.Width = 1600;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(500, vm.Selected.NotesPanelWidth);
@@ -1183,9 +1398,9 @@ public class MainWindowTests : IDisposable
         var side = body.ColumnDefinitions[0].Width.Value;
         Assert.True(side <= UiSettings.MaxSidebarWidth);
         Assert.InRange(vm.Selected!.NotesPanelWidth, UiSettings.MinNotesWidth, UiSettings.DefaultNotesWidth); // not a number: the default, as much as fits
-        Assert.True(1200 - side - vm.Selected.NotesPanelWidth - 78 >= UiSettings.MinConversationWidth);
+        Assert.True(1200 - side - vm.Selected.NotesPanelWidth >= UiSettings.MinConversationWidth);
         // a wide screen: the notes as wide as the window allows, the conversation keeping its least
-        Assert.Equal(2560 - 240 - 78 - UiSettings.MinConversationWidth, UiSettings.NotesLimit(2560, 240));
+        Assert.Equal(2560 - 240 - UiSettings.MinConversationWidth, UiSettings.NotesLimit(2560, 240));
         Assert.Equal(UiSettings.MinNotesWidth, UiSettings.NotesLimit(700, 240));
         window.Close();
     });
@@ -1215,10 +1430,14 @@ public class MainWindowTests : IDisposable
 
         rec.Notes = "Pauta\n\n── Screenshot · Witnix · 2026-12-11 10:15 ──\n![](screenshots/screenshot_20261211_101530.png)\n\n![fora](../outside.png)";
         Dispatcher.UIThread.RunJobs();
-        var view = window.FindDescendant<MarkdownView>("NotesView")!;
-        var images = view.GetVisualDescendants().OfType<Image>().ToList();
-        Assert.Single(images); // the one in the recording's folder; a path out of it is only its text
-        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "fora");
+        for (var i = 0; i < 200 && window.Notes().Shown().Count(c => c == '\uFFFC') < 2; i++) // read off the UI thread
+        {
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+            Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.DoesNotContain("![", window.Notes().Shown()); // of the one out of the recording's folder, its name
+        Assert.True(window.PointAt("![fora]").Y - window.PointAt("── Screenshot").Y > 150); // the other has its height
         Screenshot(window, "notes-with-screenshot");
         window.Close();
     });
@@ -1272,19 +1491,17 @@ public class MainWindowTests : IDisposable
         var rec = vm.Selected!;
         rec.Notes = "# Kickoff\n- **Ana** liga para o cliente\n- [x] contrato\n\n── Summary · Claude Code · 2026-12-08 11:40 ──\nTudo `ok`, ver [site](https://example.com).";
         Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.ShowNotesView);
         var state = window.FindDescendant<StackPanel>("NotesState")!;
         Assert.False(rec.NotesSaved); // typed, not saved yet: "Not saved", before the toolbar
         Assert.True(state.IsEffectivelyVisible);
         Screenshot(window, "notes-unsaved");
         await rec.SaveNotesCommand.ExecuteAsync(null);
         Assert.True(rec.NotesSaved);
-        Assert.False(rec.ShowNotesEditor);
-        var view = window.FindDescendant<MarkdownView>("NotesView")!;
-        Assert.Equal(3, view.Children.Count); // heading, list, what the agent added
-        var texts = view.GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Inlines?.Count > 0 ? t.Inlines.Text : t.Text).ToList();
-        Assert.Contains("Summary · Claude Code · 2026-12-08 11:40", texts);
-        Assert.Contains(texts, t => t?.StartsWith("Tudo ", StringComparison.Ordinal) == true); // the agent's text, under its title
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["Summary · Claude Code · 2026-12-08 11:40"], window.Notes().Titles());
+        Assert.Equal(["contrato"], window.Notes().Struck());
+        var shown = window.Notes().Shown();
+        foreach (var markup in new[] { "#", "*", "[x]", "`", "](" }) Assert.DoesNotContain(markup, shown);
 
         rec.ToggleNotesExpandedCommand.Execute(null);
         Assert.True(rec.ShowNotes && !rec.ShowConversation && !rec.ShowTabs);
@@ -1296,111 +1513,69 @@ public class MainWindowTests : IDisposable
         window.Width = 1900;
         rec.Notes += "\n" + string.Join("\n", Enumerable.Range(1, 40).Select(i => $"- line {i}"));
         Dispatcher.UIThread.RunJobs();
-        var notesView = window.FindDescendant<MarkdownView>("NotesView")!;
-        var panel = notesView.FindAncestorOfType<Border>(includeSelf: false)!;
-        while (!panel.Classes.Contains("panel")) panel = panel.FindAncestorOfType<Border>()!;
-        var scroller = notesView.FindAncestorOfType<ScrollViewer>()!;
+        var panel = window.FindDescendant<Border>("NotesPanel")!;
+        var scroller = window.Notes().Scroll();
         var right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
         Assert.InRange(panel.Bounds.Width - right, 0, 6);                     // the scroll bar at the edge
-        var left = notesView.TranslatePoint(new Point(0, 0), panel)!.Value.X;
-        Assert.InRange(left, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20); // in the middle
+        double Left() => window.PointAt("Kickoff").X - panel.TranslatePoint(default, window)!.Value.X;
+        Assert.InRange(Left(), (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20); // in the middle
         Screenshot(window, "notes-expanded-wide");
-        rec.EditingNotes = true;
-        Dispatcher.UIThread.RunJobs();
-        var editor = window.FindDescendant<TextBox>("NotesBox")!.GetVisualDescendants().OfType<ScrollViewer>().First();
-        Assert.InRange(panel.Bounds.Width - editor.TranslatePoint(new Point(editor.Bounds.Width, 0), panel)!.Value.X, 0, 6); // editing too
-        Screenshot(window, "notes-expanded-wide-edit");
-        rec.EditingNotes = false;
         // beside the conversation, dragged wider than the column: the same, in the box's middle
         vm.Selected!.NotesExpanded = false;
         vm.Selected.NotesPanelWidth = 1100;
         Dispatcher.UIThread.RunJobs();
         right = scroller.TranslatePoint(new Point(scroller.Bounds.Width, 0), panel)!.Value.X;
         Assert.InRange(panel.Bounds.Width - right, 0, 6);
-        left = notesView.TranslatePoint(new Point(0, 0), panel)!.Value.X;
-        Assert.InRange(left, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20);
+        Assert.InRange(Left(), (panel.Bounds.Width - rec.NotesMaxWidth) / 2 - 20, (panel.Bounds.Width - rec.NotesMaxWidth) / 2 + 20);
         Screenshot(window, "notes-beside-wide");
         vm.Selected.NotesExpanded = true;
         window.Width = width;
         Dispatcher.UIThread.RunJobs();
 
-        rec.EditingNotes = true;
-        Assert.True(rec.ShowNotesEditor);
         rec.ToggleNotesExpandedCommand.Execute(null);
         Assert.True(rec.ShowConversation && rec.ShowNotes);
         Assert.Equal(1, rec.NotesColumn);
 
-        // the switch: the text, then formatted again; both stay to choose from
-        rec.EditingNotes = false;
-        var text = window.FindDescendant<Button>("NotesText")!;
-        var formatted = window.FindDescendant<Button>("NotesFormatted")!;
-        text.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.EditingNotes && rec.ShowNotesEditor && text.IsEffectivelyVisible && formatted.IsEffectivelyVisible && text.Classes.Contains("active"));
-        formatted.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.ShowNotesView && !rec.EditingNotes && formatted.Classes.Contains("active"));
-
-        // a click in the formatted notes types where it was: in bold, in a list, on a second line
+        // a click in the notes types where it was: in bold, in a list, on a second line
         rec.Notes = "Intro\n\n- **Ana** liga para o cliente\n\nlinha um\nlinha dois e *mais*";
         Dispatcher.UIThread.RunJobs();
-        var box = window.FindDescendant<TextBox>("NotesBox")!;
-        foreach (var (shown, word) in new[] { ("Ana liga para o cliente", "para"), ("Ana liga para o cliente", "Ana"), ("linha um", "dois"), ("linha um", "mais") })
+        var box = window.Notes();
+        foreach (var word in new[] { "para", "na", "dois", "ais" })
         {
-            rec.EditingNotes = false;
-            Dispatcher.UIThread.RunJobs();
-            var block = window.FindDescendant<MarkdownView>("NotesView")!.GetVisualDescendants().OfType<SelectableTextBlock>()
-                .First(t => (t.Inlines?.Text ?? t.Text)?.StartsWith(shown, StringComparison.Ordinal) == true);
-            var at = (block.Inlines?.Text ?? block.Text)!.IndexOf(word, StringComparison.Ordinal);
-            var r = block.TextLayout.HitTestTextPosition(at);
-            var point = block.TranslatePoint(new Point(r.X + 1, r.Y + r.Height / 2), window)!.Value;
+            var point = window.PointAt(word);
             window.MouseDown(point, MouseButton.Left);
             window.MouseUp(point, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(rec.EditingNotes, word);
-            Assert.Equal(rec.Notes.IndexOf(word, StringComparison.Ordinal), box.CaretIndex);
+            Assert.True(box.IsKeyboardFocusWithin, word);
+            Assert.Equal((rec.Notes.IndexOf(word, StringComparison.Ordinal), 0), (box.SelectionStart, box.SelectionEnd - box.SelectionStart));
         }
 
-        // the formatted notes select as one text: a drag from beside the last line up to the
-        // first selects all the paragraphs, Ctrl+A too; a click beside a short line types at its end
-        rec.EditingNotes = false;
-        Dispatcher.UIThread.RunJobs();
-        var md = window.FindDescendant<MarkdownView>("NotesView")!;
-        SelectableTextBlock Shown(string start) => md.GetVisualDescendants().OfType<SelectableTextBlock>()
-            .First(t => (t.Inlines?.Text ?? t.Text)?.StartsWith(start, StringComparison.Ordinal) == true);
-        var (first, lastBlock) = (Shown("Intro"), Shown("linha um"));
-        var from = lastBlock.TranslatePoint(new Point(lastBlock.Bounds.Width - 2, lastBlock.Bounds.Height - 4), window)!.Value;
-        var to = first.TranslatePoint(new Point(0, first.Bounds.Height / 2), window)!.Value;
+        // they select as one text: a drag from beside the last line up to the first selects all the
+        // paragraphs, Ctrl+A too; a click beside a short line types at its end
+        var from = window.PointAt("mais") + new Point(200, 0);
+        var to = window.PointAt("Intro") - new Point(1, 0);
         window.MouseDown(from, MouseButton.Left);
         window.MouseMove(new Point(from.X, (from.Y + to.Y) / 2));
         window.MouseMove(to);
         window.MouseUp(to, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
-        Assert.False(rec.EditingNotes); // a drag selects, it does not edit
-        var nl = Environment.NewLine;
-        var all = $"Intro{nl}Ana liga para o cliente{nl}linha um{nl}linha dois e mais";
-        Assert.Equal(all, md.SelectedText());
-        Assert.Equal((0, "linha um".Length + nl.Length + "linha dois e mais".Length), (lastBlock.SelectionStart, lastBlock.SelectionEnd));
-        var beside = first.TranslatePoint(new Point(first.Bounds.Width - 2, first.Bounds.Height / 2), window)!.Value;
+        Assert.Equal(0, box.SelectionStart);
+        Assert.InRange(box.SelectionEnd, rec.Notes.Length - 1, rec.Notes.Length); // inside the italics, or after
+        var beside = window.PointAt("Intro") + new Point(200, 0);
         window.MouseDown(beside, MouseButton.Left);
         window.MouseUp(beside, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
-        Assert.True(rec.EditingNotes);
-        Assert.Equal("Intro".Length, box.CaretIndex); // the end of that line, not of the notes
-        rec.EditingNotes = false;
-        Dispatcher.UIThread.RunJobs();
-        md = window.FindDescendant<MarkdownView>("NotesView")!;
-        md.Focus();
+        Assert.Equal(("Intro".Length, "Intro".Length), (box.SelectionStart, box.SelectionEnd)); // the end of that line, not of the notes
         window.KeyPress(Key.A, RawInputModifiers.Control, PhysicalKey.A, "a");
-        Assert.Equal(all, md.SelectedText());
+        Assert.Equal(0, box.SelectionStart);
+        Assert.InRange(box.SelectionEnd, rec.Notes.Length - 1, rec.Notes.Length);
 
         rec.Notes = " ";
-        Assert.True(rec.ShowNotesEditor && !rec.HasNotes); // nothing to read: the box, to write in
+        Assert.False(rec.HasNotes);
         Dispatcher.UIThread.RunJobs();
-        Assert.False(text.IsEffectivelyVisible);
-        window.FindDescendant<TextBox>("NotesBox")!.Focus();
-        rec.Notes = "- a"; // typing there stays in the box
-        Assert.True(rec.ShowNotesEditor);
+        box.FocusText();
+        rec.Notes = "- a";
+        Assert.True(box.IsKeyboardFocusWithin); // writing there goes on
         window.Close();
     });
 
@@ -1659,7 +1834,7 @@ public class MainWindowTests : IDisposable
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal([OperatingSystem.IsMacOS() ? "Igual ao macOS" : "Igual ao Windows", "Dracula", "Hero"], vm.Themes.Select(t => t.Label));
-        Assert.Equal(["Aparência", "Gravações", "Transcrição", "Falantes", "Perfis de voz", "IA (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
+        Assert.Equal(["Aparência", "Gravações", "Armazenamento", "Transcrição", "Falantes", "Perfis de voz", "IA", "Integrações (MCP)", "Sistema"], vm.Categories.Select(c => c.Label));
         Assert.Equal(["appearance"], VisiblePages(window));
         Assert.Equal("Witnix 0.6.0", vm.VersionText);
         Screenshot(window, "settings-appearance");
@@ -1698,6 +1873,116 @@ public class MainWindowTests : IDisposable
         vm.Search = "";
         Assert.Equal(["transcription"], VisiblePages(window));
         window.Close();
+    });
+
+    static SettingsWindow OpenSettings(SettingsViewModel vm, string category)
+    {
+        var window = new SettingsWindow(vm);
+        window.Show();
+        vm.Category = vm.Categories.Single(c => c.Key == category);
+        Dispatcher.UIThread.RunJobs();
+        return window;
+    }
+
+    static void ClickAt(Window window, Control control, double x, double y)
+    {
+        var at = Avalonia.VisualExtensions.TranslatePoint(control, new Point(x, y), window)!.Value;
+        window.MouseMove(at);
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public Task A_setting_is_turned_on_by_its_whole_row() => Ui(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var vm = new SettingsViewModel(new AppSettings(), hasToken: true, NoAiTools());
+        var window = OpenSettings(vm, "recordings");
+        var box = window.FindControl<CheckBox>("FloatingBarBox")!;
+        Assert.True(vm.FloatingBar);
+        box.BringIntoView();
+        Dispatcher.UIThread.RunJobs();
+
+        ClickAt(window, box, 40, box.Bounds.Height / 2); // on the text, far from the switch
+        Assert.False(vm.FloatingBar);
+        ClickAt(window, box, box.Bounds.Width - 30, box.Bounds.Height / 2);
+        Assert.True(vm.FloatingBar);
+
+        box.Focus();
+        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.FloatingBar);
+
+        // a switch has no text of its own as content: each says its name
+        Assert.All(Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window).OfType<CheckBox>().Where(c => c.Classes.Contains("switch")),
+            c => Assert.False(string.IsNullOrEmpty(Avalonia.Automation.AutomationProperties.GetName(c))));
+        window.Close();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_theme_is_picked_by_its_miniature_with_the_pointer_or_the_arrows() => Ui(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var vm = new SettingsViewModel(new AppSettings { Ui = { Theme = ThemeChoice.Dracula } }, hasToken: true, NoAiTools());
+        var window = OpenSettings(vm, "appearance");
+        var list = window.FindControl<ListBox>("ThemeList")!;
+        var cards = Enumerable.Range(0, 3).Select(i => list.ContainerFromIndex(i)!).ToList();
+        Assert.Equal("Hero, Claro", Avalonia.Automation.AutomationProperties.GetName(cards[2]));
+        Assert.Single(cards.Select(c => c.Bounds.Width).Distinct());
+        Assert.True(cards[2].Bounds.Right <= list.Bounds.Width);
+
+        ClickAt(window, cards[2], 40, 40);
+        Assert.Equal(ThemeChoice.Hero, vm.Theme.Value);
+        Assert.Equal(Themes.Hero, Avalonia.Application.Current!.RequestedThemeVariant);
+
+        window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(ThemeChoice.Dracula, vm.Theme.Value);
+        window.Close();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_search_leaves_no_empty_group_and_no_rule_over_the_first_line() => Ui(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var vm = new SettingsViewModel(new AppSettings(), hasToken: true, NoAiTools());
+        var window = OpenSettings(vm, "recordings");
+        List<StackPanel> Groups() => Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window).OfType<StackPanel>().Where(p => p.Classes.Contains("group") && p.IsEffectivelyVisible).ToList();
+        List<Border> Lines(StackPanel group) => Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(group).OfType<Border>().Where(b => b.Classes.Contains("line") && b.IsVisible).ToList();
+        Assert.Equal(4, Groups().Count);
+
+        foreach (var query in new[] { "", "aviso", "teams" })
+        {
+            vm.Search = query;
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotEmpty(Groups());
+            Assert.All(Groups(), g => Assert.Equal([0, .. Lines(g).Skip(1).Select(_ => 1)], Lines(g).Select(l => (int)l.BorderThickness.Top)));
+        }
+
+        vm.Search = "tempo do aviso";
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(Lines(Assert.Single(Groups())));
+        window.Close();
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Voice_recognition_says_why_it_cannot_be_turned_on() => Ui(() =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var vm = new SettingsViewModel(new AppSettings { Diarization = { Enabled = false } }, hasToken: true, NoAiTools());
+        var window = OpenSettings(vm, "voices");
+        var why = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<TextBlock>().Single(t => t.Text == "Ligue antes a identificação de falantes.");
+        Assert.True(why.IsVisible);
+        vm.DiarizationEnabled = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(why.IsVisible);
+        window.Close();
+        return Task.CompletedTask;
     });
 
     [Fact]
@@ -1839,11 +2124,32 @@ public class MainWindowTests : IDisposable
     }
 
     /// MCP clients in an empty temporary profile: tests never touch the real tools' files.
-    static McpIntegrationViewModel NoAiTools(string? home = null)
+    static McpIntegrationViewModel NoAiTools(string? home = null, string? privateAppData = null)
     {
         home ??= Directory.CreateTempSubdirectory("home_").FullName;
-        return new McpIntegrationViewModel(Witnix.Core.Integrations.McpClient.All(home, Path.Combine(home, "AppData")), typeof(MainWindowTests).Assembly.Location);
+        return new McpIntegrationViewModel(Witnix.Core.Integrations.McpClient.All(home, Path.Combine(home, "AppData"), privateAppData), typeof(MainWindowTests).Assembly.Location);
     }
+
+    [Theory]
+    [InlineData("Claude Desktop", "Claude", "Editar configuração")]
+    [InlineData("VS Code (Copilot)", "Code/User", "MCP: Open User Configuration")]
+    public Task The_store_build_says_how_to_create_a_file_windows_kept_private(string name, string folder, string how) => Ui(async () =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var home = Directory.CreateTempSubdirectory("home_").FullName;
+        Directory.CreateDirectory(Path.Combine(home, "AppData", folder));
+        // Windows kept the new file private to the package: both paths are one folder here
+        var mcp = NoAiTools(home, Path.Combine(home, "AppData"));
+        var tool = mcp.Clients.Single(c => c.Name == name);
+
+        tool.ActCommand.Execute(null);
+
+        Assert.True(mcp.Failed);
+        Assert.Contains(how, mcp.Message);
+        Assert.Equal("Não instalado", tool.StatusText);
+        Directory.Delete(home, recursive: true);
+        await Task.CompletedTask;
+    });
 
     [Fact]
     public Task Ai_tools_found_are_installed_and_removed_from_settings() => Ui(async () =>
@@ -1856,7 +2162,7 @@ public class MainWindowTests : IDisposable
         var settings = new SettingsViewModel(new AppSettings(), hasToken: false, mcp);
         var window = new SettingsWindow(settings);
         window.Show();
-        settings.Category = settings.Categories.Single(c => c.Key == "ai");
+        settings.Category = settings.Categories.Single(c => c.Key == "mcp");
 
         var cursor = mcp.Clients.Single(c => c.Name == "Cursor");
         Assert.Equal("Não instalado", cursor.StatusText);
@@ -1870,7 +2176,7 @@ public class MainWindowTests : IDisposable
         mcp.Clients.Single(c => c.Name == "Claude Code").ActCommand.Execute(null);
 
         Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(window).OfType<ScrollViewer>().First().ScrollToEnd();
-        Screenshot(window, "settings-ai");
+        Screenshot(window, "settings-mcp");
 
         cursor.ActCommand.Execute(null);
         Assert.Equal("Não instalado", cursor.StatusText);

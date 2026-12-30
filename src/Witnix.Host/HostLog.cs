@@ -35,4 +35,29 @@ static class HostLog
             catch (UnauthorizedAccessException) { }
         }
     }
+
+    /// Records every exception that is about to end the Host (or was lost in a task). It only
+    /// looks: the Host still ends as before.
+    public static void Hook()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Unhandled(e.ExceptionObject, e.IsTerminating);
+        TaskScheduler.UnobservedTaskException += (_, e) => Write($"unobserved task exception: {e.Exception}");
+    }
+
+    internal static void Unhandled(object exception, bool terminating) =>
+        Write($"crash (terminating={terminating}): {exception}");
+
+    /// A Timer callback that cannot end the process: what it throws is logged, and the next
+    /// tick runs as usual.
+    public static TimerCallback Guarded(string what, Action action) => _ =>
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            Write($"{what} failed: {e}");
+        }
+    };
 }

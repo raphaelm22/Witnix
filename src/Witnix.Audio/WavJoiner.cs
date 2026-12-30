@@ -155,7 +155,7 @@ public static class WavJoiner
         return offset;
     }
 
-    static byte[] Header(long frames)
+    internal static byte[] Header(long frames, int rate = AudioFile.SpeechRate)
     {
         var data = frames * 2;
         var h = new byte[HeaderSize];
@@ -165,8 +165,8 @@ public static class WavJoiner
         BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(16), 16);
         BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(20), 1);
         BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(22), 1);
-        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(24), AudioFile.SpeechRate);
-        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(28), AudioFile.SpeechRate * 2);
+        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(24), rate);
+        BinaryPrimitives.WriteInt32LittleEndian(h.AsSpan(28), rate * 2);
         BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(32), 2);
         BinaryPrimitives.WriteInt16LittleEndian(h.AsSpan(34), 16);
         "data"u8.CopyTo(h.AsSpan(36));

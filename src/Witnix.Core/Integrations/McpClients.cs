@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Witnix.Core.IO;
+using Witnix.Core.Settings;
 
 namespace Witnix.Core.Integrations;
 
@@ -14,6 +15,10 @@ public enum McpClientStatus
     /// Registered, but pointing at another Witnix.Mcp.exe (a moved or older install).
     Outdated,
 }
+
+/// The tool has not created its config file yet, and Windows does not let Witnix create it where
+/// the tool would see it (see McpClient.All).
+public sealed class McpConfigMissingException(string path) : InvalidOperationException($"{path} does not exist yet");
 
 /// An AI tool that can run MCP servers, and how Witnix is registered in its config file.
 /// Each keeps its servers in its own file and shape; everything else in the file is kept.
@@ -47,19 +52,27 @@ public abstract class McpClient(string id, string name)
     }
 
     /// The tools the app knows. home: the user's folder; appData: %APPDATA% (both for tests).
-    public static IReadOnlyList<McpClient> All(string home, string appData) =>
-    [
-        new JsonMcpClient("claude-code", "Claude Code", Path.Combine(home, ".claude"), Path.Combine(home, ".claude.json"), "mcpServers", withType: true),
-        new JsonMcpClient("claude-desktop", "Claude Desktop", Path.Combine(appData, "Claude"), Path.Combine(appData, "Claude", "claude_desktop_config.json"), "mcpServers", withType: false),
-        new JsonMcpClient("vscode", "VS Code (Copilot)", Path.Combine(appData, "Code", "User"), Path.Combine(appData, "Code", "User", "mcp.json"), "servers", withType: true),
-        new JsonMcpClient("cursor", "Cursor", Path.Combine(home, ".cursor"), Path.Combine(home, ".cursor", "mcp.json"), "mcpServers", withType: false),
-        new JsonMcpClient("windsurf", "Windsurf", Path.Combine(home, ".codeium", "windsurf"), Path.Combine(home, ".codeium", "windsurf", "mcp_config.json"), "mcpServers", withType: false),
-        new CodexMcpClient(Path.Combine(home, ".codex")),
-        new JsonMcpClient("gemini", "Gemini CLI", Path.Combine(home, ".gemini"), Path.Combine(home, ".gemini", "settings.json"), "mcpServers", withType: false),
-    ];
+    /// privateAppData: when running from the Microsoft Store package, where Windows puts what the
+    /// app creates under AppData and the other programs never see. Microsoft documents that for any
+    /// new file; Windows 11 (build 26300) does it only for a new folder right under AppData. Writing
+    /// into a file that is already there reaches the real one everywhere.
+    public static IReadOnlyList<McpClient> All(string home, string appData, string? privateAppData = null)
+    {
+        var package = privateAppData is null ? null : new PackagedAppData(appData, privateAppData, Path.Combine(new AppPaths(home).OwnDir, "backup"));
+        return
+        [
+            new JsonMcpClient("claude-code", "Claude Code", Path.Combine(home, ".claude"), Path.Combine(home, ".claude.json"), "mcpServers", withType: true),
+            new JsonMcpClient("claude-desktop", "Claude Desktop", Path.Combine(appData, "Claude"), Path.Combine(appData, "Claude", "claude_desktop_config.json"), "mcpServers", withType: false, package),
+            new JsonMcpClient("vscode", "VS Code (Copilot)", Path.Combine(appData, "Code", "User"), Path.Combine(appData, "Code", "User", "mcp.json"), "servers", withType: true, package),
+            new JsonMcpClient("cursor", "Cursor", Path.Combine(home, ".cursor"), Path.Combine(home, ".cursor", "mcp.json"), "mcpServers", withType: false),
+            new JsonMcpClient("windsurf", "Windsurf", Path.Combine(home, ".codeium", "windsurf"), Path.Combine(home, ".codeium", "windsurf", "mcp_config.json"), "mcpServers", withType: false),
+            new CodexMcpClient(Path.Combine(home, ".codex")),
+            new JsonMcpClient("gemini", "Gemini CLI", Path.Combine(home, ".gemini"), Path.Combine(home, ".gemini", "settings.json"), "mcpServers", withType: false),
+        ];
+    }
 
-    public static IReadOnlyList<McpClient> ForCurrentUser() =>
-        All(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+    public static IReadOnlyList<McpClient> ForCurrentUser(string? privateAppData) =>
+        All(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), privateAppData);
 
     /// The usual "mcpServers" snippet, for any other tool.
     public static string GenericConfig(string serverExe) => new JsonObject
@@ -70,15 +83,16 @@ public abstract class McpClient(string id, string name)
     internal static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     /// A copy of the file as it was before Witnix first touched it.
-    protected static void BackupOnce(string path)
+    protected static void BackupOnce(string path, string backup)
     {
-        var backup = path + ".witnix.bak";
         if (File.Exists(path) && !File.Exists(backup)) File.Copy(path, backup);
     }
 }
 
 /// A JSON file with the servers under one key: {"mcpServers": {"witnix": {"command": ...}}}.
-sealed class JsonMcpClient(string id, string name, string detectDir, string file, string serversKey, bool withType) : McpClient(id, name)
+/// package: set when the file is under AppData and the app runs from the Store package.
+sealed class JsonMcpClient(string id, string name, string detectDir, string file, string serversKey, bool withType, PackagedAppData? package = null)
+    : McpClient(id, name)
 {
     // VS Code's file may have comments and trailing commas (they are not kept on write)
     static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
@@ -127,9 +141,38 @@ sealed class JsonMcpClient(string id, string name, string detectDir, string file
 
     void Write(JsonObject root)
     {
+        var text = root.ToJsonString(Indented);
+        if (package is not null)
+        {
+            Directory.CreateDirectory(package.Backups);
+            BackupOnce(file, Path.Combine(package.Backups, $"{Id}-{Path.GetFileName(file)}"));
+            package.WriteAllText(file, text);
+            return;
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        BackupOnce(file);
-        AtomicFile.WriteAllText(file, root.ToJsonString(Indented));
+        BackupOnce(file, file + ".witnix.bak");
+        AtomicFile.WriteAllText(file, text);
+    }
+}
+
+/// Writing the other programs' files under AppData from the Store package (see McpClient.All).
+/// Backups: outside AppData, where the user finds them whatever Windows does.
+sealed record PackagedAppData(string Real, string Private, string Backups)
+{
+    public void WriteAllText(string file, string text)
+    {
+        if (File.Exists(file))
+        {
+            InPlaceFile.WriteAllText(file, text);
+            return;
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        AtomicFile.WriteAllText(file, text);
+        var hidden = Path.Combine(Private, Path.GetRelativePath(Real, file));
+        if (!File.Exists(hidden)) return;
+        // left there, Witnix would read it and say it is installed in a tool that knows nothing of it
+        File.Delete(hidden);
+        throw new McpConfigMissingException(file);
     }
 }
 
@@ -189,7 +232,7 @@ sealed partial class CodexMcpClient(string dir) : McpClient("codex", "Codex")
     void Write(List<string> lines)
     {
         Directory.CreateDirectory(dir);
-        BackupOnce(ConfigPath);
+        BackupOnce(ConfigPath, ConfigPath + ".witnix.bak");
         var text = string.Join("\n", lines).TrimEnd('\n') + "\n";
         AtomicFile.WriteAllText(ConfigPath, text);
     }

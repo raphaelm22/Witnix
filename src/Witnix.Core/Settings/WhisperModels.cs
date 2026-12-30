@@ -38,6 +38,13 @@ public static class WhisperModels
         M("large-v3-turbo", "b568445dd5dc8c695bde596f8acbb4694fd6ba64", 828_096_445, "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69", 1_624_555_275),
     ];
 
+    /// What "the best quality" transcribes with: the sizes that miss too much give way to the
+    /// default, the larger ones stay as chosen.
+    public static string ForBestQuality(string? id) =>
+        IsSmall(id) ? DefaultId : Get(id).Id;
+
+    public static bool IsSmall(string? id) => Get(id).Id.Split('.')[0] is "tiny" or "base" or "small";
+
     /// The model with this id; the default for null or an id this build does not know.
     public static WhisperModel Get(string? id) =>
         All.FirstOrDefault(m => m.Id == id) ?? All.First(m => m.Id == DefaultId);

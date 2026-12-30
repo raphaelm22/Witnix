@@ -3,6 +3,7 @@
              xmlns:vm="using:Witnix.App.ViewModels"
              xmlns:l="using:Witnix.App.Localization"
              xmlns:v="using:Witnix.App.Views"
+             xmlns:t="using:Witnix.App.Theming"
              x:Class="Witnix.App.Views.SidebarView"
              x:DataType="vm:MainViewModel">
   <UserControl.DataTemplates>
@@ -22,22 +23,24 @@
       <Border Classes="row" CornerRadius="8" Margin="12,1" Padding="12,7" Height="52" ToolTip.Tip="{Binding Tip}">
         <Border.ContextMenu>
           <ContextMenu Opening="OnRecordMenuOpening">
+            <MenuItem x:Name="MenuSelect" Header="{l:T batch.check}" Click="OnSelect"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.check}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.rename}" InputGesture="F2" Click="OnRename"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.edit}" /></MenuItem.Icon></MenuItem>
             <MenuItem x:Name="MenuMove" Header="{l:T folder.move}" Click="OnMove"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.arrow-right}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.export}" Click="OnExport"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.export}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
             <MenuItem x:Name="MenuReprocess" Header="{l:T recording.reprocess}" Click="OnReprocess" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuReprocessBest" Header="{l:T recording.reprocess_best}" Click="OnReprocessBest" IsVisible="False" ToolTip.ShowOnDisabled="True"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
             <Separator />
             <MenuItem x:Name="MenuDelete" Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
           </ContextMenu>
         </Border.ContextMenu>
 
         <DockPanel>
-          <!-- for the mouse; the keyboard checks with Space -->
-          <CheckBox DockPanel.Dock="Left" Classes="check" IsChecked="{Binding IsChecked, Mode=OneWay}" Focusable="False" Click="OnCheck"
+          <!-- only while several are being selected: the row's menu, Ctrl or Shift and a click, or Space start it -->
+          <CheckBox DockPanel.Dock="Left" Classes="check" t:Motion.Enter="Fade" IsChecked="{Binding IsChecked, Mode=OneWay}" Focusable="False" Click="OnCheck"
                     AutomationProperties.Name="{Binding Title}" ToolTip.Tip="{l:T batch.check}" />
-        <Panel>
+        <Panel t:Motion.MakesRoom="True">
           <Grid RowDefinitions="18,17" RowSpacing="3">
             <TextBlock Classes="rowtitle" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             <!-- docked: what a recording lacks takes no room; the tags get what is left -->
@@ -53,7 +56,7 @@
             </DockPanel>
           </Grid>
           <!-- for the mouse; the keyboard opens the same menu with its menu key -->
-          <Button Classes="ghost more" Focusable="False" Click="OnMore" ToolTip.Tip="{l:T row.more}">
+          <Button Classes="ghost more" t:Motion.Enter="Fade" Focusable="False" Click="OnMore" ToolTip.Tip="{l:T row.more}">
             <v:IconView Data="{StaticResource Icon.more.Fill}" FillData="{StaticResource Icon.more.Fill}" Width="14" Height="14" />
           </Button>
         </Panel>
@@ -86,7 +89,7 @@
         <StackPanel Margin="29,2,4,4" Spacing="2" IsVisible="{Binding IsEditing}">
           <TextBox x:Name="FolderName" Text="{Binding Draft}" FontSize="13" MinHeight="28" Padding="6,4" AutomationProperties.Name="{l:T folder.new.name}"
                    KeyDown="OnRenameKey" LostFocus="OnRenameLostFocus" />
-          <TextBlock x:Name="FolderNameError" Text="{Binding EditError}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Danger}"
+          <TextBlock x:Name="FolderNameError" t:Motion.Enter="Drop" Text="{Binding EditError}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Danger}"
                      IsVisible="{Binding EditError, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
         </Panel>
@@ -104,7 +107,7 @@
   <Border Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,1,0">
     <Panel>
     <!-- folded: a rail with the two views, each opening the sidebar -->
-    <StackPanel x:Name="Rail" Spacing="8" Margin="0,12,0,0" HorizontalAlignment="Center" IsVisible="{Binding SidebarCollapsed}">
+    <StackPanel x:Name="Rail" t:Motion.Enter="Fade" Spacing="8" Margin="0,12,0,0" HorizontalAlignment="Center" IsVisible="{Binding SidebarCollapsed}">
       <Button x:Name="RailTimeline" Classes="ghost toolbar" Command="{Binding ShowTimelineCommand}" ToolTip.Tip="{l:T rail.timeline}"
               AutomationProperties.Name="{l:T rail.timeline}">
         <v:IconView Data="{StaticResource Icon.clock}" Width="18" Height="18" />
@@ -113,7 +116,7 @@
               AutomationProperties.Name="{l:T rail.folders}">
         <v:IconView Data="{StaticResource Icon.folder}" Width="18" Height="18" />
       </Button>
-      <!-- what the folded sidebar was saying: each opens it, where the rest of it is -->
+      <!-- what goes on while the sidebar is folded: each opens it, and the recording it is about -->
       <Button x:Name="RailRecording" Classes="ghost toolbar" Click="OnRailRecording" IsVisible="{Binding IsRecording}" ToolTip.Tip="{l:T nav.live}"
               AutomationProperties.Name="{l:T nav.live}">
         <Ellipse Classes="pulse" Width="10" Height="10" Fill="{DynamicResource Record}" />
@@ -123,12 +126,13 @@
         <Ellipse Classes="pulse" Width="12" Height="12" Stroke="{DynamicResource Accent}" StrokeThickness="2" />
       </Button>
     </StackPanel>
-    <Grid x:Name="Layout" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" IsVisible="{Binding !SidebarCollapsed}">
+    <Grid x:Name="Layout" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" t:Motion.Enter="Fade" IsVisible="{Binding !SidebarCollapsed}">
       <StackPanel Margin="12,12,12,0" Spacing="4">
         <!-- by day or by folder, and the magnifier that filters what is listed -->
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
         <Border x:Name="ViewTabs" Classes="viewtabs">
-          <Grid ColumnDefinitions="3*,2*" ColumnSpacing="2">
+          <Grid x:Name="Views" ColumnDefinitions="3*,2*" ColumnSpacing="2">
+            <v:SlidingThumb Of="{Binding #Views}" Grid.ColumnSpan="2" Fill="{DynamicResource Selection}" Radius="7" />
             <Button x:Name="TimelineTab" Classes="viewtab" Classes.active="{Binding !FoldersView}" Command="{Binding ShowTimelineCommand}" ToolTip.Tip="{x:Static v:Shortcuts.TimelineTip}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <v:IconView Data="{StaticResource Icon.clock}" Width="14" Height="14" />
@@ -152,13 +156,13 @@
           </Button.Flyout>
           <Panel>
             <v:IconView Data="{StaticResource Icon.search}" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            <Border x:Name="FilterBadge" Classes="count" IsVisible="{Binding Filtering}">
+            <Border x:Name="FilterBadge" Classes="count" t:Motion.Enter="Pop" IsVisible="{Binding Filtering}">
               <TextBlock Text="{Binding FilterCount}" />
             </Border>
           </Panel>
         </Button>
         </Grid>
-        <Button Classes="nav fadein" Command="{Binding ShowLiveCommand}" IsVisible="{Binding IsRecording}">
+        <Button Classes="nav" t:Motion.Enter="Drop" t:Motion.Shown="{Binding IsRecording}" Command="{Binding ShowLiveCommand}">
           <Grid ColumnDefinitions="16,*,Auto" ColumnSpacing="12">
             <Ellipse Classes="pulse" Width="8" Height="8" Fill="{DynamicResource Record}" VerticalAlignment="Center" HorizontalAlignment="Center" />
             <TextBlock Grid.Column="1" Text="{l:T nav.live}" VerticalAlignment="Center" />
@@ -183,7 +187,7 @@
       </Grid>
       <!-- what the list is filtered by, each to be removed -->
       <ScrollViewer x:Name="FilterChips" MaxHeight="60" Margin="20,0,12,0" IsVisible="{Binding ShowingChips}" HorizontalScrollBarVisibility="Disabled">
-        <ItemsControl ItemsSource="{Binding FilterChips}">
+        <ItemsControl ItemsSource="{Binding FilterChips}" t:Motion.Glide="True">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
@@ -201,7 +205,7 @@
       </ScrollViewer>
       </StackPanel>
 
-      <ListBox Grid.Row="2" x:Name="RecordingsList" Classes="plain recordings" ItemsSource="{Binding Entries}" 
+      <ListBox Grid.Row="2" x:Name="RecordingsList" t:Motion.Glide="True" Classes="plain recordings" ItemsSource="{Binding Entries}"
                SelectionMode="Multiple" IsVisible="{Binding ShowingTimeline}" KeyDown="OnRecordingsKey" Padding="0,0,0,12">
       </ListBox>
 
@@ -222,7 +226,7 @@
             </Button>
             </Grid>
           </Border>
-          <ListBox Grid.Row="1" x:Name="TreeList" Classes="plain recordings tree" ItemsSource="{Binding TreeRows}" SelectionMode="Multiple"
+          <ListBox Grid.Row="1" x:Name="TreeList" t:Motion.Glide="True" Classes="plain recordings tree" ItemsSource="{Binding TreeRows}" SelectionMode="Multiple"
                    IsVisible="{Binding FoldersPaneOpen}" KeyDown="OnRecordingsKey" Padding="0,0,0,8" />
           <TextBlock Grid.Row="1" x:Name="TreeHintText" Text="{Binding TreeHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="24,8,16,0"
                      VerticalAlignment="Top">
@@ -255,7 +259,7 @@
               </StackPanel>
             </Button>
           </Border>
-          <ListBox Grid.Row="1" x:Name="LooseList" Classes="plain recordings" ItemsSource="{Binding LooseRows}" SelectionMode="Multiple"
+          <ListBox Grid.Row="1" x:Name="LooseList" t:Motion.Glide="True" Classes="plain recordings" ItemsSource="{Binding LooseRows}" SelectionMode="Multiple"
                    IsVisible="{Binding LoosePaneOpen}" KeyDown="OnRecordingsKey" Padding="0,0,0,8" />
           <TextBlock Grid.Row="1" Text="{Binding LooseHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="24,8,16,0"
                      VerticalAlignment="Top" IsVisible="{Binding LoosePaneOpen}" />
@@ -263,7 +267,7 @@
         </Border>
       </Grid>
 
-      <StackPanel Grid.Row="2" x:Name="NoMatchesPanel" Margin="24,12,24,0" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding ShowingNoMatches}">
+      <StackPanel Grid.Row="2" x:Name="NoMatchesPanel" Margin="24,12,24,0" Spacing="8" VerticalAlignment="Top" t:Motion.Enter="Rise" IsVisible="{Binding ShowingNoMatches}">
         <TextBlock Text="{l:T list_filter.empty}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
         <Button x:Name="NoMatchesClear" Content="{l:T list_filter.empty.clear}" Command="{Binding ClearListFilterCommand}" HorizontalAlignment="Left" />
       </StackPanel>
@@ -276,7 +280,7 @@
           <TextBlock Text="{Binding SearchNotice}" Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="12,0"
                      IsVisible="{Binding SearchNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         </StackPanel>
-        <ListBox Grid.Row="1" x:Name="ResultsList" Classes="plain found" ItemsSource="{Binding SearchResults}" Padding="0,4,0,12"
+        <ListBox Grid.Row="1" x:Name="ResultsList" t:Motion.Glide="True" Classes="plain found" ItemsSource="{Binding SearchResults}" Padding="0,4,0,12"
                  KeyboardNavigation.TabNavigation="Continue" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SearchGroup">
@@ -307,7 +311,7 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <StackPanel Grid.Row="1" Margin="24,8,24,0" Spacing="8" VerticalAlignment="Top" IsVisible="{Binding NothingFound}">
+        <StackPanel Grid.Row="1" Margin="24,8,24,0" Spacing="8" VerticalAlignment="Top" t:Motion.Enter="Rise" IsVisible="{Binding NothingFound}">
           <TextBlock Text="{Binding NothingFoundTitle}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
           <TextBlock Text="{l:T search.none.hint}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
           <Button Content="{l:T search.clear}" Command="{Binding ClearSearchCommand}" HorizontalAlignment="Left" />
@@ -347,9 +351,8 @@
         </Grid>
       </Border>
 
-      <StackPanel Grid.Row="5">
       <!-- what several selected recordings can do: how many, and which, are said first -->
-      <Border x:Name="BatchBar" Classes="card" Margin="12,8" Padding="10" IsVisible="{Binding BatchActive}">
+      <Border Grid.Row="5" x:Name="BatchBar" Classes="card" t:Motion.Enter="Rise" t:Motion.Shown="{Binding BatchActive}" Margin="12,8,12,12" Padding="10">
         <StackPanel Spacing="6" ToolTip.Tip="{Binding BatchTip}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Text="{Binding BatchTitle}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -357,7 +360,7 @@
               <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
             </Button>
           </Grid>
-          <!-- one line: the bar must not push the job's card out of a small window -->
+          <!-- one line: the bar must leave the list its room in a small window -->
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
             <TextBlock x:Name="BatchNamesText" Text="{Binding BatchNames}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
             <TextBlock Grid.Column="1" Text="{Binding BatchMore}" Classes="muted" FontSize="12"
@@ -370,20 +373,6 @@
           </Grid>
         </StackPanel>
       </Border>
-
-      <!-- what the Host is processing -->
-      <Border Classes="card enter" Margin="12" Padding="12" IsVisible="{Binding HasJob}">
-        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8">
-          <TextBlock Text="{Binding JobText}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="ghost icononly" Command="{Binding CancelJobCommand}" ToolTip.Tip="{l:T job.cancel}">
-            <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
-          </Button>
-          <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding JobDetail}" Classes="muted" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
-          <ProgressBar Grid.Row="2" Grid.ColumnSpan="2" Value="{Binding JobProgress}" IsIndeterminate="{Binding JobIndeterminate}" Maximum="100"
-                       Height="4" MinHeight="4" MinWidth="0" Margin="0,12,0,0" />
-        </Grid>
-      </Border>
-      </StackPanel>
     </Grid>
     </Panel>
   </Border>

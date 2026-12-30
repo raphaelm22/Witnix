@@ -8,8 +8,7 @@
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
-  IgnorableNamespaces="uap uap5 desktop4 rescap virtualization">
+  IgnorableNamespaces="uap uap5 desktop4 rescap">
 
   <Identity Name="$IDENTITY_NAME$" Publisher="$PUBLISHER$" Version="$VERSION$" ProcessorArchitecture="x64" />
 
@@ -17,15 +16,6 @@
     <DisplayName>Witnix</DisplayName>
     <PublisherDisplayName>$PUBLISHER_DISPLAY_NAME$</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <!-- "Connect to AI tools" edits the MCP settings of Claude Desktop and VS Code, which live in
-         the roaming AppData; without this, a packaged app's writes there go to a private copy
-         those tools never read. Everything else Witnix writes is under ~/.witnix -->
-    <virtualization:FileSystemWriteVirtualization>
-      <virtualization:ExcludedDirectories>
-        <virtualization:ExcludedDirectory>$(KnownFolder:RoamingAppData)\Claude</virtualization:ExcludedDirectory>
-        <virtualization:ExcludedDirectory>$(KnownFolder:RoamingAppData)\Code</virtualization:ExcludedDirectory>
-      </virtualization:ExcludedDirectories>
-    </virtualization:FileSystemWriteVirtualization>
   </Properties>
 
   <Dependencies>
@@ -61,9 +51,9 @@
   </Applications>
 
   <Capabilities>
+    <!-- the only restricted capability: the Store denied unvirtualizedResources (policy 10.6.3).
+         McpClient.All tells how the other programs' files under AppData are written without it -->
     <rescap:Capability Name="runFullTrust" />
-    <!-- for the excluded directories above -->
-    <rescap:Capability Name="unvirtualizedResources" />
     <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>

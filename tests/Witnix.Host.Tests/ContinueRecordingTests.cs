@@ -75,14 +75,14 @@ public sealed class ContinueRecordingTests : IDisposable
             Assert.Equal(16000, WavJoiner.Frames(combined)); // as it was
             Assert.True(File.Exists(files["mic"])); // the part's audio is safe
             Assert.True(rec.ReadMetadata()!.IsContinuing);
-            Assert.False(await core.TryJoinPendingPartAsync(rec.Directory));
+            Assert.False(await core.TryFinishPendingAsync(rec.Directory));
         }
         finally
         {
             holder.Dispose();
         }
 
-        Assert.True(await core.TryJoinPendingPartAsync(rec.Directory));
+        Assert.True(await core.TryFinishPendingAsync(rec.Directory));
         Assert.Equal(24000, WavJoiner.Frames(combined));
         Assert.False(rec.ReadMetadata()!.IsOpen);
     }

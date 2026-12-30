@@ -26,7 +26,8 @@ public sealed class WhisperTranscriber(Func<string, IWhisperEngine> open, Silero
 
     public sealed record Segment(double Start, double End, string Text);
 
-    public readonly record struct Progress(int BatchesDone, int Batches, string Device);
+    /// Segments: the batch's text. Until: the second of the recording up to which all is done.
+    public readonly record struct Progress(int BatchesDone, int Batches, string Device, IReadOnlyList<Segment> Segments, double Until);
 
     /// Loads Whisper on the preferred device ("NVIDIA", "GPU" or "CPU"); falls back to the CPU.
     /// Returns the error that caused a fallback, if any.
@@ -49,7 +50,8 @@ public sealed class WhisperTranscriber(Func<string, IWhisperEngine> open, Silero
     }
 
     /// Transcribes audio[offset..] and returns segments in recording time. The VAD regions are
-    /// computed on the slice; batches are the only progress (and cancellation) points.
+    /// computed on the slice; batches are the only progress (and cancellation) points. The first
+    /// progress, with no batch done, comes when the batches are known.
     public List<Segment> Transcribe(float[] audio, int offset, string? language,
         Action<Progress>? progress = null, Action<Exception>? deviceFallback = null, CancellationToken ct = default)
     {
@@ -58,12 +60,14 @@ public sealed class WhisperTranscriber(Func<string, IWhisperEngine> open, Silero
         var batches = PlanBatches(regions, MaxBatchSeconds * SampleRate);
         var segments = new List<Segment>();
         var shift = offset / (double)SampleRate;
+        if (batches.Count > 0) progress?.Invoke(new Progress(0, batches.Count, whisper?.Device ?? "", [], shift));
         for (var b = 0; b < batches.Count; b++)
         {
             ct.ThrowIfCancellationRequested();
-            foreach (var s in DecodeBatch(slice, batches[b], language, priority: false, deviceFallback, ct))
-                segments.Add(s with { Start = s.Start + shift, End = s.End + shift });
-            progress?.Invoke(new Progress(b + 1, batches.Count, whisper!.Device));
+            var decoded = DecodeBatch(slice, batches[b], language, priority: false, deviceFallback, ct)
+                .ConvertAll(s => s with { Start = s.Start + shift, End = s.End + shift });
+            segments.AddRange(decoded);
+            progress?.Invoke(new Progress(b + 1, batches.Count, whisper!.Device, decoded, batches[b][^1].End / (double)SampleRate + shift));
         }
         return segments;
     }

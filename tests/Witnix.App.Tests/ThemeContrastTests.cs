@@ -28,6 +28,8 @@ public class ThemeContrastTests
             yield return ("Record", back, Text); // the elapsed time
         }
         foreach (var back in new[] { "Canvas", "SurfaceLow", "Surface", "AccentSoft" }) yield return ("Accent", back, Text);
+        foreach (var back in new[] { "Canvas", "SurfaceLow", "Surface" }) yield return ("FieldLine", back, Graphic);
+        yield return ("Danger", "Surface", Text); // "delete the whole meeting"
         yield return ("OnAccent", "Accent", Text);
         yield return ("OnAccent", "AccentHover", Text);
         yield return ("OnRecord", "Record", Text);
@@ -57,7 +59,7 @@ public class ThemeContrastTests
         {
             foreach (var back in new[] { "Canvas", "SurfaceLow", "SurfaceHover", "AccentSoft" })
                 yield return ("Speaker" + speaker, back, Text);
-            yield return ("Speaker" + speaker, "SpeakerSoft" + speaker, Text); // the initials in the avatar
+            yield return ("OnSpeaker", "Speaker" + speaker, Text); // the initials in the avatar
         }
     }
 

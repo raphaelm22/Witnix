@@ -63,7 +63,7 @@ public static class MeetingApps
 /// disarms until an app takes the microphone again. No data never means a stop.
 public sealed class MeetingEndWatcher(TimeSpan grace)
 {
-    public static readonly TimeSpan DefaultGrace = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan DefaultGrace = TimeSpan.FromSeconds(5);
 
     /// Can change mid-recording (the setting); an app already off the microphone keeps its time.
     public TimeSpan Grace { get; set; } = grace;

@@ -1,4 +1,5 @@
 using StreamJsonRpc;
+using Witnix.Audio;
 using Witnix.Contracts;
 using Witnix.Core.Recordings;
 using Witnix.Core.Settings;
@@ -8,16 +9,70 @@ namespace Witnix.Host;
 
 /// Runs one job at a time: transcribe → diarize → save, against the Worker. The job is bound to
 /// its recording folder, never to whatever the UI shows. A Worker that dies or stops reporting
-/// progress is killed and restarted, and the job is tried once more on the CPU; a second failure
-/// fails the job, with the audio safe on disk.
+/// progress (WorkerWatch) is killed and restarted, and the job goes on once more from where it was:
+/// on the CPU, or, when the light engine was transcribing, with Whisper on the device of the
+/// settings. A second failure fails the job, with the audio safe on disk. An error with a file
+/// fails it at once.
 sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 {
-    /// No progress for this long means a hung driver: the Worker is killed. (A first GPU
-    /// compile takes about 40 s and every batch reports.)
-    static readonly TimeSpan Watchdog = TimeSpan.FromMinutes(3);
-
     CancellationTokenSource? currentJob;
     string? currentDir;
+    Progress? done;             // the current job's
+    volatile WorkerWatch? watch; // the call to the Worker under way
+
+    /// Tests stand in for the Worker's job.
+    internal Func<string, CancellationToken, Task<JobProblem?>>? Job;
+
+    /// The time the computer was awake, and how often the Worker's silence is looked at; tests
+    /// have their own.
+    internal Func<TimeSpan> Awake { get; init; } = () => AwakeClock.Now;
+    internal TimeSpan WatchPeriod { get; init; } = TimeSpan.FromSeconds(10);
+
+    /// What a job has got done, for its second attempt to go on from.
+    sealed class Progress
+    {
+        readonly Lock gate = new();
+        readonly List<TranscriptSegment> segments = [];
+        double until;
+
+        /// The part of the recording to transcribe (all of it: From 0, no Earlier), read once: the
+        /// first attempt may already have saved its text there.
+        public (double? Pending, Transcript? Earlier, double From)? Part;
+
+        /// The text is on disk; Kept: the segments that were there before this part.
+        public (Transcript Transcript, int Kept)? Saved;
+
+        /// The engine the first attempt got from the Worker; a second one keeps it.
+        public TranscriptionEngine? Engine;
+
+        /// Why the light engine was due and could not be used.
+        public string? LightUnavailable;
+
+        /// Live transcription, or a job's attempt that was lost, wrote part of the text with the
+        /// light engine.
+        public bool PartLight;
+
+        /// The light engine is transcribing now: a Worker lost meanwhile is its doing.
+        public volatile bool InLight;
+
+        /// Transcribed so far: the text, and the second of the recording it reaches.
+        public (List<TranscriptSegment> Segments, double Until) Transcribed
+        {
+            get { lock (gate) return ([.. segments], until); }
+        }
+
+        /// A batch heard late, of an attempt already over, is behind what is known and left out.
+        public void Add(IReadOnlyList<TranscriptSegment> batch, double reaches)
+        {
+            lock (gate)
+            {
+                if (reaches <= until) return;
+                PartLight |= InLight && batch.Count > 0;
+                segments.AddRange(batch);
+                until = reaches;
+            }
+        }
+    }
 
     public async Task RunAsync(CancellationToken stop)
     {
@@ -31,6 +86,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             using var job = CancellationTokenSource.CreateLinkedTokenSource(stop);
             currentJob = job;
             currentDir = dir;
+            done = new Progress();
+            core.ForgetJobProblem(dir);
             core.SetJob(new JobState(dir, JobStages.Preparing, 0, 0, null));
             // quitting is a cancel too: the Worker may be in a batch or a download it does not stop
             // (cancelled first, or the dead Worker would look like a failure to retry on the CPU)
@@ -42,18 +99,23 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             try
             {
                 HostLog.Write($"job started: {Path.GetFileName(dir)}");
-                var note = await RunJobWithRetryAsync(dir, job.Token);
-                HostLog.Write($"job done: {Path.GetFileName(dir)}" + (note is null ? "" : "; " + note));
-                core.SetError(note is null ? null : $"{Path.GetFileName(dir)}: {note}");
+                var meetingEnd = HostCore.BringsNewText(new RecordingFolder(dir));
+                var problem = await (Job ?? RunJobWithRetryAsync)(dir, job.Token);
+                HostLog.Write($"job done: {Path.GetFileName(dir)}" + (problem is null ? "" : $"; {problem.Code}: {problem.Detail}"));
+                core.SetError(null);
+                if (problem is not null) core.SetJobProblem(problem);
+                if (meetingEnd) AfterMeeting(dir);
             }
-            catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+            // whatever the killed Worker's call ends in: a job stopped on purpose has not failed
+            catch (Exception) when (job.IsCancellationRequested && !stop.IsCancellationRequested)
             {
-                core.SetError(null); // cancelled by the user
+                core.SetError(null);
             }
             catch (Exception e) when (!stop.IsCancellationRequested)
             {
                 HostLog.Write($"job failed: {Path.GetFileName(dir)}: {e}");
-                core.SetError($"{Path.GetFileName(dir)}: {e.Message}");
+                core.SetJobProblem(ProblemOf(dir, e));
+                DropBestQuality(dir);
             }
             catch (Exception)
             {
@@ -65,11 +127,45 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
                 currentJob = null;
                 currentDir = null;
                 // a cancelled job was taken off by who cancelled it, and may be queued again since
-                if (!job.IsCancellationRequested) core.Queue.Complete(dir);
+                // nothing here may end the loop: no other recording would be transcribed
+                try
+                {
+                    if (!job.IsCancellationRequested) core.Queue.Complete(dir);
+                }
+                catch (Exception e)
+                {
+                    HostLog.Write($"job not taken off the queue: {Path.GetFileName(dir)}: {e}");
+                }
                 core.SetJob(null);
             }
         }
         worker.Progress -= OnProgress;
+    }
+
+    /// What the user is told of a job that failed: with the text already saved, only the speakers
+    /// are missing.
+    JobProblem ProblemOf(string dir, Exception e) => new(dir,
+        done?.Saved is not null ? JobErrors.Speakers : e switch
+        {
+            TimeoutException => JobErrors.Stuck,
+            WorkerLostException => JobErrors.EngineStopped,
+            NoAudioException => JobErrors.NoAudio,
+            _ => JobErrors.Failed,
+        }, e.Message);
+
+    sealed class NoAudioException() : FileNotFoundException("The recording has no audio.");
+
+    // the job is done whatever happens to the prompt after it
+    void AfterMeeting(string dir)
+    {
+        try
+        {
+            core.MeetingTranscribed(dir);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"the prompt was not run on {Path.GetFileName(dir)}: {e.Message}");
+        }
     }
 
     /// Cancel = kill: OpenVINO cannot stop in the middle of a batch.
@@ -80,56 +176,88 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         worker.Kill();
     }
 
-    /// Returns what went partly wrong (the speakers could not be identified), or null.
-    async Task<string?> RunJobWithRetryAsync(string dir, CancellationToken ct)
+    /// The user gave the job up; CancelCurrent alone is also how a delete stops one that may go
+    /// back to the queue.
+    public void CancelByUser()
     {
+        var dir = currentDir;
+        CancelCurrent();
+        if (dir is not null) DropBestQuality(dir);
+    }
+
+    /// Returns what went partly wrong (the speakers could not be identified), or null.
+    async Task<JobProblem?> RunJobWithRetryAsync(string dir, CancellationToken ct)
+    {
+        var progress = done!;
         try
         {
-            return await RunJobAsync(dir, forceCpu: false, ct);
+            return await RunJobAsync(dir, progress, forceCpu: false, ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && IsWorkerFailure(e) && progress.InLight)
+        {
+            // the GPU had no part in it: Whisper takes over where the settings say
+            HostLog.Write($"worker failure in the light engine, going on with Whisper: {e.Message}");
+            progress.InLight = false;
+            progress.Engine = TranscriptionEngine.Whisper;
+            progress.LightUnavailable = e.Message;
+            core.SetJob(new JobState(dir, JobStages.Preparing, 0, 0, null));
+            return await RunJobAsync(dir, progress, forceCpu: false, ct);
         }
         catch (Exception e) when (!ct.IsCancellationRequested && IsWorkerFailure(e))
         {
-            HostLog.Write($"worker failure, retrying on the CPU: {e.Message}");
+            HostLog.Write($"worker failure, going on on the CPU from {(progress.Saved is null
+                ? FormattableString.Invariant($"{progress.Transcribed.Until:0} s") : "the speakers")}: {e.Message}");
             core.SetJob(new JobState(dir, JobStages.RetryOnCpu, 0, 0, "CPU"));
-            return await RunJobAsync(dir, forceCpu: true, ct);
+            return await RunJobAsync(dir, progress, forceCpu: true, ct);
         }
     }
 
-    static bool IsWorkerFailure(Exception e) =>
-        e is ConnectionLostException or ObjectDisposedException or TimeoutException or IOException
-        || (e is OperationCanceledException);
+    // a cancel nobody asked for is the Worker's too
+    static bool IsWorkerFailure(Exception e) => e is WorkerLostException or TimeoutException or OperationCanceledException;
 
-    async Task<string?> RunJobAsync(string dir, bool forceCpu, CancellationToken ct)
+    async Task<JobProblem?> RunJobAsync(string dir, Progress progress, bool forceCpu, CancellationToken ct)
     {
-        string? note = null;
+        JobProblem? problem = null;
         using var lease = await worker.AcquireAsync(ct);
         var api = lease.Api;
         var rec = new RecordingFolder(dir);
         var settings = core.Settings;
         var device = forceCpu ? Device.Cpu : DeviceFor(settings);
         var audio = rec.AudioPath("combined", retry: true) ?? rec.AudioPath("mic", retry: true) ?? rec.AudioPath("system", retry: true)
-            ?? throw new FileNotFoundException("The recording has no audio.");
+            ?? throw new NoAudioException();
+
+        var metadata = rec.LoadMetadata();
+        var bestQuality = metadata?.BestQuality == true;
+        // a second attempt keeps the engine of the first; one that died before knowing it must
+        // not take the CPU it now runs on for a computer without a GPU
+        var choice = bestQuality ? TranscriptionEngine.Whisper : settings.Transcription.Engine;
+        var engine = progress.Engine ?? (forceCpu && choice == TranscriptionEngine.Auto ? TranscriptionEngine.Whisper : choice);
+        var language = settings.Transcription.Language;
+        var whisperModel = bestQuality ? WhisperModels.ForBestQuality(settings.Transcription.Model) : settings.Transcription.Model;
 
         // models: download what is missing; full diarization only with the PLDA or a token for it
         var token = core.HuggingFaceToken;
-        var status = await Watched(c => api.GetModelsStatusAsync(device, settings.Transcription.Model, c), ct);
+        var status = await Watched("models", device, c => api.GetModelsStatusAsync(device, whisperModel, engine, language, c), ct);
+        progress.Engine ??= status.Engine;
+        engine = progress.Engine.Value;
+        progress.LightUnavailable ??= status.LightUnavailable;
         var pldaPresent = status.Models.Any(m => m.Name == "plda" && m.Present);
         var canDiarize = settings.Diarization.Enabled && (pldaPresent || token is not null);
-        if (!status.TranscriptionReady || (canDiarize && !status.DiarizationReady))
+        if ((progress.Saved is null && !status.TranscriptionReady) || (canDiarize && !status.DiarizationReady))
         {
             core.SetJob(new JobState(dir, JobStages.Downloading, 0, 0, null));
             await core.ModelsGate.WaitAsync(ct);
             try
             {
-                status = await Watched(c => api.EnsureModelsAsync(canDiarize, token, device, settings.Transcription.Model, c), ct);
+                status = await Watched("model download", device, c => api.EnsureModelsAsync(canDiarize, token, device, whisperModel, engine, language, c), ct);
             }
             catch (RemoteInvocationException e) when (canDiarize)
             {
                 // the speaker models failed to download: the text still comes, with "you"/"remote"
                 HostLog.Write($"speaker models unavailable: {e.Message}");
-                note = "speakers not identified, their models could not be downloaded (" + e.Message + ")";
+                problem = new JobProblem(dir, JobErrors.SpeakerModels, e.Message);
                 canDiarize = false;
-                status = await Watched(c => api.EnsureModelsAsync(false, token, device, settings.Transcription.Model, c), ct);
+                status = await Watched("model download", device, c => api.EnsureModelsAsync(false, token, device, whisperModel, engine, language, c), ct);
             }
             finally
             {
@@ -139,21 +267,38 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 
         // a continued meeting: only the part after `from` is new, what came before is kept as
         // it is (with its corrections). Without a transcript yet, the whole recording is done.
-        var pending = rec.LoadMetadata()?.TranscribeFrom;
-        var earlier = pending is null ? null : rec.ReadTranscript(retry: true);
-        var from = earlier is null ? 0 : pending!.Value;
-        var firstNew = earlier?.Segments.Count(s => s.Start < from) ?? 0;
+        if (progress.Part is null)
+        {
+            var transcribeFrom = metadata?.TranscribeFrom;
+            // the best quality redoes the whole meeting, a part still to transcribe included
+            var there = transcribeFrom is null || bestQuality ? null : rec.ReadTranscript(retry: true);
+            progress.Part = (transcribeFrom, there, there is null ? 0 : transcribeFrom!.Value);
+        }
+        var (pending, earlier, from) = progress.Part.Value;
 
         // 1) transcription: the text is saved and shown before diarization starts. With live
-        //    transcription, only the tail after what it covered is left.
-        core.SetJob(new JobState(dir, JobStages.Transcribing, 0, 0, null));
-        var (liveSegments, doneUntil) = await LiveResultAsync(dir);
-        var t = await Watched(c => api.TranscribeAsync(new TranscribeRequest(audio, from + doneUntil / 16000.0, settings.Transcription.ModelLanguage(), device, settings.Transcription.Model), c), ct);
-        var transcript = Transcript.Create(earlier?.Language is { Length: > 0 } lang ? lang : settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds);
-        foreach (var s in earlier?.Segments.Take(firstNew) ?? []) transcript.Append(s);
-        foreach (var s in liveSegments.Concat(t.Segments)) transcript.Add(s.Start, s.End, s.Text);
-        rec.SaveTranscript(transcript);
-        core.NotifyRecordingChanged(dir);
+        //    transcription, only the tail after what it covered is left; after a failure, what
+        //    the first attempt had not reached.
+        if (progress.Saved is null)
+        {
+            core.SetJob(new JobState(dir, JobStages.Transcribing, 0, 0, null));
+            await AddLiveResultAsync(dir, from, bestQuality, progress);
+            var (segmentsDone, until) = progress.Transcribed;
+            // of the text that is kept: a switch inside the Worker does this attempt's part again
+            var keptLight = progress.PartLight;
+            var start = Math.Max(from, until);
+            HostLog.Write(FormattableString.Invariant($"transcription: from {start:0} s, {engine} engine, model {whisperModel ?? "default"}, asked for on {device}"));
+            // until the Worker says it went over to Whisper
+            progress.InLight = engine == TranscriptionEngine.Light;
+            var t = await Watched("transcription", device, c => api.TranscribeAsync(new TranscribeRequest(audio, start, language, device, whisperModel, engine), c), ct);
+            progress.InLight = false;
+            progress.LightUnavailable ??= t.LightFailed;
+            progress.Saved = SaveText(rec, earlier, from, t.Language ?? settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
+                segmentsDone.Concat(t.Segments));
+            MarkEngine(rec, t.Engine == TranscriptionEngine.Light || keptLight, progress.Saved.Value.Kept);
+            core.NotifyRecordingChanged(dir);
+        }
+        var (transcript, firstNew) = progress.Saved.Value;
 
         // 2) speakers, for every new segment: live ones too
         var segments = transcript.Segments.Select(s => (s.Start, s.End)).ToList();
@@ -167,7 +312,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             var known = earlier is null ? [] : RecordingVoices.LoadEmbeddings(rec);
             var again = earlier is not null && known.Count == 0 && before.Any(l => l.StartsWith("SPEAKER_", StringComparison.Ordinal));
             // the part alone; the whole meeting when the earlier voices were not kept
-            var d = await Watched(c => api.DiarizeAsync(new DiarizeRequest(audio, device, settings.Diarization.MaxSpeakers, again ? 0 : from), c), ct);
+            var d = await Watched("speakers", device, c => api.DiarizeAsync(new DiarizeRequest(audio, device, settings.Diarization.MaxSpeakers, again ? 0 : from), c), ct);
             var found = d.Centroids.ToDictionary(kv => kv.Key, kv => kv.Value.Select(x => (double)x).ToArray(), StringComparer.Ordinal);
             if (earlier is null)
             {
@@ -191,7 +336,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         }
         else
         {
-            var part = await Watched(c => api.SimpleDiarizeAsync(new SimpleDiarizeRequest(
+            var part = await Watched("speakers by track", device, c => api.SimpleDiarizeAsync(new SimpleDiarizeRequest(
                 rec.AudioPath("mic", retry: true), rec.AudioPath("system", retry: true), added.Select(s => new[] { s.Start, s.End }).ToList()), c), ct);
             labels = [.. before, .. part];
         }
@@ -200,7 +345,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         try
         {
             var self = canDiarize && status.DiarizationReady
-                ? await Watched(c => PickSelfAsync(api, rec, segments, labels, c), ct)
+                ? await Watched("own voice", device, c => PickSelfAsync(api, rec, segments, labels, c), ct)
                 : labels.Contains("You") ? "You" : null;
             SelfSpeaker.Write(rec, self);
         }
@@ -210,31 +355,89 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         }
 
         // 3) speakers onto the transcript as it is now: edits made meanwhile are kept
-        var current = rec.ReadTranscript(retry: true) ?? transcript;
-        var segs = current.Segments;
-        if (segs.Count == labels.Length)
-            for (var i = firstNew; i < labels.Length; i++) segs[i].Speaker = labels[i];
-        if (voices is not null && settings.Diarization.VoiceProfiles)
-        {
-            note = ApplyVoices(rec, voices, core.VoiceProfiles) ?? note;
-        }
-        rec.SaveTranscript(current);
-        if (pending is not null) RecordingStore.Update(rec, m => m.TranscribeFrom = null);
+        if (SaveSpeakers(rec, transcript, labels, firstNew, settings.Diarization.VoiceProfiles ? voices : null, core.VoiceProfiles) is { } held)
+            problem = new JobProblem(dir, JobErrors.Voices, held);
+        // the request for the best quality is met only now: a Host that dies during the speakers
+        // must not redo the text with the other engine
+        if (pending is not null || bestQuality)
+            RecordingStore.Update(rec, m =>
+            {
+                m.TranscribeFrom = null;
+                if (bestQuality) m.BestQuality = false;
+            });
         core.NotifyRecordingChanged(dir);
-        return note;
+        if (progress.LightUnavailable is not { } why) return problem;
+        HostLog.Write($"light engine not used: {why}");
+        return problem ?? new JobProblem(dir, JobErrors.LightEngine, why);
     }
 
+    /// Which engine wrote the text now saved; with any of it light, the whole is marked so.
+    static void MarkEngine(RecordingFolder rec, bool light, int kept) => RecordingStore.Update(rec, m =>
+        m.TranscribedWith = light || (kept > 0 && m.TranscribedWith == TranscriptionEngine.Light)
+            ? TranscriptionEngine.Light : TranscriptionEngine.Whisper);
+
+    /// The job left the queue without its text (cancelled, or failed for good): what was asked
+    /// for it must not reach a later one. A held file only leaves the request there.
+    static void DropBestQuality(string dir)
+    {
+        try
+        {
+            var rec = new RecordingFolder(dir);
+            if (rec.LoadMetadata() is { BestQuality: true }) RecordingStore.Update(rec, m => m.BestQuality = false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"request for the best quality not dropped: {Path.GetFileName(dir)}: {e.Message}");
+        }
+    }
+
+    /// Saves the new text. For a continued part (`earlier` is what was there when it started)
+    /// only what comes from `from` on is replaced: the rest is read again now, with the
+    /// corrections made while the new part was transcribed. Returns how many segments were kept.
+    internal static (Transcript Transcript, int Kept) SaveText(RecordingFolder rec, Transcript? earlier, double from,
+        string language, double duration, IEnumerable<TranscriptSegment> fresh, Action? midway = null) => RecordingStore.Exclusive(() =>
+    {
+        var before = earlier is null ? null : rec.LoadTranscript() ?? earlier;
+        midway?.Invoke(); // tests: an edit made between the read and the write
+        var transcript = Transcript.Create(before?.Language is { Length: > 0 } known ? known : language, duration);
+        var kept = before?.Segments.Where(s => s.Start < from).ToList() ?? [];
+        foreach (var s in kept) transcript.Append(s);
+        foreach (var s in fresh) transcript.Add(s.Start, s.End, s.Text);
+        RecordingStore.SaveTranscript(rec, transcript);
+        return (transcript, kept.Count);
+    });
+
+    /// Puts the speakers of the new segments on the transcript as it is on disk, and names the
+    /// known voices. Returns what went wrong with the voices, or null.
+    internal static string? SaveSpeakers(RecordingFolder rec, Transcript transcribed, IReadOnlyList<string> labels, int firstNew,
+        IReadOnlyDictionary<string, double[]>? voices, VoiceProfileStore store, Action? midway = null) => RecordingStore.Exclusive(() =>
+    {
+        var current = rec.LoadTranscript() ?? transcribed;
+        midway?.Invoke(); // tests: an edit made between the read and the write
+        var segs = current.Segments;
+        if (segs.Count == labels.Count)
+            for (var i = firstNew; i < labels.Count; i++) segs[i].Speaker = labels[i];
+        var note = voices is null ? null : ApplyVoices(rec, voices, store);
+        RecordingStore.SaveTranscript(rec, current);
+        return note;
+    });
+
     /// Keeps the recording's voices and names the known ones. Returns what went wrong, or null:
-    /// held voice profiles never cost the job its transcript. (An IOException escaping here
-    /// would read as a Worker failure.)
-    internal static string? ApplyVoices(RecordingFolder rec, IReadOnlyDictionary<string, double[]> voices, VoiceProfileStore store)
+    /// held voice profiles never cost the job its transcript.
+    internal static string? ApplyVoices(RecordingFolder rec, IReadOnlyDictionary<string, double[]> voices, VoiceProfileStore store,
+        Action? midway = null)
     {
         Exception? failed = null;
         try
         {
-            var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.ReadSpeakerNames(retry: true), store,
-                trainingFailed: e => failed = e);
-            rec.WriteSpeakerNames(names);
+            RecordingStore.Exclusive(() =>
+            {
+                // not read is not empty: saved over that, the names typed would be lost
+                var (names, _) = RecordingVoices.ApplyToRecording(rec, voices, rec.LoadSpeakerNames(), store,
+                    trainingFailed: e => failed = e);
+                midway?.Invoke(); // tests: a name typed between the read and the write
+                RecordingStore.WriteSpeakerNames(rec, names);
+            });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -242,7 +445,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         }
         if (failed is null) return null;
         HostLog.Write($"voice profiles not applied to {rec.Name}: {failed.Message}");
-        return "voice profiles not applied (" + failed.Message + ")";
+        return failed.Message;
     }
 
     /// The speaker heard mostly on the microphone, from the Worker's per-segment comparison of
@@ -255,13 +458,18 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         return SelfSpeaker.Pick(segments, labels, side.Select(l => l == "You").ToList());
     }
 
-    /// What live transcription covered: nothing when there was none or it failed (then the job
-    /// transcribes everything). A retry after a Worker failure starts from scratch too.
-    async Task<(IReadOnlyList<TranscriptSegment>, long)> LiveResultAsync(string dir)
+    /// What live transcription covered, even when it gave up: a step cut short is never applied.
+    /// Nothing when there was none.
+    /// With the best quality it is taken and thrown away: it covers only the part that was being
+    /// recorded, and the whole meeting is done again.
+    async Task AddLiveResultAsync(string dir, double from, bool bestQuality, Progress progress)
     {
-        if (core.TakeLive(dir) is not { } live) return ([], 0);
+        if (core.TakeLive(dir) is not { } live) return;
         await live.Running;
-        return live.Failed is null ? live.Result : ([], 0);
+        if (bestQuality) return;
+        var (segments, doneUntil) = live.Result;
+        progress.PartLight |= live.Light && segments.Count > 0;
+        progress.Add(segments, from + doneUntil / 16000.0);
     }
 
     internal static Device DeviceFor(AppSettings settings) => settings.Transcription.Device switch
@@ -272,35 +480,48 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         _ => Device.Auto,
     };
 
-    /// Runs a Worker call under the watchdog: cancelled (and the Worker killed) when no progress
-    /// arrives for Watchdog.
-    async Task<T> Watched<T>(Func<CancellationToken, Task<T>> call, CancellationToken ct)
+    /// Runs a Worker call under the watchdog: cancelled, and the Worker killed, once its silence
+    /// means that it hung.
+    async Task<T> Watched<T>(string what, Device device, Func<CancellationToken, Task<T>> call, CancellationToken ct)
     {
         using var hung = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        lastProgress = DateTime.UtcNow;
-        using var timer = new Timer(_ =>
+        var seen = new WorkerWatch(what, device == Device.Cpu ? "CPU" : null, Awake);
+        string? where = null;
+        watch = seen;
+        using var timer = new Timer(HostLog.Guarded("watchdog", () =>
         {
-            if (DateTime.UtcNow - lastProgress > Watchdog)
-            {
-                hung.Cancel();
-                worker.Kill();
-            }
-        }, null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+            if (where is not null) return;
+            if (seen.Quiet() is { } quiet) HostLog.Write($"{quiet} ({worker.Usage() ?? "no Worker process"})");
+            if (!seen.Hung) return;
+            where = FormattableString.Invariant($"{seen.Limit.TotalMinutes:0} minutes ({seen.Where})");
+            hung.Cancel();
+            worker.Kill();
+        }), null, WatchPeriod, WatchPeriod);
         try
         {
-            return await call(hung.Token);
+            var result = await call(hung.Token);
+            if (seen.Finished() is { } finished) HostLog.Write(finished);
+            return result;
         }
-        catch (OperationCanceledException) when (hung.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (Exception) when (hung.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            throw new TimeoutException($"The Worker made no progress for {Watchdog.TotalMinutes:0} minutes and was restarted.");
+            throw new TimeoutException($"The Worker made no progress for {where} and was restarted.");
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && WorkerLostException.Is(e))
+        {
+            throw new WorkerLostException(e);
+        }
+        finally
+        {
+            watch = null;
         }
     }
 
-    DateTime lastProgress;
-
     void OnProgress(object? sender, WorkerProgress p)
     {
-        lastProgress = DateTime.UtcNow;
+        if (watch?.Hear(p) is { } line) HostLog.Write(line);
+        if (p is { Stage: WorkerStage.Load, Detail: "whisper" } && done is { } going) going.InLight = false;
+        if (p is { Stage: WorkerStage.Transcribe, Segments: { } batch }) done?.Add(batch, p.Until);
         var job = core.State.CurrentJob;
         if (job is null) return;
         var stage = p.Stage switch
@@ -311,7 +532,9 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             WorkerStage.DeviceFallback => JobStages.GpuFallback,
             _ => job.Stage,
         };
-        core.SetJob(job with { Stage = stage, Done = p.Done, Total = p.Total, Device = p.Detail is "NVIDIA" or "GPU" or "CPU" ? p.Detail : job.Device });
+        // loading a model is not a count of anything
+        var (count, total) = p.Stage == WorkerStage.Load ? (0, 0) : (p.Done, p.Total);
+        core.SetJob(job with { Stage = stage, Done = count, Total = total, Device = p.Detail is "NVIDIA" or "GPU" or "CPU" ? p.Detail : job.Device });
     }
 
     /// The Python app's _merge_diarization_with_transcript: the speaker whose turns overlap the

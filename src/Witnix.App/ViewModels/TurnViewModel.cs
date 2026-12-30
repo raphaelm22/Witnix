@@ -25,6 +25,9 @@ public sealed partial class TurnViewModel : ObservableObject
 
     public bool HasPartBreak => PartBreak is not null;
 
+    /// The words the conversation is filtered by, marked where they are said.
+    internal string Marked => owner.Filter.Trim();
+
     /// Avatar, name and time come from the first sentence.
     public SegmentViewModel First => Segments[0];
 
@@ -66,6 +69,9 @@ public sealed partial class TurnViewModel : ObservableObject
 
     /// A sentence was clicked: plays from it (or pauses it, when it is the one playing).
     public void PlaySentence(SegmentViewModel segment) => owner.TogglePlay(segment);
+
+    /// The mark beside a sentence the notes point to: there, in the notes.
+    public void ShowInNotes(SegmentViewModel segment) => owner.ShowInNotes(segment);
 
     public void Edit(SegmentViewModel segment) => Editing = segment;
 

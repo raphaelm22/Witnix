@@ -11,7 +11,7 @@ using Witnix.Core.Recordings;
 
 namespace Witnix.App.Views;
 
-/// Where to look, the recordings by day (or the search results), the tags and the job in progress.
+/// Where to look, the recordings by day (or the search results) and the tags.
 public sealed partial class SidebarView : UserControl
 {
     // kept from when the view is shown: a box can lose focus after it was taken out of the window
@@ -38,12 +38,37 @@ public sealed partial class SidebarView : UserControl
         // back from the search results (or to this view): the selection is in sight again
         RecordingsList.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty && RecordingsList.IsVisible) ScrollToSelected();
+            if (e.Property != IsVisibleProperty || !RecordingsList.IsVisible) return;
+            Settle(RecordingsList);
+            ComeIn();
+            ScrollToSelected();
         };
         Panes.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty && Panes.IsVisible) ScrollToSelected();
+            if (e.Property != IsVisibleProperty || !Panes.IsVisible) return;
+            ComeIn();
+            ScrollToSelected();
         };
+    }
+
+    /// Shown again, a list guesses where its first row goes, some pixels off, and puts it right at
+    /// the next layout, which was the first pointer over a row: a jump. Here before it is drawn.
+    static void Settle(ListBox list)
+    {
+        EventHandler? laidOut = null;
+        list.LayoutUpdated += laidOut = (_, _) =>
+        {
+            if (!list.GetRealizedContainers().Any()) return;
+            list.LayoutUpdated -= laidOut;
+            list.ItemsPanelRoot?.InvalidateMeasure();
+        };
+    }
+
+    /// The rows in sight, from the top: as the app has read them, and as one view takes the other's place.
+    internal void ComeIn()
+    {
+        foreach (var list in new[] { RecordingsList, TreeList, LooseList })
+            if (list.IsVisible) Theming.Motion.Cascade(list);
     }
 
     const double NarrowTabs = 230;
@@ -248,7 +273,7 @@ public sealed partial class SidebarView : UserControl
                 // up with no room left changes nothing: a bigger height chosen before stays
                 if (step > 0 || ShownTags < TagsRoom() - 0.5) SizeTags(ShownTags - step * TagRow);
             });
-        // the window, the job card or the headings above took or gave room
+        // the window, the batch bar or the headings above took or gave room
         Layout.LayoutUpdated += (_, _) => FitTags();
     }
 
@@ -427,11 +452,23 @@ public sealed partial class SidebarView : UserControl
 
     void OnCheck(object? sender, RoutedEventArgs e)
     {
-        if (sender is not CheckBox { DataContext: RecordingItem item } box || Vm is not { } vm) return;
+        if (sender is CheckBox { DataContext: RecordingItem item }) Check(item);
+    }
+
+    /// The row's menu: the first one selected, and from then on every row has its box.
+    void OnSelect(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: RecordingItem item }) Check(item);
+    }
+
+    void Check(RecordingItem item)
+    {
+        if (Vm is not { } vm) return;
         vm.ToggleChecked(item);
         // Shift+click goes on from here
-        if (box.FindAncestorOfType<ListBoxItem>() is { } row && box.FindAncestorOfType<ListBox>() is { } list)
+        foreach (var list in Lists)
         {
+            if (!list.IsEffectivelyVisible || list.ContainerFromItem(item) is not { } row) continue;
             row.Focus(NavigationMethod.Pointer);
             list.Selection.AnchorIndex = list.IndexFromContainer(row);
         }
@@ -480,7 +517,11 @@ public sealed partial class SidebarView : UserControl
         Vm?.ShowLiveCommand.Execute(null);
     }
 
-    void OnRailJob(object? sender, RoutedEventArgs e) => _ = Vm?.SetSidebarCollapsedAsync(false);
+    void OnRailJob(object? sender, RoutedEventArgs e)
+    {
+        _ = Vm?.SetSidebarCollapsedAsync(false);
+        Vm?.ShowRunningCommand.Execute(null);
+    }
 
     void OnRecordingsKey(object? sender, KeyEventArgs e)
     {
@@ -626,6 +667,16 @@ public sealed partial class SidebarView : UserControl
         {
             var all = item.Name is "MenuMove" or "MenuDelete";
             item.IsEnabled = all || (rec is not null && count <= 1 && (item.Name != "MenuReprocess" || !rec.IsOpen));
+            if (item.Name == "MenuReprocessBest")
+            {
+                item.IsVisible = count <= 1 && rec?.CanRedoBest == true;
+                if (item.IsVisible) window?.ShowRedoBest(item);
+            }
+            if (item.Name == "MenuSelect")
+            {
+                item.IsVisible = !vm.BatchActive; // then the rows have their boxes
+                ToolTip.SetTip(item, Tr.Format("batch.check.tip", Shortcuts.CommandName));
+            }
             if (item.Name == "MenuMove") item.Header = count > 1 ? Tr.Format("batch.menu.move", count) : Tr.Get("folder.move");
             if (item.Name == "MenuDelete") item.Header = count > 1 ? Tr.Format("batch.menu.delete", count) : Tr.Get("recording.delete");
         }
@@ -647,6 +698,11 @@ public sealed partial class SidebarView : UserControl
     }
 
     void OnOpenFolder(object? sender, RoutedEventArgs e) => window?.OpenFolder();
+
+    async void OnReprocessBest(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.ReprocessBestAsync();
+    }
 
     async void OnReprocess(object? sender, RoutedEventArgs e)
     {

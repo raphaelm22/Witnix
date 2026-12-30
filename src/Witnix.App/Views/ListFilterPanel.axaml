@@ -3,6 +3,7 @@
              xmlns:vm="using:Witnix.App.ViewModels"
              xmlns:l="using:Witnix.App.Localization"
              xmlns:v="using:Witnix.App.Views"
+             xmlns:t="using:Witnix.App.Theming"
              x:Class="Witnix.App.Views.ListFilterPanel"
              x:DataType="vm:MainViewModel"
              x:Name="FilterPanel" Width="340">
@@ -37,8 +38,14 @@
           <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <Border Name="box" Width="15" Height="15" CornerRadius="4" BorderThickness="1.5"
-                      BorderBrush="{DynamicResource HairlineStrong}" VerticalAlignment="Center">
-                <v:IconView Name="mark" Data="{StaticResource Icon.check}" Width="11" Height="11" StrokeThickness="2.8"
+                      Background="{DynamicResource ClearAccent}" BorderBrush="{DynamicResource HairlineStrong}" VerticalAlignment="Center">
+                <Border.Transitions>
+                  <Transitions>
+                    <BrushTransition Property="Background" Duration="{x:Static t:Motion.Fast}" />
+                    <BrushTransition Property="BorderBrush" Duration="{x:Static t:Motion.Fast}" />
+                  </Transitions>
+                </Border.Transitions>
+                <v:IconView Name="mark" t:Motion.Enter="Pop" Data="{StaticResource Icon.check}" Width="11" Height="11" StrokeThickness="2.8"
                             Foreground="{DynamicResource OnAccent}" IsVisible="False" />
               </Border>
               <ContentPresenter Grid.Column="1" Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
@@ -111,7 +118,7 @@
               <CheckBox Classes="person" IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding Name}">
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                   <Border Classes="avatar small" Width="22" Height="22" Background="{Binding AvatarColor}">
-                    <TextBlock Text="{Binding Initials}" Foreground="{Binding InkColor}" />
+                    <TextBlock Text="{Binding Initials}" />
                   </Border>
                   <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" VerticalAlignment="Center" />
                   <TextBlock Grid.Column="2" Text="{Binding Count}" Classes="mono" FontSize="12" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" />

@@ -175,8 +175,7 @@ public sealed partial class PersonFilter(string name, int count, int color, bool
     /// Their number in the voices' colors, as in the rows and on the recording's page.
     public int Color { get; } = color;
     public string Initials => SpeakerViewModel.InitialsOf(Name);
-    public IBrush AvatarColor => Color < 0 ? Themes.Brush("SpeakerSoftUnknown") : Themes.SpeakerAvatarBrush(Color);
-    public IBrush InkColor => Color < 0 ? Themes.Brush("SpeakerUnknown") : Themes.SpeakerBrush(Color);
+    public IBrush AvatarColor => Themes.SpeakerBrush(Color);
 
     [ObservableProperty] public partial bool IsChecked { get; set; } = isChecked;
 

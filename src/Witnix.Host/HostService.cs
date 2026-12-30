@@ -28,12 +28,15 @@ sealed class HostService : IHostApi, IDisposable
     public event EventHandler<LiveUpdate>? LiveTranscript;
     public event EventHandler<WorkerProgress>? ModelsProgress;
 
-    public Task<HostHello> HelloAsync(int contractVersion, CancellationToken ct = default)
+    public Task<HostHello> HelloAsync(int contractVersion, ClientKind client = ClientKind.Tool, CancellationToken ct = default)
     {
         if (contractVersion != Ipc.ContractVersion)
             throw new Ipc.VersionMismatchException(Ipc.ContractVersion, contractVersion);
-        isUi = true;
-        core.UiConnected();
+        if (client == ClientKind.App && !isUi)
+        {
+            isUi = true;
+            core.UiConnected();
+        }
         return Task.FromResult(new HostHello(Ipc.ContractVersion, AppVersion, Environment.ProcessId));
     }
 
@@ -68,8 +71,9 @@ sealed class HostService : IHostApi, IDisposable
     public Task SetPausedAsync(bool paused, CancellationToken ct = default) => core.SetPausedAsync(paused);
     public Task SetMicGainAsync(float gain, CancellationToken ct = default) => Run(() => core.SetMicGain(gain));
     public Task AnswerMeetingEndAsync(bool keepRecording, CancellationToken ct = default) => core.AnswerMeetingEndAsync(keepRecording);
-    public Task EnqueueAsync(string recordingDirectory, CancellationToken ct = default) => Run(() => core.Enqueue(recordingDirectory));
-    public Task CancelJobAsync(CancellationToken ct = default) => Run(() => core.Runner?.CancelCurrent());
+    public Task DismissErrorAsync(CancellationToken ct = default) => Run(core.DismissError);
+    public Task EnqueueAsync(string recordingDirectory, bool bestQuality = false, CancellationToken ct = default) => Run(() => core.Enqueue(recordingDirectory, bestQuality));
+    public Task CancelJobAsync(CancellationToken ct = default) => Run(() => core.Runner?.CancelByUser());
 
     public Task<IReadOnlyList<Core.Search.SearchHit>> SearchAsync(string query, bool semantic, CancellationToken ct = default) =>
         core.SearchAsync(query, semantic, ct);
@@ -80,11 +84,20 @@ sealed class HostService : IHostApi, IDisposable
     public Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default) =>
         Task.Run(() => core.EditSegment(recordingDirectory, index, text), ct);
 
+    public Task EditSegmentsAsync(string recordingDirectory, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default) =>
+        Task.Run(() => core.EditSegments(recordingDirectory, edits), ct);
+
     public Task SaveNotesAsync(string recordingDirectory, string notes, string? loaded = null, CancellationToken ct = default) =>
         Task.Run(() => core.SaveNotes(recordingDirectory, notes, loaded), ct);
 
     public Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct = default) =>
         Task.Run(() => core.AddNotes(recordingDirectory, title, author, text), ct);
+
+    public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default) => Task.Run(core.ListAiTools, ct);
+    public Task RunPromptAsync(string recordingDirectory, Core.Ai.AiPrompt prompt, CancellationToken ct = default) =>
+        Run(() => core.RunPrompt(recordingDirectory, prompt));
+    public Task CancelPromptAsync(string recordingDirectory, CancellationToken ct = default) => Run(() => core.CancelPrompt(recordingDirectory));
+    public Task DismissPromptAskAsync(string recordingDirectory, CancellationToken ct = default) => Run(() => core.DismissPromptAsk(recordingDirectory));
 
     public Task<long> GetMeetingWindowAsync(CancellationToken ct = default) =>
         Task.Run(() => (long)Native.MeetingWindows.FindMeetingWindow(), ct);
@@ -127,12 +140,20 @@ sealed class HostService : IHostApi, IDisposable
     public Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
         Task.Run(() => core.DeletePermanently(recordingDirectories), ct);
 
+    public Task<DeleteResult> DeleteAudioAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
+        Task.Run(() => core.DeleteAudio(recordingDirectories), ct);
+
+    public Task<DeleteResult> DeleteAudioPermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default) =>
+        Task.Run(() => core.DeleteAudioPermanently(recordingDirectories), ct);
+
     public Task<AppSettings> GetSettingsAsync(CancellationToken ct = default) => Task.FromResult(core.Settings);
     public Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default) => Run(() => core.SaveSettings(settings));
     public Task<bool> HasHuggingFaceTokenAsync(CancellationToken ct = default) => Task.FromResult(core.HuggingFaceToken is not null);
     public Task SetHuggingFaceTokenAsync(string? token, CancellationToken ct = default) => Run(() => core.SetHuggingFaceToken(token));
     public Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default) => core.CheckHuggingFaceTokenAsync(token, ct);
-    public Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default) => core.GetModelsStatusAsync(ct);
+    public Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default) => core.GetModelsStatusAsync(bestQuality, ct);
+
+    public Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default) => core.GetUsableGpusAsync(ct);
     public Task<ModelsStatus> DownloadModelsAsync(CancellationToken ct = default) => core.DownloadModelsAsync(ct);
     public Task<AudioTest> TestAudioAsync(string? micDeviceId, string? outputDeviceId, CancellationToken ct = default) =>
         HostCore.TestAudioAsync(micDeviceId, outputDeviceId, ct);

@@ -29,6 +29,7 @@ static unsafe partial class Native
 
     [LibraryImport(Lib, EntryPoint = "wx_unified_title_bar")] public static partial void UnifiedTitleBar(nint window);
     [LibraryImport(Lib, EntryPoint = "wx_about")] public static partial void About();
+    [LibraryImport(Lib, EntryPoint = "wx_reduce_motion")] public static partial int ReduceMotion();
 
     [LibraryImport(Lib, EntryPoint = "wx_free")] public static partial void Free(nint p);
 

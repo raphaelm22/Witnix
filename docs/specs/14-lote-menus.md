@@ -8,7 +8,8 @@ plan: docs/specs/plan.md#14
 F8.3 e F8.4 (`redesign/fatias-e-aceite.md`), nas duas visões. O risco a evitar é agir sobre a gravação errada.
 
 ## Critérios de aceite
-- AC1: cada linha tem uma caixa (no ponteiro; em todas enquanto há lote). Marcar a primeira escolhe só aquela linha e não troca a
+- AC1: cada linha tem uma caixa, à vista só enquanto há lote. O lote começa por "Selecionar" no menu da linha, por Ctrl/Shift+clique
+  ou por Espaço. Marcar a primeira escolhe só aquela linha e, fora do menu (AC8), não troca a
   gravação aberta.
 - AC2: o lote aparece com 2+ linhas selecionadas (Ctrl, Shift, Ctrl+A) ou com 1 marcada pela caixa. Clique simples, Esc, o X da
   barra, a busca e trocar de visão o encerram.
@@ -23,7 +24,7 @@ F8.3 e F8.4 (`redesign/fatias-e-aceite.md`), nas duas visões. O risco a evitar 
   gravações…" e "Excluir N gravações".
 
 - AC9: a gravação em andamento fica de fora da exclusão, e a confirmação diz isso.
-- AC10: em 960x600, com lote e job, o cartão do job continua visível.
+- AC10: em 960x600, com lote e job, a barra do lote e o cancelar do job continuam à vista.
 
 ## Fora
 Desfazer de tag e de exclusão. Item "Tag" no menu da linha. Shift+clique na própria caixa (marca só ela).
@@ -31,4 +32,6 @@ Desfazer de tag e de exclusão. Item "Tag" no menu da linha. Shift+clique na pr�
 ## Implementation Notes
 - A linha do tempo deixou de ligar `SelectedItem`: as três listas refletem `MainViewModel.Marked`, como já pedia o D3.
 - Excluir só solta o player quando a gravação aberta está entre as excluídas (o lote pode não incluí-la).
+- 2026-12-25: a caixa aparecia com o ponteiro e empurrava o título; agora só durante o lote. O cartão do job saiu da barra lateral: o
+  andamento e o cancelar ficam no cabeçalho da Conversa da gravação processada.
 - Tag usa `SetTagsAsync` uma vez por gravação, relendo só o metadata antes, fora da thread da UI; o contrato IPC não mudou.

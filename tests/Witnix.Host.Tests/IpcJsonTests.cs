@@ -1,3 +1,4 @@
+using System.Reflection;
 using Witnix.Contracts;
 
 namespace Witnix.Host.Tests;
@@ -29,5 +30,50 @@ public class IpcJsonTests
             .Select(t => t.Name)
             .ToList();
         Assert.Empty(missing);
+    }
+
+    /// A Worker whose only answer is to wait to be cancelled.
+    class Waiting : DispatchProxy
+    {
+        public readonly TaskCompletionSource Asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource Cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name != nameof(IWorkerApi.GetDevicesAsync)) return null; // the events' add and remove
+            return WaitAsync((CancellationToken)args![^1]!);
+        }
+
+        async Task<IReadOnlyList<string>> WaitAsync(CancellationToken ct)
+        {
+            using var _ = ct.Register(Cancelled.SetResult);
+            Asked.SetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+            return [];
+        }
+    }
+
+    [Fact]
+    public async Task A_cancelled_call_is_cancelled_on_the_other_side_of_the_pipe()
+    {
+        var test = TestContext.Current.CancellationToken;
+        using var serving = CancellationTokenSource.CreateLinkedTokenSource(test);
+        var api = DispatchProxy.Create<IWorkerApi, Waiting>();
+        var worker = (Waiting)(object)api;
+        var pipe = Ipc.NewWorkerPipeName();
+        var served = Ipc.ServeAsync(pipe, () => api, serving.Token);
+        using var rpc = Ipc.Attach(await Ipc.ConnectAsync(pipe, TimeSpan.FromSeconds(10), test));
+        var client = rpc.Attach<IWorkerApi>();
+        rpc.StartListening();
+
+        using var cancel = new CancellationTokenSource();
+        var call = client.GetDevicesAsync(cancel.Token);
+        await worker.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10), test);
+        cancel.Cancel();
+
+        await worker.Cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10), test);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        serving.Cancel();
+        await served;
     }
 }

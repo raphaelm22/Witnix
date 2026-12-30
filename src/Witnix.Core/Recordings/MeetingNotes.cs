@@ -12,6 +12,14 @@ public static class MeetingNotes
     public static string Block(string? title, string author, DateTime at, string text) =>
         $"── {(OneLine(title) is { Length: > 0 } t ? t : "Notes")} · {OneLine(author)} · {at:yyyy-MM-dd HH:mm} ──\n{text.Trim()}\n";
 
+    /// The heading of a block without its frame, "Summary · Claude Code · 2026-12-08 11:40"; null for any other line.
+    public static string? TitleIn(string line)
+    {
+        line = line.Trim();
+        return line.Length > 4 && line.StartsWith("──", StringComparison.Ordinal) && line.EndsWith("──", StringComparison.Ordinal)
+            ? line.Trim('─', ' ') : null;
+    }
+
     /// The notes with the block after them, a blank line between; the notes themselves as they were.
     public static string Append(string notes, string block) =>
         notes.Length == 0 ? block

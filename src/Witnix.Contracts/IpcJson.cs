@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Witnix.Core.Ai;
 using Witnix.Core.Search;
 using Witnix.Core.Settings;
 
@@ -11,7 +12,11 @@ namespace Witnix.Contracts;
 /// and the Host are compiled ahead of time (NativeAOT), without reflection-based serialization.
 [JsonSourceGenerationOptions(UseStringEnumConverter = true)]
 [JsonSerializable(typeof(HostHello))]
+[JsonSerializable(typeof(IReadOnlyList<SegmentEdit>))]
+[JsonSerializable(typeof(ClientKind))]
 [JsonSerializable(typeof(HostState))]
+[JsonSerializable(typeof(AiPrompt))]
+[JsonSerializable(typeof(IReadOnlyList<AiToolInfo>))]
 [JsonSerializable(typeof(FolderChange))]
 [JsonSerializable(typeof(FolderTreeChange))]
 [JsonSerializable(typeof(FolderUndo))]
@@ -22,6 +27,7 @@ namespace Witnix.Contracts;
 [JsonSerializable(typeof(IReadOnlyList<SearchHit>))]
 [JsonSerializable(typeof(IReadOnlyDictionary<string, string>))]
 [JsonSerializable(typeof(AppSettings))]
+[JsonSerializable(typeof(Gpus))]
 [JsonSerializable(typeof(IReadOnlyList<VoiceProfileInfo>))]
 [JsonSerializable(typeof(IReadOnlyList<StatusCheck>))]
 [JsonSerializable(typeof(IReadOnlyList<string>))]
@@ -47,4 +53,6 @@ namespace Witnix.Contracts;
 [JsonSerializable(typeof(float))]
 // the details of a remote exception, which StreamJsonRpc sends with an error response
 [JsonSerializable(typeof(StreamJsonRpc.Protocol.CommonErrorData))]
+// the call a cancellation is about: without it no cancellation ever reached the other side
+[JsonSerializable(typeof(StreamJsonRpc.RequestId))]
 public sealed partial class IpcJson : JsonSerializerContext;

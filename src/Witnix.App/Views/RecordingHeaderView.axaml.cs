@@ -5,7 +5,7 @@ using Avalonia.Interactivity;
 
 namespace Witnix.App.Views;
 
-/// The selected recording's state, name, when, tags and who spoke, with its menu.
+/// The selected recording's folder, name, when and tags, with what can be done with it.
 public sealed partial class RecordingHeaderView : UserControl
 {
     // kept from when the view is shown: a box can lose focus after it was taken out of the window
@@ -61,13 +61,49 @@ public sealed partial class RecordingHeaderView : UserControl
         if (window is not null) await window.ReprocessAsync();
     }
 
+    async void OnReprocessBest(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.ReprocessBestAsync();
+    }
+
     async void OnReportProblem(object? sender, RoutedEventArgs e)
     {
         if (window is not null) await window.ReportProblemAsync();
     }
 
+    void OnMoreOpening(object? sender, EventArgs e)
+    {
+        if (DataContext is ViewModels.RecordingViewModel { CanRedoBest: true } && sender is MenuFlyout menu
+            && menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.Name == "MenuBest") is { } best)
+            window?.ShowRedoBest(best);
+    }
+
     async void OnDelete(object? sender, RoutedEventArgs e)
     {
         if (window is not null) await window.DeleteOpenAsync();
+    }
+
+    async void OnDiscard(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.DiscardAsync();
+    }
+
+    void OnPromptsOpening(object? sender, EventArgs e) => (DataContext as ViewModels.RecordingViewModel)?.Prompt?.Refresh();
+
+    /// Closes the list and runs the prompt. Not a Command on the button: Click comes first, and
+    /// closing the list takes the button out of the tree, its Command with it.
+    void OnPromptChosen(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ViewModels.PromptOption option }) return;
+        this.FindControl<Button>("PromptButton")?.Flyout?.Hide();
+        option.RunCommand.Execute(null);
+    }
+
+    async void OnShowPromptResult(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ViewModels.RecordingViewModel { Prompt: { } prompt } rec) return;
+        prompt.DismissCommand.Execute(null);
+        rec.ShowNotesTabCommand.Execute(null);
+        if (window is not null) await window.ShowLastAddedNotesAsync();
     }
 }

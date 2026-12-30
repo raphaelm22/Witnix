@@ -53,7 +53,8 @@ public sealed class HeldFileTests : IDisposable
     {
         var (store, _) = Profiles();
         var held = Hold(store.Path);
-        var release = Task.Delay(200, TestContext.Current.CancellationToken).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+        var release = Task.Factory.StartNew(() => { Thread.Sleep(200); held.Dispose(); }, // a thread of its own: see Later in Host.Tests
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         Assert.True(store.SetRecording("two", Bruno));
         await release;
         Assert.Equal(["Ana", "Bruno"], store.Summary().Select(p => p.Name));

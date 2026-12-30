@@ -11,7 +11,7 @@ public static class Ipc
 {
     /// Bumped on any breaking change to IHostApi or IWorkerApi. The three executables ship in
     /// one package, so a mismatch means a half-applied update: the connection is refused.
-    public const int ContractVersion = 17;
+    public const int ContractVersion = 25;
 
     /// The Host's pipe, one per Windows user (pipe names are machine-wide).
     /// On macOS it is a socket in the app's folder: a plain name would go to $TMPDIR, which an
@@ -60,6 +60,43 @@ public static class Ipc
         }
     }
 
+    /// The pipe of the Host that is running, or null when none is. That there is no pipe is only
+    /// known by waiting for one, so that wait is short; it goes on, up to half a second, only when
+    /// the Host's mutex says there is a Host: one that is starting, or busy with another client.
+    public static async Task<NamedPipeClientStream?> TryConnectToHostAsync(string pipeName, string mutexName, CancellationToken ct = default)
+    {
+        try
+        {
+            return await ConnectAsync(pipeName, TimeSpan.FromMilliseconds(50), ct);
+        }
+        catch (TimeoutException)
+        {
+            if (!MutexExists(mutexName)) return null;
+        }
+        try
+        {
+            return await ConnectAsync(pipeName, TimeSpan.FromMilliseconds(450), ct);
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+    }
+
+    static bool MutexExists(string name)
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(name, out var mutex)) return false;
+            mutex.Dispose(); // not kept: a Host that starts must find itself the first
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true; // there, and not ours to open (a Host started as administrator)
+        }
+    }
+
     /// JSON-RPC over the stream, with System.Text.Json and header-delimited messages.
     // SystemTextJsonFormatter is flagged for trimming and NativeAOT as a whole; here every
     // contract type goes through the source-generated IpcJson context, and the UI's NativeAOT
@@ -76,21 +113,38 @@ public static class Ipc
     /// Serves one target per connection until ct is cancelled. Each connection gets its own
     /// target from the factory, and is dropped when the client disconnects. The target is
     /// described by the contract's generated shape, not by reflection (NativeAOT).
-    public static async Task ServeAsync<TContract>(string pipeName, Func<TContract> targetFactory, CancellationToken ct)
+    /// A client that gives up while connecting costs only that connection: the loop goes on.
+    /// Only the first pipe failing to be created ends it. `failing` hears of failures that
+    /// keep coming.
+    public static async Task ServeAsync<TContract>(string pipeName, Func<TContract> targetFactory, CancellationToken ct,
+        Action<Exception>? failing = null)
         where TContract : class, PolyType.IShapeable<TContract>
     {
         var metadata = RpcTargetMetadata.FromShape<TContract>();
+        var served = false;
+        var failures = 0;
         while (!ct.IsCancellationRequested)
         {
-            var stream = CreateServerStream(pipeName);
+            NamedPipeServerStream? stream = null;
             try
             {
+                stream = CreateServerStream(pipeName);
+                served = true;
                 await stream.WaitForConnectionAsync(ct);
+                failures = 0;
             }
             catch (OperationCanceledException)
             {
-                await stream.DisposeAsync();
+                if (stream is not null) await stream.DisposeAsync();
                 break;
+            }
+            catch (Exception e) when (served && e is IOException or UnauthorizedAccessException)
+            {
+                if (stream is not null) await stream.DisposeAsync();
+                if (++failures == 20) failing?.Invoke(e);
+                // no tight loop on one that keeps failing
+                if (failures > 3) await Task.Delay(Math.Min(10 * failures, 500), CancellationToken.None);
+                continue;
             }
             var target = targetFactory();
             var rpc = Attach(stream);

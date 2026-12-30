@@ -162,7 +162,7 @@ public sealed class MetadataWriteTests : IDisposable
         var rec = await CrashedAsync(continued: true);
         var core = Core();
 
-        var joining = core.TryJoinPendingPartAsync(rec.Directory);
+        var joining = core.TryFinishPendingAsync(rec.Directory);
         Organize(core, rec.Directory);
 
         Assert.True(await joining);
@@ -201,7 +201,7 @@ public sealed class MetadataWriteTests : IDisposable
         // saves: the delete lands between its read of the metadata and its write
         RecordingStore.Update(Stopped(), _ =>
         {
-            joining = core.TryJoinPendingPartAsync(rec.Directory);
+            joining = core.TryFinishPendingAsync(rec.Directory);
             Assert.True(SpinWait.SpinUntil(() => Joined(combined), TimeSpan.FromSeconds(30)));
             if (wholeFolder) core.DeletePermanently([rec.Directory]);
             else RecordingStore.Delete(rec.Directory);
@@ -265,7 +265,7 @@ public sealed class MetadataWriteTests : IDisposable
         var core = Core();
         Organize(core, rec.Directory);
 
-        Assert.True(await core.TryJoinPendingPartAsync(rec.Directory));
+        Assert.True(await core.TryFinishPendingAsync(rec.Directory));
 
         AssertOrganized(rec.Directory);
         var meta = rec.ReadMetadata()!;
@@ -282,7 +282,7 @@ public sealed class MetadataWriteTests : IDisposable
         transcript.Add(0, 2, "bom dia");
         rec.WriteTranscript(transcript);
         var holder = new FileStream(rec.PathOf(RecordingFolder.TranscriptFile), FileMode.Open, FileAccess.Read, FileShare.None);
-        var release = Task.Delay(150, TestContext.Current.CancellationToken).ContinueWith(_ => holder.Dispose(), TaskScheduler.Default);
+        var release = Later.Run(150, holder.Dispose);
 
         core.EditSegment(rec.Directory, 0, "boa tarde");
 
@@ -338,7 +338,7 @@ public sealed class MetadataWriteTests : IDisposable
         var rec = Stopped();
         // as a reader that does not share delete holds it: the swap is refused while open
         var reader = new FileStream(rec.PathOf(RecordingFolder.MetadataFile), FileMode.Open, FileAccess.Read, FileShare.Read);
-        var release = Task.Delay(150, TestContext.Current.CancellationToken).ContinueWith(_ => reader.Dispose(), TaskScheduler.Default);
+        var release = Later.Run(150, reader.Dispose);
 
         core.Rename(rec.Directory, "typed name");
 
@@ -353,7 +353,7 @@ public sealed class MetadataWriteTests : IDisposable
         var core = Core();
         using (new FileStream(rec.PathOf(RecordingFolder.MetadataFile), FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.False(await core.TryJoinPendingPartAsync(rec.Directory));
+            Assert.False(await core.TryFinishPendingAsync(rec.Directory));
             await core.RecoverAsync(); // skipped, not a crash
         }
         Assert.True(rec.ReadMetadata()!.IsContinuing);

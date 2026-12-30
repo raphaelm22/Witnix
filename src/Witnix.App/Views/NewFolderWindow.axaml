@@ -2,14 +2,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Witnix.App.ViewModels"
         xmlns:l="using:Witnix.App.Localization"
+        xmlns:t="using:Witnix.App.Theming"
         x:Class="Witnix.App.Views.NewFolderWindow"
         x:DataType="vm:NewFolderViewModel"
         Title="{l:T folder.new}" Width="420" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="16" Spacing="10">
+  <StackPanel t:Motion.Arrive="Rise" Margin="16" Spacing="10">
     <TextBlock x:Name="NewFolderHeading" Text="{Binding Heading}" TextWrapping="Wrap" FontSize="14" FontWeight="SemiBold" />
     <TextBox x:Name="NewFolderName" Text="{Binding Name}" PlaceholderText="{l:T folder.new.name}" />
-    <TextBlock x:Name="NewFolderError" Text="{Binding Error}" Classes="muted" TextWrapping="Wrap"
+    <TextBlock x:Name="NewFolderError" t:Motion.Enter="Drop" Text="{Binding Error}" Classes="muted" TextWrapping="Wrap"
                IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
       <Button Content="{l:T common.cancel}" Click="OnCancel" />

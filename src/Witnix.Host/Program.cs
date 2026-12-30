@@ -21,6 +21,7 @@ var home = args.SkipWhile(a => a != "--home").Skip(1).FirstOrDefault();
 using var exit = new CancellationTokenSource();
 var paths = new AppPaths(home);
 HostLog.Init(paths.Logs);
+HostLog.Hook();
 Witnix.Audio.CaptureLog.Write = m => HostLog.Write("capture: " + m);
 HostLog.Write($"host started, version {HostService.AppVersion}");
 #if MACOS
@@ -53,9 +54,10 @@ if (File.Exists(uiPath))
 var session = Process.GetCurrentProcess().SessionId;
 core.UiRunning = () => Process.GetProcessesByName(Path.GetFileNameWithoutExtension(uiPath)).Any(p => !OperatingSystem.IsWindows() || p.SessionId == session);
 
-await core.RecoverAsync();
-var jobs = runner.RunAsync(exit.Token);
-using var silentCheck = new Timer(_ => core.RefreshSilentWarning(), null, 1000, 1000);
+// lists what a crash left before the pipe is served, and mixes it while it is; jobs come after
+var recovery = core.RecoverAsync();
+var jobs = Task.Run(() => HostCore.AfterRecoveryAsync(recovery, () => runner.RunAsync(exit.Token)));
+using var silentCheck = new Timer(HostLog.Guarded("silent warning", core.RefreshSilentWarning), null, 1000, 1000);
 var meetingCheck = Task.Run(async () =>
 {
     using var tick = new PeriodicTimer(TimeSpan.FromSeconds(2));
@@ -106,6 +108,7 @@ var meetingCheck = Task.Run(async () =>
                 var audio = stream is null ? "unknown" : stream == true ? (sound ? "playing" : "open, silent") : "none";
                 var seen = $"mic [{string.Join(", ", mic.Order())}], Teams call window {(window ? "open" : "none")}, Teams audio {audio}";
                 if (seen != lastSeen) HostLog.Write("meeting check: " + (lastSeen = seen));
+                if (stream != false) core.NoteTeamsMicrophones();
                 await core.CheckMeetingStartAsync(started, windows, calls, stream);
                 await core.CheckMeetingEndAsync(() => inProgress);
             }
@@ -118,6 +121,8 @@ var meetingCheck = Task.Run(async () =>
     catch (OperationCanceledException) { }
 });
 
-await Ipc.ServeAsync<IHostApi>(Ipc.HostPipeName(), () => new HostService(core), exit.Token);
+await Ipc.ServeAsync<IHostApi>(Ipc.HostPipeName(), () => new HostService(core), exit.Token,
+    e => HostLog.Write("the pipe keeps failing: " + e.Message));
 await jobs;
+await core.PromptsDone(); // the exit stops what is running
 return 0;

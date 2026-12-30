@@ -3,7 +3,7 @@ title: Repaginada do layout do Witnix
 source: docs/specs/redesign/ (brief.md, fatias-e-aceite.md, tecnico.md, prototipo.dc.html)
 arch: ""
 status: active
-updated: 2026-12-12
+updated: 2026-12-24
 ---
 
 Protótipo aprovado: https://claude.ai/artifact/TFSf2EhPLVossbPhTsPYZz (cópia em `redesign/prototipo.dc.html`).
@@ -57,9 +57,34 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 15 | Gerir pastas: subpastas, renomear, mover, apagar (F7) | 4 | 11 | — | witnix | | M | done | 1 | | 15-gerir-pastas.md |
 | 16 | Lupa: filtrar a lista por pasta, título, pessoas, tags (F10) | 4 | 4,7,11 | — | witnix | | M | done | 1 | | 16-lupa-filtro.md |
 | 17 | Arrastar e soltar gravações (F8.1, F8.2) | 5 | 10,11 | 18 | witnix | | M | done | 1 | | 17-arrastar.md |
-| 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | integrate | 1 | | 18-acabamento.md |
+| 18 | Acabamento: recolher barra, horas clicáveis nas notas, screenshots e docs | 5 | 8,11 | 17 | witnix | | M | done | 1 | | 18-acabamento.md |
 | 19 | Arquivo preso não é arquivo corrompido: não apagar perfis de voz nem configurações | 1 | — | 2,3,4,5 | witnix | | P | done | 0 | | 19-arquivo-preso-perfis-de-voz.md |
 | 20 | Arrastar e soltar pastas (F8.1) | 5 | 15,17 | 18 | witnix | | P | done | 0 | | 20-arrastar-pastas.md |
+| 21 | Prompts depois da reunião: vários, nunca, perguntar ou sempre | 9 | — | — | witnix | | G | integrate | 1 | | 21-prompt-pos-reuniao.md |
+| 22 | Copiar notas formatadas | 6 | — | 23 | witnix | | P | integrate | 2 | | 22-copiar-notas.md |
+| 23 | Ocultar o Witnix no compartilhamento de tela | 6 | — | 22 | witnix | | P | integrate | 1 | | 23-ocultar-no-compartilhamento.md |
+| 24 | Liberar espaço: apagar o áudio ou a reunião | 8 | — | — | witnix | | M | integrate | 2 | | 24-liberar-espaco.md |
+| 25 | Barra flutuante de gravação | 7 | 23 | — | witnix | | M | integrate | 2 | | 25-barra-flutuante.md |
+| 26 | Copiar notas: formatado, sem formatação ou como Markdown | 10 | 22 | — | witnix | | P | done | 2 | | 26-opcoes-de-copia.md |
+| 27 | Escrever e formatar as notas sem ver Markdown, com barra de formatação | 11 | 26 | — | witnix | | G | review | 0 | | 27-editor-de-notas.md |
+| 28 | Recuperação segura: uma gravação ruim não impede abrir, e os dois microfones voltam | 12 | — | 29,30,32 | witnix | 01,02 | M | integrate | 1 | | 28-recuperacao-segura.md |
+| 29 | Falha de escrita no disco aparece durante a gravação | 12 | — | 28,30,32 | witnix | 01 | M | integrate | 1 | | 29-falha-de-escrita-visivel.md |
+| 30 | Captura se refaz: som do sistema que para e suspensão do computador | 12 | — | 28,29,32 | witnix | 01 | M | integrate | 1 | | 30-captura-se-refaz.md |
+| 31 | Host não cai nem emudece: pipe, fila de jobs e timers | 12 | — | 29,30 | witnix | 01,02 | M | integrate | 1 | | 31-host-nao-cai-nem-emudece.md |
+| 32 | Host distingue o app de uma ferramenta de IA | 12 | — | 28,29,30 | witnix | 03 | P | integrate | 1 | | 32-tipo-de-cliente.md |
+| 33 | App percebe a queda do Host e se reconecta | 13 | 28,32 | 34 | witnix | 01,03 | G | integrate | 1 | | 33-app-percebe-queda-do-host.md |
+| 34 | Escritor único para transcrição, nomes e perfis de voz | 13 | 31 | 33 | witnix | 04 | M | integrate | 1 | | 34-escritor-unico-transcricao.md |
+| 35 | Parar e sair com arquivo preso ou disco cheio | 13 | 28,29 | 34 | witnix | 02,03 | P | integrate | 1 | | 35-parar-e-sair-com-falha.md |
+| 36 | Mixagem em blocos | 14 | 28 | 37,38,39 | witnix | 01 | P | integrate | 1 | | 36-mixagem-em-blocos.md |
+| 37 | Worker compartilhado: cancelar não derruba a transcrição ao vivo | 14 | 31,34 | 36,38,39 | witnix | 01,05 | M | integrate | 1 | | 37-worker-compartilhado.md |
+| 38 | Busca por significado sem carregar a biblioteca inteira | 14 | — | 36,37,39 | witnix | | P | integrate | 1 | | 38-busca-semantica-memoria.md |
+| 39 | Revisão e hash fixos para todos os modelos | 14 | — | 36,37,38 | witnix | 09 | P | integrate | 1 | | 39-revisao-fixa-dos-modelos.md |
+| 40 | Dividir o HostCore por responsabilidade | 15 | 28,31,32,34,35,37 | — | witnix | 02 | G | integrate | 1 | | 40-dividir-hostcore.md |
+| 41 | Documento de arquitetura atualizado | 16 | 33,37,40 | — | witnix | 04,05 | P | integrate | 0 | | 41-documento-de-arquitetura.md |
+| 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
+| 43 | Worker lento, aviso do job, cancelamento, registro do microfone e pastas presas | 17 | 31,42 | — | witnix | | M | review | 0 | | — |
+| 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | integrate | 1 | | 44-transcricao-leve.md |
+| 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | spec | 0 | | 45-rascunho-ao-vivo.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -118,3 +143,46 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-14 PR #60 (item 16) integrado na main. Item 20 aprovado pelo usuário no app NativeAOT e revisado sem defeito.
 - 2026-12-14 PR #61 (item 20) integrado na main; o CI do merge (137) falhou num teste instável que já existia, corrigido no PR do item 18.
 - 2026-12-14 item 18 aprovado pelo usuário no app NativeAOT. Hora do dia nas notas não vira botão (decisão do usuário).
+- 2026-12-14 PR #62 (item 18) integrado na main. Os 20 itens do plano estão concluídos.
+- 2026-12-22 itens 21-25 criados (Atena e Calíope) a partir da comparação com o Yogurt. Decisões do usuário: ferramenta de IA escolhida nas configurações; prompt em nunca/perguntar/sempre; áudio apagado vai para a Lixeira; mini janela também com o app na bandeja. Ondas 6 a 9, na ordem 22 e 23, 25, 24, 21.
+- 2026-12-22 usuário viu o protótipo: a "mini janela" passa a se chamar barra flutuante, ocultar sem X, e vários prompts à escolha (itens 21 e 25).
+- 2026-12-22 item 22 iniciado em worktree (`feat/22-copiar-notas`, base 18dd7a9).
+- 2026-12-22 item 22, loop 1: imagens sobravam em títulos, item de lista perdia o marcador, erro da área de transferência podia fechar o app.
+- 2026-12-22 item 22, loop 2: premissa falsa no loop 1 ("apagar o bloco que só tem imagem"): o bloco do Markdig alcança a tabela logo abaixo; agora só se apagam as imagens. 3a revisão sem achado alto ou médio; 877 testes ok; NativeAOT publicado. Adiados (baixa): imagem na borda de um negrito, marcador dentro de citação, texto recuado após item só com imagem, "---" logo após item só com imagem vira título, notas só com imagens copiam só o cabeçalho. Falta colar no Teams, Word, Outlook e Bloco de Notas, e no macOS.
+- 2026-12-22 item 22: colagem conferida pelo usuário no Word ("Manter formatação original" mantém tudo; "Mesclar formatação" descarta tamanhos e cores). Teams, Outlook, Bloco de Notas e macOS sem teste; o usuário pediu o PR assim mesmo, sem definir fonte.
+- 2026-12-22 item 23 (base 18dd7a9): revisão achou um save atrasado que reexibia as janelas e uma listagem de janelas que podia parar no meio; corrigidos, 854 testes ok. Falta integrar e testar no Teams e no Zoom. Menus e dicas podem aparecer por até 10 ms (registrado na spec).
+- 2026-12-22 item 25 iniciado fora da ordem das ondas, a pedido do usuário, na branch feat/25-barra-flutuante (worktree), empilhada na do item 23 (PR #78 aberto); base 008dbf1.
+- 2026-12-22 item 25, loop 1: a revisão achou alerta de microfone mudo errado, barra piscando antes do aviso da gravação automática e barra podendo sair na captura de janela.
+- 2026-12-22 item 25, loop 2: estados do Host publicados em ordem; barra solta fora da tela volta para dentro; contrato IPC 19 (o 18 é do item 24). 892 testes, 0 falhas. Adiados: clique no mudo pode ser desfeito por um estado em voo; parar pela barra não mostra o erro nem "descartada: curta demais"; alerta de áudio do sistema só quando nada chegou; no macOS clicar na barra ativa o app. Falta integrar e validar no app.
+- 2026-12-22 item 24 iniciado fora da ordem das ondas, a pedido do usuário, na branch feat/24-liberar-espaco (worktree); base 18dd7a9.
+- 2026-12-22 item 24, loop 1: a revisão achou que uma exclusão pela metade deixava "Transcrever de novo" sobrescrever a transcrição completa com só o microfone; a cota da Lixeira era conferida por arquivo, não pelo conjunto.
+- 2026-12-22 item 24, loop 2: metadata novo `audio_deleted_files` para a restauração pela Lixeira valer mesmo com faixa que já faltava antes; achados corrigidos, 896 testes, 0 falhas. Falta integrar e validar no app (envio real à Lixeira não testado).
+- 2026-12-23 itens 26 e 27 criados a pedido do usuário, com protótipo da Íris (`notas/prototipo.html`). Decisões dele: notas sempre formatadas, sem texto cru; copiar sem formatação e como Markdown; Ctrl+B é negrito com o foco nas notas. Componente: Mavalonia, à espera de tarefas e imagens no editor (issue mlidbom/Mavalonia#1).
+- 2026-12-23 item 26, loop 1: a revisão achou que o texto puro perdia linhas como `[Ana]: aprovado` e que o sinal de salvo não tinha nome para leitor de tela; corrigidos, com teste. A cópia formatada também perde essas linhas, desde antes: fica para depois.
+- 2026-12-23 item 26, loop 2: a segunda revisão achou `[Ana][Bia]` sem o primeiro colchete no texto puro; corrigido, com teste.
+- 2026-12-23 PR #85 (item 26) integrado na main.
+- 2026-12-23 item 27 iniciado no worktree `.claude/worktrees/27-editor-de-notas`, branch `feat/27-editor-de-notas`, baseline 1c5436c. Decisão do usuário: não esperar o autor do Mavalonia; pacote do nosso fork em `build/nuget` (exceção à regra das duas semanas) e duas etapas, a leitura atual ficando até o editor mostrar imagens.
+- 2026-12-23 item 27, etapa 1 implementada (1199 testes, 1174 ok, 25 ignorados, 0 falhas); publica em NativeAOT sem aviso novo e a variante de Mac compila. Falta o usuário testar no app: tecla morta, emoji, colar do Word e do Teams, Narrador.
+- 2026-12-23 item 27, etapa 1 integrada (PR #88). Depois, na branch `fix/notas-mesma-aparencia`: a leitura das notas ganhou as medidas do editor, para o texto não se mexer nem parecer mudar de fonte ao clicar. Seguem pendentes os testes à mão.
+- 2026-12-22 item 21 iniciado no worktree `.claude/worktrees/21-prompt-pos-reuniao`, branch `feat/21-prompt-pos-reuniao`, baseline 18dd7a9 (main + specs 21-25; os PRs 77-79 e o item 25 ainda não estão integrados).
+- 2026-12-22 item 21, loop 1: depois de um prompt com erro, fechar o erro ou excluir a gravação lançava exceção; "Nunca" não parava execuções já na fila; disparo e cancelamento sem teste efetivo.
+- 2026-12-22 item 21 passou na 2a revisão (892 testes, 867 ok, 25 ignorados, 0 falhas). Só o Claude Code entra na lista; Codex e Gemini CLI não garantem zero ferramentas. O `claude -p` lia `@arquivo` vindo do stdin mesmo com `--tools ""`: o `@` é trocado na entrada e restaurado na saída (reconferir ao atualizar a CLI). Retranscrever não dispara o prompt (a confirmar).
+- 2026-12-22 item 21, adiados (baixos): de "Sempre" para "Perguntar", a execução que esperava na fila é descartada sem perguntar; detalhe do erro pode mostrar `＠`; `＠` original no texto volta como `@`; esperas sem limite de tempo em PromptTests; sem teste para o aviso ao encerrar o app. Fora do item: a suíte App.Tests chega a 8,5 GB de memória (já na base).
+- 2026-12-24 itens 28 a 41 criados a partir de uma revisão de arquitetura, a pedido do usuário: só specs, para outras pessoas aplicarem. Cada spec diz o que foi reproduzido em teste e o que é só leitura do código. Os itens 29, 30, 32 e 34 sobem a versão do contrato IPC: quem integrar depois ajusta o número.
+- 2026-12-24 revisão, menores e sem spec: `Witnix.Mcp --home` lê o perfil indicado, mas fala com o Host do perfil padrão; desregistrar o Witnix do Codex deixa para trás subtabelas como `[mcp_servers.witnix.env]`; registrar no VS Code apaga os comentários do `mcp.json` (há uma cópia `.witnix.bak`).
+- 2026-12-24 implementação dos itens 28 a 41 autorizada pelo usuário, todos na branch `feat/revisao-28-41` (worktree `.claude/worktrees/rev-int`). Faixas: A = 28, 36, 38, 39; B = 31, 34, 37; C = 32, 30, 29; depois 33 e 35; por fim 40 e 41. O contrato IPC sobe uma vez só, para 23, em todas as faixas. As dúvidas em aberto seguem o que as specs assumem.
+- 2026-12-24 item 42 criado a partir de um problema relatado pelo usuário (o Teams às vezes fica sem microfone com a gravação automática) e do pedido de não gravar a voz com o Teams mudo. Entra na mesma branch.
+- 2026-12-24 itens 28 a 39: três validações em outro modelo, 34 achados corrigidos. Decisões assumidas: com o disco cheio a gravação continua e avisa (29); as capturas de tela seguem sendo escritas pelo app (41); gravações antigas que já perderam os microfones não são refeitas (28).
+- 2026-12-24 item 42, loop 1: a validação achou que pausar com o microfone fechado desalinhava as faixas e que parar podia esperar pelo Teams travado; corrigidos, com mais 10 achados. O usuário decidiu seguir sem conferir o botão do Teams numa reunião; se falhar, o log do Host diz o que o botão mostrava.
+- 2026-12-24 item 40 integrado na branch: o `HostCore` (2.231 linhas em 5 arquivos) virou 15 classes, nenhuma com mais de 330 linhas.
+- 2026-12-24 itens 40 e 42, loop 2: nenhum defeito na divisão do `HostCore`; no 42, suspender o computador logo depois de parar apagava o áudio, e a chamada do Teams se perdia depois de uma reunião de outro app. Corrigidos, com teste. 1.432 testes, 0 falhas, 24 pulados; NativeAOT sem avisos; a variante Mac compila.
+- 2026-12-28 item 43 criado a partir dos logs de um computador de trabalho, na branch `fix/worker-lento-e-microfone`. O Worker era morto após 3 min sem avançar, também na CPU, e o job recomeçava do zero: num computador lento falhava nas duas tentativas (a causa exata não se sabe, porque o log não dizia etapa nem dispositivo; agora diz). O aviso saía em inglês, com o nome da pasta, e voltava depois de fechado. Nenhum cancelamento chegava ao outro lado do pipe (faltava `RequestId` em `IpcJson`). Contrato IPC 24.
+- 2026-12-28 item 43, pastas: o Windows recusa apagar uma pasta marcada como somente leitura, e isso não passa com o tempo; a marca agora é tirada (reproduzido em teste). Que era essa a marca nas pastas do usuário não foi conferido: se alguma ainda ficar, o log diz o erro, os atributos e o que sobrou nela.
+- 2026-12-28 item 43, microfone: o Teams ainda perde o microfone no começo de algumas gravações, mesmo com a regra do item 42, e a causa segue aberta. O log passa a dizer cada microfone que o Teams pega e solta (também antes da gravação), se está mudo no Windows, o padrão para chamadas, e se chega som ao que o Witnix abriu.
+- 2026-12-28 item 27: o autor do Mavalonia aceitou as tarefas (PR 2) e fez as imagens no editor. Pacote dele, 0.43.0, no lugar do nosso fork, na branch `feat/notas-visao-unica`. O `Witnix.exe` cresce 15,4 MB, por causa dos diagramas.
+- 2026-12-29 item 27, etapa 2 feita na mesma branch, com o tamanho aceito pelo usuário: as notas são lidas e escritas num só lugar, com as imagens; `MarkdownView` saiu. Ficam, da leitura, o título do que um agente acrescentou, o risco nas tarefas feitas, o clique que abre a imagem e a rolagem até uma hora ou o último bloco. Seguem pendentes os testes à mão e no macOS.
+- 2026-12-30 itens 44 e 45 criados (Atena) a partir do teste do TinyASR nas reuniões do usuário. Pedido dele: opção leve, e transcrição durante a chamada descartada quando houver GPU, com opções que levem à escolha certa. Confirmado pelo usuário: GPU Intel também conta como GPU; quem atualiza sem GPU fica no Whisper e recebe a sugestão. Não publicar antes de 2027-01-12 (licença Apache 2.0 de 2026-12-29).
+- 2026-12-30 onda 18 (item 44) iniciada com `/squad:build`, no worktree `.claude/worktrees/44-transcricao-leve`, branch `feat/44-transcricao-leve`, baseline 30ff6cb. Dois construtores em sequência: motor e Host, depois telas e documentos.
+- 2026-12-30 item 44 construído em duas partes, com a branch atualizada sobre a `main` (PRs 103 e 104). AC1 e AC3 a AC7 com prova; do AC2, só a regra, sem gravação na GPU. Nas 14 reuniões do teste, 16,9% de diferença para o Parakeet e 70 min de áudio em 61 s na CPU. O TinyASR não aceita o VAD do app: vai um segundo, de 2,2 MB. "Detectar" baixa 68 MB.
+- 2026-12-30 item 44, revisão (outro modelo): 10 achados, todos conferidos no código e aceitos. O grave: melhor qualidade numa reunião continuada com texto ao vivo pendente perdia o começo. Somados dois da sessão: o aviso do modelo pequeno com GPU, e a melhor qualidade usando um modelo pequeno. Loop 1.
+- 2026-12-30 item 44, conferência das correções (outro modelo): as 12 valem, com dois defeitos menores, corrigidos com teste: texto do Whisper marcado como Leve, e o "ao vivo" preso no Whisper depois de escolher o idioma. 1.659 testes, 0 falhas, 27 pulados; Windows e Mac sem avisos. Os testes da interface chegam a 12 GB de memória (não medido se já era assim antes). Falta validar: gravação real na GPU (AC2), o app publicado e um antivírus corporativo.

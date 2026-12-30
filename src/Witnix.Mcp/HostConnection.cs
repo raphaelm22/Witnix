@@ -50,17 +50,10 @@ sealed class HostConnection : ISemanticSearch, ILiveTranscripts, INotesWriter, I
         {
             if (api is not null && rpc is { IsDisposed: false }) return api;
             rpc?.Dispose();
-            System.IO.Pipes.NamedPipeClientStream stream;
-            try
+            var stream = await Ipc.TryConnectToHostAsync(Ipc.HostPipeName(), Ipc.HostMutexName(), ct);
+            if (stream is null)
             {
-                stream = await Ipc.ConnectAsync(Ipc.HostPipeName(), TimeSpan.FromMilliseconds(500), ct);
-            }
-            catch (TimeoutException) when (!startHost)
-            {
-                return null;
-            }
-            catch (TimeoutException)
-            {
+                if (!startHost) return null;
                 var path = Path.Combine(AppContext.BaseDirectory, Ipc.Executable("Witnix.Host"));
                 if (!File.Exists(path)) throw new InvalidOperationException("Witnix is not running and its Host was not found next to the MCP server");
                 Process.Start(HostStart(path))?.Dispose();
@@ -69,7 +62,7 @@ sealed class HostConnection : ISemanticSearch, ILiveTranscripts, INotesWriter, I
             rpc = Ipc.Attach(stream);
             var attached = rpc.Attach<IHostApi>();
             rpc.StartListening();
-            await attached.HelloAsync(Ipc.ContractVersion, ct);
+            await attached.HelloAsync(Ipc.ContractVersion, ClientKind.Tool, ct);
             return api = attached;
         }
         finally

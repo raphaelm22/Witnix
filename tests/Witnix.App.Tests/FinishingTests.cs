@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -177,25 +178,60 @@ public class FinishingTests : IDisposable
         window.Close();
     });
 
-    static List<Button> Stamps(Window window) =>
-        [.. Named<ItemsControl>(window, "NoteStamps").GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible)];
+    static void ClickAt(Window window, Point at)
+    {
+        window.MouseMove(at);
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Run();
+    }
 
     [Fact]
     public Task The_times_in_the_notes_play_from_there() => Ui(async () =>
     {
-        Make(1, "Um", "[02:30] preço\nvoltar em 12:00\n99:00 não existe", audio: true);
+        Make(1, "Um", "[02:30] preço\n- voltar em **12:00**, e 02:30\n\n99:00 não existe", audio: true);
         var (window, vm, _, player) = await OpenAsync();
+        var rec = vm.Selected!;
 
-        var stamps = Stamps(window);
-        Assert.Equal(["02:30", "12:00"], stamps.Select(b => b.Content));
-        Click(window, stamps[1]);
+        Assert.Equal(["02:30", "12:00", "02:30"], window.Notes().Times());
+        ClickAt(window, window.PointAt("12:00") + new Point(3, 0));
 
         Assert.Equal(720, player.Position);
-        Assert.True(vm.Selected!.Player.IsPlaying);
+        Assert.True(rec.Player.IsPlaying);
+        Assert.False(window.Notes().IsKeyboardFocusWithin);
 
-        vm.Selected.Notes += "\n05:00";
+        ClickAt(window, window.PointAt("preço"));
+        Assert.True(window.Notes().IsKeyboardFocusWithin); // beside a time a click types
+        Assert.Equal(720, player.Position);
+
+        ClickAt(window, window.PointAt("99:00") + new Point(3, 0)); // past the end: only text
+        Assert.Equal(720, player.Position);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_time_in_the_notes_selects_as_text_and_shows_a_hand() => Ui(async () =>
+    {
+        Make(1, "Um", "[02:30]-[12:00] preço", audio: true);
+        var (window, vm, _, _) = await OpenAsync();
+        var view = window.Notes().GetVisualDescendants().OfType<Mavalonia.Markdown.Controls.Rendered.RenderedEditorView>().Single();
+        var ibeam = view.Cursor;
+
+        window.MouseMove(window.PointAt("2:30"));
         Run();
-        Assert.Equal(["02:30", "12:00", "05:00"], Stamps(window).Select(b => b.Content));
+        Assert.NotNull(ToolTip.GetTip(view));
+        Assert.NotEqual(ibeam, view.Cursor);
+        window.MouseMove(window.PointAt("reço"));
+        Run();
+        Assert.Null(ToolTip.GetTip(view));
+        Assert.Equal(ibeam, view.Cursor);
+
+        window.MouseDown(window.PointAt("2:30"), MouseButton.Left);
+        window.MouseMove(window.PointAt("reço"));
+        window.MouseUp(window.PointAt("reço"), MouseButton.Left);
+        Run();
+        Assert.Contains("]-[12:00] ", vm.Selected!.Notes[window.Notes().SelectionStart..window.Notes().SelectionEnd]);
+        Assert.False(vm.Selected.Player.IsPlaying); // a drag selects, it does not play
         window.Close();
     });
 
@@ -205,24 +241,24 @@ public class FinishingTests : IDisposable
         Make(1, "Um", "[02:30] preço");
         var (window, _, _, _) = await OpenAsync();
 
-        Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("stamp"));
+        Assert.Empty(window.Notes().Times());
         window.Close();
     });
 
     [Fact]
-    public Task A_time_of_day_written_in_the_notes_is_not_a_button_and_the_one_inserted_is() => Ui(async () =>
+    public Task A_time_of_day_written_in_the_notes_is_not_a_link_and_the_one_inserted_is() => Ui(async () =>
     {
         // recorded from 09:00 to 09:30
         Make(1, "Um", "[09:15] cafezinho\n[02:30] preço", audio: true);
         var (window, vm, _, _) = await OpenAsync();
-        Assert.Equal(["02:30"], Stamps(window).Select(b => b.Content));
+        Assert.Equal(["02:30"], window.Notes().Times());
 
         vm.Selected!.Notes = "";
         vm.Selected.Player.PlayFrom(555);
         InsertTime(window);
-
         Assert.Equal("[0:09:15] ", vm.Selected.Notes);
-        Assert.Equal(["0:09:15"], Stamps(window).Select(b => b.Content));
+
+        Assert.Equal(["0:09:15"], window.Notes().Times());
         window.Close();
     });
 
@@ -362,8 +398,10 @@ public class FinishingTests : IDisposable
         Assert.Equal(vm.JobText, ToolTip.GetTip(job));
         Assert.NotEmpty(vm.JobText);
 
+        vm.SelectedItem = vm.Recordings.Single(r => r.Title == "Dois");
         Click(window, job);
         Assert.False(Folded(window));
+        Assert.Equal("Um", vm.Selected!.Item!.Title);
         CtrlB(window);
 
         Click(window, Named<Button>(window, "RailRecording"));

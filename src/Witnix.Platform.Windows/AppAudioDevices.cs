@@ -20,14 +20,15 @@ public static class AppAudioDevices
     };
 
     /// The ids of the devices the app has an active session on (microphones when capture is
-    /// true, outputs otherwise); empty when it has none or could not be read.
-    public static List<string> InUse(string app, bool capture)
+    /// true, outputs otherwise); empty when it has none, null when it could not be read.
+    public static List<string>? InUse(string app, bool capture)
     {
         var pids = new HashSet<uint>();
         foreach (var name in Processes.GetValueOrDefault(app, []))
             foreach (var p in Process.GetProcessesByName(name))
                 using (p) pids.Add((uint)p.Id);
         var ids = new List<string>();
+        var failed = false;
         if (pids.Count == 0) return ids;
         try
         {
@@ -49,17 +50,35 @@ public static class AppAudioDevices
                             }
                         }
                     }
-                    catch (COMException) { /* a device that went away */ }
+                    catch (COMException) { failed = true; /* a device that went away */ }
                 }
             }
         }
-        catch (COMException) { }
-        return ids;
+        catch (COMException) { failed = true; }
+        // what was found stands; nothing found by a reading that failed says nothing
+        return failed && ids.Count == 0 ? null : ids;
     }
 
     /// Windows' default device for calls (what a meeting app uses when set to "default"), or
     /// null when there is none.
     public static string? DefaultForCalls(bool capture) => Default(capture, Role.Communications);
+
+    /// A microphone for the log: its name, and whether it is muted or at volume zero in Windows,
+    /// which silences it for every app. Only reads; an id that is gone comes back as it is.
+    public static string Describe(string id)
+    {
+        try
+        {
+            using var e = new MMDeviceEnumerator();
+            using var d = e.GetDevice(id);
+            var volume = d.AudioEndpointVolume;
+            return d.FriendlyName + (volume.Mute ? " (muted in Windows)" : volume.MasterVolumeLevelScalar < 0.01f ? " (volume at zero)" : "");
+        }
+        catch (Exception e) when (e is COMException or ArgumentException or InvalidCastException)
+        {
+            return id;
+        }
+    }
 
     /// Windows' default device, or null when there is none.
     public static string? Default(bool capture, Role role = Role.Multimedia)
@@ -81,7 +100,7 @@ public static class AppAudioDevices
     /// Windows' default for calls.
     public static string? ForMeeting(string app, bool capture, string? current)
     {
-        var used = InUse(app, capture);
+        var used = InUse(app, capture) ?? [];
         if (current is not null && used.Contains(current)) return current;
         return used.FirstOrDefault() ?? DefaultForCalls(capture);
     }

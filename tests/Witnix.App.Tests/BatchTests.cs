@@ -110,12 +110,17 @@ public class BatchTests : IDisposable
     static CheckBox BoxOf(MainWindow window, MainViewModel vm, string title) =>
         Row(window, vm, title).GetVisualDescendants().OfType<CheckBox>().Single();
 
-    /// With the mouse, as the user: the box shows when the pointer is on the row.
+    /// The first with Space, which brings the boxes; the others with the mouse, on theirs.
     static void Check(MainWindow window, MainViewModel vm, string title)
     {
-        window.MouseMove(Center(window, Row(window, vm, title)));
-        Run();
         var box = BoxOf(window, vm, title);
+        if (!vm.BatchActive)
+        {
+            Row(window, vm, title).Focus();
+            Key(window, Avalonia.Input.Key.Space, PhysicalKey.Space);
+            Assert.True(box.IsEffectivelyVisible);
+            return;
+        }
         Assert.True(box.IsEffectivelyVisible);
         Click(window, Center(window, box));
     }
@@ -164,6 +169,53 @@ public class BatchTests : IDisposable
         Check(window, vm, "Outra");
         Assert.False(Bar(window).IsVisible);
         Assert.Equal(["Solta"], Marked(vm));
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task The_pointer_moves_no_title_and_the_menu_of_a_row_starts_a_selection(bool folders) => Ui(async () =>
+    {
+        Library();
+        var (window, vm, _) = await OpenAsync(folders);
+        ClickRow(window, vm, "Solta");
+        double TitleAt(string title) => Row(window, vm, title).GetVisualDescendants().OfType<TextBlock>()
+            .Single(t => t.Classes.Contains("rowtitle")).TranslatePoint(default, window)!.Value.X;
+        var at = TitleAt("Outra");
+        window.MouseMove(Center(window, Row(window, vm, "Outra")));
+        Run();
+        Assert.True(Row(window, vm, "Outra").IsPointerOver);
+        Assert.Equal(at, TitleAt("Outra"));
+        Assert.All(vm.Recordings, r => Assert.False(BoxOf(window, vm, r.Title).IsVisible));
+
+        MenuItem Select(string title)
+        {
+            var row = Row(window, vm, title).GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("row"));
+            row.RaiseEvent(new ContextRequestedEventArgs());
+            Run();
+            return row.ContextMenu!.Items.OfType<MenuItem>().Single(i => i.Name == "MenuSelect");
+        }
+
+        var item = Select("Outra");
+        Assert.True(item.IsVisible);
+        Assert.Contains("Ctrl", (string)ToolTip.GetTip(item)!);
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        ((ContextMenu)item.Parent!).Close();
+        Run();
+        Assert.Equal(["Outra"], Marked(vm));
+        Assert.True(Bar(window).IsVisible);
+        Assert.All(vm.Recordings, r => Assert.True(BoxOf(window, vm, r.Title).IsVisible));
+
+        Check(window, vm, "Antiga");
+        Assert.Equal(["Antiga", "Outra"], Marked(vm));
+        var again = Select("Outra");
+        Assert.False(again.IsVisible); // the boxes are there
+        ((ContextMenu)again.Parent!).Close();
+
+        Key(window, Avalonia.Input.Key.Escape, PhysicalKey.Escape);
+        Assert.False(Bar(window).IsVisible);
+        Assert.All(vm.Recordings, r => Assert.False(BoxOf(window, vm, r.Title).IsVisible));
         window.Close();
     });
 
@@ -372,7 +424,7 @@ public class BatchTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task The_job_and_its_cancel_stay_in_sight_under_the_batch_bar(bool folders) => Ui(async () =>
+    public Task The_batch_bar_and_the_cancel_of_a_job_are_in_sight_in_a_small_window(bool folders) => Ui(async () =>
     {
         Library();
         for (var d = 5; d <= 12; d++) Make(d, "Reunião de planejamento trimestral com o cliente " + d);
@@ -383,7 +435,7 @@ public class BatchTests : IDisposable
         Run();
         ClickRow(window, vm, "Reunião de planejamento trimestral com o cliente 12");
         ClickRow(window, vm, "Reunião de planejamento trimestral com o cliente 10", RawInputModifiers.Shift);
-        var job = Item(vm, "Solta").Directory;
+        var job = vm.SelectedItem!.Directory;
         host.Raise(host.State with { CurrentJob = new JobState(job, JobStages.Transcribing, 3, 7, "GPU"), QueuedJobs = [job] });
         Run();
         Assert.True(Bar(window).IsVisible);

@@ -1,3 +1,4 @@
+using Witnix.Core.Ai;
 using Witnix.Core.Search;
 using Witnix.Core.Settings;
 
@@ -9,8 +10,10 @@ namespace Witnix.Contracts;
 [StreamJsonRpc.JsonRpcContract, PolyType.GenerateShape(IncludeMethods = PolyType.MethodShapeFlags.PublicInstance)]
 public partial interface IHostApi
 {
-    /// First call on every connection. Throws when the contract versions differ.
-    Task<HostHello> HelloAsync(int contractVersion, CancellationToken ct = default);
+    /// First call on every connection. Throws when the contract versions differ. A client that
+    /// does not say what it is is a tool: an unknown one must never make the app's window open.
+    /// The kind is optional so that an older client still reaches the version check.
+    Task<HostHello> HelloAsync(int contractVersion, ClientKind client = ClientKind.Tool, CancellationToken ct = default);
 
     Task<HostState> GetStateAsync(CancellationToken ct = default);
 
@@ -41,8 +44,13 @@ public partial interface IHostApi
     /// stops at the deadline.
     Task AnswerMeetingEndAsync(bool keepRecording, CancellationToken ct = default);
 
+    /// The user read the error (LastError, JobProblem) and closed it: it does not come back.
+    Task DismissErrorAsync(CancellationToken ct = default);
+
     /// Queues a recording for transcription again (after a failure, or with new settings).
-    Task EnqueueAsync(string recordingDirectory, CancellationToken ct = default);
+    /// bestQuality: with Whisper, whatever the settings say, kept in the recording until that
+    /// text is saved.
+    Task EnqueueAsync(string recordingDirectory, bool bestQuality = false, CancellationToken ct = default);
 
     /// Cancels the running job at once (the Worker is restarted) and moves on to the next.
     Task CancelJobAsync(CancellationToken ct = default);
@@ -55,6 +63,9 @@ public partial interface IHostApi
     /// Replaces one segment's text, keeping the first original as original_text.
     Task EditSegmentAsync(string recordingDirectory, int index, string text, CancellationToken ct = default);
 
+    /// As EditSegmentAsync for many segments at once: one save and one RecordingChanged.
+    Task EditSegmentsAsync(string recordingDirectory, IReadOnlyList<SegmentEdit> edits, CancellationToken ct = default);
+
     /// The notes as the user left them. `loaded` is what the app last read from the file (or
     /// saved): a block an agent added that it had not read yet is kept, one it had read and the
     /// user edited or removed stays edited or removed.
@@ -63,6 +74,20 @@ public partial interface IHostApi
     /// Adds text at the end of a recording's notes, under a heading with the title, the author
     /// (an AI agent, through the MCP server) and the time. What is there is never changed.
     Task AddNotesAsync(string recordingDirectory, string? title, string author, string text, CancellationToken ct = default);
+
+    /// The AI tools installed here that can run a prompt.
+    Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync(CancellationToken ct = default);
+
+    /// Runs the prompt on the recording with the chosen AI tool and adds the result to its
+    /// notes. Returns once it is queued: HostState.PromptRuns says how it goes. Also answers the
+    /// question about that recording (PromptAsks).
+    Task RunPromptAsync(string recordingDirectory, AiPrompt prompt, CancellationToken ct = default);
+
+    /// Stops the recording's prompt, or forgets its error.
+    Task CancelPromptAsync(string recordingDirectory, CancellationToken ct = default);
+
+    /// "Not now" to the question about the recording: nothing runs.
+    Task DismissPromptAskAsync(string recordingDirectory, CancellationToken ct = default);
 
     /// The window of the meeting to take a picture of: Teams' call window, else Zoom's meeting
     /// window; 0 when there is none. It is looked up here because the app (NativeAOT) cannot use
@@ -126,6 +151,14 @@ public partial interface IHostApi
     /// Deletes for good. Only after the user said yes to exactly that.
     Task<DeleteResult> DeletePermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
 
+    /// Sends only the mic, system and combined tracks of each recording to the Recycle Bin: the
+    /// transcript, notes, screenshots and names stay. As DeleteRecordingsAsync, one that cannot go
+    /// there is left as it is and returned in NeedsConfirmation. Refused while its audio is needed.
+    Task<DeleteResult> DeleteAudioAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
+
+    /// Deletes the audio for good. Only after the user said yes to exactly that.
+    Task<DeleteResult> DeleteAudioPermanentlyAsync(IReadOnlyList<string> recordingDirectories, CancellationToken ct = default);
+
     Task<AppSettings> GetSettingsAsync(CancellationToken ct = default);
 
     Task SaveSettingsAsync(AppSettings settings, CancellationToken ct = default);
@@ -138,8 +171,13 @@ public partial interface IHostApi
     /// Asks Hugging Face whether a token (null: the saved one) can download the speaker models.
     Task<TokenCheck> CheckHuggingFaceTokenAsync(string? token, CancellationToken ct = default);
 
-    /// Which models the current settings need on disk (device and speakers), and their sizes.
-    Task<ModelsStatus> GetModelsStatusAsync(CancellationToken ct = default);
+    /// Which models the current settings need on disk (engine, device and speakers), and their
+    /// sizes. bestQuality: what transcribing again in the best quality would need.
+    Task<ModelsStatus> GetModelsStatusAsync(bool bestQuality = false, CancellationToken ct = default);
+
+    /// The GPUs Whisper can run on here. About the hardware only: which of them counts depends
+    /// on "Process on" (Gpus.For), which the screens apply as it is changed.
+    Task<Gpus> GetUsableGpusAsync(CancellationToken ct = default);
 
     /// Downloads what the current settings need and is missing (the speaker models only with
     /// speakers on and a token, or with them already there), reporting through ModelsProgress.
@@ -178,6 +216,14 @@ public sealed record HostHello(int ContractVersion, string AppVersion, int Proce
 /// Errors: one message per recording that could not be deleted, which stays as it was.
 public sealed record DeleteResult(IReadOnlyList<string> NeedsConfirmation, IReadOnlyList<string> Errors);
 
+/// Who is on the other end of a connection to the Host: the app, which is started again when it
+/// crashes, or a tool (the MCP server an AI tool runs), which comes and goes.
+public enum ClientKind { Tool, App }
+
+/// How the recording's audio is reaching the disk. Retrying: writing fails and the audio waits
+/// in memory. Lost: some was dropped; it stays after Stop, about the recording just saved.
+public enum DiskWrite { Ok, Retrying, Lost }
+
 public enum RecordingStatus { Idle, Recording, Stopping }
 
 /// Stage is one of JobStages; the UI shows it in its language.
@@ -197,6 +243,8 @@ public static class JobStages
 /// started by hand. MeetingName: the meeting's name as read so far (NameFromMeeting).
 /// PausedAtUtc: when the recording was paused, null while it records; PausedSeconds: the time
 /// paused before that (the time recorded is now - RecordingStartedUtc - both).
+/// MicMuted: the microphone of the recording in progress is muted.
+/// MicStalled, SystemStalled: that side stopped delivering audio and is being reopened.
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -213,7 +261,55 @@ public sealed record HostState(
     AudioEndpoint? RecordingMic = null,
     AudioEndpoint? RecordingOutput = null,
     DateTime? PausedAtUtc = null,
-    double PausedSeconds = 0);
+    double PausedSeconds = 0,
+    bool MicMuted = false,
+    IReadOnlyList<PromptRun>? PromptRuns = null,
+    IReadOnlyList<string>? PromptAsks = null,
+    bool SystemStalled = false,
+    DiskWrite DiskWrite = DiskWrite.Ok,
+    VoiceOff VoiceOff = VoiceOff.None,
+    JobProblem? JobProblem = null);
+
+/// What the last job that went wrong, whole or in part, left undone. Code is one of JobErrors,
+/// which the UI words in its language with the recording's name; Detail is the technical message.
+/// It stays until dismissed, or until that recording is transcribed again.
+public sealed record JobProblem(string RecordingDirectory, string Code, string? Detail = null);
+
+public static class JobErrors
+{
+    // no text came out
+    public const string Failed = "failed";
+    public const string NoAudio = "no_audio";
+    /// The Worker stopped making progress, twice.
+    public const string Stuck = "stuck";
+    /// The Worker died, twice.
+    public const string EngineStopped = "engine_stopped";
+    // the text is there
+    public const string Speakers = "speakers";
+    public const string SpeakerModels = "speaker_models";
+    public const string Voices = "voices";
+    /// The light engine could not be used: the text is Whisper's.
+    public const string LightEngine = "light_engine";
+}
+
+/// Why the voice is not being recorded, when it is not the user's own mute (MicMuted).
+public enum VoiceOff { None, MutedInMeeting, NoMeetingMicrophone }
+
+/// A prompt running (or waiting its turn) on a recording: Error null. Or one that failed:
+/// Error is one of PromptErrors, Detail what the tool said. One that ends well leaves the list.
+/// StartedUtc: when its turn came, null while it waits for another recording's prompt.
+public sealed record PromptRun(string RecordingDirectory, string PromptName, string? Error = null, string? Detail = null, DateTime? StartedUtc = null);
+
+public sealed record AiToolInfo(string Id, string Name);
+
+public static class PromptErrors
+{
+    public const string NoTool = "no_tool";
+    public const string NoTranscript = "no_transcript";
+    public const string Failed = "failed";
+    public const string Timeout = "timeout";
+    public const string Empty = "empty";
+}
 
 /// The meeting apps released the microphone: the UI asks whether to stop, and the Host stops on
 /// its own at DeadlineUtc (people usually forget, which is why the question comes up).
@@ -277,3 +373,6 @@ public enum CheckLevel { Ok, Warning, Error }
 /// A system check as text keys the UI translates: Key names the check ("check.mic"), Detail is
 /// the key of what was found, with Args for its placeholders (device names, paths).
 public sealed record StatusCheck(string Key, CheckLevel Level, string Detail, IReadOnlyList<string> Args);
+
+/// The new text of one segment, by its position in the transcript.
+public sealed record SegmentEdit(int Index, string Text);

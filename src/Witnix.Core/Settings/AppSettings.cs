@@ -15,11 +15,15 @@ public sealed class AppSettings
     public DiarizationSettings Diarization { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
     public UiSettings Ui { get; set; } = new();
+    public Ai.AiSettings Ai { get; set; } = new();
 
     /// Where the settings were imported from, if they were.
     public string? ImportedFrom { get; set; }
 
-    /// The saved settings; defaults when the file is missing. A corrupt file is moved aside as
+    /// What an install that never had settings starts with.
+    public static AppSettings NewInstall() => new() { Transcription = { Engine = TranscriptionEngine.Auto } };
+
+    /// The saved settings; a new install's when the file is missing. A corrupt file is moved aside as
     /// ".bak" and defaults are used, as the Python app does. Throws when the file is there but
     /// cannot be read, so it is never taken for defaults and saved over. `retry` waits up to
     /// about a second for a held file: not for the UI thread.
@@ -31,7 +35,7 @@ public sealed class AppSettings
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new AppSettings();
+            return NewInstall();
         }
         catch (JsonException)
         {
@@ -105,6 +109,9 @@ public sealed class TranscriptionSettings
     /// The Whisper model, by WhisperModels id. Smaller is faster and lighter on memory, larger
     /// is more accurate.
     public string Model { get; set; } = WhisperModels.DefaultId;
+    /// Whisper is what settings saved before the choice existed mean; only a new install starts
+    /// on Auto (AppSettings.NewInstall), so an update changes nobody's engine.
+    public TranscriptionEngine Engine { get; set; } = TranscriptionEngine.Whisper;
     /// Recordings shorter than this many seconds are not transcribed automatically.
     public int MinDuration { get; set; } = 10;
 
@@ -135,7 +142,7 @@ public sealed class GeneralSettings
     public List<string> AutoRecordApps { get; set; } = ["Microsoft Teams"];
     /// Seconds a meeting must have been over before its recording stops (or the meeting-end
     /// question shows): a moment off the microphone, a device change, is not the end.
-    public int MeetingEndDelay { get; set; } = 20;
+    public int MeetingEndDelay { get; set; } = 5;
     public const int MinMeetingEndDelay = 5, MaxMeetingEndDelay = 600;
     /// Name a recording after the Teams meeting it captured, read from the meeting window's title.
     /// Off by default.
@@ -170,6 +177,16 @@ public sealed class UiSettings
     /// Also take the pre-releases (v1.5.0-beta.1…) when looking for an update. Off by default; the
     /// stable release that follows a beta is newer than it, so a beta install moves on by itself.
     public bool BetaUpdates { get; set; }
+
+    /// Show the small bar with the recording's controls while Witnix is minimized or in the tray.
+    public bool FloatingBar { get; set; } = true;
+
+    /// Where the floating bar was last dragged to, in screen pixels; null until it is.
+    public int? FloatingBarX { get; set; }
+    public int? FloatingBarY { get; set; }
+
+    /// Leave Witnix out of screen sharing and captures, the user's own screenshots included.
+    public bool HideFromCapture { get; set; }
 
     /// The first-run guide was finished or skipped (it does not open again by itself).
     public bool SetupDone { get; set; }
@@ -227,27 +244,30 @@ public sealed class UiSettings
     /// Written to the settings of whoever never dragged the edge: read as today's default.
     public const double OldDefaultSidebarWidth = 280;
 
+    /// The default in a window too narrow for the notes beside the conversation.
+    public const double NarrowSidebarWidth = 264;
+
     /// The notes column's width beside the conversation, as last dragged (shown narrower when
     /// the window is small).
     public double NotesWidth { get; set; } = DefaultNotesWidth;
 
-    public const double DefaultNotesWidth = 340, MinNotesWidth = 260;
+    public const double DefaultNotesWidth = 392, MinNotesWidth = 260;
 
-    /// The conversation keeps at least this much, whatever the widths dragged.
-    public const double MinConversationWidth = 420;
+    /// Written to the settings of whoever never dragged the notes' edge: read as today's default.
+    public const double OldDefaultNotesWidth = 340;
 
-    // the main column's margins (32 each side) and the gap before the notes
-    const double MainSpacing = 78;
+    /// The conversation keeps at least this much, its own margins included, whatever the widths dragged.
+    public const double MinConversationWidth = 460;
 
     /// How wide the sidebar may be in a window this wide, leaving the conversation (and the
     /// notes beside it at their narrowest) their room.
     public static double SidebarLimit(double window, bool notesBeside) =>
-        Math.Clamp(window - MainSpacing - MinConversationWidth - (notesBeside ? MinNotesWidth : 0), MinSidebarWidth, MaxSidebarWidth);
+        Math.Clamp(window - MinConversationWidth - (notesBeside ? MinNotesWidth : 0), MinSidebarWidth, MaxSidebarWidth);
 
     /// How wide the notes may be beside the conversation, with the sidebar this wide: as wide as
     /// the window allows, the conversation keeping its least.
     public static double NotesLimit(double window, double sidebar) =>
-        Math.Max(MinNotesWidth, window - sidebar - MainSpacing - MinConversationWidth);
+        Math.Max(MinNotesWidth, window - sidebar - MinConversationWidth);
 
     /// A width read from the settings, within its bounds (its default if it is not a number).
     public static double Fit(double width, double fallback, double min, double max) =>

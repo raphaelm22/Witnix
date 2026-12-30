@@ -1,0 +1,149 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Witnix.App.ViewModels"
+             xmlns:l="using:Witnix.App.Localization"
+             xmlns:v="using:Witnix.App.Views"
+             xmlns:t="using:Witnix.App.Theming"
+             x:Class="Witnix.App.Views.AudioDockView"
+             x:DataType="vm:RecordingViewModel"
+             ClipToBounds="False">
+  <!-- the styles used here are the window's (MainWindow.axaml); what a time says shows over the bar -->
+  <Panel>
+    <!-- where the player was, once the audio was deleted -->
+    <Border Classes="dock gone">
+      <Border.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="AudioDeletedText" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
+          <Binding Path="!ShowLive" />
+        </MultiBinding>
+      </Border.IsVisible>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <v:IconView Data="{StaticResource Icon.trash}" Foreground="{DynamicResource TextFaint}" />
+        <TextBlock Text="{Binding AudioDeletedText}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <!-- the whole recording, from any point, faster or slower -->
+    <Border x:Name="PlayerDock" Classes="dock">
+      <Border.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="Player.HasAudio" />
+          <Binding Path="!ShowLive" />
+        </MultiBinding>
+      </Border.IsVisible>
+      <Grid Classes="dockrow" ColumnDefinitions="Auto,Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="-8,0,0,0" VerticalAlignment="Center">
+          <Button Classes="ghost skip" Command="{Binding Player.BackCommand}" ToolTip.Tip="{l:T player.back}" AutomationProperties.Name="{l:T player.back}" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <v:IconView Data="{StaticResource Icon.rewind}" />
+              <TextBlock Text="15" Classes="num" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Border CornerRadius="22" BoxShadow="{DynamicResource ShadowSm}">
+            <Button x:Name="PlayButton" Classes="round" Command="{Binding Player.PlayPauseCommand}">
+              <Panel>
+                <v:IconView Data="{StaticResource Icon.play}" FillData="{StaticResource Icon.play}" Width="20" Height="20" t:Motion.Enter="Pop" IsVisible="{Binding !Player.IsPlaying}" ToolTip.Tip="{l:T player.play}" Margin="2,0,0,0" />
+                <v:IconView Data="{StaticResource Icon.pause}" FillData="{StaticResource Icon.pause}" Width="20" Height="20" t:Motion.Enter="Pop" IsVisible="{Binding Player.IsPlaying}" ToolTip.Tip="{l:T player.pause}" />
+              </Panel>
+            </Button>
+          </Border>
+          <Button Classes="ghost skip" Command="{Binding Player.ForwardCommand}" ToolTip.Tip="{l:T player.forward}" AutomationProperties.Name="{l:T player.forward}" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="15" Classes="num" VerticalAlignment="Center" />
+              <v:IconView Data="{StaticResource Icon.forward}" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" MinWidth="88" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Player.PositionText}" Classes="num" FontSize="15" LineHeight="24" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding Player.DurationText, StringFormat=' / {0}'}" Classes="num" FontSize="15" LineHeight="24" Foreground="{DynamicResource TextFaint}" />
+        </StackPanel>
+        <v:Timeline Grid.Column="2" x:Name="Timeline" VerticalAlignment="Center" Peaks="{Binding Player.Peaks}" Progress="{Binding Player.Progress}" Duration="{Binding Player.Duration}"
+                    Marks="{Binding Player.PartMarks}" Voices="{Binding Talk}" Only="{Binding FilterLabel}" Pins="{Binding Pins}" Pinned="{Binding Hinted}"
+                    SeekCommand="{Binding Player.SeekCommand}" PinCommand="{Binding GoToPinCommand}" Describe="{Binding Describe}" />
+        <Button Grid.Column="3" x:Name="SpeedButton" Classes="ghost" Width="68" Height="32" Padding="0" Margin="0,0,-10,0" HorizontalContentAlignment="Center" VerticalAlignment="Center"
+                ToolTip.Tip="{l:T player.speed}">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <TextBlock Text="{Binding Player.SpeedText}" Classes="num" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <v:IconView Data="{StaticResource Icon.chevron-down}" Width="12" Height="12" />
+          </StackPanel>
+          <Button.Flyout>
+            <MenuFlyout Placement="TopEdgeAlignedRight" ItemsSource="{Binding Player.SpeedOptions}">
+              <MenuFlyout.ItemContainerTheme>
+                <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:SpeedOption">
+                  <Setter Property="Header" Value="{Binding Label}" />
+                  <Setter Property="ToggleType" Value="Radio" />
+                  <Setter Property="IsChecked" Value="{Binding IsActive, Mode=OneWay}" />
+                  <Setter Property="Command" Value="{Binding ChooseCommand}" />
+                </ControlTheme>
+              </MenuFlyout.ItemContainerTheme>
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- recording now: what is reached for during a meeting, the time and the sound -->
+    <ContentControl Content="{Binding Live}" IsVisible="{Binding ShowLive}">
+      <ContentControl.ContentTemplate>
+        <DataTemplate x:DataType="vm:LiveSession">
+          <Border Classes="dock">
+            <Grid Classes="dockrow" ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+              <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsRecording}">
+                <ToggleButton Classes="ghost toolbar" Width="40" Height="40" IsChecked="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}" ToolTip.Tip="{l:T record.mute.tip}"
+                              AutomationProperties.Name="{l:T record.mute.tip}">
+                  <Panel>
+                    <v:IconView Data="{StaticResource Icon.mic}" Width="20" Height="20" t:Motion.Enter="Pop" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
+                    <v:IconView Data="{StaticResource Icon.mic-off}" Width="20" Height="20" t:Motion.Enter="Pop" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).MicMuted}" />
+                  </Panel>
+                </ToggleButton>
+                <Panel>
+                  <Button Classes="ghost toolbar" Width="40" Height="40" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).TogglePauseCommand}"
+                          ToolTip.Tip="{l:T record.pause.tip}" AutomationProperties.Name="{l:T record.pause.tip}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPaused}">
+                    <v:IconView Data="{StaticResource Icon.pause}" Width="20" Height="20" />
+                  </Button>
+                  <Button Classes="ghost toolbar" Width="40" Height="40" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).TogglePauseCommand}"
+                          ToolTip.Tip="{l:T record.resume.tip}" AutomationProperties.Name="{l:T record.resume.tip}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPaused}">
+                    <v:IconView Data="{StaticResource Icon.play}" Width="20" Height="20" />
+                  </Button>
+                </Panel>
+                <Button Classes="ghost toolbar" Width="40" Height="40" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ScreenshotCommand}" ToolTip.Tip="{l:T screenshot.tip}"
+                        AutomationProperties.Name="{l:T screenshot.label}">
+                  <v:IconView Data="{StaticResource Icon.camera}" Width="20" Height="20" />
+                </Button>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Panel Width="16" IsVisible="{Binding IsRecording}">
+                  <Ellipse Classes="pulse" Width="10" Height="10" Fill="{DynamicResource Record}" IsVisible="{Binding !$parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
+                  <v:IconView Data="{StaticResource Icon.pause}" Foreground="{DynamicResource TextFaint}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPaused}" />
+                </Panel>
+                <v:IconView Classes="spin" Data="{StaticResource Icon.running}" Foreground="{DynamicResource Accent}" IsVisible="{Binding !IsRecording}" />
+                <TextBlock Text="{Binding Elapsed}" Classes="num" FontSize="20" LineHeight="28" FontWeight="Bold" VerticalAlignment="Center" />
+                <TextBlock Text="{l:T record.stopping}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" IsVisible="{Binding !IsRecording}" />
+              </StackPanel>
+              <v:Waveform Grid.Column="2" Classes="livewave" History="{Binding Levels}" Height="32" Foreground="{DynamicResource Wave}" VerticalAlignment="Center" />
+              <Grid Grid.Column="3" Width="160" ColumnDefinitions="Auto,*" RowDefinitions="16,16" ColumnSpacing="12" RowSpacing="6" VerticalAlignment="Center" IsVisible="{Binding IsRecording}">
+                <TextBlock Text="{l:T live.mic}" Classes="muted" LineHeight="16" />
+                <ProgressBar Grid.Column="1" Classes="meter" Value="{Binding MicLevel}" Maximum="100" VerticalAlignment="Center" AutomationProperties.Name="{l:T live.mic}" />
+                <TextBlock Grid.Row="1" Text="{l:T live.system}" Classes="muted" LineHeight="16" />
+                <ProgressBar Grid.Row="1" Grid.Column="1" Classes="meter" Value="{Binding SystemLevel}" Maximum="100" VerticalAlignment="Center" AutomationProperties.Name="{l:T live.system}" />
+              </Grid>
+              <!-- live transcription off again frees the Worker's memory; on again carries on from where it
+                   stopped. Turned on for the first time in the conversation's place, where it is explained -->
+              <Panel Grid.Column="4" VerticalAlignment="Center">
+                <Panel.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="IsRecording" />
+                    <Binding Path="ShowText" />
+                  </MultiBinding>
+                </Panel.IsVisible>
+                <Button Classes="subtle" Command="{Binding ToggleTranscribingCommand}" Content="{l:T live.stop}" IsVisible="{Binding Transcribing}" />
+                <Button Classes="subtle" Command="{Binding ToggleTranscribingCommand}" Content="{l:T live.resume}" IsVisible="{Binding !Transcribing}" />
+              </Panel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ContentControl.ContentTemplate>
+    </ContentControl>
+  </Panel>
+</UserControl>

@@ -1,3 +1,4 @@
+using Witnix.Core.Settings;
 using Witnix.Contracts;
 
 namespace Witnix.Host.Tests;
@@ -24,12 +25,12 @@ public class WhisperModelChoiceTests
             await sup.StartAsync(ct);
             var api = sup.Api!;
 
-            var before = await api.GetModelsStatusAsync(Device.Cpu, model, ct);
+            var before = await api.GetModelsStatusAsync(Device.Cpu, model, TranscriptionEngine.Whisper, null, ct);
             var whisper = before.Models.Single(m => m.Name == "whisper");
             Assert.False(whisper.Present);
             Assert.InRange(whisper.Bytes, minBytes, maxBytes);
 
-            var after = await api.EnsureModelsAsync(diarization: false, huggingFaceToken: null, Device.Cpu, model, ct);
+            var after = await api.EnsureModelsAsync(diarization: false, huggingFaceToken: null, Device.Cpu, model, TranscriptionEngine.Whisper, null, ct);
             Assert.True(after.TranscriptionReady);
             Assert.True(Directory.Exists(Path.Combine(home, ".witnix", "models", $"whisper-{model}-int8-ov")));
             // the default model was not downloaded alongside

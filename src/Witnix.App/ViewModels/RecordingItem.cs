@@ -197,11 +197,18 @@ public sealed partial class RecordingItem(string directory) : ListEntry
 
     [ObservableProperty] public partial bool IsRecording { get; set; }
 
+    /// Left open in its file while the Host is recording something else, or nothing: the
+    /// recording was interrupted. Set by the main view, which knows the Host's state.
+    internal bool Interrupted { get; set; }
+
     /// Its check box, while several are being selected.
     [ObservableProperty] public partial bool IsChecked { get; set; }
 
     /// Queued or being transcribed now.
     [ObservableProperty] public partial bool IsWorking { get; set; }
+
+    /// Being transcribed now: not only in the queue.
+    [ObservableProperty] public partial bool IsRunning { get; set; }
 
     /// Stopped, with a transcript.
     [ObservableProperty] public partial bool HasTranscript { get; set; }
@@ -246,21 +253,18 @@ public sealed partial class RecordingItem(string directory) : ListEntry
     partial void OnIsRecordingChanged(bool value) => OnPropertyChanged(nameof(NeedsText));
     partial void OnIsWorkingChanged(bool value) => OnPropertyChanged(nameof(NeedsText));
 
-    /// What the header's badge says: the status, or "Transcribed".
-    public string Badge => HasStatus ? Status : Tr.Get("badge.done");
-
     partial void OnStatusChanged(string value)
     {
         OnPropertyChanged(nameof(HasStatus));
         OnPropertyChanged(nameof(NeedsText));
-        OnPropertyChanged(nameof(Badge));
     }
 
     /// Queued or processing: set by the main view from the Host's state.
-    internal void SetWorking(string status)
+    internal void SetWorking(string status, bool running)
     {
         Status = status;
         IsWorking = true;
+        IsRunning = running;
     }
 
     /// Null when the folder is not a recording (no metadata).
@@ -291,7 +295,7 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         var name = meta?.Name ?? MeetingName;
         Title = name ?? Tr.Format("recording.list_title", time);
         FullTitle = name ?? DefaultTitle(StartedAt);
-        IsWorking = false;
+        IsWorking = IsRunning = false;
         HasTranscript = data.HasTranscript;
         if (meta is null) // never read: there is nothing else to say yet
         {
@@ -302,7 +306,7 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         DurationSeconds = meta.Duration ?? 0;
         StoppedAt = meta.IsOpen ? null : meta.StoppedAt;
         Parts = meta.Parts.Count;
-        IsRecording = meta.IsOpen;
+        IsRecording = meta.IsOpen && !Interrupted;
         if (!Tags.SequenceEqual(meta.Tags)) Tags = meta.Tags;
         // an unnamed recording has the time in its title already
         var parts = new List<string>();
@@ -310,11 +314,10 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         if (!meta.IsOpen) parts.Add(FormatDuration(DurationSeconds));
         if (Parts > 1) parts.Add(Tr.Plural("recording.parts", Parts));
         Subtitle = string.Join(" · ", parts);
-        Status = meta.IsOpen ? Tr.Get("status.recording")
+        Status = meta.IsOpen ? Tr.Get(Interrupted ? "status.interrupted" : "status.recording")
             : HasTranscript ? ""
             : Tr.Get("status.no_transcript");
         Describe();
-        OnPropertyChanged(nameof(Badge));
     }
 
     void Describe()

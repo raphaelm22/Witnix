@@ -43,6 +43,7 @@
   "description": "Grava chamadas (testado com o Microsoft Teams; outros apps de chamada pela mesma captura do áudio do sistema), transcreve localmente com Whisper, identifica quem falou e reconhece vozes entre reuniões, e deixa ferramentas de IA consultarem as reuniões por um servidor MCP que lê suas gravações e não altera nada nelas; as únicas ações dele são acrescentar às notas de uma reunião quando você pedir (depois das suas, sob um título com o nome dele) e ligar a transcrição ao vivo, depois de pedir sua permissão.",
   "url": "https://raphaelm22.github.io/Witnix/pt-br/",
   "downloadUrl": "https://github.com/raphaelm22/Witnix/releases/latest",
+  "installUrl": "https://apps.microsoft.com/detail/9NP84SMBV7NN",
   "image": "https://raphaelm22.github.io/Witnix/img/og.png",
   "screenshot": "https://raphaelm22.github.io/Witnix/img/main-dark-pt-BR.png",
   "operatingSystem": "Windows 10, Windows 11",
@@ -80,7 +81,7 @@
       <a class="icon-btn" href="https://github.com/raphaelm22/Witnix" aria-label="Witnix no GitHub">
         <svg class="icon" aria-hidden="true" focusable="false"><use href="#brand-github"/></svg>
       </a>
-      <a class="btn btn--primary btn--sm" href="https://github.com/raphaelm22/Witnix/releases/latest">Baixar</a>
+      <a class="btn btn--primary btn--sm" href="https://apps.microsoft.com/detail/9NP84SMBV7NN">Baixar</a>
     </nav>
   </div>
 </header>
@@ -95,15 +96,16 @@
       <h1 id="hero-title" class="hero__title hero__item">Suas reuniões, <span class="hero__accent">transcritas no seu PC</span></h1>
       <p class="hero__lead hero__item">O Witnix grava suas chamadas, transcreve tudo localmente com Whisper e identifica quem falou, lembrando as vozes de uma reunião para a outra. Depois é só buscar, ou perguntar ao seu assistente de IA.</p>
       <div class="actions hero__item">
-        <a class="btn btn--primary btn--lg" href="https://github.com/raphaelm22/Witnix/releases/latest">
+        <a class="btn btn--primary btn--lg" href="https://apps.microsoft.com/detail/9NP84SMBV7NN">
           <svg class="icon" aria-hidden="true" focusable="false"><use href="#download"/></svg>
-          Baixar para Windows
+          Baixar na Microsoft Store
         </a>
         <a class="btn btn--secondary btn--lg" href="https://github.com/raphaelm22/Witnix">
           <svg class="icon" aria-hidden="true" focusable="false"><use href="#brand-github"/></svg>
           Ver no GitHub
         </a>
       </div>
+      <p class="hero__fine hero__item">Ou <a href="https://github.com/raphaelm22/Witnix/releases/latest">baixe o instalador</a> no GitHub.</p>
       <p class="hero__fine hero__item">
         <svg class="icon icon--sm" aria-hidden="true" focusable="false"><use href="#shield"/></svg>
         Licença MIT. Sem conta no Witnix, sem assinatura, sem telemetria.
@@ -112,7 +114,7 @@
     <div class="container">
       <div class="hero__shot">
         <img src="../img/main-dark-pt-BR.png" srcset="../img/main-dark-pt-BR.png 1x, ../img/main-dark-pt-BR@2x.png 2x" width="1440" height="900" fetchpriority="high"
-             alt="A janela principal do Witnix em português: gravações agrupadas por dia e tags à esquerda; à direita, uma reunião com quem falou, o player com a forma de onda, a transcrição com um cartão por fala e as anotações.">
+             alt="A janela principal do Witnix em português: gravações agrupadas por dia e tags à esquerda; à direita, uma reunião com quem falou, a transcrição fala a fala, as notas ao lado e o player de áudio embaixo.">
       </div>
       <ul class="highlights" aria-label="Destaques">
         <li class="highlight" data-reveal>
@@ -155,7 +157,7 @@
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#local-private"/></svg></span>
           <h3>Transcrição local e privada</h3>
-          <p>O Whisper large-v3-turbo roda numa GPU NVIDIA (CUDA), numa GPU Intel (OpenVINO) ou na CPU. Seu áudio nunca vai para um serviço de transcrição.</p>
+          <p>O Whisper large-v3-turbo roda numa GPU NVIDIA (CUDA), numa GPU Intel (OpenVINO) ou na CPU; sem uma GPU compatível, um motor leve (TinyASR) é mais rápido. Seu áudio nunca vai para um serviço de transcrição.</p>
         </article>
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#speakers"/></svg></span>
@@ -220,7 +222,7 @@
         </figure>
         <figure class="shot" data-reveal>
           <div class="shot__frame"><img src="../img/settings-mcp-pt-BR.png" srcset="../img/settings-mcp-pt-BR.png 1x, ../img/settings-mcp-pt-BR@2x.png 2x" width="1000" height="860" loading="lazy" decoding="async"
-               alt="A página de configurações IA (MCP), listando Claude Code, Claude Desktop, VS Code (Copilot), Cursor, Windsurf, Codex e Gemini CLI, cada um com um botão Instalar ou Remover."></div>
+               alt="A página de configurações Integrações (MCP), listando Claude Code, Claude Desktop, VS Code (Copilot), Cursor, Windsurf, Codex e Gemini CLI, cada um com um botão Instalar ou Remover."></div>
           <figcaption><strong>Integração com IA.</strong> Um clique por ferramenta. O que a ferramenta lê vai para o serviço de IA dela, então você decide quais conectar.</figcaption>
         </figure>
       </div>
@@ -248,7 +250,7 @@
             <span class="step__num" aria-hidden="true">02</span>
           </div>
           <h3>Transcreva e identifique</h3>
-          <p>Depois de Parar, ou enquanto você fala, o Whisper transforma o áudio em texto na sua GPU ou CPU, e a diarização separa quem falou. Vozes conhecidas recebem o nome de volta.</p>
+          <p>Depois de Parar, ou enquanto você fala, o Whisper na sua GPU, ou um motor leve na sua CPU, transforma o áudio em texto, e a diarização separa quem falou. Vozes conhecidas recebem o nome de volta.</p>
         </li>
         <li class="card step" data-reveal>
           <div class="step__top">
@@ -337,7 +339,7 @@
           <h3>Sistema</h3>
           <ul class="checklist">
             <li>Windows 10 ou 11 (gravar só os apps escolhidos exige Windows 11).</li>
-            <li>GPU é opcional: sem uma, tudo roda na CPU, mais devagar.</li>
+            <li>GPU é opcional: sem uma, tudo roda na CPU, no Windows com um motor leve (TinyASR); o Whisper também funciona ali, mais devagar.</li>
           </ul>
         </div>
         <div class="card req" data-reveal>
@@ -374,7 +376,7 @@
         </details>
         <details>
           <summary>Meu áudio sai do meu computador?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>Não. Gravação, transcrição, identificação de quem fala e busca rodam no seu PC, e não há telemetria. O app acessa a internet para baixar os modelos, verificar seu token do Hugging Face e buscar atualizações nas releases do GitHub.</p><p>A única exceção é escolha sua: se você conectar uma ferramenta de IA via MCP, as partes das reuniões que ela ler vão para o serviço de IA dela, como qualquer outra coisa que você entregue a ela.</p></div>
+          <div class="faq__body"><p>Não. Gravação, transcrição, identificação de quem fala e busca rodam no seu PC, e não há telemetria. O app acessa a internet para baixar os modelos, verificar seu token do Hugging Face e buscar atualizações nas releases do GitHub.</p><p>Só sai texto, e por escolha sua: se você conectar uma ferramenta de IA via MCP, as partes das reuniões que ela ler vão para o serviço de IA dela, como qualquer outra coisa que você entregue a ela; e, se você executar um prompt em uma reunião, a transcrição e as notas dela vão para o serviço da sua ferramenta de IA.</p></div>
         </details>
         <details>
           <summary>Funciona com quais apps de reunião?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
@@ -382,7 +384,7 @@
         </details>
         <details>
           <summary>Preciso de placa de vídeo?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>Não, a CPU funciona, só que mais devagar: 15 minutos levam cerca de 265 s na CPU do notebook medido, 129 s na GPU Intel dele e cerca de 20 s numa GPU NVIDIA RTX 5070 Laptop. Com a transcrição ao vivo ligada, quase todo esse trabalho já está feito quando a reunião termina.</p></div>
+          <div class="faq__body"><p>Não. Sem uma GPU compatível, um motor leve (TinyASR) transcreve na CPU, com mais erros em termos em inglês. Ainda dá para escolher o Whisper ali, só que mais devagar: 15 minutos levam cerca de 265 s na CPU do notebook medido, contra 129 s na GPU Intel dele e cerca de 20 s numa GPU NVIDIA RTX 5070 Laptop. Com a transcrição ao vivo ligada, quase todo esse trabalho já está feito quando a reunião termina.</p></div>
         </details>
         <details>
           <summary>Como funciona a integração com IA?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
@@ -394,7 +396,7 @@
         </details>
         <details>
           <summary>Quais idiomas ele transcreve?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>A transcrição usa o Whisper large-v3-turbo, que é multilíngue. As medições desta página vêm de reuniões em português. A interface está disponível em português (Brasil) e inglês.</p></div>
+          <div class="faq__body"><p>A transcrição usa o Whisper large-v3-turbo, que é multilíngue, ou, em computadores sem uma GPU compatível, um motor leve (TinyASR) que fala português, inglês, espanhol, francês, alemão e italiano. As medições desta página vêm de reuniões em português. A interface está disponível em português (Brasil) e inglês.</p></div>
         </details>
       </div>
     </div>
@@ -407,15 +409,16 @@
         <h2 id="cta-title">Pare de fazer anotações durante as chamadas</h2>
         <p>Grave, transcreva e busque suas reuniões sem mandá-las para lugar nenhum.</p>
         <div class="actions">
-          <a class="btn btn--primary btn--lg" href="https://github.com/raphaelm22/Witnix/releases/latest">
+          <a class="btn btn--primary btn--lg" href="https://apps.microsoft.com/detail/9NP84SMBV7NN">
             <svg class="icon" aria-hidden="true" focusable="false"><use href="#download"/></svg>
-            Baixar para Windows
+            Baixar na Microsoft Store
           </a>
           <a class="btn btn--secondary btn--lg" href="https://github.com/raphaelm22/Witnix">
             <svg class="icon" aria-hidden="true" focusable="false"><use href="#brand-github"/></svg>
             Ver no GitHub
           </a>
         </div>
+        <p class="cta__fine">Ou <a href="https://github.com/raphaelm22/Witnix/releases/latest">baixe o instalador</a> no GitHub.</p>
       </div>
     </div>
   </section>

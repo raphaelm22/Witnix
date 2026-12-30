@@ -19,6 +19,11 @@ public sealed class App : Application
         MacMenu.ForApp(this);
 #endif
         AvaloniaXamlLoader.Load(this);
+        // a click while the Host is away: its banner says why nothing happened, and the app stays up
+        Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            if (e.Exception is HostUnavailableException) e.Handled = true;
+        };
         Tr.Instance.Changed += () =>
         {
             if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) TranslateTextMenus();
@@ -41,14 +46,17 @@ public sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Program.EnableCaptureExclusion();
         // theme and language before the first frame: read from the settings file (the Host
         // writes it; reading it here only saves a flash of the wrong theme)
         MainViewModel.ApplyLook(AppSettings.TryLoad(new AppPaths().Settings) ?? new AppSettings());
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            Theming.Motion.FollowSystem();
             // the window can hide in the tray: the app ends on "Quit", not when the window closes
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             var window = new MainWindow();
+            window.Activated += (_, _) => Theming.Motion.FollowSystem(); // back from the system's settings
             AddTrayIcon(window);
             // opened by the Host for an automatic recording: only the tray, no window that could
             // show the recordings during a screen share; "Open" shows it
@@ -79,12 +87,15 @@ public sealed class App : Application
         record.Click += async (_, _) => await window.ToggleRecordFromTrayAsync();
         var pause = new NativeMenuItem { IsVisible = false };
         pause.Click += async (_, _) => await window.TogglePauseFromTrayAsync();
+        var showBar = new NativeMenuItem { IsVisible = false };
+        FloatingBarController? bar = null;
+        showBar.Click += (_, _) => bar?.ShowAgain();
         var quit = new NativeMenuItem();
         quit.Click += (_, _) => window.Quit();
         var tray = new TrayIcon
         {
             Icon = idle,
-            Menu = new NativeMenu { Items = { show, record, pause, new NativeMenuItemSeparator(), quit } },
+            Menu = new NativeMenu { Items = { show, record, pause, showBar, new NativeMenuItemSeparator(), quit } },
         };
         var recording = false;
         var paused = false;
@@ -96,6 +107,7 @@ public sealed class App : Application
             show.Icon = MenuIcons.Render("recordings", text);
             record.Icon = recording ? MenuIcons.Render("stop", text) : MenuIcons.Render("record", Theming.Themes.Brush("Record"));
             pause.Icon = MenuIcons.Render(paused ? "play" : "pause", text);
+            showBar.Icon = MenuIcons.Render("eye", text);
             quit.Icon = MenuIcons.Render("power", text);
         }
         void Texts()
@@ -104,6 +116,7 @@ public sealed class App : Application
             record.Header = Tr.Get(recording ? "tray.stop" : "tray.record");
             pause.Header = Tr.Get(paused ? "tray.resume" : "tray.pause");
             pause.IsVisible = recording;
+            showBar.Header = Tr.Get("tray.show_bar");
             quit.Header = Tr.Get("tray.quit");
             Icons();
             tray.ToolTipText = recording ? TrayIcons.RecordingTip(Tr.Get(paused ? "tray.paused" : "tray.recording"), vm?.MeetingName, vm?.Elapsed) : "Witnix";
@@ -133,18 +146,26 @@ public sealed class App : Application
         {
             if (window.DataContext is not MainViewModel now || now == vm) return;
             vm = now;
+            var floating = bar = new FloatingBarController(window, now);
+            floating.Changed += () => showBar.IsVisible = floating.CanShowAgain;
             // the tooltip follows the meeting's name and the time
             now.PropertyChanged += (_, e) =>
             {
                 if (recording && e.PropertyName is nameof(MainViewModel.Elapsed) or nameof(MainViewModel.MeetingName)) Texts();
             };
-            now.AutoRecordingStarted += (app, name) => new AutoRecordWindow(
-                name is null ? Tr.Format("auto_record.app", app) : Tr.Format("auto_record.named", name),
-                window.ShowFromTray,
-                () => _ = window.ToggleRecordFromTrayAsync(),
-                () => _ = window.TogglePauseFromTrayAsync(),
-                ((ISettingsStore)now).Current.Ui,
-                Native.MeetingWindows.MeetingCenter(name)).Show();
+            now.AutoRecordingStarted += (app, name) =>
+            {
+                var notice = new AutoRecordWindow(
+                    name is null ? Tr.Format("auto_record.app", app) : Tr.Format("auto_record.named", name),
+                    window.ShowFromTray,
+                    () => _ = window.ToggleRecordFromTrayAsync(),
+                    () => _ = window.TogglePauseFromTrayAsync(),
+                    now.Ui,
+                    Native.MeetingWindows.MeetingCenter(name));
+                MainWindow.CloseIfHostDrops(now, notice);
+                floating.Notice(notice); // the bar waits for it
+                notice.Show();
+            };
         };
         // macOS: one color, which the menu bar turns light or dark; recording keeps its red dot
         if (OperatingSystem.IsMacOS()) MacOSProperties.SetIsTemplateIcon(tray, true);

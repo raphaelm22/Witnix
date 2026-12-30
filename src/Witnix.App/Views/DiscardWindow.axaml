@@ -1,11 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="using:Witnix.App.Localization"
+        xmlns:t="using:Witnix.App.Theming"
         xmlns:v="using:Witnix.App.Views"
         x:Class="Witnix.App.Views.DiscardWindow"
         Title="{l:T discard.title}" Width="440" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-  <StackPanel Margin="28,28,28,24" Spacing="20">
+  <StackPanel t:Motion.Arrive="Rise" Margin="28,28,28,24" Spacing="20">
     <StackPanel Orientation="Horizontal" Spacing="16">
       <Border Width="48" Height="48" CornerRadius="24" Background="{DynamicResource DangerSoft}" VerticalAlignment="Top">
         <v:IconView Data="{StaticResource Icon.trash}" Width="22" Height="22" Foreground="{DynamicResource Record}" />

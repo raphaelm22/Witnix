@@ -19,6 +19,22 @@ public static partial class AppPackage
     public static string AliasPath(string alias) =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", alias);
 
+    /// Where Windows keeps what the package creates under the roaming AppData instead of there, for
+    /// the package alone to see; null when not packaged.
+    public static string? PrivateAppData { get; } = FamilyName() is { } family
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", family, "LocalCache", "Roaming")
+        : null;
+
+    static string? FamilyName()
+    {
+        if (!IsPackaged) return null;
+        uint length = 0;
+        GetCurrentPackageFamilyName(ref length, null);
+        var name = new char[length];
+        // the length counts the null at the end
+        return GetCurrentPackageFamilyName(ref length, name) == 0 && length > 1 ? new string(name, 0, (int)length - 1) : null;
+    }
+
     static bool Detect()
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(8)) return false;
@@ -30,4 +46,7 @@ public static partial class AppPackage
 
     [LibraryImport("kernel32.dll")]
     private static partial int GetCurrentPackageFullName(ref uint packageFullNameLength, IntPtr packageFullName);
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetCurrentPackageFamilyName(ref uint packageFamilyNameLength, [Out] char[]? packageFamilyName);
 }

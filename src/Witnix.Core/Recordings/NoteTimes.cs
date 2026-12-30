@@ -2,6 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace Witnix.Core.Recordings;
 
+/// A time written in the notes: where it is in the text, and the place in the audio it says.
+public readonly record struct NoteTime(string Text, int Index, double Seconds);
+
 /// The times written in a meeting's notes (mm:ss or h:mm:ss): places in its audio.
 public static partial class NoteTimes
 {
@@ -49,24 +52,21 @@ public static partial class NoteTimes
         return false;
     }
 
-    /// Each once, in the order written; none past <paramref name="duration"/> (0: not known), nor
-    /// one that says a time of day the meeting was recorded at (<paramref name="spans"/>).
-    public static IReadOnlyList<(string Text, double Seconds)> Find(string notes, double duration, IReadOnlyList<(DateTime From, DateTime To)>? spans = null)
+    /// In the order written, with where each is in the text; none past <paramref name="duration"/>
+    /// (0: not known), nor one that says a time of day the meeting was recorded at (<paramref name="spans"/>).
+    public static IReadOnlyList<NoteTime> Find(string notes, double duration, IReadOnlyList<(DateTime From, DateTime To)>? spans = null)
     {
-        var found = new List<(string, double)>();
-        var seen = new HashSet<double>();
-        foreach (var line in notes.AsSpan().EnumerateLines())
+        var found = new List<NoteTime>();
+        foreach (Match m in Time().Matches(notes))
         {
             // the headings over added blocks (add_notes, a screenshot) say the time of day
-            if (line.TrimStart().StartsWith("──", StringComparison.Ordinal)) continue;
-            foreach (Match m in Time().Matches(line.ToString()))
-            {
-                var seconds = Number(m.Groups[1]) * 3600 + Number(m.Groups[2]) * 60 + Number(m.Groups[3]) * 60 + Number(m.Groups[4]);
-                // h:mm:ss reads as that time of day; mm:ss as hours and minutes; 075:00 as neither
-                var clock = m.Groups[1].Success ? IsTimeOfDay(Number(m.Groups[1]), Number(m.Groups[2]), Number(m.Groups[4]), spans ?? [])
-                    : m.Groups[3].Length <= 2 && IsTimeOfDay(Number(m.Groups[3]), Number(m.Groups[4]), 0, spans ?? []);
-                if (!clock && (duration <= 0 || seconds <= duration) && seen.Add(seconds)) found.Add((m.Value, seconds));
-            }
+            var line = notes.AsSpan(0, m.Index).LastIndexOfAny('\r', '\n') + 1;
+            if (notes.AsSpan(line).TrimStart().StartsWith("──", StringComparison.Ordinal)) continue;
+            var seconds = Number(m.Groups[1]) * 3600 + Number(m.Groups[2]) * 60 + Number(m.Groups[3]) * 60 + Number(m.Groups[4]);
+            // h:mm:ss reads as that time of day; mm:ss as hours and minutes; 075:00 as neither
+            var clock = m.Groups[1].Success ? IsTimeOfDay(Number(m.Groups[1]), Number(m.Groups[2]), Number(m.Groups[4]), spans ?? [])
+                : m.Groups[3].Length <= 2 && IsTimeOfDay(Number(m.Groups[3]), Number(m.Groups[4]), 0, spans ?? []);
+            if (!clock && (duration <= 0 || seconds <= duration)) found.Add(new NoteTime(m.Value, m.Index, seconds));
         }
         return found;
 

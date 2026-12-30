@@ -1,0 +1,29 @@
+# Build and tests on a real Mac, as the release does: once a day and by hand. Not on every PR or
+# push: GitHub often has no macOS runner, and each cancelled job was an e-mail and a red run.
+# Every PR still compiles the Mac variant on Windows (ci.yml).
+name: CI Mac
+
+on:
+  schedule:
+    # 03:17 in Brasilia; away from the full hour, when scheduled runs queue the most
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-mac-${{ github.ref }}
+
+jobs:
+  build-test-mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build Witnix.slnx -c Release
+      # the tests that need a sound card or local data are skipped on a runner
+      - run: dotnet test --solution Witnix.slnx -c Release --no-build

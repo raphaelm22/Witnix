@@ -116,6 +116,103 @@ public static partial class MeetingWindows
         }
     }
 
+    const string MicrophoneId = "microphone-button";
+    static IUIAutomationCondition? microphone;
+    static readonly Dictionary<nint, IUIAutomationElement> muteButtons = [];
+    static readonly Lock readingMute = new();
+    static long searchAt;
+
+    /// Whether these call windows are muted, by their microphone buttons as UI Automation says
+    /// them now (MeetingMute.Overall); null when none is found. The elements are kept and read
+    /// again, so that a call to this is cheap: they are searched for at most once a second. Those
+    /// of windows not asked about are let go, all of them with no window. Null while a read on
+    /// another thread is under way.
+    public static MuteButton? ReadMuteButton(IReadOnlySet<nint> windows)
+    {
+        if (!readingMute.TryEnter()) return null;
+        try
+        {
+            foreach (var gone in muteButtons.Keys.Where(w => !windows.Contains(w) || IsIconic(w)).ToList()) LetGo(gone);
+            var search = Environment.TickCount64 >= searchAt;
+            var buttons = new List<MuteButton>();
+            foreach (var hwnd in windows)
+            {
+                if (IsIconic(hwnd)) continue;
+                if (muteButtons.TryGetValue(hwnd, out var kept))
+                {
+                    if (Read(kept) is { } read)
+                    {
+                        buttons.Add(read);
+                        continue;
+                    }
+                    LetGo(hwnd);
+                }
+                if (!search) continue;
+                searchAt = Environment.TickCount64 + 1000;
+                if (Find(hwnd) is not { } button) continue;
+                if (Read(button) is { } found)
+                {
+                    muteButtons[hwnd] = button;
+                    buttons.Add(found);
+                }
+                else Marshal.ReleaseComObject(button);
+            }
+            return MeetingMute.Overall(buttons);
+        }
+        finally
+        {
+            readingMute.Exit();
+        }
+    }
+
+    static void LetGo(nint window)
+    {
+        if (muteButtons.Remove(window, out var button)) Marshal.ReleaseComObject(button);
+    }
+
+    static IUIAutomationElement? Find(nint hwnd)
+    {
+        try
+        {
+            automation ??= (IUIAutomation)new CUIAutomation();
+            microphone ??= automation.CreatePropertyCondition(AutomationIdPropertyId, MicrophoneId);
+            var window = automation.ElementFromHandle(hwnd);
+            try
+            {
+                return window.FindFirst(TreeScopeDescendants, microphone);
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(window);
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null; // the window closed meanwhile; .NET gives some HRESULTs other types than COMException
+        }
+    }
+
+    static MuteButton? Read(IUIAutomationElement button)
+    {
+        try
+        {
+            // without the pattern the toggle state reads as its default, which is "off"
+            var toggle = button.GetCurrentPropertyValue(IsTogglePatternAvailablePropertyId) is true
+                ? button.GetCurrentPropertyValue(ToggleStatePropertyId) as int?
+                : null;
+            return new MuteButton(button.GetCurrentPropertyValue(NamePropertyId) as string, toggle,
+                button.GetCurrentPropertyValue(ItemStatusPropertyId) as string, button.GetCurrentPropertyValue(HelpTextPropertyId) as string);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null; // the element is gone
+        }
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsIconic(nint hwnd);
+
     [UnmanagedCallersOnly]
     static int Visit(nint hwnd, nint state)
     {
@@ -133,6 +230,8 @@ public static partial class MeetingWindows
 
     const int AutomationIdPropertyId = 30011; // UIA_AutomationIdPropertyId
     const int TreeScopeDescendants = 4;
+    const int NamePropertyId = 30005, HelpTextPropertyId = 30013, ItemStatusPropertyId = 30026,
+        IsTogglePatternAvailablePropertyId = 30041, ToggleStatePropertyId = 30086;
 
     [ComImport, Guid("ff48dba4-60ef-4201-aa87-54103eef594e")]
     class CUIAutomation;
@@ -170,6 +269,11 @@ public static partial class MeetingWindows
         void SetFocus();
         void GetRuntimeId();
         IUIAutomationElement? FindFirst(int scope, IUIAutomationCondition condition);
+        void FindAll();
+        void FindFirstBuildCache();
+        void FindAllBuildCache();
+        void BuildUpdatedCache();
+        [return: MarshalAs(UnmanagedType.Struct)] object? GetCurrentPropertyValue(int propertyId);
     }
 
     [ComImport, Guid("352ffba8-0973-437c-a61f-f64cafd81df9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

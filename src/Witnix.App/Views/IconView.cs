@@ -26,8 +26,13 @@ public sealed class IconView : Control
     public static readonly StyledProperty<double> StrokeThicknessProperty =
         AvaloniaProperty.Register<IconView, double>(nameof(StrokeThickness), 1.5);
 
+    /// Degrees, clockwise, around its middle. Not a RenderTransform: an animation of one, in a style
+    /// chosen by class, takes that property over in every control the style could ever match.
+    public static readonly StyledProperty<double> TurnProperty =
+        AvaloniaProperty.Register<IconView, double>(nameof(Turn));
+
     static IconView() =>
-        AffectsRender<IconView>(DataProperty, FillDataProperty, ForegroundProperty, StrokeThicknessProperty);
+        AffectsRender<IconView>(DataProperty, FillDataProperty, ForegroundProperty, StrokeThicknessProperty, TurnProperty);
 
     public IconView()
     {
@@ -40,6 +45,7 @@ public sealed class IconView : Control
     public Geometry? Data { get => GetValue(DataProperty); set => SetValue(DataProperty, value); }
     public Geometry? FillData { get => GetValue(FillDataProperty); set => SetValue(FillDataProperty, value); }
     public IBrush? Foreground { get => GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+    public double Turn { get => GetValue(TurnProperty); set => SetValue(TurnProperty, value); }
     public double StrokeThickness { get => GetValue(StrokeThicknessProperty); set => SetValue(StrokeThicknessProperty, value); }
 
     public override void Render(DrawingContext context)
@@ -50,7 +56,8 @@ public sealed class IconView : Control
         if (side <= 0) return;
         var scale = side / Grid;
         var offset = new Vector((Bounds.Width - side) / 2, (Bounds.Height - side) / 2);
-        using (context.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset)))
+        var turn = Matrix.CreateTranslation(-Grid / 2, -Grid / 2) * Matrix.CreateRotation(Turn * Math.PI / 180) * Matrix.CreateTranslation(Grid / 2, Grid / 2);
+        using (context.PushTransform(turn * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offset)))
         {
             if (FillData is { } fill) context.DrawGeometry(brush, null, fill);
             // never thinner than one device pixel: small icons (a 12 px close) stay crisp instead of fading

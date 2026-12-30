@@ -180,12 +180,12 @@ public sealed class ScreenshotGenerator : IDisposable
         store.Profiles.Clear();
         store.Profiles.AddRange([new("Ana Souza", 12), new("Bruno Lima", 8), new("Carla Mendes", 5), new("Diego Rocha", 3)]);
         var vm = new SettingsViewModel(store.Current.Clone(), hasToken: true, mcp, store, "1.0.0");
-        var window = new SettingsWindow(vm) { Height = 860 }; // tall enough for the whole AI page, no scrollbar
+        var window = new SettingsWindow(vm) { Height = 860 }; // tall enough for every AI tool in the list
         window.Show();
 
-        foreach (var (key, name) in new[] { ("ai", "settings-mcp"), ("transcription", "settings-transcription"), ("appearance", "settings-appearance") })
+        foreach (var (key, name) in new[] { ("mcp", "settings-mcp"), ("transcription", "settings-transcription"), ("appearance", "settings-appearance") })
         {
-            if (suffix.Length > 0 && key != "ai") continue;
+            if (suffix.Length > 0 && key != "mcp") continue;
             vm.Category = vm.Categories.Single(c => c.Key == key);
             await SettleAsync();
             await SaveAsync(window, name + suffix);
