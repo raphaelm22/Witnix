@@ -2109,11 +2109,32 @@ public class MainWindowTests : IDisposable
     }
 
     /// MCP clients in an empty temporary profile: tests never touch the real tools' files.
-    static McpIntegrationViewModel NoAiTools(string? home = null)
+    static McpIntegrationViewModel NoAiTools(string? home = null, string? privateAppData = null)
     {
         home ??= Directory.CreateTempSubdirectory("home_").FullName;
-        return new McpIntegrationViewModel(Witnix.Core.Integrations.McpClient.All(home, Path.Combine(home, "AppData")), typeof(MainWindowTests).Assembly.Location);
+        return new McpIntegrationViewModel(Witnix.Core.Integrations.McpClient.All(home, Path.Combine(home, "AppData"), privateAppData), typeof(MainWindowTests).Assembly.Location);
     }
+
+    [Theory]
+    [InlineData("Claude Desktop", "Claude", "Editar configuração")]
+    [InlineData("VS Code (Copilot)", "Code/User", "MCP: Open User Configuration")]
+    public Task The_store_build_says_how_to_create_a_file_windows_kept_private(string name, string folder, string how) => Ui(async () =>
+    {
+        Tr.Instance.Use("pt-BR");
+        var home = Directory.CreateTempSubdirectory("home_").FullName;
+        Directory.CreateDirectory(Path.Combine(home, "AppData", folder));
+        // Windows kept the new file private to the package: both paths are one folder here
+        var mcp = NoAiTools(home, Path.Combine(home, "AppData"));
+        var tool = mcp.Clients.Single(c => c.Name == name);
+
+        tool.ActCommand.Execute(null);
+
+        Assert.True(mcp.Failed);
+        Assert.Contains(how, mcp.Message);
+        Assert.Equal("Não instalado", tool.StatusText);
+        Directory.Delete(home, recursive: true);
+        await Task.CompletedTask;
+    });
 
     [Fact]
     public Task Ai_tools_found_are_installed_and_removed_from_settings() => Ui(async () =>

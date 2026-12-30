@@ -35,7 +35,7 @@ public sealed partial class McpIntegrationViewModel : ObservableObject
         Clients = clients.Select(c => new McpClientViewModel(c, this)).ToList();
     }
 
-    public static McpIntegrationViewModel ForCurrentUser() => new(McpClient.ForCurrentUser(), DefaultServerExe);
+    public static McpIntegrationViewModel ForCurrentUser() => new(McpClient.ForCurrentUser(Native.AppPackage.PrivateAppData), DefaultServerExe);
 }
 
 public sealed partial class McpClientViewModel : ObservableObject
@@ -106,6 +106,11 @@ public sealed partial class McpClientViewModel : ObservableObject
                 client.Install(owner.ServerExe);
                 owner.Message = Tr.Format("mcp.done", Name);
             }
+        }
+        catch (McpConfigMissingException)
+        {
+            owner.Failed = true;
+            owner.Message = Tr.Get("mcp.create_first." + client.Id);
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
