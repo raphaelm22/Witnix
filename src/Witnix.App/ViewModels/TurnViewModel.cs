@@ -73,7 +73,10 @@ public sealed partial class TurnViewModel : ObservableObject
     /// The mark beside a sentence the notes point to: there, in the notes.
     public void ShowInNotes(SegmentViewModel segment) => owner.ShowInNotes(segment);
 
-    public void Edit(SegmentViewModel segment) => Editing = segment;
+    public void Edit(SegmentViewModel segment)
+    {
+        if (!segment.IsDraft) Editing = segment;
+    }
 
     /// The box was left or Enter pressed: the correction is saved.
     public async Task CommitEditAsync()

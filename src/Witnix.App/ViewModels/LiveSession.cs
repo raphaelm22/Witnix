@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Witnix.App.Localization;
 using Witnix.Contracts;
 
 namespace Witnix.App.ViewModels;
@@ -12,16 +13,48 @@ namespace Witnix.App.ViewModels;
 public sealed partial class LiveSession(string directory, Func<bool, Task>? setTranscribing = null) : ObservableObject
 {
     public string Directory { get; } = directory;
+
+    /// A draft of a stopped recording the Host still holds, met again after the meeting: there
+    /// is no time or sound of it to show.
+    public bool Restored { get; init; }
+
+    /// The lines are the light engine's: a final text is to take their place.
+    [ObservableProperty] public partial bool Draft { get; set; }
+
+    /// The text was redone from the start in another language.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(ShowText))]
+    public partial bool Restarted { get; private set; }
+
+    /// What the option in use does, over the button that turns it on.
+    [ObservableProperty] public partial string Hint { get; set; } = "";
+
+    /// The draft's model is being downloaded.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(Listening))]
+    public partial bool Downloading { get; private set; }
+
+    [ObservableProperty] public partial double DownloadPercent { get; private set; }
+    [ObservableProperty] public partial string DownloadText { get; private set; } = "";
+
+    /// Why live transcription turned itself off, as the Host got it.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Problem), nameof(Paused), nameof(HasProblem))]
+    public partial string? ProblemDetail { get; private set; }
+
+    bool downloadFailed;
+    public string? Problem => ProblemDetail is null ? null : Tr.Get(downloadFailed ? "live.download_failed" : "live.error");
+    public bool HasProblem => ProblemDetail is not null;
     public ObservableCollection<LiveLine> Lines { get; } = [];
     public LevelHistory Levels { get; } = new(600);
 
     /// Live transcription is on for this recording (the Host's state).
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(ShowText), nameof(Paused))]
+    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(ShowText), nameof(Paused), nameof(Listening))]
     public partial bool Transcribing { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(Paused), nameof(CanToggleTranscribing), nameof(CanDiscard))]
+    [NotifyPropertyChangedFor(nameof(WaitingForText), nameof(Paused), nameof(CanToggleTranscribing), nameof(CanDiscard), nameof(Listening))]
     [NotifyCanExecuteChangedFor(nameof(ToggleTranscribingCommand))]
     public partial bool IsRecording { get; set; } = true;
 
@@ -46,11 +79,12 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
     public bool HasLines => Lines.Count > 0;
 
     /// The text view: live transcription is on, or was on and left lines behind.
-    public bool ShowText => Transcribing || HasLines;
-    public bool WaitingForText => Transcribing && Lines.Count == 0;
+    public bool ShowText => Transcribing || HasLines || Restarted;
+    public bool WaitingForText => Transcribing && Lines.Count == 0 && !Downloading && !Restarted;
+    public bool Listening => Transcribing && IsRecording && !Downloading;
 
     /// Turned off in the middle of the meeting: the lines stay, nothing new comes.
-    public bool Paused => !Transcribing && HasLines && IsRecording;
+    public bool Paused => !Transcribing && HasLines && IsRecording && !HasProblem;
 
     public bool CanToggleTranscribing => IsRecording && !Toggling && setTranscribing is not null;
 
@@ -70,10 +104,35 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
         }
     }
 
+    /// The Host's state of the recording in progress.
+    public void Show(HostState state)
+    {
+        Transcribing = state.LiveTranscribing;
+        Draft = state.LiveDraft;
+        var wasDownloading = Downloading;
+        Downloading = state.LiveDownload is { Total: > 0 };
+        if (state.LiveDownload is { Total: > 0 } download)
+        {
+            DownloadPercent = 100.0 * download.Done / download.Total;
+            DownloadText = Tr.Format("live.downloading", SetupViewModel.FormatSize(download.Total));
+        }
+        if (state.LiveProblem != ProblemDetail)
+        {
+            downloadFailed = wasDownloading && state.LiveProblem is not null;
+            ProblemDetail = state.LiveProblem;
+        }
+        OnPropertyChanged(nameof(Problem)); // the app's language may be another
+    }
+
     /// Segments from index From onwards; ones already shown are skipped.
     public void Add(LiveUpdate update)
     {
-        if (update.StartsOver) Lines.Clear();
+        Draft |= update.Draft;
+        if (update.StartsOver)
+        {
+            Lines.Clear();
+            Restarted = true;
+        }
         for (var i = 0; i < update.Segments.Count; i++)
         {
             var index = update.From + i;

@@ -14,7 +14,7 @@
       <Border.IsVisible>
         <MultiBinding Converter="{x:Static BoolConverters.And}">
           <Binding Path="AudioDeletedText" Converter="{x:Static StringConverters.IsNotNullOrEmpty}" />
-          <Binding Path="!ShowLive" />
+          <Binding Path="!ShowLiveDock" />
         </MultiBinding>
       </Border.IsVisible>
       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -28,7 +28,7 @@
       <Border.IsVisible>
         <MultiBinding Converter="{x:Static BoolConverters.And}">
           <Binding Path="Player.HasAudio" />
-          <Binding Path="!ShowLive" />
+          <Binding Path="!ShowLiveDock" />
         </MultiBinding>
       </Border.IsVisible>
       <Grid Classes="dockrow" ColumnDefinitions="Auto,Auto,*,Auto">
@@ -84,7 +84,7 @@
     </Border>
 
     <!-- recording now: what is reached for during a meeting, the time and the sound -->
-    <ContentControl Content="{Binding Live}" IsVisible="{Binding ShowLive}">
+    <ContentControl Content="{Binding Live}" IsVisible="{Binding ShowLiveDock}">
       <ContentControl.ContentTemplate>
         <DataTemplate x:DataType="vm:LiveSession">
           <Border Classes="dock">

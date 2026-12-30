@@ -53,8 +53,14 @@
           </StackPanel>
         </Button>
         <!-- run a prompt of the user's on this meeting -->
-        <Button x:Name="PromptButton" Classes="ghost action" ToolTip.Tip="{l:T ai.run.tip}"
-                IsVisible="{Binding Item.HasTranscript}" IsEnabled="{Binding !Prompt.Running}">
+        <Button x:Name="PromptButton" Classes="ghost action" ToolTip.Tip="{Binding PromptTip}" ToolTip.ShowOnDisabled="True"
+                IsVisible="{Binding Item.HasTranscript}">
+          <Button.IsEnabled>
+            <MultiBinding Converter="{x:Static BoolConverters.And}">
+              <Binding Path="!Prompt.Running" />
+              <Binding Path="!PromptWaits" />
+            </MultiBinding>
+          </Button.IsEnabled>
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Panel>
               <v:IconView FillData="{StaticResource Icon.ai.Fill}" IsVisible="{Binding !Prompt.Running}" />
@@ -95,10 +101,21 @@
       </StackPanel>
     </Grid>
 
-    <!-- unnamed, the default title shows as a title, not as a faded hint -->
+    <!-- unnamed, the default title shows as a title, not as a faded hint. With a mark beside it,
+         the box is as wide as the title, for the mark to stand next to it -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Classes="titlerow" Classes.marked="{Binding ShowDraftMark}">
+      <Grid.Styles>
+        <Style Selector="Grid.titlerow.marked">
+          <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+      </Grid.Styles>
     <TextBox x:Name="TitleBox" Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" PlaceholderForeground="{DynamicResource Text}"
              Classes="inline onsurface title" FontSize="28" LineHeight="36" FontWeight="Bold" LetterSpacing="-0.56" MaxLines="2"
              LostFocus="OnRenameLostFocus" ToolTip.Tip="{l:T recording.rename.tip}" />
+      <Border x:Name="DraftMark" Grid.Column="1" Classes="badge" VerticalAlignment="Center" t:Motion.Enter="Fade" IsVisible="{Binding ShowDraftMark}">
+        <TextBlock Text="{l:T draft.mark}" />
+      </Border>
+    </Grid>
 
     <!-- when, then tags: chips, and a box that suggests the ones already used. The tags go to
          their own line when they do not fit beside the date -->
