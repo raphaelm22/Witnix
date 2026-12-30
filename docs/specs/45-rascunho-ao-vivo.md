@@ -90,15 +90,15 @@ Configurações > Transcrição, grupo **Durante a reunião**, logo abaixo de Qu
 - `src/Witnix.App/ViewModels/MainViewModel.cs:596`: a tela já mantém o texto ao vivo até o final chegar.
 
 ## Tasks
-- [ ] `AppSettings.cs`: `Transcription.LiveEngine` e a regra pura "o texto ao vivo fica ou é descartado", com testes para as quatro combinações
-- [ ] `LiveStep.cs`: limites por motor; no leve, lotes a partir de 5 s e trechos de até 20 s
-- [ ] `InferenceEngine.cs`, `WorkerApi.cs`: o passo ao vivo no motor pedido, fora da fila da GPU
-- [ ] `LiveRuns.cs`, `LiveTranscription.cs`: lembrar o motor de cada execução, baixar o modelo leve se faltar, trocar de idioma refazendo o rascunho
-- [ ] `JobRunner.cs`: não somar o rascunho ao texto final; salvá-lo, marcado, se o job falhar ou for cancelado
-- [ ] `Recorder.cs`, `RecordingMetadata.cs`: salvar o rascunho marcado quando não há job; a marca sai quando o final é salvo
-- [ ] `LiveSession.cs`, `RecordingViewModel.cs`, `SettingsViewModel.cs`, `Views/*.axaml`, `en.json`, `pt-BR.json`: opções, "Rascunho", botão de refazer
-- [ ] `src/Witnix.Mcp/RecordingTools.cs`, `RecordingLibrary.cs`: dizer que o texto é um rascunho e que o final virá
-- [ ] `README.md`, `docs/arquitetura/README.md`: transcrição ao vivo
+- [x] `AppSettings.cs`: `Transcription.LiveEngine` e a regra pura "o texto ao vivo fica ou é descartado", com testes para as quatro combinações
+- [x] `LiveStep.cs`: limites por motor; no leve, lotes a partir de 5 s e trechos de até 20 s
+- [x] `InferenceEngine.cs`, `WorkerApi.cs`: o passo ao vivo no motor pedido, fora da fila da GPU
+- [x] `LiveRuns.cs`, `LiveTranscription.cs`: lembrar o motor de cada execução, baixar o modelo leve se faltar, trocar de idioma refazendo o rascunho
+- [x] `JobRunner.cs`: não somar o rascunho ao texto final; salvá-lo, marcado, se o job falhar ou for cancelado
+- [x] `Recorder.cs`, `RecordingMetadata.cs`: salvar o rascunho marcado quando não há job; a marca sai quando o final é salvo
+- [x] `LiveSession.cs`, `RecordingViewModel.cs`, `SettingsViewModel.cs`, `Views/*.axaml`, `en.json`, `pt-BR.json`: opções, "Rascunho", botão de refazer
+- [x] `src/Witnix.Mcp/RecordingTools.cs`, `RecordingLibrary.cs`: dizer que o texto é um rascunho e que o final virá
+- [x] `README.md`, `docs/arquitetura/README.md`: transcrição ao vivo
 
 ## Acceptance criteria
 - AC1: Given GPU e as opções recomendadas, when paro uma gravação com rascunho, then o Whisper transcreve a gravação desde o começo e nenhum trecho do rascunho entra no texto final.

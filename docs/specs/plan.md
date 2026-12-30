@@ -84,7 +84,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
 | 43 | Worker lento, aviso do job, cancelamento, registro do microfone e pastas presas | 17 | 31,42 | — | witnix | | M | review | 0 | | — |
 | 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | integrate | 1 | | 44-transcricao-leve.md |
-| 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | code | 1 | | 45-rascunho-ao-vivo.md |
+| 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | integrate | 1 | | 45-rascunho-ao-vivo.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -191,3 +191,4 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-30 item 45 construído em duas partes. Simulação ao vivo nos 14 trechos de 5 min, na CPU: rascunho a 17,8% do Parakeet (arquivo inteiro: 16,9%), texto na tela em 18 s na mediana e 35,7 s no pior caso (1 de 1.138 acima de 35 s), 3,6% de um núcleo, 0,3 s para o fim depois de parar.
 - 2026-12-30 item 45, revisão (outro modelo): 10 achados, nenhum grave, todos conferidos e aceitos. Nenhum caminho perde texto final nem mistura rascunho com Whisper. Os médios: reunião continuada presa em "está sendo feita", linhas ao vivo que somem depois de parar, checagem de idioma sem fim, mensagem errada quando o download falha, e faltas de teste. Loop 1.
 - 2026-12-30 PR 108 na `main` (6b643d9): os testes da interface usam 2,4 GB em vez de 12 GB e levam 5 min em vez de 9.
+- 2026-12-30 item 45, conferência das correções (outro modelo): valem, com dois defeitos a mais, corrigidos com teste: uma reunião continuada depois de um rascunho ficava marcada como "falta transcrever", e o leitor de tela não anunciava o recomeço do rascunho. 1.749 testes, 0 falhas, 27 pulados; Windows e Mac sem avisos. Falta validar no app publicado: uma reunião real com o rascunho ligado, com o uso da GPU em zero.
