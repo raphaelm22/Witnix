@@ -51,7 +51,7 @@ Grupo **Qualidade**, o primeiro da página, com três opções de rádio. A etiq
 |---|---|
 | Automático | "Neste computador: melhor qualidade, na {GPU}." ou "Neste computador: leve, porque não há GPU que o Witnix use." |
 | Melhor qualidade (Whisper) | "Erra menos, principalmente termos em inglês. Fica melhor com uma GPU." |
-| Leve (TinyASR) | "Pronto em poucos minutos sem GPU, com um download de 32 MB. Erra mais termos em inglês e pode perder trechos curtos." |
+| Leve (TinyASR) | "Pronto em poucos minutos sem GPU, com um download de {tamanho}. Erra mais termos em inglês e pode perder trechos curtos." |
 
 Aviso abaixo das opções, só fora do recomendado, com o botão **Usar o recomendado**:
 - Leve com GPU: "Este computador tem uma GPU ({GPU}). A melhor qualidade roda nela e erra menos."

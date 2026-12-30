@@ -56,6 +56,8 @@ Configurações > Transcrição, grupo **Durante a reunião**, logo abaixo de Qu
 | "Transcrever ao parar" desligado, ou gravação abaixo da duração mínima | Igual: o rascunho é salvo e marcado (hoje o texto ao vivo se perde) |
 | GPU falha no meio do texto final | O Whisper segue na CPU, como hoje; o rascunho continua na tela |
 | Modelo leve ainda não baixado ao clicar em "Transcrever agora" | Baixa na hora (32 MB), com progresso; o rascunho alcança a reunião desde o começo |
+| Idioma em "Detectar" | O rascunho começa no último idioma detectado (o do app na primeira vez). O `tinylid` confere com 5, 10 e 20 s de fala; com certeza de 0,6 ou mais em outro idioma, o rascunho troca e é refeito do começo |
+| Reunião que mistura idiomas | Um idioma por rascunho; com o final no Whisper, o texto final não herda isso |
 | Rascunho falha no meio da reunião | A gravação não é afetada; o texto final sai depois de parar |
 | Reunião continuada | Só a parte nova é refeita; a anterior fica com as correções |
 | Opções mudadas durante a gravação | Valem na próxima vez que a transcrição ao vivo for ligada |
@@ -72,7 +74,7 @@ Configurações > Transcrição, grupo **Durante a reunião**, logo abaixo de Qu
 - [ ] `AppSettings.cs`: `Transcription.LiveEngine` (`light` por padrão, `whisper`) e a regra pura "o texto ao vivo fica ou é descartado", com testes para as quatro combinações
 - [ ] `LiveStep.cs`: limites por motor; no leve, lotes a partir de 5 s e trechos de até 20 s
 - [ ] `InferenceEngine.cs`, `WorkerApi.cs`: o passo ao vivo no motor pedido, fora da fila da GPU
-- [ ] `LiveRuns.cs`, `LiveTranscription.cs`: lembrar o motor de cada execução, baixar o modelo leve se faltar
+- [ ] `LiveRuns.cs`, `LiveTranscription.cs`: lembrar o motor de cada execução, baixar o modelo leve se faltar, trocar de idioma refazendo o rascunho
 - [ ] `JobRunner.cs`: não somar o rascunho ao texto final; salvá-lo, marcado, se o job falhar ou for cancelado
 - [ ] `Recorder.cs`, `RecordingMetadata.cs`: salvar o rascunho marcado quando não há job; a marca sai quando o final é salvo
 - [ ] `LiveSession.cs`, `RecordingViewModel.cs`, `SettingsViewModel.cs`, `Views/*.axaml`, `en.json`, `pt-BR.json`: opções, "Rascunho", botão de refazer
