@@ -1285,11 +1285,12 @@
                                     <ColumnDefinition Width="*" MaxWidth="632" />
                                   </Grid.ColumnDefinitions>
                                   <Grid Classes="turnwho" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Top">
-                                    <Border Classes="avatar small" Background="{Binding First.SpeakerColor}" VerticalAlignment="Top">
+                                    <!-- a draft has no speakers yet: its time alone -->
+                                    <Border Classes="avatar small" Background="{Binding First.SpeakerColor}" VerticalAlignment="Top" IsVisible="{Binding First.SpeakerName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                       <TextBlock Text="{Binding First.Initials}" />
                                     </Border>
                                     <StackPanel Grid.Column="1">
-                                      <TextBlock Text="{Binding First.SpeakerName}" FontWeight="SemiBold" FontSize="13" LineHeight="24" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding First.SpeakerName}" />
+                                      <TextBlock Text="{Binding First.SpeakerName}" FontWeight="SemiBold" FontSize="13" LineHeight="24" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding First.SpeakerName}" IsVisible="{Binding First.SpeakerName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                       <Button Classes="at" Classes.playing="{Binding IsPlaying}" Command="{Binding PlayCommand}" ToolTip.Tip="{l:T turn.play}" AutomationProperties.Name="{l:T turn.play}">
                                         <StackPanel Orientation="Horizontal">
                                           <Panel Classes="atsign">
@@ -1370,9 +1371,9 @@
                                   </StackPanel>
                                 </ScrollViewer>
                                 <StackPanel Classes="blank" t:Motion.Enter="Rise" IsVisible="{Binding !ShowText}">
-                                  <v:IconView Data="{StaticResource Icon.transcribe}" Classes="blank" Width="36" Height="36" />
+                                  <v:IconView Data="{StaticResource Icon.transcribe}" Classes="blank" Width="36" Height="36" IsVisible="{Binding !HasProblem}" />
                                   <TextBlock Text="{l:T live.title}" Classes="blanktitle" />
-                                  <TextBlock Text="{Binding Hint}" Classes="blanktext" />
+                                  <TextBlock Text="{Binding Hint}" Classes="blanktext" IsVisible="{Binding !HasProblem}" />
                                   <StackPanel Spacing="2" Margin="0,8,0,0" IsVisible="{Binding HasProblem}">
                                     <TextBlock Text="{Binding Problem}" Classes="blanktext" Foreground="{DynamicResource Text}" AutomationProperties.LiveSetting="Polite" />
                                     <TextBlock Text="{Binding ProblemDetail}" Classes="faint" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="360" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProblemDetail}" />

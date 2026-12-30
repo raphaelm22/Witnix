@@ -325,6 +325,9 @@ public sealed partial class RecordingViewModel : ObservableObject
     public string? DraftAction => SavedDraft && Item?.IsWorking != true && CanTranscribe
         ? Tr.Get(FinalIsLight == false ? "draft.redo" : "draft.finish") : null;
 
+    /// The notice takes the row of the people where nothing else is said in it.
+    public int DraftRow => ShowVoices || (!ShowLive && Item?.IsWorking == true) ? 1 : 0;
+
     public bool HasDraftNotice => DraftNotice is not null;
     public bool HasDraftAction => DraftAction is not null;
 
@@ -347,7 +350,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         foreach (var name in new[]
         {
             nameof(ShowDraftMark), nameof(DraftNotice), nameof(HasDraftNotice), nameof(DraftAction), nameof(HasDraftAction),
-            nameof(PromptWaits), nameof(PromptTip), nameof(ShowNobodyFound), nameof(ShowSpeakersLater),
+            nameof(PromptWaits), nameof(PromptTip), nameof(ShowNobodyFound), nameof(ShowSpeakersLater), nameof(DraftRow),
         }) OnPropertyChanged(name);
     }
 
@@ -419,6 +422,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPeople));
         OnPropertyChanged(nameof(ShowVoices));
         OnPropertyChanged(nameof(ShowNobody));
+        OnPropertyChanged(nameof(DraftRow));
     }
 
     /// Asks the view to bring a segment into view (next turn of a speaker, search hit).
