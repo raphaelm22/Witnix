@@ -926,6 +926,18 @@ public sealed partial class MainWindow : Window
         if (Vm is { } vm) await vm.ReprocessCommand.ExecuteAsync(null);
     }
 
+    internal async Task ReprocessBestAsync()
+    {
+        if (Vm is { } vm) await vm.ReprocessBestCommand.ExecuteAsync(null);
+    }
+
+    /// The menu opens with the action's name; the download it needs, if any, follows it.
+    internal async void SayRedoBest(MenuItem item)
+    {
+        item.Header = Tr.Get("recording.reprocess_best");
+        if (Vm is { } vm) item.Header = await vm.RedoBestTextAsync();
+    }
+
     async void OnTranscribe(object? sender, RoutedEventArgs e) => await ReprocessAsync();
 
     internal async Task CopyPathAsync()

@@ -9,6 +9,7 @@ using Witnix.App.Localization;
 using Witnix.App.ViewModels;
 using Witnix.App.Views;
 using Witnix.Core.Recordings;
+using Witnix.Core.Settings;
 
 namespace Witnix.App.Tests;
 
@@ -215,6 +216,73 @@ public class MainWindowPartsTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.EndsWith("continue recording_20261023_100000", host.Calls.Last(c => c.StartsWith("start ")));
         window.Close();
+    });
+
+    static void Transcribed(RecordingViewModel rec, TranscriptionEngine engine)
+    {
+        var metadata = rec.Folder.LoadMetadata()!;
+        metadata.TranscribedWith = engine;
+        rec.Folder.WriteMetadata(metadata);
+        rec.Reload();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Theory]
+    [InlineData(false, "Transcrever de novo com melhor qualidade (download de 1,5 GB)")]
+    [InlineData(true, "Transcrever de novo com melhor qualidade")]
+    public Task A_text_made_by_the_light_mode_can_be_made_again_in_the_best_quality(bool modelOnDisk, string text) => Ui(async () =>
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
+        var (window, vm, host) = await OpenAsync();
+        host.Models = new([new("whisper", modelOnDisk, 1_500_000_000, false), new("vad", true, 1_000_000, false), new("segmentation", false, 6_000_000, false)]);
+        var rec = vm.Selected!;
+        var row = Find<Border>(window, b => b.Classes.Contains("row") && b.DataContext == vm.SelectedItem);
+        var menu = row.ContextMenu!;
+        var more = Find<Button>(window, b => b.Flyout is MenuFlyout);
+        var header = ((MenuFlyout)more.Flyout!).Items;
+        MenuItem Best(Avalonia.Controls.ItemCollection items) => items.OfType<MenuItem>().Single(i => i.Name is "MenuBest" or "MenuReprocessBest");
+        void OpenRow()
+        {
+            row.RaiseEvent(new ContextRequestedEventArgs());
+            Dispatcher.UIThread.RunJobs();
+        }
+        void OpenHeader()
+        {
+            more.Flyout!.ShowAt(more);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        // a text of Whisper's has nothing better to be made with
+        OpenRow();
+        Assert.False(Best(menu.Items).IsVisible);
+        menu.Close();
+        OpenHeader();
+        Assert.False(Best(header).IsVisible);
+        more.Flyout!.Hide();
+
+        Transcribed(rec, TranscriptionEngine.Light);
+        OpenHeader();
+        Assert.True(Best(header).IsVisible);
+        Assert.Equal(text, Best(header).Header);
+        Click(Best(header));
+        Assert.Equal("enqueue recording_20261023_100000 best", host.Calls[^1]);
+        more.Flyout!.Hide();
+
+        OpenRow();
+        Assert.True(Best(menu.Items).IsVisible && Best(menu.Items).IsEnabled);
+        Assert.Equal(text, Best(menu.Items).Header);
+        host.Calls.Clear();
+        Click(Best(menu.Items));
+        Assert.Equal(["enqueue recording_20261023_100000 best"], host.Calls);
+        menu.Close();
+
+        List(window).SelectedItems!.Add(vm.Recordings[1]); // several: it is about one
+        OpenRow();
+        Assert.False(Best(menu.Items).IsVisible);
+        menu.Close();
+        window.Close();
+        System.Globalization.CultureInfo.CurrentCulture = culture;
     });
 
     [Fact]

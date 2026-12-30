@@ -116,7 +116,7 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task SetMicGainAsync(float g, CancellationToken ct = default) => Task.CompletedTask;
     public Task AnswerMeetingEndAsync(bool keep, CancellationToken ct = default) { Calls.Add($"meeting-end keep={keep}"); return Task.CompletedTask; }
     public Task DismissErrorAsync(CancellationToken ct = default) { Calls.Add("dismiss-error"); return Task.CompletedTask; }
-    public Task EnqueueAsync(string d, bool bestQuality = false, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d)); return Task.CompletedTask; }
+    public Task EnqueueAsync(string d, bool bestQuality = false, CancellationToken ct = default) { Calls.Add("enqueue " + Path.GetFileName(d) + (bestQuality ? " best" : "")); return Task.CompletedTask; }
     public Task CancelJobAsync(CancellationToken ct = default) { Calls.Add("cancel"); return Task.CompletedTask; }
     public readonly List<string> Searches = [];
     public Func<string, Task>? SearchGate;

@@ -1372,7 +1372,29 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     Task CancelJobAsync() => host.CancelJobAsync();
 
     [RelayCommand]
-    async Task ReprocessAsync()
+    Task ReprocessAsync() => EnqueueSelectedAsync(bestQuality: false);
+
+    /// With Whisper, whatever the settings say: for a meeting that matters.
+    [RelayCommand]
+    Task ReprocessBestAsync() => EnqueueSelectedAsync(bestQuality: true);
+
+    /// What the menu says of it, with the download when its model is not on disk yet.
+    public async Task<string> RedoBestTextAsync()
+    {
+        try
+        {
+            var status = await host.GetModelsStatusAsync(bestQuality: true);
+            var missing = status.Models.Where(m => ModelsStatus.IsForTranscription(m.Name) && !m.Present).Sum(m => m.Bytes);
+            if (missing > 0) return Tr.Format("recording.reprocess_best.download", SetupViewModel.FormatSize(missing));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            AppLog.Write("best quality download not known: " + e.Message);
+        }
+        return Tr.Get("recording.reprocess_best");
+    }
+
+    async Task EnqueueSelectedAsync(bool bestQuality)
     {
         if (SelectedItem is not { } item) return;
         if (new RecordingFolder(item.Directory).AudioDeleted())
@@ -1382,7 +1404,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
         try
         {
-            await host.EnqueueAsync(item.Directory);
+            await host.EnqueueAsync(item.Directory, bestQuality);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

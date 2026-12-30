@@ -30,6 +30,7 @@
             <MenuItem Header="{l:T recording.copy_path}" Click="OnCopyPath"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.copy}" /></MenuItem.Icon></MenuItem>
             <MenuItem Header="{l:T recording.open_folder}" Click="OnOpenFolder"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.folder}" /></MenuItem.Icon></MenuItem>
             <MenuItem x:Name="MenuReprocess" Header="{l:T recording.reprocess}" Click="OnReprocess" ToolTip.Tip="{l:T recording.reprocess.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
+            <MenuItem x:Name="MenuReprocessBest" Header="{l:T recording.reprocess_best}" Click="OnReprocessBest" IsVisible="False" ToolTip.Tip="{l:T recording.reprocess_best.tip}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.transcribe}" /></MenuItem.Icon></MenuItem>
             <Separator />
             <MenuItem x:Name="MenuDelete" Header="{l:T recording.delete}" Click="OnDelete" Foreground="{DynamicResource Danger}"><MenuItem.Icon><v:IconView Data="{StaticResource Icon.trash}" /></MenuItem.Icon></MenuItem>
           </ContextMenu>

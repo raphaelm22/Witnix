@@ -61,6 +61,17 @@ public sealed partial class RecordingHeaderView : UserControl
         if (window is not null) await window.ReprocessAsync();
     }
 
+    async void OnReprocessBest(object? sender, RoutedEventArgs e)
+    {
+        if (window is not null) await window.ReprocessBestAsync();
+    }
+
+    void OnMoreOpening(object? sender, EventArgs e)
+    {
+        if (sender is MenuFlyout menu && menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.Name == "MenuBest") is { } best)
+            window?.SayRedoBest(best);
+    }
+
     async void OnDelete(object? sender, RoutedEventArgs e)
     {
         if (window is not null) await window.DeleteOpenAsync();
