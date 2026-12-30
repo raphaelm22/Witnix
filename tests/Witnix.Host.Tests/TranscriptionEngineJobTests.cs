@@ -302,21 +302,82 @@ public sealed class TranscriptionEngineJobTests : IDisposable
         Assert.Equal(TranscriptionEngine.Light, rec.LoadMetadata()!.TranscribedWith);
     }
 
-    [Fact]
-    public async Task The_second_attempt_on_the_CPU_keeps_the_engine()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_worker_lost_in_the_light_engine_tries_again_with_Whisper_on_the_device_of_the_settings(bool stuck)
     {
         var core = Core();
+        var rec = Recording();
+        var now = TimeSpan.Zero;
         var script = new Script
         {
             Status = e => Status(e == TranscriptionEngine.Auto ? TranscriptionEngine.Light : e),
+            Transcribing = call => call > 1 ? Task.CompletedTask
+                : stuck ? new TaskCompletionSource().Task : throw new ConnectionLostException(),
+        };
+        await using var worker = new WorkerSupervisor("stand-in") { StandIn = () => new FakeWorker(script) };
+        core.Queue.Enqueue(rec.Directory);
+        _ = new JobRunner(core, worker) { Awake = () => now, WatchPeriod = TimeSpan.FromMilliseconds(20) }.RunAsync(exit.Token);
+        await Until(() => script.Jobs.Count > 0);
+        if (stuck) now += TimeSpan.FromMinutes(21);
+        await Until(() => core.Queue.Snapshot().Count == 0 && core.State.CurrentJob is null);
+
+        Assert.Equal([TranscriptionEngine.Light, TranscriptionEngine.Whisper], script.Jobs.Select(j => j.Engine));
+        Assert.Equal(Device.Auto, script.Jobs[1].Device); // the GPU was not to blame
+        Assert.Equal(JobErrors.LightEngine, core.State.JobProblem?.Code);
+        Assert.Equal(TranscriptionEngine.Whisper, rec.LoadMetadata()!.TranscribedWith);
+    }
+
+    [Fact]
+    public async Task What_the_lost_light_engine_had_delivered_is_kept_and_marked_as_light()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var rec = Recording();
+        var script = new Script
+        {
+            Heard = call => call == 1 ? [new(WorkerStage.Transcribe, 1, 3, "CPU", [new(0, 20, "one")], 20)] : [],
+            Transcribing = call => call == 1 ? throw new ConnectionLostException() : Task.CompletedTask,
+        };
+        core.Queue.Enqueue(rec.Directory);
+
+        await RunQueued(core, script);
+
+        Assert.Equal(20, script.Jobs[1].OffsetSeconds);
+        Assert.Equal(["one", "job"], rec.ReadTranscript()!.Segments.Select(s => s.Text));
+        Assert.Equal(TranscriptionEngine.Light, rec.LoadMetadata()!.TranscribedWith);
+    }
+
+    [Fact]
+    public async Task A_worker_lost_after_it_had_gone_over_to_Whisper_tries_again_on_the_CPU()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var script = new Script
+        {
+            Heard = call => call == 1 ? [new(WorkerStage.Load, 0, 1, "light"), new(WorkerStage.Load, 0, 1, "whisper")] : [],
             Transcribing = call => call == 1 ? throw new ConnectionLostException() : Task.CompletedTask,
         };
         core.Queue.Enqueue(Recording().Directory);
 
-        await RunQueued(core, script);
+        var problem = await RunQueued(core, script);
 
-        Assert.Equal([TranscriptionEngine.Light, TranscriptionEngine.Light], script.Jobs.Select(j => j.Engine));
         Assert.Equal(Device.Cpu, script.Jobs[1].Device);
+        Assert.Null(problem);
+    }
+
+    [Fact]
+    public async Task A_worker_lost_in_the_speakers_leaves_the_light_text_as_it_is()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var script = new Script { Speakers = call => call == 1 ? throw new ConnectionLostException() : Task.CompletedTask };
+        var rec = Recording();
+        core.Queue.Enqueue(rec.Directory);
+
+        var problem = await RunQueued(core, script);
+
+        Assert.Single(script.Jobs);
+        Assert.Null(problem);
+        Assert.Equal(TranscriptionEngine.Light, rec.LoadMetadata()!.TranscribedWith);
     }
 
     [Fact]

@@ -9,8 +9,9 @@ namespace Witnix.Host;
 
 /// Runs one job at a time: transcribe → diarize → save, against the Worker. The job is bound to
 /// its recording folder, never to whatever the UI shows. A Worker that dies or stops reporting
-/// progress (WorkerWatch) is killed and restarted, and the job goes on once more, on the CPU, from
-/// where it was; a second failure fails the job, with the audio safe on disk. An error with a file
+/// progress (WorkerWatch) is killed and restarted, and the job goes on once more from where it was:
+/// on the CPU, or, when the light engine was transcribing, with Whisper on the device of the
+/// settings. A second failure fails the job, with the audio safe on disk. An error with a file
 /// fails it at once.
 sealed class JobRunner(HostCore core, WorkerSupervisor worker)
 {
@@ -47,8 +48,12 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         /// Why the light engine was due and could not be used.
         public string? LightUnavailable;
 
-        /// Live transcription wrote part of the text with the light engine.
-        public bool LiveLight;
+        /// Live transcription, or a job's attempt that was lost, wrote part of the text with the
+        /// light engine.
+        public bool PartLight;
+
+        /// The light engine is transcribing now: a Worker lost meanwhile is its doing.
+        public volatile bool InLight;
 
         /// Transcribed so far: the text, and the second of the recording it reaches.
         public (List<TranscriptSegment> Segments, double Until) Transcribed
@@ -62,6 +67,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             lock (gate)
             {
                 if (reaches <= until) return;
+                PartLight |= InLight;
                 segments.AddRange(batch);
                 until = reaches;
             }
@@ -187,6 +193,16 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         {
             return await RunJobAsync(dir, progress, forceCpu: false, ct);
         }
+        catch (Exception e) when (!ct.IsCancellationRequested && IsWorkerFailure(e) && progress.InLight)
+        {
+            // the GPU had no part in it: Whisper takes over where the settings say
+            HostLog.Write($"worker failure in the light engine, going on with Whisper: {e.Message}");
+            progress.InLight = false;
+            progress.Engine = TranscriptionEngine.Whisper;
+            progress.LightUnavailable = e.Message;
+            core.SetJob(new JobState(dir, JobStages.Preparing, 0, 0, null));
+            return await RunJobAsync(dir, progress, forceCpu: false, ct);
+        }
         catch (Exception e) when (!ct.IsCancellationRequested && IsWorkerFailure(e))
         {
             HostLog.Write($"worker failure, going on on the CPU from {(progress.Saved is null
@@ -270,11 +286,14 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             var (segmentsDone, until) = progress.Transcribed;
             var start = Math.Max(from, until);
             HostLog.Write(FormattableString.Invariant($"transcription: from {start:0} s, {engine} engine, model {whisperModel ?? "default"}, asked for on {device}"));
+            // until the Worker says it went over to Whisper
+            progress.InLight = engine == TranscriptionEngine.Light;
             var t = await Watched("transcription", device, c => api.TranscribeAsync(new TranscribeRequest(audio, start, language, device, whisperModel, engine), c), ct);
+            progress.InLight = false;
             progress.LightUnavailable ??= t.LightFailed;
             progress.Saved = SaveText(rec, earlier, from, t.Language ?? settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
                 segmentsDone.Concat(t.Segments));
-            MarkEngine(rec, t.Engine == TranscriptionEngine.Light || progress.LiveLight, progress.Saved.Value.Kept);
+            MarkEngine(rec, t.Engine == TranscriptionEngine.Light || progress.PartLight, progress.Saved.Value.Kept);
             core.NotifyRecordingChanged(dir);
         }
         var (transcript, firstNew) = progress.Saved.Value;
@@ -447,7 +466,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         await live.Running;
         if (bestQuality) return;
         var (segments, doneUntil) = live.Result;
-        progress.LiveLight = live.Light && segments.Count > 0;
+        progress.PartLight |= live.Light && segments.Count > 0;
         progress.Add(segments, from + doneUntil / 16000.0);
     }
 
@@ -499,6 +518,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     void OnProgress(object? sender, WorkerProgress p)
     {
         if (watch?.Hear(p) is { } line) HostLog.Write(line);
+        if (p is { Stage: WorkerStage.Load, Detail: "whisper" } && done is { } going) going.InLight = false;
         if (p is { Stage: WorkerStage.Transcribe, Segments: { } batch }) done?.Add(batch, p.Until);
         var job = core.State.CurrentJob;
         if (job is null) return;
