@@ -164,39 +164,54 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                 var offset = Math.Clamp((int)(r.OffsetSeconds * AudioFile.SpeechRate), 0, audio.Length);
                 var duration = audio.Length / (double)AudioFile.SpeechRate;
                 var (engine, lightFailed) = ResolveEngine(r.Engine, r.Device, r.Language, models.LightLibrary);
-                if (engine == TranscriptionEngine.Light)
-                {
-                    try
+                return await LightThenWhisperAsync(engine, lightFailed,
+                    () => TranscribeLight(audio, offset, r.Language, progress, ct) is { } done
+                        ? new TranscriptionResult(done.Segments, duration, "CPU", sw.Elapsed.TotalSeconds,
+                            TranscriptionEngine.Light, done.Language)
+                        : null,
+                    async (switched, failed) =>
                     {
-                        if (TranscribeLight(audio, offset, r.Language, progress, ct) is { } done)
-                            return new TranscriptionResult(done.Segments, duration, "CPU", sw.Elapsed.TotalSeconds,
-                                TranscriptionEngine.Light, done.Language);
-                        models.Log("light engine: the language could not be told with confidence, transcribing with Whisper");
-                    }
-                    catch (Exception e) when (IsLightFailure(e))
-                    {
-                        lightFailed = e.Message;
-                    }
-                }
-                if (lightFailed is not null) models.Log("light engine: " + lightFailed + "; transcribing with Whisper");
-                // the Host downloaded for the engine that was due, not for this one
-                if (engine == TranscriptionEngine.Light || lightFailed is not null)
-                    await models.EnsureWhisperAsync(ResolveDevice(r.Device), model, progress, ct);
-                var w = Whisper(model);
-                progress(new WorkerProgress(WorkerStage.Load, 0, 1, "whisper"));
-                LoadWhisper(w, model, r.Device, progress, ct);
-                progress(new WorkerProgress(WorkerStage.Load, 1, 1, w.Device));
-                var language = LanguageFor(model, r.Language);
-                var segments = w.Transcribe(audio, offset, language, Report(progress),
-                    e => progress(Fallback("whisper", e)), ct);
-                return new TranscriptionResult(Texts(segments), duration, w.Device ?? "?", sw.Elapsed.TotalSeconds,
-                    TranscriptionEngine.Whisper, language, lightFailed);
+                        // the Host downloaded for the engine that was due, not for this one
+                        if (switched) await models.EnsureWhisperAsync(ResolveDevice(r.Device), model, progress, ct);
+                        var w = Whisper(model);
+                        progress(new WorkerProgress(WorkerStage.Load, 0, 1, "whisper"));
+                        LoadWhisper(w, model, r.Device, progress, ct);
+                        progress(new WorkerProgress(WorkerStage.Load, 1, 1, w.Device));
+                        var language = LanguageFor(model, r.Language);
+                        var segments = w.Transcribe(audio, offset, language, Report(progress),
+                            e => progress(Fallback("whisper", e)), ct);
+                        return new TranscriptionResult(Texts(segments), duration, w.Device ?? "?", sw.Elapsed.TotalSeconds,
+                            TranscriptionEngine.Whisper, language, failed);
+                    },
+                    models.Log);
             }, ct);
         }
         finally
         {
             jobs.Release();
         }
+    }
+
+    /// The light engine when it is the one due, Whisper when it is not, cannot be used (and why
+    /// goes with the text) or cannot tell the language. `light` answers null for that last one;
+    /// `whisper` is told whether it is standing in for the light engine.
+    internal static async Task<TranscriptionResult> LightThenWhisperAsync(TranscriptionEngine due, string? lightFailed,
+        Func<TranscriptionResult?> light, Func<bool, string?, Task<TranscriptionResult>> whisper, Action<string> log)
+    {
+        if (due == TranscriptionEngine.Light)
+        {
+            try
+            {
+                if (light() is { } done) return done;
+                log("light engine: the language could not be told with confidence, transcribing with Whisper");
+            }
+            catch (Exception e) when (IsLightFailure(e))
+            {
+                lightFailed = e.Message;
+            }
+        }
+        if (lightFailed is not null) log("light engine: " + lightFailed + "; transcribing with Whisper");
+        return await whisper(due == TranscriptionEngine.Light || lightFailed is not null, lightFailed);
     }
 
     static Action<WhisperTranscriber.Progress> Report(Action<WorkerProgress> progress) =>
