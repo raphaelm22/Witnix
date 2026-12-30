@@ -41,6 +41,17 @@ public sealed class RecordingFolder(string directory)
     public Transcript? ReadTranscript(bool retry = false) =>
         JsonFile.TryRead(PathOf(TranscriptFile), retry) is JsonObject o ? new Transcript(o) : null;
 
+    /// The transcript without what is still a draft; null when there is no final text at all.
+    public Transcript? ReadFinalTranscript(bool retry = false)
+    {
+        if (ReadTranscript(retry) is not { } all) return null;
+        if (ReadMetadata(retry)?.DraftFrom is not { } from) return all;
+        if (from <= 0) return null;
+        var final = Transcript.Create(all.Language, all.Duration);
+        foreach (var s in all.Segments.Where(s => s.Start < from)) final.Append(s);
+        return final;
+    }
+
     /// As ReadTranscript, but throws when the file is there and cannot be read (see LoadMetadata).
     public Transcript? LoadTranscript(bool retry = true) =>
         JsonFile.Read(PathOf(TranscriptFile), retry) is JsonObject o ? new Transcript(o) : null;

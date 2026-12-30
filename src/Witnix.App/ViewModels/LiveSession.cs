@@ -73,6 +73,7 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
     /// Segments from index From onwards; ones already shown are skipped.
     public void Add(LiveUpdate update)
     {
+        if (update.StartsOver) Lines.Clear();
         for (var i = 0; i < update.Segments.Count; i++)
         {
             var index = update.From + i;

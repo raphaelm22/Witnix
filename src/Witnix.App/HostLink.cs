@@ -115,6 +115,8 @@ sealed class HostLink : IHostApi
         Call(h => h.GetMeetingWindowAsync(ct));
     public Task<string?> GetSelfSpeakerAsync(string recordingDirectory, CancellationToken ct = default) =>
         Call(h => h.GetSelfSpeakerAsync(recordingDirectory, ct));
+    public Task<LiveUpdate?> GetDraftAsync(string recordingDirectory, CancellationToken ct = default) =>
+        Call(h => h.GetDraftAsync(recordingDirectory, ct));
     public Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default) =>
         Call(h => h.GetLiveTranscriptAsync(ct));
     public Task SetLiveTranscriptionAsync(bool on, CancellationToken ct = default) =>

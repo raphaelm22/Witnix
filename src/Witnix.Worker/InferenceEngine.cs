@@ -259,29 +259,36 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                     else LoadWhisper(w, model, r.Device, progress, ct);
                 }
                 var (mix, peak, tracks) = ReadLiveMix(r);
-                if (mix.Length == 0) return new LiveResult([], r.DoneUntil, r.Peak);
+                if (mix.Length == 0) return new LiveResult([], r.DoneUntil, r.Peak, isLight ? r.Language : null, r.LanguageChecks ?? 0);
                 var language = isLight ? r.Language : LanguageFor(model, r.Language);
-                if (isLight && language is null)
+                var checks = r.LanguageChecks ?? 0;
+                var confirmed = false;
+                if (isLight && r.LanguageChecks is not null)
                 {
-                    // not before there is enough for a step
-                    if (mix.Length < (LiveStep.SettleSeconds + LiveStep.Light.MinBatchSeconds) * AudioFile.SpeechRate)
-                        return new LiveResult([], r.DoneUntil, r.Peak);
-                    TinyLid? lid = null; // loaded only if there is speech to hear
-                    (string? Language, bool Unsure, int Silence) told;
+                    // the checks hear the recording from its start, not from where this step is
+                    var all = r.DoneUntil == 0 ? mix : ReadLiveMix(r with { DoneUntil = 0 }).Mix;
+                    TinyLid? lid = null; // loaded only if there is enough speech to hear
+                    (string? Language, int Checks) told;
                     try
                     {
-                        told = TellLive(mix, w.Vad.SpeechRegions(mix, WhisperTranscriber.MaxBatchSeconds),
+                        told = CheckLanguage(all, w.Vad.SpeechRegions(all, WhisperTranscriber.MaxBatchSeconds), checks,
                             speech => (lid ??= new TinyLid(models.LidPath, models.TinyVadPath, models.LightLibrary)).Detect(speech));
                     }
                     finally
                     {
                         lid?.Dispose();
                     }
-                    if (told.Language is null) return new LiveResult([], r.DoneUntil + told.Silence, r.Peak, LanguageUnsure: told.Unsure);
-                    language = told.Language;
+                    (checks, confirmed) = (told.Checks, told.Language is not null);
+                    if (told.Language is { } sure && sure != language)
+                    {
+                        // what was written is in the wrong language: the Host starts the draft over
+                        if (r.DoneUntil > 0) return new LiveResult([], r.DoneUntil, r.Peak, sure, checks, confirmed);
+                        language = sure;
+                    }
                 }
-                var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, language, isLight ? LiveStep.Light : LiveStep.Whisper, e => progress(Fallback("whisper", e)), ct);
-                return new LiveResult(Texts(step.Segments), step.DoneUntil, peak, isLight ? language : null);
+                var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, language, isLight ? LiveStep.Light : LiveStep.Whisper,
+                    e => progress(Fallback("whisper", e)), ct);
+                return new LiveResult(Texts(step.Segments), step.DoneUntil, peak, isLight ? language : null, checks, confirmed);
             }, ct);
         }
         finally
@@ -290,19 +297,29 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         }
     }
 
-    /// The language of a live recording from what has been written of it. Unsure only once every
-    /// stretch Pick listens to was there to hear: the last one still short may yet settle it.
-    /// Silence: the samples before the first speech, consumed as LiveStep consumes them.
-    internal static (string? Language, bool Unsure, int Silence) TellLive(float[] mix, List<(int Start, int End)> regions,
+    /// The checks due of a draft's language: one for each mark of speech heard that was passed
+    /// since the `done` made before, each on the speech up to its mark. The first sure answer ends
+    /// them. Checks: how many have been made.
+    internal static (string? Language, int Checks) CheckLanguage(float[] mix, List<(int Start, int End)> regions, int done,
         Func<float[], (string? Language, float Probability)> detect)
     {
-        var limit = mix.Length - (int)(LiveStep.SettleSeconds * AudioFile.SpeechRate);
-        var silence = Math.Max(0, Math.Min(regions.Count > 0 ? regions[0].Start : limit, limit));
-        if (TinyLid.Pick(mix, regions, detect) is { } language) return (language, false, silence);
-        var stretches = WhisperTranscriber.PlanBatches(regions, WhisperTranscriber.MaxBatchSeconds * AudioFile.SpeechRate);
-        var heard = stretches.Count > TinyLid.Stretches || (stretches.Count == TinyLid.Stretches
-            && stretches[^1].Sum(r => r.End - r.Start) >= LiveStep.Whisper.MinBatchSeconds * AudioFile.SpeechRate);
-        return (null, heard, silence);
+        var heard = regions.Sum(r => (long)(r.End - r.Start));
+        var marks = LightEngine.LanguageCheckSeconds;
+        while (done < marks.Count && heard >= (long)marks[done] * AudioFile.SpeechRate)
+        {
+            var speech = new float[marks[done] * AudioFile.SpeechRate];
+            var at = 0;
+            foreach (var (start, end) in regions)
+            {
+                var take = Math.Min(end - start, speech.Length - at);
+                mix.AsSpan(start, take).CopyTo(speech.AsSpan(at));
+                if ((at += take) == speech.Length) break;
+            }
+            var (language, probability) = detect(speech);
+            done++;
+            if (language is not null && probability >= TinyLid.SureEnough) return (language, done);
+        }
+        return (null, done);
     }
 
     static List<TranscriptSegment> Texts(IEnumerable<WhisperTranscriber.Segment> segments) =>

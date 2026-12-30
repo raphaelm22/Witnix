@@ -97,6 +97,19 @@ public sealed class RecordingMetadata(JsonObject node)
         set => Node["transcribed_with"] = value == Settings.TranscriptionEngine.Light ? "light" : "whisper";
     }
 
+    /// The transcript from this second on is a draft, written by the light engine while the
+    /// meeting was recorded and never replaced by a final text (null: all of it is final).
+    /// 0: the whole of it. Only this app writes it.
+    public double? DraftFrom
+    {
+        get => Num(Node, "draft_from");
+        set
+        {
+            if (value is null) Node.Remove("draft_from");
+            else Node["draft_from"] = value;
+        }
+    }
+
     /// "Transcribe again in the best quality" was asked: kept here until that text is saved, so
     /// the request outlives the Host.
     public bool BestQuality

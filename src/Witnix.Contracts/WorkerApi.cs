@@ -92,13 +92,16 @@ public sealed record TranscriptionResult(IReadOnlyList<TranscriptSegment> Segmen
 public sealed record DiarizeRequest(string AudioPath, Device Device, int? MaxSpeakers = null, double OffsetSeconds = 0);
 
 /// DoneUntil in 16 kHz samples of the recording; Peak: the live mix's running peak so far.
+/// LanguageChecks: set while the light engine's language is a guess (Language): how many checks
+/// of it were made, so the next one is made once enough speech was heard.
 public sealed record LiveRequest(IReadOnlyList<string> MicPaths, string? SystemPath, long DoneUntil, float Peak, string? Language, Device Device, string? WhisperModel = null,
-    TranscriptionEngine Engine = TranscriptionEngine.Whisper);
+    TranscriptionEngine Engine = TranscriptionEngine.Whisper, int? LanguageChecks = null);
 
-/// Language: what the light engine detected, for the next steps to be given. LanguageUnsure: it
-/// could not tell it from all it had to hear, so the steps that follow are Whisper's.
+/// Language: the one of the light engine's text, null for Whisper's. LanguageConfirmed: a check
+/// was sure of it, and no more are made. A check that is sure of another language after part of
+/// the recording was written returns no text: the draft starts over in that one.
 public sealed record LiveResult(IReadOnlyList<TranscriptSegment> Segments, long DoneUntil, float Peak, string? Language = null,
-    bool LanguageUnsure = false);
+    int LanguageChecks = 0, bool LanguageConfirmed = false);
 
 public sealed record SpeakerTurn(double Start, double End, string Speaker);
 

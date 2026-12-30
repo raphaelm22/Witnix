@@ -66,7 +66,8 @@ sealed class HostCore
         prompts = new(paths, () => Settings, exit, states.Update, AddNotes);
         deletion = new(() => Settings, Queue, () => State, () => states.Update(s => s), () => Runner, recordingGate, prompts,
             dir => pendingStops!.Contains(dir), NotifyRecordingChanged);
-        live = new(recordingGate, () => Settings, () => Worker, () => recorder!.Session, () => State, states.Update, u => LiveTranscript?.Invoke(this, u));
+        live = new(recordingGate, () => Settings, () => Worker, () => recorder!.Session, () => State, states.Update, u => LiveTranscript?.Invoke(this, u),
+            (api, device, whisperModel, language, report, ct) => models.FetchLightAsync(api, device, whisperModel, language, report, ct));
         microphone = new(() => Clocks, states.Update);
         meetings = new(app, microphone, () => Settings, () => State, states.Update, SetError, () => recorder!.Session?.RecordedNow, () => microphone.UtcNow,
             (request, meetingApp, meetingName) => recorder!.StartRecordingAsync(request, meetingApp, meetingName),
@@ -157,6 +158,8 @@ sealed class HostCore
     internal void AddLive(string dir, LiveTranscription run) => live.AddLive(dir, run);
     public Task SetLiveTranscriptionAsync(bool on) => live.SetLiveTranscriptionAsync(on);
     public LiveUpdate? CurrentLiveTranscript() => live.CurrentLiveTranscript();
+    public LiveUpdate? Draft(string dir) => live.Draft(dir);
+    internal TimeSpan? LivePoll { get => live.Poll; set => live.Poll = value; }
     internal TimeSpan[] RetryDelays { get => pendingStops.RetryDelays; set => pendingStops.RetryDelays = value; }
     internal Task<bool> TryFinishPendingAsync(string dir) => pendingStops.TryFinishPendingAsync(dir);
     public Func<(ICaptureSource? System, List<ICaptureSource> Mics)>? CaptureSources { get => recorder.CaptureSources; set => recorder.CaptureSources = value; }

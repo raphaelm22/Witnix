@@ -56,6 +56,29 @@ sealed class ModelsAndDiagnostics(ISecretStore secrets, Func<AppSettings> settin
         return await lease.Api.GetModelsStatusAsync(JobRunner.DeviceFor(Settings), model, engine, Settings.Transcription.Language, ct);
     }
 
+    /// The light engine's model, for a meeting being recorded; in the same line as every other
+    /// download.
+    public async Task FetchLightAsync(IWorkerApi api, Device device, string? whisperModel, string? language, Action<WorkerProgress> report,
+        CancellationToken ct)
+    {
+        await ModelsGate.WaitAsync(ct);
+        var supervisor = Worker;
+        void Forward(object? sender, WorkerProgress p)
+        {
+            if (p.Stage == WorkerStage.Download) report(p);
+        }
+        if (supervisor is not null) supervisor.Progress += Forward;
+        try
+        {
+            await api.EnsureModelsAsync(false, null, device, whisperModel, TranscriptionEngine.Light, language, ct);
+        }
+        finally
+        {
+            if (supervisor is not null) supervisor.Progress -= Forward;
+            ModelsGate.Release();
+        }
+    }
+
     /// What the settings need: transcription always; speakers when on and the PLDA is there or a
     /// token can fetch it. When only the speaker models fail, the transcription ones are still
     /// fetched, then that failure is reported.
