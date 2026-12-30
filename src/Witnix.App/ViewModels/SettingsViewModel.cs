@@ -407,6 +407,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool ShowAutomaticText => gpuKnown;
 
+    /// The radio button's content is not read with its name: the tag and the text, for who listens.
+    public string? AutomaticHelp => AutomaticText is { } text ? $"{Tr.Get("settings.quality.recommended")}. {text}" : null;
+
     public string LightText => Tr.Format("settings.quality.light.about", SetupViewModel.FormatSize(LightEngine.DownloadBytes(Language.Value)));
 
     QualityWarning Warning => !gpuKnown ? QualityWarning.None
@@ -435,7 +438,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         foreach (var name in new[]
         {
             nameof(IsAutomatic), nameof(IsBestQuality), nameof(IsLight), nameof(ShowRecommended), nameof(AutomaticText),
-            nameof(ShowAutomaticText), nameof(LightText), nameof(HasWarning), nameof(WarningText), nameof(CanChooseModel), nameof(ModelUnused),
+            nameof(ShowAutomaticText), nameof(AutomaticHelp), nameof(LightText), nameof(HasWarning), nameof(WarningText), nameof(CanChooseModel), nameof(ModelUnused),
         }) OnPropertyChanged(name);
     }
 

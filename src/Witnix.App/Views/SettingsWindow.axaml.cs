@@ -106,7 +106,7 @@ public sealed partial class SettingsWindow : Window
         foreach (var setting in inside)
             shown[setting] = query.Length == 0 ? vm.AdvancedOpen : whole || Matches(setting, query);
         shown[AdvancedLine] = query.Length == 0 || whole || shown.ContainsValue(true);
-        AdvancedButton.Classes.Set("collapsed", !inside.Any(s => shown[s]));
+        ShowFold(inside.Any(s => shown[s]));
         return shown;
     }
 
@@ -114,7 +114,13 @@ public sealed partial class SettingsWindow : Window
     {
         if (Vm is not { HasQuality: true } vm || vm.Search.Trim().Length > 0) return;
         ModelSetting.IsVisible = DeviceSetting.IsVisible = vm.AdvancedOpen;
-        AdvancedButton.Classes.Set("collapsed", !vm.AdvancedOpen);
+        ShowFold(vm.AdvancedOpen);
+    }
+
+    void ShowFold(bool open)
+    {
+        AdvancedButton.IsOpen = open;
+        AdvancedButton.Classes.Set("collapsed", !open);
     }
 
     void OnOpenStorage(object? sender, RoutedEventArgs e)

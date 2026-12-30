@@ -1,4 +1,7 @@
 using System.Globalization;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -254,6 +257,31 @@ public sealed class SettingsQualityTests
         Assert.True(window.FindControl<ComboBox>("ModelBox")!.IsEffectivelyEnabled);
         window.Close();
         return Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task A_screen_reader_hears_what_each_choice_says_and_whether_the_rest_is_open() => Ui(async () =>
+    {
+        var (vm, _) = Make();
+        var window = Open(vm);
+        await vm.OpenedAsync("transcription");
+        Dispatcher.UIThread.RunJobs();
+        string? Help(string name) => AutomationProperties.GetHelpText(window.FindControl<Control>(name)!);
+
+        Assert.Equal($"Recomendado. Neste computador: melhor qualidade, na {Gpu}.", Help("AutomaticRadio"));
+        Assert.Equal(Tr.Get("settings.quality.whisper.about"), Help("BestRadio"));
+        Assert.Equal(vm.LightText, Help("LightRadio"));
+
+        var fold = ControlAutomationPeer.CreatePeerForElement(window.FindControl<Button>("AdvancedButton")!).GetProvider<IExpandCollapseProvider>()!;
+        Assert.Equal(ExpandCollapseState.Collapsed, fold.ExpandCollapseState);
+        fold.Expand();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(ExpandCollapseState.Expanded, fold.ExpandCollapseState);
+        Assert.True(Shows(window, "ModelSetting"));
+        fold.Collapse();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(ExpandCollapseState.Collapsed, fold.ExpandCollapseState);
+        window.Close();
     });
 
     [Fact]

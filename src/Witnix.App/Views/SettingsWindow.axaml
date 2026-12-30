@@ -528,7 +528,7 @@
               <Border Classes="panel">
                 <Border Classes="setting line" Classes.unavailable="{Binding !HasQuality}" Tag="qualidade quality motor engine whisper tinyasr gpu cpu">
                   <StackPanel Margin="16,8,16,16" Spacing="8">
-                    <RadioButton x:Name="AutomaticRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsAutomatic}" AutomationProperties.Name="{l:T settings.quality.auto}">
+                    <RadioButton x:Name="AutomaticRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsAutomatic}" AutomationProperties.Name="{l:T settings.quality.auto}" AutomationProperties.HelpText="{Binding AutomaticHelp}">
                       <StackPanel Spacing="2">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                           <TextBlock Classes="option" Text="{l:T settings.quality.auto}" />
@@ -539,13 +539,13 @@
                         <TextBlock Classes="about" Text="{Binding AutomaticText}" IsVisible="{Binding ShowAutomaticText}" />
                       </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="BestRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsBestQuality}" AutomationProperties.Name="{l:T settings.quality.whisper}">
+                    <RadioButton x:Name="BestRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsBestQuality}" AutomationProperties.Name="{l:T settings.quality.whisper}" AutomationProperties.HelpText="{l:T settings.quality.whisper.about}">
                       <StackPanel Spacing="2">
                         <TextBlock Classes="option" Text="{l:T settings.quality.whisper}" />
                         <TextBlock Classes="about" Text="{l:T settings.quality.whisper.about}" />
                       </StackPanel>
                     </RadioButton>
-                    <RadioButton x:Name="LightRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsLight}" AutomationProperties.Name="{l:T settings.quality.light}">
+                    <RadioButton x:Name="LightRadio" Classes="quality" GroupName="quality" IsChecked="{Binding IsLight}" AutomationProperties.Name="{l:T settings.quality.light}" AutomationProperties.HelpText="{Binding LightText}">
                       <StackPanel Spacing="2">
                         <TextBlock Classes="option" Text="{l:T settings.quality.light}" />
                         <TextBlock Classes="about" Text="{Binding LightText}" />
@@ -602,12 +602,12 @@
                     </Grid>
                   </Border>
                   <Border x:Name="AdvancedLine" Classes="setting line" Classes.unavailable="{Binding !HasQuality}">
-                    <Button x:Name="AdvancedButton" Classes="ghost fold collapsed" Command="{Binding ToggleAdvancedCommand}">
+                    <v:FoldButton x:Name="AdvancedButton" Classes="ghost fold collapsed" Command="{Binding ToggleAdvancedCommand}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <v:IconView Classes="chevron" Width="13" Height="13" />
                         <TextBlock Classes="option" Text="{l:T settings.advanced}" />
                       </StackPanel>
-                    </Button>
+                    </v:FoldButton>
                   </Border>
                   <Border x:Name="ModelSetting" Classes="setting line advanced" t:Motion.Enter="Drop">
                     <Grid Classes="wide" ColumnDefinitions="*,Auto" RowDefinitions="*,Auto">
