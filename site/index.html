@@ -158,7 +158,7 @@
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#local-private"/></svg></span>
           <h3>Local, private transcription</h3>
-          <p>Whisper large-v3-turbo runs on an NVIDIA GPU (CUDA), an Intel GPU (OpenVINO) or the CPU. Your audio is never sent to a transcription service.</p>
+          <p>Whisper large-v3-turbo runs on an NVIDIA GPU (CUDA), an Intel GPU (OpenVINO) or the CPU; without a supported GPU, a light engine (TinyASR) is faster. Your audio is never sent to a transcription service.</p>
         </article>
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#speakers"/></svg></span>
@@ -251,7 +251,7 @@
             <span class="step__num" aria-hidden="true">02</span>
           </div>
           <h3>Transcribe and identify</h3>
-          <p>After Stop, or while you talk, Whisper turns the audio into text on your GPU or CPU, and diarization tells the speakers apart. Known voices get their names back.</p>
+          <p>After Stop, or while you talk, Whisper on your GPU, or a light engine on your CPU, turns the audio into text, and diarization tells the speakers apart. Known voices get their names back.</p>
         </li>
         <li class="card step" data-reveal>
           <div class="step__top">
@@ -385,7 +385,7 @@
         </details>
         <details>
           <summary>Do I need a graphics card?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>No, the CPU works, just slower: 15 minutes take about 265 s on the measured laptop's CPU, 129 s on its Intel GPU and about 20 s on an NVIDIA RTX 5070 Laptop GPU. With live transcription on, most of that work is already done when the meeting ends.</p></div>
+          <div class="faq__body"><p>No. Without a supported GPU, a light engine (TinyASR) transcribes on the CPU, with more mistakes in English terms. You can still choose Whisper there, just slower: 15 minutes take about 265 s on the measured laptop's CPU, against 129 s on its Intel GPU and about 20 s on an NVIDIA RTX 5070 Laptop GPU. With live transcription on, most of that work is already done when the meeting ends.</p></div>
         </details>
         <details>
           <summary>How does the AI integration work?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
@@ -397,7 +397,7 @@
         </details>
         <details>
           <summary>Which languages does it transcribe?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>Transcription uses Whisper large-v3-turbo, which is multilingual. The measurements on this page come from meetings in Portuguese. The interface is available in English and Portuguese (Brazil).</p></div>
+          <div class="faq__body"><p>Transcription uses Whisper large-v3-turbo, which is multilingual, or on computers without a supported GPU a light engine (TinyASR) that speaks Portuguese, English, Spanish, French, German and Italian. The measurements on this page come from meetings in Portuguese. The interface is available in English and Portuguese (Brazil).</p></div>
         </details>
       </div>
     </div>
