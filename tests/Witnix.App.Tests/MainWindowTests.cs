@@ -155,6 +155,8 @@ sealed class FakeHost(string recordingsDir) : IHostApi
     public Task<long> GetMeetingWindowAsync(CancellationToken ct = default) => Task.FromResult(MeetingWindow);
     public Task<string?> GetSelfSpeakerAsync(string d, CancellationToken ct = default) => Task.FromResult(Self);
     public Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default) => Task.FromResult(LiveSoFar);
+    public LiveUpdate? HeldDraft { get; set; }
+    public Task<LiveUpdate?> GetDraftAsync(string recordingDirectory, CancellationToken ct = default) => Task.FromResult(HeldDraft);
     public Task SetLiveTranscriptionAsync(bool on, CancellationToken ct = default) { Calls.Add(on ? "live on" : "live off"); return Task.CompletedTask; }
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync(CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<VoiceProfileInfo>>([new("Ana", 3), new("Bruno", 1)]);

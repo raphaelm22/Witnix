@@ -167,7 +167,7 @@
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#live"/></svg></span>
           <h3>Transcrição ao vivo</h3>
-          <p>Ligue "Transcrever agora" durante a reunião e o texto de uma chamada de 15 minutos fica pronto cerca de 9 segundos depois de você apertar Parar.</p>
+          <p>Ligue "Transcrever agora" para acompanhar por um rascunho leve, que o Whisper refaz depois de Parar, ou escolha o Whisper ao vivo e uma chamada de 15 minutos fica pronta cerca de 9 segundos depois de você apertar Parar.</p>
         </article>
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#play-circle"/></svg></span>
@@ -274,7 +274,7 @@
       <dl class="stats">
         <div class="stat card" data-reveal>
           <dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#stopwatch"/></svg> Do Parar ao texto</dt>
-          <dd><span class="stat__num">~9 s</span> numa reunião de 15 minutos, com a transcrição ao vivo ligada</dd>
+          <dd><span class="stat__num">~9 s</span> numa reunião de 15 minutos, com o Whisper ao vivo ligado</dd>
         </div>
         <div class="stat card" data-reveal>
           <dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#bolt"/></svg> GPU NVIDIA</dt>
@@ -297,7 +297,7 @@
             <tbody>
               <tr><th scope="row">Transcrição, 15 min, GPU Intel</th><td class="num">129 s</td></tr>
               <tr><th scope="row">Transcrição, 15 min, só CPU</th><td class="num">265 s</td></tr>
-              <tr><th scope="row">Texto depois de Parar, 15 min, transcrição ao vivo ligada</th><td class="num">~9 s</td></tr>
+              <tr><th scope="row">Texto depois de Parar, 15 min, Whisper ao vivo ligado</th><td class="num">~9 s</td></tr>
               <tr><th scope="row">Diarização, 15 min</th><td class="num">32 s</td></tr>
               <tr><th scope="row">Diarização, 40 min</th><td class="num">89 s</td></tr>
               <tr><th scope="row">Diarização, 50 min</th><td class="num">106 s</td></tr>
@@ -320,7 +320,7 @@
       </div>
       <ul class="notes" data-reveal>
         <li>Os tempos de diarização do notebook Intel são da versão 1.0.0. As versões seguintes agrupam os falantes cerca de 20x mais rápido, com o mesmo resultado, e ainda não foram medidas de novo nesse notebook; os tempos do notebook NVIDIA são atuais.</li>
-        <li>A transcrição ao vivo custa um pouco de precisão: 6,9% das palavras diferem de uma transcrição do arquivo inteiro. Ela é ligada por reunião.</li>
+        <li>O Whisper ao vivo custa um pouco de precisão: 6,9% das palavras diferem de uma transcrição do arquivo inteiro. A transcrição ao vivo é ligada por reunião.</li>
         <li>Na NVIDIA, o Witnix usa whisper.cpp em vez de OpenVINO, então o texto não é idêntico ao da GPU Intel: cerca de 3,6% das palavras diferem, quase todas palavras de preenchimento ("tá", "né"), contrações ("pra"/"para") e a grafia de nomes.</li>
         <li>Pico de memória durante o processamento: 2,1–3,1 GB. O processo de trabalho roda com prioridade abaixo do normal, para o app da reunião e a captura virem primeiro.</li>
       </ul>
@@ -384,7 +384,7 @@
         </details>
         <details>
           <summary>Preciso de placa de vídeo?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>Não. Sem uma GPU compatível, um motor leve (TinyASR) transcreve na CPU, com mais erros em termos em inglês. Ainda dá para escolher o Whisper ali, só que mais devagar: 15 minutos levam cerca de 265 s na CPU do notebook medido, contra 129 s na GPU Intel dele e cerca de 20 s numa GPU NVIDIA RTX 5070 Laptop. Com a transcrição ao vivo ligada, quase todo esse trabalho já está feito quando a reunião termina.</p></div>
+          <div class="faq__body"><p>Não. Sem uma GPU compatível, um motor leve (TinyASR) transcreve na CPU, com mais erros em termos em inglês. Ainda dá para escolher o Whisper ali, só que mais devagar: 15 minutos levam cerca de 265 s na CPU do notebook medido, contra 129 s na GPU Intel dele e cerca de 20 s numa GPU NVIDIA RTX 5070 Laptop. Com o Whisper ao vivo ligado, quase todo esse trabalho já está feito quando a reunião termina.</p></div>
         </details>
         <details>
           <summary>Como funciona a integração com IA?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>

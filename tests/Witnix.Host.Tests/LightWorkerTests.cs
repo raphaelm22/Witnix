@@ -49,6 +49,24 @@ public sealed class LightWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_light_live_step_needs_no_Whisper_model_and_no_GPU()
+    {
+        NeedsTheLibrary();
+        var wav = Path.Combine(home, "silence.wav");
+        WriteSilence(wav, seconds: 30);
+        using var engine = new InferenceEngine(Store(), Path.Combine(home, "cache"));
+        var progress = new List<WorkerProgress>();
+
+        // detecting, on a computer left on Automatic: nothing of Whisper's is there to load
+        var result = await engine.LiveTranscribeAsync(new LiveRequest([wav], null, 0, 0, "en", Device.Auto, null, TranscriptionEngine.Light, 0),
+            progress.Add, TestContext.Current.CancellationToken);
+
+        Assert.Equal((0, "en", 0, false), (result.Segments.Count, result.Language, result.LanguageChecks, result.LanguageConfirmed));
+        Assert.Equal(27 * 16000, result.DoneUntil);
+        Assert.Empty(progress);
+    }
+
+    [Fact]
     public async Task A_recording_is_transcribed_in_the_language_it_is_in()
     {
         NeedsTheLibrary();

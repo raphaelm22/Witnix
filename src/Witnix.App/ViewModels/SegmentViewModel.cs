@@ -16,6 +16,10 @@ public sealed partial class SegmentViewModel(RecordingViewModel owner, int index
     public double End { get; private set; }
     public string Speaker { get; private set; } = "";
 
+    /// Written by the light engine while the meeting went on: a final text replaces it, so it
+    /// takes no correction.
+    public bool IsDraft => owner.DraftFrom is { } from && Start >= from;
+
     [ObservableProperty] public partial string Time { get; set; } = "";
     [ObservableProperty] public partial string SpeakerName { get; set; } = "";
     [ObservableProperty] public partial string Initials { get; set; } = "";

@@ -102,6 +102,10 @@ public partial interface IHostApi
     /// none is running). Later segments arrive through LiveTranscript.
     Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default);
 
+    /// The draft of a stopped recording whose final text is not saved yet (null: none is held;
+    /// a draft already saved is the recording's transcript, marked in its metadata).
+    Task<LiveUpdate?> GetDraftAsync(string recordingDirectory, CancellationToken ct = default);
+
     /// Turns live transcription of the recording in progress on or off. It is off when a
     /// recording starts: the Worker and its models stay in memory for as long as it runs. Turned
     /// on, it catches up from the start of the recording (or from where it was turned off), then
@@ -208,8 +212,11 @@ public partial interface IHostApi
 }
 
 /// Live segments From onwards (the ones before were sent already). No speakers yet: they are
-/// known only after Stop.
-public sealed record LiveUpdate(string RecordingDirectory, int From, IReadOnlyList<TranscriptSegment> Segments);
+/// known only after Stop. Draft: the light engine writes it, and the final text may replace it.
+/// StartsOver: what was sent before is gone (the draft is redone in another language), so these
+/// segments, From 0, are all there is.
+public sealed record LiveUpdate(string RecordingDirectory, int From, IReadOnlyList<TranscriptSegment> Segments, bool Draft = false,
+    bool StartsOver = false);
 
 public sealed record HostHello(int ContractVersion, string AppVersion, int ProcessId);
 
@@ -245,6 +252,10 @@ public static class JobStages
 /// paused before that (the time recorded is now - RecordingStartedUtc - both).
 /// MicMuted: the microphone of the recording in progress is muted.
 /// MicStalled, SystemStalled: that side stopped delivering audio and is being reopened.
+/// LiveDraft: the live text of the recording in progress is a draft. LiveDownload: the light
+/// model is being downloaded for it, and how far (Done and Total of one file, named by Detail).
+/// LiveProblem: why live transcription turned itself off. LiveDownloadFailed: it was the download
+/// of the light model that failed.
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -268,7 +279,11 @@ public sealed record HostState(
     bool SystemStalled = false,
     DiskWrite DiskWrite = DiskWrite.Ok,
     VoiceOff VoiceOff = VoiceOff.None,
-    JobProblem? JobProblem = null);
+    JobProblem? JobProblem = null,
+    bool LiveDraft = false,
+    WorkerProgress? LiveDownload = null,
+    string? LiveProblem = null,
+    bool LiveDownloadFailed = false);
 
 /// What the last job that went wrong, whole or in part, left undone. Code is one of JobErrors,
 /// which the UI words in its language with the recording's name; Detail is the technical message.

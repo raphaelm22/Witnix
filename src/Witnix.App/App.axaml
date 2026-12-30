@@ -227,6 +227,9 @@
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
       <Setter Property="FontSize" Value="12" />
     </Style>
+    <Style Selector="TextBlock.silent">
+      <Setter Property="MaxHeight" Value="0" />
+    </Style>
     <Style Selector="TextBlock.faint">
       <Setter Property="Foreground" Value="{DynamicResource TextFaint}" />
       <Setter Property="FontSize" Value="12" />

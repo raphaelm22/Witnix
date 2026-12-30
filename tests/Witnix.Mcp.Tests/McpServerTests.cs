@@ -414,6 +414,68 @@ public sealed class McpServerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_live_draft_is_read_as_one_and_from_its_new_start()
+    {
+        var started = DateTime.Now.AddMinutes(-3);
+        var open = new RecordingFolder(Path.Combine(root, RecordingFolder.NewName(started)));
+        Directory.CreateDirectory(open.Directory);
+        open.WriteMetadata(RecordingMetadata.Start(open, started));
+        await ConnectAsync();
+        live.Now = new LiveMeeting(open.Directory, true, [new TranscriptSegment(3, 6, "Bon dia.")], Draft: true);
+
+        var first = Text(await Call("get_transcript", new() { ["recording_id"] = "live" }));
+        Assert.Contains("This is a draft", first);
+        Assert.Contains("the final version comes after the recording stops", first);
+        Assert.Contains("(draft)", Text(await Call("list_recordings", new())));
+
+        // redone in another language: what was read before is gone
+        live.Now = live.Now with { Segments = [new TranscriptSegment(3, 6, "Bom dia.")] };
+        var again = Text(await Call("get_transcript", new() { ["recording_id"] = "live" }));
+        Assert.Contains("Bom dia.", again);
+        Assert.DoesNotContain("Bon dia.", again);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    public async Task A_draft_on_disk_is_said_to_be_one(int draftFrom)
+    {
+        var rec = Recording(new DateTime(2026, 10, 24, 15, 0, 0), "Kickoff", (3, "", "Antes."), (70, "", "Depois."));
+        var meta = rec.ReadMetadata()!;
+        meta.DraftFrom = draftFrom;
+        rec.WriteMetadata(meta);
+        await ConnectAsync();
+
+        var text = Text(await Call("get_transcript", new() { ["recording_id"] = rec.Id }));
+
+        Assert.Contains("DRAFT", text);
+        Assert.Contains("The final version was not made", text);
+        var mark = text.IndexOf("--- draft from here", StringComparison.Ordinal);
+        if (draftFrom == 0) Assert.Equal(-1, mark);
+        else Assert.InRange(mark, text.IndexOf("Antes.", StringComparison.Ordinal), text.IndexOf("Depois.", StringComparison.Ordinal));
+        Assert.Contains("| draft", Text(await Call("list_recordings", new())));
+        Assert.Contains("transcript: draft", Text(await Call("get_recording", new() { ["recording_id"] = rec.Id })));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    public async Task A_search_says_which_of_what_it_found_is_a_draft(int draftFrom)
+    {
+        var rec = Recording(new DateTime(2026, 10, 24, 15, 0, 0), "Kickoff", (3, "", "orçamento antes"), (70, "", "orçamento depois"));
+        var meta = rec.ReadMetadata()!;
+        meta.DraftFrom = draftFrom;
+        rec.WriteMetadata(meta);
+        await ConnectAsync();
+
+        var text = Text(await Call("search_recordings", new() { ["query"] = "orçamento", ["mode"] = "exact" }));
+
+        Assert.Contains("[00:01:10] (draft) orçamento depois", text);
+        Assert.Contains(draftFrom == 0 ? "[00:00:03] (draft) orçamento antes" : "[00:00:03] orçamento antes", text);
+        Assert.Contains("(draft): not the final text", text);
+    }
+
+    [Fact]
     public async Task An_unknown_recording_is_an_error_the_model_can_read()
     {
         await ConnectAsync();

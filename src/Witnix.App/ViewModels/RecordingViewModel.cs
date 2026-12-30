@@ -275,12 +275,13 @@ public sealed partial class RecordingViewModel : ObservableObject
     /// conversation shows the live text, levels and time.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowEmpty), nameof(ShowTranscript), nameof(ShowVoices), nameof(ShowNobody))]
+    [NotifyPropertyChangedFor(nameof(ShowLiveDock))]
     public partial LiveSession? Live { get; set; }
 
     /// A part is being recorded after the transcript, or waits for its own: the live text is
     /// what is new, until the job adds it to the transcript.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowTranscript), nameof(ShowVoices), nameof(ShowNobody))]
+    [NotifyPropertyChangedFor(nameof(ShowLive), nameof(ShowTranscript), nameof(ShowVoices), nameof(ShowNobody), nameof(ShowLiveDock))]
     public partial bool PartPending { get; set; }
 
     public bool ShowLive => Live is not null && (!HasTranscript || PartPending);
@@ -291,6 +292,78 @@ public sealed partial class RecordingViewModel : ObservableObject
 
     /// A transcript without anyone found in it, or none yet.
     public bool ShowNobody => !HasPeople && !ShowLive;
+
+    // ---- the live draft ----
+
+    /// The recording's time and sound at the bottom, in the player's place: not for a draft met
+    /// again after the meeting.
+    public bool ShowLiveDock => ShowLive && Live is { Restored: false };
+
+    /// Seconds from which the saved text is a draft (0: all of it); null when it is final.
+    public double? DraftFrom { get; private set; }
+
+    /// Whether the final text would be the light engine's, which names the button that asks for
+    /// it; null while not known.
+    [ObservableProperty] public partial bool? FinalIsLight { get; set; }
+
+    partial void OnFinalIsLightChanged(bool? value) => ShowDraftState();
+
+    /// The draft on screen is being waited on: after Stop, and the final text is on its way.
+    bool AwaitingFinal => ShowLive && Live is { IsRecording: false, Draft: true, HasLines: true };
+
+    /// The text of the recording, and not the live lines, holds a draft.
+    bool SavedDraft => !ShowLive && HasTranscript && DraftFrom is not null;
+
+    /// "Draft" beside the title: all of the text on screen is one.
+    public bool ShowDraftMark => ShowLive ? Live is { Draft: true, ShowText: true } : SavedDraft && DraftFrom <= 0;
+
+    /// What is said of a draft over the conversation; null without one, or while recording.
+    public string? DraftNotice => AwaitingFinal || SavedDraft && Item?.IsWorking == true ? Tr.Get("draft.waiting")
+        : SavedDraft ? Tr.Get(DraftFrom <= 0 ? "draft.saved" : "draft.saved.part") : null;
+
+    /// The button that replaces a saved draft; null when nothing is to be asked for.
+    public string? DraftAction => SavedDraft && Item?.IsWorking != true && CanTranscribe
+        ? Tr.Get(FinalIsLight == false ? "draft.redo" : "draft.finish") : null;
+
+    /// The notice takes the row of the people where nothing else is said in it.
+    public int DraftRow => ShowVoices || (!ShowLive && Item?.IsWorking == true) ? 1 : 0;
+
+    public bool HasDraftNotice => DraftNotice is not null;
+    public bool HasDraftAction => DraftAction is not null;
+
+    /// Prompts read final text only.
+    public bool PromptWaits => HasTranscript && DraftFrom is not null;
+    public string? PromptTip => Tr.Get(PromptWaits ? "draft.prompt_waits" : "ai.run.tip");
+
+    /// Who spoke, or that nobody was found: not said of a text no one looked at yet.
+    public bool ShowNobodyFound => !(SavedDraft && DraftFrom <= 0);
+
+    [RelayCommand]
+    Task RefineDraftAsync() => host.EnqueueAsync(Folder.Directory);
+
+    bool madeByLight;
+
+    void ShowDraftState()
+    {
+        // not beside a button that does the same
+        CanRedoBest = madeByLight && !(DraftFrom is not null && FinalIsLight == false);
+        foreach (var name in new[]
+        {
+            nameof(ShowDraftMark), nameof(DraftNotice), nameof(HasDraftNotice), nameof(DraftAction), nameof(HasDraftAction),
+            nameof(PromptWaits), nameof(PromptTip), nameof(ShowNobodyFound), nameof(ShowSpeakersLater), nameof(DraftRow),
+        }) OnPropertyChanged(name);
+    }
+
+    public bool ShowSpeakersLater => ShowLive && !AwaitingFinal;
+
+    partial void OnLiveChanged(LiveSession? oldValue, LiveSession? newValue)
+    {
+        oldValue?.PropertyChanged -= OnLiveProperty;
+        newValue?.PropertyChanged += OnLiveProperty;
+        ShowDraftState();
+    }
+
+    void OnLiveProperty(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ShowDraftState();
 
     /// Who speaks when, in the order of the audio.
     [ObservableProperty]
@@ -349,6 +422,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPeople));
         OnPropertyChanged(nameof(ShowVoices));
         OnPropertyChanged(nameof(ShowNobody));
+        OnPropertyChanged(nameof(DraftRow));
     }
 
     /// Asks the view to bring a segment into view (next turn of a speaker, search hit).
@@ -422,6 +496,8 @@ public sealed partial class RecordingViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowTranscript));
         OnPropertyChanged(nameof(ShowVoices));
         OnPropertyChanged(nameof(ShowNobody));
+        OnPropertyChanged(nameof(ShowLiveDock));
+        ShowDraftState();
     }
 
     /// One try, as this runs on the UI thread: false when the file is held.
@@ -467,6 +543,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         SetNoteTimes(); // the clock times may be others
         Parts = meta?.Parts ?? [];
         PartPending = meta is { IsContinuing: true } or { TranscribeFrom: not null };
+        DraftFrom = meta?.DraftFrom;
         if (metaRead) CanBeContinued = Folder.CanBeContinued();
         PartsText = Parts.Count > 1 ? Tr.Plural("recording.parts", Parts.Count) : "";
         if (meta?.Duration is > 0 && Parts.Count > 1)
@@ -482,7 +559,7 @@ public sealed partial class RecordingViewModel : ObservableObject
             return;
         }
         HasTranscript = transcript is not null;
-        CanRedoBest = HasTranscript && meta is { IsOpen: false, TranscribedWith: Core.Settings.TranscriptionEngine.Light };
+        madeByLight = HasTranscript && meta is { IsOpen: false, TranscribedWith: Core.Settings.TranscriptionEngine.Light };
         SetEmptyMessage();
         if (transcript is null)
         {
@@ -543,6 +620,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     internal void SetEmptyMessage()
     {
         CanTranscribe = !IsOpen && Player.HasAudio;
+        ShowDraftState();
         EmptyMessage = Tr.Get(CanTranscribe ? "conversation.empty" : !IsOpen ? "conversation.no_audio"
             : Item is { Interrupted: true } ? "conversation.interrupted" : "conversation.recording");
     }
@@ -610,6 +688,9 @@ public sealed partial class RecordingViewModel : ObservableObject
         var breaks = groups.Select((g, i) => i == 0 && PartOf(g[0].Start) == 0 ? null
             : i > 0 && PartOf(groups[i - 1][0].Start) == PartOf(g[0].Start) ? null
             : PartBreak(PartOf(g[0].Start))).ToList();
+        // where a draft follows final text
+        var first = DraftFrom > 0 ? groups.FindIndex(g => g[0].IsDraft) : -1;
+        if (first >= 0) breaks[first] = breaks[first] is { } part ? part + " · " + Tr.Get("draft.mark") : Tr.Get("draft.break");
         if (groups.Count == Turns.Count && groups.Zip(Turns).All(p => p.First.SequenceEqual(p.Second.Segments))
             && breaks.SequenceEqual(Turns.Select(t => t.PartBreak))) return;
         Turns.Clear();
@@ -622,7 +703,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         for (var i = 0; i < said.Count; i++)
         {
             if (i == 0 || said[i - 1].Speaker != said[i].Speaker || said[i].Start - said[i - 1].End > 60
-                || PartOf(said[i - 1].Start) != PartOf(said[i].Start)
+                || PartOf(said[i - 1].Start) != PartOf(said[i].Start) || said[i - 1].IsDraft != said[i].IsDraft
                 || LongTurn(groups[^1][0].Start, said[i - 1].Text, said[i].Start, said[i].End, said[i].Text)) groups.Add([]);
             groups[^1].Add(said[i]);
         }
@@ -1031,7 +1112,7 @@ public sealed partial class RecordingViewModel : ObservableObject
     [RelayCommand]
     async Task ReplaceAsync()
     {
-        if (Found is null || FindText.Length == 0)
+        if (Found is null || Found.IsDraft || FindText.Length == 0)
         {
             FindNext();
             return;
@@ -1052,7 +1133,7 @@ public sealed partial class RecordingViewModel : ObservableObject
         if (FindText.Length == 0) return;
         var edits = new List<Contracts.SegmentEdit>();
         var undoing = new List<(SegmentViewModel Segment, string Before, string After)>();
-        foreach (var s in Segments.ToList())
+        foreach (var s in Segments.Where(s => !s.IsDraft).ToList())
         {
             var replaced = ReplaceIn(s.Text);
             if (replaced == s.Text) continue;

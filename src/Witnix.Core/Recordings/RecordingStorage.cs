@@ -60,7 +60,7 @@ public static class RecordingStorage
             AudioFiles(folder).Sum(f => new FileInfo(f).Length),
             meta.IsOpen,
             // a continued part still waiting for its text needs the audio
-            segments is not null && meta.TranscribeFrom is null,
+            segments is not null && meta.TranscribeFrom is null && meta.DraftFrom is null,
             segments?.Any(s => Identifies(s.Speaker, names)) == true);
         return use with { Ended = meta.StoppedAt ?? use.Started, Folder = meta.Folder };
     }

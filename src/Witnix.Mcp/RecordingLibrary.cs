@@ -51,7 +51,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
     /// The meeting being recorded. Transcribing: its text is being transcribed as it goes;
     /// Segments: the text so far (none, or what a run turned off earlier left, when it is off).
     /// Earlier: a continued meeting's transcript before this part, with names.
-    public sealed record LiveEntry(string Title, DateTime StartedAt, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments, Entry? Earlier = null, string Directory = "", FolderPath? Folder = null)
+    public sealed record LiveEntry(string Title, DateTime StartedAt, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments, Entry? Earlier = null, string Directory = "", FolderPath? Folder = null, bool Draft = false)
     {
         public bool HasText => Transcribing || Segments.Count > 0;
     }
@@ -74,7 +74,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         var started = meta?.StartedAt ?? Directory.GetCreationTime(folder.Directory);
         var title = meta?.Name ?? "Recording of " + started.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
         var earlier = meta is { IsContinuing: true } && folder.ReadTranscript() is not null ? new Entry(folder, meta, started) : null;
-        return new LiveEntry(title, started, meeting.Transcribing, meeting.Segments, earlier, meeting.RecordingDirectory, meta?.Folder);
+        return new LiveEntry(title, started, meeting.Transcribing, meeting.Segments, earlier, meeting.RecordingDirectory, meta?.Folder, meeting.Draft);
     }
 
     /// The list, with the meeting being recorded first when there is one and no filter leaves it out.
@@ -89,6 +89,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         var how = now.HasText
             ? $"being recorded now: get_transcript('{LiveId}') reads what was said so far"
             : $"being recorded now, without live transcription: get_transcript('{LiveId}') says how to turn it on";
+        if (now.Draft && now.HasText) how += " (draft)";
         var line = $"- {LiveId} | {Stamp(now.StartedAt)} | {Minutes((DateTime.Now - now.StartedAt).TotalSeconds)} so far | {now.Title}{FolderColumn(now.Folder)} | {how}";
         return list == "No recordings found." ? "Recording now:\n" + line : line + "\n" + list;
     }
@@ -123,7 +124,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
     /// for it in memory and CPU during the meeting.
     static string LiveOff(LiveEntry now) =>
         $"'{now.Title}' is being recorded right now ({Minutes((DateTime.Now - now.StartedAt).TotalSeconds)} so far), but live transcription is off. " +
-        "It is turned on per meeting, because it keeps the speech models in memory (gigabytes) and uses CPU for as long as the meeting lasts. " +
+        "It is turned on per meeting, because it uses the user's machine for as long as the meeting lasts (CPU, and with some settings the GPU and gigabytes of memory). " +
         "If the user wants to follow this meeting as it goes, ask them; when they agree, call start_live_transcription and read get_transcript('live') about 20 s later " +
         "(longer when much was already recorded: it catches up from the start). Otherwise the full transcript, with speakers, comes after the recording stops.";
 
@@ -185,6 +186,9 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         sb.AppendLine($"# {now.Title} ({Stamp(now.StartedAt)}, being recorded now, id {LiveId})");
         if (!now.Transcribing)
             sb.AppendLine($"Live transcription was turned off at [{Clock(upTo)}]: no newer lines come until it is on again (start_live_transcription, if the user agrees) or the recording stops.");
+        if (now.Draft)
+            sb.AppendLine("This is a draft, written as the meeting goes by a lighter engine that makes more mistakes; the final version comes after the recording stops. " +
+                          "It may start over in another language, so take each reading as the whole text so far.");
         if (now.Earlier is { } earlier)
         {
             // continued after a break: what was said before, as transcribed then, and the new part so far
@@ -226,6 +230,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
             sb.Append(FolderColumn(e.Meta.Folder));
             if (!e.HasTranscript) sb.Append(" | not transcribed");
             else if (Speakers(e) is { Count: > 0 } speakers) sb.Append(" | " + string.Join(", ", speakers.Select(s => s.Name)));
+            if (e.HasTranscript && e.Meta.DraftFrom is not null) sb.Append(" | draft, not the final text");
             sb.AppendLine();
         }
         return sb.ToString().TrimEnd();
@@ -293,6 +298,8 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
         sb.AppendLine($"directory: {e.Folder.Directory}");
         if (e.Folder.ReadTranscript() is { } t)
         {
+            if (e.Meta.DraftFrom is { } from)
+                sb.AppendLine(from <= 0 ? "transcript: draft, not the final text" : $"transcript: draft from [{Clock(from)}] on, not the final text there");
             if (t.Language.Length > 0) sb.AppendLine($"language: {t.Language}");
             sb.AppendLine($"segments: {t.Segments.Count}");
         }
@@ -331,12 +338,18 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
             sb.AppendLine($"# {e.Title} ({Stamp(e.StartedAt)}, {Minutes(e.Meta.Duration ?? 0)}, id {e.Id})");
             if (parts.Count > 1)
                 sb.AppendLine($"Paused and continued: {parts.Count} parts, back to back (the [times] leave the breaks out).");
+            if (e.Meta.DraftFrom is { } unfinished)
+                sb.AppendLine($"DRAFT{(unfinished <= 0 ? "" : $" from [{Clock(unfinished)}] on")}, not the final text: written by a lighter engine while the meeting went on, " +
+                              "so it has more mistakes and no speaker names. The final version was not made (transcription was off, cancelled or failed), " +
+                              "or is being made now: it replaces this once the recording is transcribed in Witnix.");
             if (Notes(e) is { } notes) sb.AppendLine().AppendLine("Notes (the user's own; blocks under a ── heading were added by an AI with add_notes):").AppendLine(notes);
             sb.AppendLine();
         }
         var from = (fromMinute ?? 0) * 60;
         var to = toMinute is { } m ? m * 60 : double.MaxValue;
         var part = 0;
+        // where a draft follows text that is final
+        var draftAt = e.Meta.DraftFrom is > 0 and var d ? d : (double?)null;
         foreach (var s in t.Segments.Where(s => s.End >= from && s.Start <= to))
         {
             var now = part;
@@ -345,6 +358,11 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
             {
                 part = now;
                 sb.AppendLine($"--- {PartLine(e.Meta, part)} ---");
+            }
+            if (s.Start >= draftAt)
+            {
+                sb.AppendLine("--- draft from here ---");
+                draftAt = null;
             }
             var who = s.Speaker.Length > 0 ? namer(s.Speaker) + ": " : "";
             sb.AppendLine($"[{Clock(s.Start)}] {who}{s.Text.Trim()}");
@@ -388,6 +406,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
 
         var sb = new StringBuilder();
         if (note is not null) sb.AppendLine(note);
+        var drafts = false;
         // grouped by recording, newest first, so the answer can cite each meeting once
         foreach (var group in found.GroupBy(h => byDir[Path.GetFullPath(h.RecordingDirectory)]).OrderByDescending(g => g.Key.StartedAt))
         {
@@ -398,10 +417,13 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
             foreach (var h in group.OrderBy(h => h.Start))
             {
                 var who = h.SegmentIndex < segments.Count && segments[h.SegmentIndex].Speaker is { Length: > 0 } label ? namer(label) + ": " : "";
-                sb.AppendLine($"[{Clock(h.Start)}] {who}{h.Text.Trim()}");
+                var draft = h.Start >= e.Meta.DraftFrom;
+                drafts |= draft;
+                sb.AppendLine($"[{Clock(h.Start)}] {(draft ? "(draft) " : "")}{who}{h.Text.Trim()}");
             }
             sb.AppendLine();
         }
+        if (drafts) sb.AppendLine("(draft): not the final text, written by a lighter engine while the meeting went on; it has more mistakes.");
         sb.Append("Use get_transcript with the id (and from_minute/to_minute) for the conversation around a match.");
         return sb.ToString();
     }
@@ -425,7 +447,7 @@ interface ISemanticSearch
 
 /// The meeting being recorded (null: none). Transcribing: live transcription is on; Segments:
 /// its text so far (what a run turned off earlier left, when it is off).
-sealed record LiveMeeting(string RecordingDirectory, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments);
+sealed record LiveMeeting(string RecordingDirectory, bool Transcribing, IReadOnlyList<TranscriptSegment> Segments, bool Draft = false);
 
 /// Adds an agent's notes to a recording, through the Host (the only writer).
 interface INotesWriter

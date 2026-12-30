@@ -104,6 +104,7 @@ sealed class HostService : IHostApi, IDisposable
 
     public Task<string?> GetSelfSpeakerAsync(string recordingDirectory, CancellationToken ct = default) => core.GetSelfSpeakerAsync(recordingDirectory, ct);
     public Task<LiveUpdate?> GetLiveTranscriptAsync(CancellationToken ct = default) => Task.FromResult(core.CurrentLiveTranscript());
+    public Task<LiveUpdate?> GetDraftAsync(string recordingDirectory, CancellationToken ct = default) => Task.FromResult(core.Draft(recordingDirectory));
     public Task SetLiveTranscriptionAsync(bool on, CancellationToken ct = default) => core.SetLiveTranscriptionAsync(on);
 
     public Task<IReadOnlyList<VoiceProfileInfo>> ListVoiceProfilesAsync(CancellationToken ct = default) => Task.Run(core.ListVoiceProfiles, ct);

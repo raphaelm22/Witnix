@@ -53,13 +53,14 @@ sealed class Recorder(CancellationTokenSource exit, SemaphoreSlim recordingGate,
             }
             recovery.Forget(session.CaptureDirectory); // a new part, in the folder of one discarded before
             session.SetMicGain((float)Settings.Audio.MicGain);
+            live.Remove(session.Folder.Directory); // what was live in an earlier part is not this one's
             // live transcription waits to be asked for (a button, or the MCP server for the user):
             // it keeps the Worker and its models in memory for the whole meeting
             microphone.FollowMeetingMicrophone(session, meetingMic, Settings.Audio.MicMuteOnStart);
             if (session.IsContinuation) changed(session.Folder.Directory);
             meetings.Started();
             var name = meetingName?.Invoke();
-            update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, SystemStalled = false, DiskWrite = DiskWrite.Ok, LiveTranscribing = false, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart, VoiceOff = MeetingMic!.Voice });
+            update(s => s with { Recording = RecordingStatus.Recording, RecordingDirectory = session.Folder.Directory, RecordingStartedUtc = session.StartedUtc, SystemAudioSilent = false, SystemStalled = false, DiskWrite = DiskWrite.Ok, LiveTranscribing = false, LiveDraft = false, LiveDownload = null, LiveProblem = null, AutoStartedBy = meetingApp, MeetingName = name, RecordingMic = session.Mic, RecordingOutput = session.Output, PausedAtUtc = null, PausedSeconds = 0, MicMuted = Settings.Audio.MicMuteOnStart, VoiceOff = MeetingMic!.Voice });
         }
         finally
         {
@@ -125,7 +126,7 @@ sealed class Recorder(CancellationTokenSource exit, SemaphoreSlim recordingGate,
                 // named before the app hears of the stop: its title does not go back to the date
                 // for a moment (the app shows the meeting's name until then)
                 if (kept) meetings.NameAfterMeeting(current.Folder, meetings.Title);
-                update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false, VoiceOff = VoiceOff.None,
+                update(s => s with { Recording = RecordingStatus.Idle, RecordingDirectory = null, RecordingStartedUtc = null, MeetingEnd = null, MicStalled = false, SystemStalled = false, LiveTranscribing = false, LiveDraft = false, LiveDownload = null, LiveProblem = null, AutoStartedBy = null, MeetingName = null, RecordingMic = null, RecordingOutput = null, PausedAtUtc = null, PausedSeconds = 0, MicMuted = false, VoiceOff = VoiceOff.None,
                     DiskWrite = !discard && current.DiskWrite == DiskWrite.Lost ? DiskWrite.Lost : DiskWrite.Ok });
                 meetings.Ended();
             }
@@ -152,11 +153,17 @@ sealed class Recorder(CancellationTokenSource exit, SemaphoreSlim recordingGate,
     {
         var dir = folder.Directory;
         if (!kept)
+        {
             live.Remove(dir);
-        changed(dir);
-        if (!kept) return null;
+            changed(dir);
+            return null;
+        }
         var duration = folder.ReadMetadata(retry: true)?.Duration ?? 0;
-        if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) enqueue(dir);
+        var job = Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration;
+        // saved before the app hears of it, so that it reads the text there is
+        if (!job) live.KeepDraft(dir);
+        changed(dir);
+        if (job) enqueue(dir);
         return dir;
     }
 

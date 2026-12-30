@@ -103,6 +103,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial Choice<string?> Language { get; set; }
     [ObservableProperty] public partial Choice<ComputeDevice> Device { get; set; }
     [ObservableProperty] public partial TranscriptionEngine Engine { get; set; }
+    [ObservableProperty] public partial LiveEngine LiveEngine { get; set; }
     [ObservableProperty] public partial Choice<string> WhisperModel { get; set; }
     [ObservableProperty] public partial Choice<string?> UiLanguage { get; set; }
     [ObservableProperty] public partial ThemeOption Theme { get; set; }
@@ -132,7 +133,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     // what changes the saved settings (the folder is saved when its box is left, not per key)
     static readonly HashSet<string> Saved =
     [
-        nameof(Language), nameof(Device), nameof(Engine), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
+        nameof(Language), nameof(Device), nameof(Engine), nameof(LiveEngine), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
         nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray), nameof(FloatingBar), nameof(HideFromCapture),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
@@ -291,6 +292,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         Language = Languages.FirstOrDefault(l => l.Value == settings.Transcription.Language) ?? Languages[0];
         Device = Devices.FirstOrDefault(d => d.Value == settings.Transcription.Device) ?? Devices[0];
         Engine = settings.Transcription.Engine;
+        LiveEngine = settings.Transcription.LiveEngine;
         WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.Get(settings.Transcription.Model).Id);
         UiLanguage = UiLanguages.FirstOrDefault(l => string.Equals(l.Value, settings.Ui.Language, StringComparison.OrdinalIgnoreCase)) ?? UiLanguages[0];
         Theme = Themes.First(t => t.Value == settings.Ui.Theme);
@@ -343,7 +345,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         base.OnPropertyChanged(e);
         if (loading || e.PropertyName is not { } name) return;
         if (Saved.Contains(name)) SaveSoon();
-        if (name is nameof(Engine) or nameof(Device) or nameof(Language) or nameof(WhisperModel)) WeighQuality();
+        if (name is nameof(Engine) or nameof(LiveEngine) or nameof(Device) or nameof(Language) or nameof(WhisperModel)) WeighQuality();
     }
 
     // --- the quality: which engine, and what is recommended on this computer ---
@@ -439,6 +441,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             nameof(IsAutomatic), nameof(IsBestQuality), nameof(IsLight), nameof(ShowRecommended), nameof(AutomaticText),
             nameof(ShowAutomaticText), nameof(AutomaticHelp), nameof(LightText), nameof(HasWarning), nameof(WarningText), nameof(CanChooseModel), nameof(ModelUnused),
+            nameof(IsLiveDraft), nameof(IsLiveWhisper), nameof(CanLiveWhisper), nameof(LiveDraftText), nameof(LiveWhisperText), nameof(SuggestsDraft),
         }) OnPropertyChanged(name);
     }
 
@@ -450,6 +453,38 @@ public sealed partial class SettingsViewModel : ObservableObject
         // Automatic may run the model chosen, and the button must not trade one warning for another
         if (aboutTheModel || HasWarning) WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.DefaultId);
     }
+
+    // --- during the meeting: who writes while it is recorded ---
+
+    // whether the final text is the light engine's; null while that hangs on a GPU not known yet
+    // null while not known
+    bool? HasUsableGpu => gpuKnown ? UsableGpu is not null : null;
+    bool? FinalIsLight => LiveTexts.FinalIsLight(Engine, Language.Value, HasUsableGpu);
+
+    // shown as chosen, except where the final text leaves no choice: the choice itself is kept
+    public bool IsLiveDraft
+    {
+        get => LiveEngine == LiveEngine.Light || FinalIsLight == true;
+        set { if (value) LiveEngine = LiveEngine.Light; }
+    }
+
+    public bool IsLiveWhisper
+    {
+        get => !IsLiveDraft;
+        set { if (value && CanLiveWhisper) LiveEngine = LiveEngine.Whisper; }
+    }
+
+    public bool CanLiveWhisper => FinalIsLight != true;
+
+    public string LiveDraftText => LiveTexts.Draft(FinalIsLight);
+
+    public string LiveWhisperText => CanLiveWhisper ? LiveTexts.Whisper(HasUsableGpu) : Tr.Get("settings.live.whisper.unavailable");
+
+    /// The draft is offered beside Whisper live, unless Quality already has its own notice.
+    public bool SuggestsDraft => gpuKnown && IsLiveWhisper && FinalIsLight == false && !HasWarning;
+
+    [RelayCommand]
+    void UseDraft() => LiveEngine = LiveEngine.Light;
 
     /// "Avançado": the Whisper model and where to process.
     [ObservableProperty] public partial bool AdvancedOpen { get; set; }
@@ -504,6 +539,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.Transcription.Language = Language.Value;
         s.Transcription.Device = Device.Value;
         s.Transcription.Engine = Engine;
+        s.Transcription.LiveEngine = LiveEngine;
         s.Transcription.Model = WhisperModel.Value;
         s.Ui.Language = UiLanguage.Value;
         s.Ui.Theme = Theme.Value;

@@ -138,6 +138,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         host.LiveTranscript += (_, u) => post(() =>
         {
             if (Live is { } live && string.Equals(live.Directory, u.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) live.Add(u);
+            // the last steps of a run may end after the meeting
+            if (Selected is { Live: { Restored: true } restored } && string.Equals(restored.Directory, u.RecordingDirectory, StringComparison.OrdinalIgnoreCase)) restored.Add(u);
         });
         FollowLook(new(this));
     }
@@ -544,6 +546,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         };
         AttachLive();
         UpdateCanContinue();
+        ShowFinalEngine();
+        if (Selected is { } shown) _ = RestoreDraftAsync(shown);
     }
 
     /// The live view's button: live transcription on or off, with the Host's refusal shown.
@@ -555,7 +559,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
         catch (Exception e)
         {
-            Error = e.Message;
+            Error = on ? Tr.Format("live.start_failed", e.Message) : e.Message;
         }
     }
 
@@ -563,7 +567,8 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     void AttachLive()
     {
         if (Selected is { } rec)
-            rec.Live = Live is { } live && string.Equals(live.Directory, rec.Folder.Directory, StringComparison.OrdinalIgnoreCase) ? live : null;
+            rec.Live = Live is { } live && string.Equals(live.Directory, rec.Folder.Directory, StringComparison.OrdinalIgnoreCase) ? live
+                : rec.Live is { Restored: true } restored ? restored : null;
     }
 
     partial void OnLiveChanged(LiveSession? value) => AttachLive();
@@ -613,12 +618,23 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             RebuildEntries();
             _ = SaveViewAsync(); // following it may have opened a pane
         }
-        if (Selected?.Folder.Directory == item.Directory) Selected.Reload();
-        // the live view stays until the transcript replaces it
-        if (Live is { IsRecording: false } live && string.Equals(live.Directory, dir, StringComparison.OrdinalIgnoreCase)
-            && File.Exists(Path.Combine(dir, RecordingFolder.TranscriptFile)) && new RecordingFolder(dir).ReadMetadata() is not { TranscribeFrom: not null })
-            Live = null;
+        if (Selected?.Folder.Directory == item.Directory)
+        {
+            Selected.Reload();
+            ShowFinalEngine(); // it may have come back as a draft
+        }
+        LetGoOfLive(dir);
         UpdateCanContinue();
+    }
+
+    /// The live view stays until the transcript replaces it.
+    void LetGoOfLive(string dir)
+    {
+        if (Live is { IsRecording: false } live && string.Equals(live.Directory, dir, StringComparison.OrdinalIgnoreCase) && TextArrived(live))
+            Live = null;
+        if (Selected is { Live.Restored: true } restored && string.Equals(restored.Folder.Directory, dir, StringComparison.OrdinalIgnoreCase)
+            && TextArrived(restored.Live))
+            restored.Live = null;
     }
 
     /// The header's "Continue recording": the open recording is stopped with WAV audio, and
@@ -673,6 +689,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
     {
         var wasRecordingDir = lastState?.RecordingDirectory;
         var wasAutoStartedBy = lastState?.AutoStartedBy;
+        var wasWorkedOn = WorkedOn(lastState).ToList();
         lastState = s;
         applyingMute = true; // the Host's own word: not to be sent back to it
         MicMuted = s.MicMuted || s.VoiceOff != VoiceOff.None; // the button turns it on either way
@@ -695,7 +712,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         // a new recording: it appears in the list, selected, with the live view
         if (s.RecordingDirectory is { } dir && !string.Equals(dir, wasRecordingDir, StringComparison.OrdinalIgnoreCase))
         {
-            Live = new LiveSession(dir, SetLiveTranscriptionAsync);
+            Live = new LiveSession(dir, SetLiveTranscriptionAsync) { TextBefore = LastTextAt(dir) };
             if (Find(dir) is null) OnRecordingChanged(dir);
             if (Find(dir) is { } recording)
             {
@@ -706,7 +723,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         }
         if (s.RecordingDirectory is { } current && Live is { } open && string.Equals(open.Directory, current, StringComparison.OrdinalIgnoreCase))
         {
-            open.Transcribing = s.LiveTranscribing;
+            open.Show(s);
             open.Stopping = s.Recording == RecordingStatus.Stopping;
         }
         if (s.RecordingDirectory is null && Live is { IsRecording: true } live)
@@ -729,8 +746,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         UpdateQueueStatus();
         // its files changed as the recording stopped; and what was held is tried again
         if (s.RecordingDirectory is null && wasRecordingDir is not null) OnRecordingChanged(wasRecordingDir);
+        // a job that ends short of its text says what it saved while it is still in the state
+        foreach (var left in wasWorkedOn.Except(WorkedOn(s), StringComparer.OrdinalIgnoreCase)) LetGoOfLive(left);
         RetryUnread();
         UpdateCanContinue();
+        ShowFinalEngine();
         NotifyAlerts();
         FloatingBarChanged?.Invoke();
     }
@@ -871,6 +891,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         UpdateAppWarning();
         Selected?.Reload();
         Selected?.RefreshSpeakerNames();
+        ShowFinalEngine();
     }
 
     void OnLevels(LevelUpdate l)
@@ -1497,6 +1518,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         if (!await TrySaveSettingsAsync(updated)) return;
         var folderChanged = updated.Output.Directory != settings.Output.Directory;
         settings = updated;
+        ShowFinalEngine();
         // not ApplyLook: captures follow the box as it is ticked, and this save may be older than it
         ApplyThemeAndLanguage(updated);
         FloatingBarChanged?.Invoke();

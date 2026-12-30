@@ -170,7 +170,7 @@
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#live"/></svg></span>
           <h3>Live transcription</h3>
-          <p>Turn on "Transcribe now" during a meeting and the text of a 15-minute call is ready about 9 seconds after you press Stop.</p>
+          <p>Turn on "Transcribe now" to read along with a light draft that Whisper redoes after Stop, or choose live Whisper and a 15-minute call is ready about 9 seconds after you press Stop.</p>
         </article>
         <article class="card feature" data-reveal>
           <span class="feature__icon"><svg class="icon icon--lg" aria-hidden="true" focusable="false"><use href="#play-circle"/></svg></span>
@@ -277,7 +277,7 @@
       <dl class="stats">
         <div class="stat card" data-reveal>
           <dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#stopwatch"/></svg> From Stop to text</dt>
-          <dd><span class="stat__num">~9 s</span> for a 15-minute meeting, with live transcription on</dd>
+          <dd><span class="stat__num">~9 s</span> for a 15-minute meeting, with live Whisper on</dd>
         </div>
         <div class="stat card" data-reveal>
           <dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#bolt"/></svg> NVIDIA GPU</dt>
@@ -300,7 +300,7 @@
             <tbody>
               <tr><th scope="row">Transcription, 15 min, Intel GPU</th><td class="num">129 s</td></tr>
               <tr><th scope="row">Transcription, 15 min, CPU only</th><td class="num">265 s</td></tr>
-              <tr><th scope="row">Text after Stop, 15 min, live transcription on</th><td class="num">~9 s</td></tr>
+              <tr><th scope="row">Text after Stop, 15 min, live Whisper on</th><td class="num">~9 s</td></tr>
               <tr><th scope="row">Speaker diarization, 15 min</th><td class="num">32 s</td></tr>
               <tr><th scope="row">Speaker diarization, 40 min</th><td class="num">89 s</td></tr>
               <tr><th scope="row">Speaker diarization, 50 min</th><td class="num">106 s</td></tr>
@@ -323,7 +323,7 @@
       </div>
       <ul class="notes" data-reveal>
         <li>The Intel laptop's diarization times are from version 1.0.0. Later versions cluster speakers about 20x faster, with the same result, and have not been measured again on that laptop; the NVIDIA laptop's times are current.</li>
-        <li>Live transcription costs some accuracy: 6.9% of words differ from a transcription of the whole file. It is turned on per meeting.</li>
+        <li>Live Whisper costs some accuracy: 6.9% of words differ from a transcription of the whole file. Live transcription is turned on per meeting.</li>
         <li>On NVIDIA, Witnix runs whisper.cpp instead of OpenVINO, so the text is not identical to the Intel GPU's: about 3.6% of words differ, nearly all filler words, contractions and the spelling of names.</li>
         <li>Peak memory while processing: 2.1–3.1 GB. The worker runs below normal priority, so the meeting app and the capture come first.</li>
       </ul>
@@ -387,7 +387,7 @@
         </details>
         <details>
           <summary>Do I need a graphics card?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>
-          <div class="faq__body"><p>No. Without a supported GPU, a light engine (TinyASR) transcribes on the CPU, with more mistakes in English terms. You can still choose Whisper there, just slower: 15 minutes take about 265 s on the measured laptop's CPU, against 129 s on its Intel GPU and about 20 s on an NVIDIA RTX 5070 Laptop GPU. With live transcription on, most of that work is already done when the meeting ends.</p></div>
+          <div class="faq__body"><p>No. Without a supported GPU, a light engine (TinyASR) transcribes on the CPU, with more mistakes in English terms. You can still choose Whisper there, just slower: 15 minutes take about 265 s on the measured laptop's CPU, against 129 s on its Intel GPU and about 20 s on an NVIDIA RTX 5070 Laptop GPU. With live Whisper on, most of that work is already done when the meeting ends.</p></div>
         </details>
         <details>
           <summary>How does the AI integration work?<svg class="icon" aria-hidden="true" focusable="false"><use href="#chevron-down"/></svg></summary>

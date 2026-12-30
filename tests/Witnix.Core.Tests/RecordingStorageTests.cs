@@ -119,6 +119,20 @@ public sealed class RecordingStorageTests : IDisposable
         Assert.True(use.Recommended(Now.AddDays(29)));
     }
 
+    [Fact]
+    public void A_draft_is_not_a_transcription()
+    {
+        var rec = Recording("a");
+        Put(rec, "mic_audio.wav", 10);
+        Transcribe(rec, "SPEAKER_00");
+        var meta = rec.ReadMetadata()!;
+        meta.DraftFrom = 0;
+        rec.WriteMetadata(meta);
+
+        // deleting its audio would leave the draft as all there ever is
+        Assert.False(Assert.Single(RecordingStorage.Scan(root)).Transcribed);
+    }
+
     [Theory]
     [InlineData(31, "SPEAKER_00", true, false, true)]
     [InlineData(30, "SPEAKER_00", true, false, false)] // not yet more than 30 days

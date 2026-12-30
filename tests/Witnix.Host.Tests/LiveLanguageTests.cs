@@ -2,55 +2,48 @@ using Witnix.Worker;
 
 namespace Witnix.Host.Tests;
 
-/// What a live step of the light engine does while nobody has said the recording's language.
+/// The language checks of a live draft while nobody has said the recording's language.
 public sealed class LiveLanguageTests
 {
     const int Second = 16000;
 
-    // stretches of one minute of speech, the last one of `lastSeconds`, after 5 s of silence
-    static (float[] Mix, List<(int Start, int End)> Regions) Speech(int stretches, int lastSeconds = 60)
+    // one minute of audio per stretch, all speech, after 5 s of silence
+    static (float[] Mix, List<(int Start, int End)> Regions) Speech(int seconds) =>
+        (new float[(seconds + 15) * Second], seconds == 0 ? [] : [(5 * Second, (5 + seconds) * Second)]);
+
+    static (string? Sure, int Checks, List<int> Heard) Check(int seconds, int done, params (string, float)[] answers)
     {
-        var regions = new List<(int, int)>();
-        var at = 5 * Second;
-        for (var i = 0; i < stretches; i++)
+        var (mix, regions) = Speech(seconds);
+        var heard = new List<int>();
+        var told = InferenceEngine.CheckLanguage(mix, regions, done, speech =>
         {
-            var length = (i == stretches - 1 ? lastSeconds : 60) * Second;
-            regions.Add((at, at + length));
-            at += length;
-        }
-        return (new float[at + 10 * Second], regions);
+            heard.Add(speech.Length / Second);
+            return answers.Length >= heard.Count ? answers[heard.Count - 1] : ("pt", 0.3f);
+        });
+        return (told.Language, told.Checks, heard);
     }
 
     [Theory]
-    [InlineData(1, 60, false)]
-    [InlineData(2, 60, false)]
-    [InlineData(3, 5, false)] // the third one is only starting
-    [InlineData(3, 60, true)]
-    [InlineData(4, 5, true)]
-    public void Unsure_after_the_three_stretches_were_heard_is_for_Whisper(int stretches, int lastSeconds, bool unsure)
+    [InlineData(4, 0, new int[0])]
+    [InlineData(5, 1, new[] { 5 })]
+    [InlineData(12, 2, new[] { 5, 10 })]
+    [InlineData(59, 3, new[] { 5, 10, 20 })]
+    [InlineData(600, 6, new[] { 5, 10, 20, 60, 120, 180 })]
+    public void Unsure_it_is_checked_again_as_more_speech_is_heard(int seconds, int checks, int[] heard)
     {
-        var (mix, regions) = Speech(stretches, lastSeconds);
+        var told = Check(seconds, 0);
 
-        var told = InferenceEngine.TellLive(mix, regions, _ => ("pt", 0.3f));
-
-        Assert.Equal((null, unsure, 5 * Second), told);
+        Assert.Null(told.Sure);
+        Assert.Equal(checks, told.Checks);
+        Assert.Equal(heard, told.Heard);
     }
 
     [Fact]
-    public void A_stretch_that_is_sure_tells_the_language()
+    public void Checks_already_made_are_not_made_again_and_a_sure_one_ends_them()
     {
-        var (mix, regions) = Speech(1);
+        var told = Check(200, 2, ("es", 0.6f));
 
-        Assert.Equal(("es", false, 5 * Second), InferenceEngine.TellLive(mix, regions, _ => ("es", 0.9f)));
-    }
-
-    [Fact]
-    public void Audio_without_speech_is_consumed_and_not_scanned_again()
-    {
-        var mix = new float[40 * Second];
-
-        var told = InferenceEngine.TellLive(mix, [], _ => throw new InvalidOperationException("nothing to hear"));
-
-        Assert.Equal((null, false, 37 * Second), told);
+        Assert.Equal(("es", 3), (told.Sure, told.Checks));
+        Assert.Equal([20], told.Heard);
     }
 }

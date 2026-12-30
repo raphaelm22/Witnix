@@ -10,6 +10,28 @@ public enum TranscriptionEngine
     [JsonStringEnumMemberName("light")] Light,
 }
 
+/// What writes the text while the meeting is recorded, as chosen.
+public enum LiveEngine
+{
+    [JsonStringEnumMemberName("whisper")] Whisper,
+    [JsonStringEnumMemberName("light")] Light,
+}
+
+/// The light engine's live text is a draft: it uses the CPU only, and is redone from the start
+/// when the final text is Whisper's.
+public static class LiveDraft
+{
+    /// Who writes while recording. `final`: the engine of the final text, as chosen (Auto) or as
+    /// resolved. A final text in the light engine is written live by it too, whatever was chosen:
+    /// there is no GPU for Whisper to keep up on. A Mac has no light engine.
+    public static TranscriptionEngine Writes(LiveEngine choice, TranscriptionEngine final, bool mac) =>
+        mac ? TranscriptionEngine.Whisper : choice == LiveEngine.Light ? TranscriptionEngine.Light : final;
+
+    /// Whether the final text is built on what was written live. `final` as resolved.
+    public static bool Keeps(TranscriptionEngine wrote, TranscriptionEngine final) =>
+        wrote == TranscriptionEngine.Whisper || final == TranscriptionEngine.Light;
+}
+
 /// Why a choice is worse than the recommended one (Automatic) on this computer.
 public enum QualityWarning { None, LightWithGpu, WhisperWithoutGpu, SmallModelInPortuguese, SmallModelWithGpu }
 
@@ -26,6 +48,17 @@ public static class LightEngine
         || (language is not null && !Languages.Contains(language))
             ? TranscriptionEngine.Whisper
             : TranscriptionEngine.Light;
+
+    /// The speech heard when the language of a live draft is checked, in seconds, until one check
+    /// is sure.
+    public static IReadOnlyList<int> LanguageCheckSeconds { get; } = [5, 10, 20, 60, 120, 180];
+
+    /// The language a live draft starts in while nothing was heard: that of the newest recording
+    /// with a text in one the engine speaks, else the app's, else English.
+    public static string FirstGuess(IEnumerable<string> newestFirst, string appLanguage) =>
+        newestFirst.FirstOrDefault(l => Languages.Contains(l))
+        ?? Languages.FirstOrDefault(l => appLanguage.StartsWith(l, StringComparison.OrdinalIgnoreCase))
+        ?? "en";
 
     // the .gz files as downloaded; here so that what the screens announce is what is fetched
     public const long LatinPackBytes = 32_201_841, FrenchGermanPackBytes = 32_274_593, DetectorBytes = 3_877_996;

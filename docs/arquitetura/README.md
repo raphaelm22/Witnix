@@ -312,7 +312,7 @@ sequenceDiagram
 ```
 
 - **2:** o `metadata.json` provisório (início, sem fim) marca a gravação em andamento. Na próxima subida do Host, uma gravação sem fim é recuperada.
-- **3–6:** a transcrição ao vivo deixa só a cauda para depois do Stop.
+- **3–6:** com o Whisper ao vivo, ou com o final no motor leve, a transcrição ao vivo deixa só a cauda para depois do Stop. O rascunho descartado não poupa nada (ADR-21).
 - **8–10:** o job fica registrado em disco antes de rodar.
 - **13–14:** o texto aparece antes da diarização, como no Python.
 - **15–16:** segmentação e embeddings em paralelo tornam a diarização 1,7–2x mais rápida.
@@ -456,7 +456,7 @@ O Core não referencia nada de plataforma. A plataforma é escolhida no build (`
   - Um lote é um trecho de até 60 s de fala no Whisper, ou 32 janelas no embedding.
   - Se o Worker se perde, os lotes pendentes se perdem. O Host reenvia o job, e a transcrição ao vivo pede outro Worker e segue do último trecho já transcrito. Após 3 falhas seguidas ela para, e o job aproveita o que foi concluído.
 - **Descartada.** Pipeline entre jobs (diarizar uma gravação enquanto transcreve outra): duas gravações seguidas na fila são raras, e ele complica a regra de um job por gravação.
-- **Consequência.** Um lote ao vivo espera, no máximo, um lote do job em curso.
+- **Consequência.** Um lote ao vivo espera, no máximo, um lote do job em curso. O rascunho do motor leve fica fora dessa fila: não usa a GPU nem espera por ela (ADR-21).
 
 **ADR-06 · Os processos se comunicam por named pipe com StreamJsonRpc, restrito ao usuário atual** [Aceita]
 
@@ -492,7 +492,7 @@ Vale para o Windows. O macOS está no ADR-18.
 - **Velocidade na CPU.** A medição foi numa reunião de 15 min: o fallback leva 265 s, contra 700 s do faster-whisper usado hoje pelo Python. O texto fica mais próximo do texto da GPU.
 - **Mesmo motor, diferente do Python.** O Python troca de motor porque a falha comum lá é pacote ausente ou driver. No .NET, o OpenVINO vai dentro do instalador, e o plugin de CPU não usa o driver da GPU.
 - **Modelo.** O usuário escolhe o modelo Whisper nas configurações (`src/Witnix.Core/Settings/WhisperModels.cs`).
-- **Transcrição ao vivo.** Funciona na GPU e na CPU. O usuário a liga a cada reunião.
+- **Transcrição ao vivo.** O usuário a liga a cada reunião. No Windows, o recomendado é um rascunho do motor leve, que não usa a GPU (ADR-21). O Whisper ao vivo continua como opção, na GPU ou na CPU, e é o de quem atualiza o app.
 - **Sem GPU.** O Whisper deixa de ser o único motor: ver ADR-21.
 - **NVIDIA.** Ver ADR-16. O "GPU" do OpenVINO é sempre uma GPU Intel: o plugin de GPU também lista GPUs de outros fabricantes via OpenCL (uma NVIDIA aparece como `GPU.1`), e o app não roda OpenVINO nelas.
 
@@ -641,6 +641,13 @@ Vale para o Windows. No macOS toda GPU da Apple roda o Whisper, e a opção não
   - Uma regra pura no Core (`LightEngine.Resolve`) decide, usada pelo Worker, que é quem conhece as GPUs. Um idioma fora de pt, en, es, it, fr e de dá Whisper.
   - O TinyASR recebe os lotes do VAD do Witnix, como o Whisper. A biblioteca é compilada de um commit fixo (`build/build-tinyasr.ps1`), e os modelos têm revisão e SHA-256 fixos, baixados de `TelegramMessenger/TinyASR` no Hugging Face: ~32 MB para um idioma, ~68 MB para detectar.
   - Uma reunião feita no Leve pode ser refeita com "Transcrever de novo com melhor qualidade".
+- **Durante a reunião.** O texto ao vivo, ligado por reunião, é por padrão um **rascunho** do TinyASR, na CPU. Depois de parar vale a escolha de qualidade:
+  - **Final no Whisper:** o rascunho é descartado e a gravação é transcrita do começo. Os dois textos nunca se misturam. O rascunho só some da tela depois que o final está salvo.
+  - **Final no Leve:** o rascunho é o texto, e falta só o trecho do fim. "Whisper ao vivo" não é oferecido.
+  - **Whisper ao vivo** continua disponível com o final no Whisper, e o texto dele fica, como antes. Sem a chave `Transcription.LiveEngine` vale ele: atualizar o app não troca o motor que cada um já usa. Só instalação nova começa no rascunho.
+  - **Sem texto final** (falha, cancelamento, transcrição automática desligada ou gravação curta), o rascunho é salvo no `transcript.json` com a marca `draft_from` no metadata. Ele aparece como "Rascunho", não é editável, e prompts, falantes e perfis de voz o ignoram até o texto final.
+  - **Idioma em "Detectar":** o rascunho começa no idioma da última reunião e o confere com 5, 10, 20, 60, 120 e 180 s de fala. Se for outro, é refeito do começo nele.
+- **Por que o ao vivo mudou.** O Whisper ao vivo segura a GPU e os modelos a reunião inteira, e o texto que fica difere em 6,9% das palavras de uma transcrição do arquivo inteiro. O rascunho gasta cerca de 5% de um núcleo da CPU e não muda o texto final. Para aparecer logo, o motor leve corta a fala em trechos de até 20 s: isso quase não custa qualidade (17,3% de diferença para o árbitro, contra 16,9% com lotes de até 60 s; a cada 10 s já custa, 18,3%).
 - **Medido** (5 min de cada uma de 14 reuniões em português; o árbitro é o Parakeet, não há transcrição humana):
 
 | | Difere do árbitro | Trechos perdidos | Termos em inglês | Velocidade na CPU |
@@ -649,6 +656,7 @@ Vale para o Windows. No macOS toda GPU da Apple roda o Whisper, e a opção não
 | TinyASR | 16,9% | 11 | 28 | 75x |
 | Whisper small (6 reuniões; TinyASR nas mesmas: 17,5%) | 24,6% | — | — | 9 a 10x |
 
+- **O rascunho ao vivo, medido nos próprios passos ao vivo do app** (os mesmos 14 trechos de 5 min): difere 17,8% do árbitro (o arquivo inteiro, 16,9%), o texto aparece na tela em 18 s na mediana e 35,7 s no pior caso, e usa 3,6% de um núcleo da CPU.
 - **Leitura dos números.** Os 11 termos contados foram escolhidos entre os que o TinyASR errava, então a diferença média é menor. A média geral empata, mas o TinyASR perde trechos e jargão: por isso nunca é o recomendado onde há GPU.
 - **Descartadas.**
   - Recomendar o Leve em todos os computadores: perde trechos e termos em inglês.
@@ -657,9 +665,9 @@ Vale para o Windows. No macOS toda GPU da Apple roda o Whisper, e a opção não
   - Cair para o Leve quando a GPU falha: o usuário não pediu um texto com mais erros.
 - **Consequências.**
   - Uma segunda biblioteca nativa e um segundo VAD (`silero_vad_tinyasr.onnx`) no instalador do Windows, e o build passa a exigir Rust.
-  - Se a biblioteca não carregar (CPU antiga, antivírus) ou derrubar o Worker, a transcrição segue no Whisper e o app avisa. Ao vivo, sem certeza do idioma depois de três trechos, também segue no Whisper.
+  - Se a biblioteca não carregar (CPU antiga, antivírus) ou derrubar o Worker, a transcrição segue no Whisper e o app avisa. O rascunho ao vivo é a exceção: sem certeza do idioma ele continua no idioma em que começou, e é descartado no fim.
   - A primeira versão com o TinyASR não sai antes de 2027-01-12: a licença Apache 2.0 é de 2026-12-29, e o projeto só adota versões com duas semanas.
-- **Fontes:** `src/Witnix.Inference/Tiny/`, `src/Witnix.Core/Settings/TranscriptionEngine.cs`, `docs/specs/44-transcricao-leve.md`.
+- **Fontes:** `src/Witnix.Inference/Tiny/`, `src/Witnix.Core/Settings/TranscriptionEngine.cs`, `docs/specs/44-transcricao-leve.md`, `docs/specs/45-rascunho-ao-vivo.md`.
 
 ## 5. Impacto
 

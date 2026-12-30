@@ -30,7 +30,11 @@
         </Grid>
 
         <!-- who is in it, or what stands in their place: one row, so nothing under it moves -->
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" MinHeight="36">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" MinHeight="36" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
         <Panel>
           <v:OverflowRow x:Name="People" Margin="-2,4,0,4" VerticalAlignment="Top" IsVisible="{Binding ShowVoices}">
             <ItemsControl ItemsSource="{Binding Speakers}">
@@ -88,7 +92,7 @@
             </ItemsControl>
           </v:OverflowRow>
 
-          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowLive}">
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding ShowSpeakersLater}">
             <v:IconView Data="{StaticResource Icon.speakers}" Foreground="{DynamicResource TextMuted}" />
             <TextBlock Text="{l:T live.speakers_later}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
           </StackPanel>
@@ -108,7 +112,14 @@
               <TextBlock DockPanel.Dock="Left" Text="{l:T status.queued}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" IsVisible="{Binding !Item.IsRunning, FallbackValue=False}" />
               <TextBlock Text="{l:T conversation.usable}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
-            <TextBlock Text="{l:T speaker.nobody}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" IsVisible="{Binding !Item.IsWorking, FallbackValue=True}" />
+            <TextBlock Text="{l:T speaker.nobody}" Foreground="{DynamicResource TextFaint}" VerticalAlignment="Center" >
+              <TextBlock.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="!Item.IsWorking" FallbackValue="True" />
+                  <Binding Path="ShowNobodyFound" />
+                </MultiBinding>
+              </TextBlock.IsVisible>
+            </TextBlock>
           </Panel>
         </Panel>
         <!-- at the end of the line that says how far it is, whoever or whatever is beside it -->
@@ -124,6 +135,13 @@
                   Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CancelJobCommand}"
                   ToolTip.Tip="{l:T job.cancel}" AutomationProperties.Name="{l:T job.cancel}" />
         </StackPanel>
+        <!-- a draft: what it is waiting for, or the button that replaces it -->
+        <Grid x:Name="DraftBar" Grid.Row="{Binding DraftRow}" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" MinHeight="36" t:Motion.Enter="Fade" IsVisible="{Binding HasDraftNotice}">
+          <v:IconView Data="{StaticResource Icon.clock}" Foreground="{DynamicResource TextMuted}" />
+          <TextBlock Grid.Column="1" Text="{Binding DraftNotice}" TextWrapping="Wrap" FontSize="13" LineHeight="20" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+          <Button Grid.Column="2" x:Name="RefineDraft" Classes="subtle" MinHeight="32" Padding="12,0" VerticalAlignment="Center" Content="{Binding DraftAction}"
+                  Command="{Binding RefineDraftCommand}" IsVisible="{Binding HasDraftAction}" />
+        </Grid>
         </Grid>
       </StackPanel>
     </Border>
