@@ -361,6 +361,14 @@ sealed class FakeSettingsStore : ISettingsStore
     public IReadOnlyList<AiToolInfo> Tools = [new("claude-code", "Claude Code")];
     public Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync() => Task.FromResult(Tools);
 
+    public Task<string?> Gpu = Task.FromResult<string?>(null);
+    public int GpuAsked;
+    public Task<string?> GetUsableGpuAsync()
+    {
+        GpuAsked++;
+        return Gpu;
+    }
+
     public Exception? DeleteFails;
 
     public Task DeleteVoiceProfileAsync(string name)

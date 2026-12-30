@@ -23,6 +23,9 @@ public interface ISettingsStore
     Task<IReadOnlyList<StatusCheck>> GetSystemStatusAsync();
     Task<IReadOnlyList<AiToolInfo>> ListAiToolsAsync();
 
+    /// The GPU Whisper can run on here, whatever the settings say; null when there is none.
+    Task<string?> GetUsableGpuAsync();
+
     /// Every recording with what it takes on disk.
     Task<IReadOnlyList<StorageRecording>> ListStorageAsync();
 
@@ -99,6 +102,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial string RecordingsFolder { get; set; }
     [ObservableProperty] public partial Choice<string?> Language { get; set; }
     [ObservableProperty] public partial Choice<ComputeDevice> Device { get; set; }
+    [ObservableProperty] public partial TranscriptionEngine Engine { get; set; }
     [ObservableProperty] public partial Choice<string> WhisperModel { get; set; }
     [ObservableProperty] public partial Choice<string?> UiLanguage { get; set; }
     [ObservableProperty] public partial ThemeOption Theme { get; set; }
@@ -128,7 +132,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     // what changes the saved settings (the folder is saved when its box is left, not per key)
     static readonly HashSet<string> Saved =
     [
-        nameof(Language), nameof(Device), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
+        nameof(Language), nameof(Device), nameof(Engine), nameof(WhisperModel), nameof(UiLanguage), nameof(Theme), nameof(NoticeScreen), nameof(ScreenshotScreen), nameof(NoticeCorner), nameof(NoticeSeconds), nameof(BetaUpdates), nameof(AutoTranscribe),
         nameof(MinRecordingLength), nameof(MinTranscribeDuration), nameof(DiarizationEnabled), nameof(VoiceProfiles),
         nameof(MaxSpeakers), nameof(MeetingEndPrompt), nameof(CloseToTray), nameof(FloatingBar), nameof(HideFromCapture),
         nameof(AutoRecord), nameof(AutoRecordTeams), nameof(AutoRecordZoom), nameof(AutoRecordWebex), nameof(AutoRecordSlack), nameof(MeetingEndDelay),
@@ -286,6 +290,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         RecordingsFolder = settings.Output.Directory;
         Language = Languages.FirstOrDefault(l => l.Value == settings.Transcription.Language) ?? Languages[0];
         Device = Devices.FirstOrDefault(d => d.Value == settings.Transcription.Device) ?? Devices[0];
+        Engine = settings.Transcription.Engine;
         WhisperModel = WhisperModelChoices.First(m => m.Value == WhisperModels.Get(settings.Transcription.Model).Id);
         UiLanguage = UiLanguages.FirstOrDefault(l => string.Equals(l.Value, settings.Ui.Language, StringComparison.OrdinalIgnoreCase)) ?? UiLanguages[0];
         Theme = Themes.First(t => t.Value == settings.Ui.Theme);
@@ -336,8 +341,110 @@ public sealed partial class SettingsViewModel : ObservableObject
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (!loading && e.PropertyName is { } name && Saved.Contains(name)) SaveSoon();
+        if (loading || e.PropertyName is not { } name) return;
+        if (Saved.Contains(name)) SaveSoon();
+        if (name is nameof(Engine) or nameof(Device) or nameof(Language) or nameof(WhisperModel)) WeighQuality();
     }
+
+    // --- the quality: which engine, and what is recommended on this computer ---
+
+    /// False on macOS, where every GPU runs Whisper and there is no light engine to choose.
+    public bool HasQuality { get; init; } = !OperatingSystem.IsMacOS();
+
+    public bool IsAutomatic
+    {
+        get => Engine == TranscriptionEngine.Auto;
+        set => Choose(value, TranscriptionEngine.Auto);
+    }
+
+    public bool IsBestQuality
+    {
+        get => Engine == TranscriptionEngine.Whisper;
+        set => Choose(value, TranscriptionEngine.Whisper);
+    }
+
+    public bool IsLight
+    {
+        get => Engine == TranscriptionEngine.Light;
+        set => Choose(value, TranscriptionEngine.Light);
+    }
+
+    // a radio button also reports being unchecked: only the one checked chooses
+    void Choose(bool chosen, TranscriptionEngine engine)
+    {
+        if (chosen) Engine = engine;
+    }
+
+    // asked of the Host once, after the page is up: until it answers (or if it cannot) nothing
+    // is said about this computer
+    bool gpuAsked, gpuKnown;
+    string? gpuName;
+
+    async Task AskGpuAsync()
+    {
+        if (gpuAsked || store is null || !HasQuality) return;
+        gpuAsked = true;
+        try
+        {
+            gpuName = await store.GetUsableGpuAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            AppLog.Write("usable GPU not known: " + e.Message);
+            return;
+        }
+        gpuKnown = true;
+        WeighQuality();
+    }
+
+    // "Process on: CPU" is a computer without a GPU
+    string? UsableGpu => Device.Value == ComputeDevice.Cpu ? null : gpuName;
+
+    public bool ShowRecommended => gpuKnown;
+
+    public string? AutomaticText => !gpuKnown ? null
+        : UsableGpu is { } gpu ? Tr.Format("settings.quality.auto.gpu", gpu) : Tr.Get("settings.quality.auto.no_gpu");
+
+    public bool ShowAutomaticText => gpuKnown;
+
+    public string LightText => Tr.Format("settings.quality.light.about", SetupViewModel.FormatSize(LightEngine.DownloadBytes(Language.Value)));
+
+    QualityWarning Warning => !gpuKnown ? QualityWarning.None
+        : LightEngine.Warning(Engine, UsableGpu is not null, Language.Value, WhisperModel.Value);
+
+    public bool HasWarning => Warning != QualityWarning.None;
+
+    public string WarningText => Warning switch
+    {
+        QualityWarning.LightWithGpu => Tr.Format("settings.quality.warning.gpu", UsableGpu!),
+        QualityWarning.WhisperWithoutGpu => Tr.Get("settings.quality.warning.no_gpu"),
+        QualityWarning.SmallModelInPortuguese => Tr.Get("settings.quality.warning.small"),
+        _ => "",
+    };
+
+    // Automatic depends on the computer: until it is known, the model is left to be chosen
+    public bool CanChooseModel => !HasQuality || (Engine == TranscriptionEngine.Auto && !gpuKnown)
+        || LightEngine.Resolve(Engine, UsableGpu is not null, Language.Value) == TranscriptionEngine.Whisper;
+
+    public bool ModelUnused => !CanChooseModel;
+
+    void WeighQuality()
+    {
+        foreach (var name in new[]
+        {
+            nameof(IsAutomatic), nameof(IsBestQuality), nameof(IsLight), nameof(ShowRecommended), nameof(AutomaticText),
+            nameof(ShowAutomaticText), nameof(LightText), nameof(HasWarning), nameof(WarningText), nameof(CanChooseModel), nameof(ModelUnused),
+        }) OnPropertyChanged(name);
+    }
+
+    [RelayCommand]
+    void UseRecommended() => Engine = TranscriptionEngine.Auto;
+
+    /// "Avançado": the Whisper model and where to process.
+    [ObservableProperty] public partial bool AdvancedOpen { get; set; }
+
+    [RelayCommand]
+    void ToggleAdvanced() => AdvancedOpen = !AdvancedOpen;
 
     void SaveSoon()
     {
@@ -385,6 +492,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (RecordingsFolder.Trim() is { Length: > 0 } folder) s.Output.Directory = folder;
         s.Transcription.Language = Language.Value;
         s.Transcription.Device = Device.Value;
+        s.Transcription.Engine = Engine;
         s.Transcription.Model = WhisperModel.Value;
         s.Ui.Language = UiLanguage.Value;
         s.Ui.Theme = Theme.Value;
@@ -501,6 +609,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         switch (key)
         {
+            case "transcription":
+                await AskGpuAsync();
+                break;
             case "ai":
                 await Ai.LoadToolsAsync();
                 break;
