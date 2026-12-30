@@ -4,7 +4,7 @@ type: feature
 status: ready
 risk: medium
 created: 2026-12-30
-baseline: ""
+baseline: "23897b3"
 plan: docs/specs/plan.md#45
 ---
 
@@ -32,9 +32,12 @@ a cada 10 s já custa (18,3%). O gasto é de cerca de 5% de um núcleo da CPU.
 - Prompt pós-reunião (item 21), falantes e perfis de voz usam só o texto final.
 - O rascunho não usa a GPU nem espera por ela: um job da reunião anterior corre ao mesmo tempo.
 - Continua ligado por reunião, pelo botão ou pelo MCP, como hoje.
+- Quem atualiza o app continua no Whisper ao vivo, como no item 44: vê o rascunho como recomendado e troca se quiser. Só instalação
+  nova começa no rascunho.
 
 **Never**
 - Misturar no texto final trechos do rascunho com trechos do Whisper.
+- No macOS: não há motor leve, o grupo não aparece e o ao vivo fica como hoje.
 - Ligar o rascunho sozinho em toda gravação, ou mostrar palavra por palavra: ficam para depois de medir o uso real.
 
 ## Tela
@@ -46,22 +49,38 @@ Configurações > Transcrição, grupo **Durante a reunião**, logo abaixo de Qu
 | Whisper ao vivo | "Usa a GPU a reunião toda. O texto fica pronto segundos depois de parar, mas erra um pouco mais que o refeito." |
 
 - Com o final no Leve, "Whisper ao vivo" aparece desabilitado: "Disponível com Melhor qualidade".
+- Com "Whisper ao vivo" escolhido e nenhum aviso em Qualidade: "O rascunho leve deixa a GPU livre durante a reunião, e o texto final erra
+  menos.", com o botão **Usar o recomendado**.
 - "Transcrever agora" ganha a mesma explicação da opção em uso, no lugar da atual (`live.start_hint`).
 - Durante a gravação: "Rascunho" ao lado do título. Depois de parar: "Rascunho. A versão final está sendo feita."
 
 ## Edge cases
 | Scenario | Expected |
 |---|---|
-| A transcrição final falha ou é cancelada | O rascunho é salvo como texto, marcado "Rascunho", com o botão "Refazer com melhor qualidade" |
+| A transcrição final falha ou é cancelada | O rascunho é salvo como texto, marcado "Rascunho", com um botão que o troca pelo final: "Refazer com melhor qualidade" (final no Whisper) ou "Terminar a transcrição" (final no Leve) |
 | "Transcrever ao parar" desligado, ou gravação abaixo da duração mínima | Igual: o rascunho é salvo e marcado (hoje o texto ao vivo se perde) |
 | GPU falha no meio do texto final | O Whisper segue na CPU, como hoje; o rascunho continua na tela |
 | Modelo leve ainda não baixado ao clicar em "Transcrever agora" | Baixa na hora (32 MB), com progresso; o rascunho alcança a reunião desde o começo |
-| Idioma em "Detectar" | O rascunho começa no último idioma detectado (o do app na primeira vez). O `tinylid` confere com 5, 10 e 20 s de fala; com certeza de 0,6 ou mais em outro idioma, o rascunho troca e é refeito do começo |
+| Idioma em "Detectar" | O rascunho começa no idioma da última reunião com texto (o do app, se não houver). O `tinylid` confere com 5, 10 e 20 s de fala; com certeza de 0,6 ou mais em outro idioma, o rascunho troca e é refeito do começo |
+| Sem certeza do idioma aos 20 s | Confere de novo com 1, 2 e 3 min de fala, sem passar para o Whisper: o rascunho segue no idioma em que está. Se a certeza nunca vier, o rascunho é descartado também com o final no Leve, e o job decide como no item 44 |
+| Ligado, desligado e ligado de novo com outra opção | Se algum trecho é do motor leve e o final é o Whisper, tudo é descartado |
+| Prompt pedido à mão numa gravação que só tem rascunho | Desabilitado, dizendo que espera o texto final |
 | Reunião que mistura idiomas | Um idioma por rascunho; com o final no Whisper, o texto final não herda isso |
 | Rascunho falha no meio da reunião | A gravação não é afetada; o texto final sai depois de parar |
 | Reunião continuada | Só a parte nova é refeita; a anterior fica com as correções |
 | Opções mudadas durante a gravação | Valem na próxima vez que a transcrição ao vivo for ligada |
 | App ou computador cai antes do texto final | A recuperação de hoje transcreve do zero; o rascunho não volta |
+
+## Decisões técnicas
+- **Quem decide se o texto ao vivo fica.** O job, com o motor que o Worker resolveu: final no Whisper descarta o que o motor leve escreveu
+  ao vivo; final no Leve o aproveita e faz só o fim; o que o Whisper escreveu ao vivo fica, como hoje. É o caminho que "melhor qualidade"
+  já usa para descartar (`AddLiveResultAsync`).
+- **Opção.** `Transcription.LiveEngine`: `light` ou `whisper`. Sem a chave é `whisper`; `AppSettings.NewInstall()` põe `light`. Com o final
+  no Leve, o ao vivo é leve, qualquer que seja a opção.
+- **Rascunho no disco.** É o `transcript.json` com uma marca no metadata, sem falantes. A marca sai quando o texto final é salvo. Para tudo
+  que pergunta "já tem texto?" (prompt, texto novo da reunião, falantes, vozes), rascunho é "não".
+- **Trocar de idioma** zera o texto ao vivo: `LiveUpdate` diz que recomeça, e a tela e o MCP trocam o que mostravam.
+- **Baixar o modelo** é do Host, antes do primeiro passo e na mesma fila dos outros downloads, nunca dentro de um passo ao vivo.
 
 ## Code map
 - `src/Witnix.Host/LiveRuns.cs`, `LiveTranscription.cs`: ligam e guardam o texto ao vivo, só em memória.
@@ -71,7 +90,7 @@ Configurações > Transcrição, grupo **Durante a reunião**, logo abaixo de Qu
 - `src/Witnix.App/ViewModels/MainViewModel.cs:596`: a tela já mantém o texto ao vivo até o final chegar.
 
 ## Tasks
-- [ ] `AppSettings.cs`: `Transcription.LiveEngine` (`light` por padrão, `whisper`) e a regra pura "o texto ao vivo fica ou é descartado", com testes para as quatro combinações
+- [ ] `AppSettings.cs`: `Transcription.LiveEngine` e a regra pura "o texto ao vivo fica ou é descartado", com testes para as quatro combinações
 - [ ] `LiveStep.cs`: limites por motor; no leve, lotes a partir de 5 s e trechos de até 20 s
 - [ ] `InferenceEngine.cs`, `WorkerApi.cs`: o passo ao vivo no motor pedido, fora da fila da GPU
 - [ ] `LiveRuns.cs`, `LiveTranscription.cs`: lembrar o motor de cada execução, baixar o modelo leve se faltar, trocar de idioma refazendo o rascunho
@@ -90,6 +109,7 @@ Configurações > Transcrição, grupo **Durante a reunião**, logo abaixo de Qu
 - AC6: Given sem GPU em Automático, when paro 1 h de reunião com rascunho, then o texto fica pronto em até 15 s, antes dos falantes.
 - AC7: Given "Whisper ao vivo", when paro a gravação, then o comportamento é o de hoje.
 - AC8: Given um prompt pós-reunião em "Sempre", when só há rascunho, then ele não roda.
+- AC9: Given um `settings.json` de antes, when o app é atualizado, then o ao vivo segue no Whisper, com o rascunho marcado como recomendado.
 
 ## Verification
 - `dotnet build Witnix.slnx -c Release` · `dotnet test --solution Witnix.slnx -c Release --no-build`, com casos novos em `LiveEndToEndTests` e `WorkerJobTests`.

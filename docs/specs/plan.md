@@ -84,7 +84,7 @@ visão Pastas com dois painéis e divisor arrastável · lupa que filtra só a l
 | 42 | O microfone da gravação segue o do Teams | 14 | 30,35 | — | witnix | 01 | M | integrate | 2 | | 42-microfone-segue-o-teams.md |
 | 43 | Worker lento, aviso do job, cancelamento, registro do microfone e pastas presas | 17 | 31,42 | — | witnix | | M | review | 0 | | — |
 | 44 | Transcrição leve (TinyASR) para computador sem GPU, com escolha guiada | 18 | — | — | witnix | 08,16 | G | integrate | 1 | | 44-transcricao-leve.md |
-| 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | spec | 0 | | 45-rascunho-ao-vivo.md |
+| 45 | Rascunho ao vivo, refeito com melhor qualidade depois da reunião | 19 | 44 | — | witnix | 08 | M | code | 0 | | 45-rascunho-ao-vivo.md |
 
 Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 
@@ -186,3 +186,5 @@ Onda 4 toca toda a barra lateral: integrar em sequência 14, 15, 16.
 - 2026-12-30 item 44 construído em duas partes, com a branch atualizada sobre a `main` (PRs 103 e 104). AC1 e AC3 a AC7 com prova; do AC2, só a regra, sem gravação na GPU. Nas 14 reuniões do teste, 16,9% de diferença para o Parakeet e 70 min de áudio em 61 s na CPU. O TinyASR não aceita o VAD do app: vai um segundo, de 2,2 MB. "Detectar" baixa 68 MB.
 - 2026-12-30 item 44, revisão (outro modelo): 10 achados, todos conferidos no código e aceitos. O grave: melhor qualidade numa reunião continuada com texto ao vivo pendente perdia o começo. Somados dois da sessão: o aviso do modelo pequeno com GPU, e a melhor qualidade usando um modelo pequeno. Loop 1.
 - 2026-12-30 item 44, conferência das correções (outro modelo): as 12 valem, com dois defeitos menores, corrigidos com teste: texto do Whisper marcado como Leve, e o "ao vivo" preso no Whisper depois de escolher o idioma. 1.659 testes, 0 falhas, 27 pulados; Windows e Mac sem avisos. Os testes da interface chegam a 12 GB de memória (não medido se já era assim antes). Falta validar: gravação real na GPU (AC2), o app publicado e um antivírus corporativo.
+- 2026-12-30 onda 18 (item 44) integrada: PR 106, merge 23897b3, com o sim do usuário e o CI verde (build, testes, instalador). Falta validar no app publicado. A memória dos testes da interface já era alta antes (8,5 GB, segundo a branch local `fix/memoria-dos-testes-do-app`, que não está na `main`).
+- 2026-12-30 onda 19 (item 45) iniciada, com o sim do usuário, na branch `feat/45-rascunho-ao-vivo`, baseline 23897b3. Decidido na spec: quem atualiza continua no Whisper ao vivo; o rascunho nunca passa para o Whisper, e sem certeza do idioma é descartado. Dois construtores em sequência: motor e Host, depois telas e documentos.
