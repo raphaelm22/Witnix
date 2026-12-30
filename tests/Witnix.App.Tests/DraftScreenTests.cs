@@ -266,6 +266,84 @@ public sealed class DraftScreenTests : IDisposable
         window.Close();
     });
 
+    /// A meeting with text, continued: stopped just now, the new part's lines on screen and its
+    /// text still to be made.
+    async Task<(MainWindow Window, MainViewModel Vm, FakeHost Host, RecordingFolder Rec)> StopAContinuedPartAsync(double? draftFrom)
+    {
+        var rec = Make("recording_20261023_100000", draftFrom: draftFrom);
+        var (window, vm, host) = await OpenAsync();
+        host.Raise(host.State with { Recording = RecordingStatus.Recording, RecordingDirectory = rec.Directory });
+        host.Raise(host.State with { LiveTranscribing = true, LiveDraft = true });
+        host.RaiseLive(new(rec.Directory, 0, [new(61, 65, "Voltando ao assunto.")], Draft: true));
+        Run();
+        Change(rec, m => m.TranscribeFrom = 60); // as Stop writes it
+        host.Raise(host.State with { Recording = RecordingStatus.Idle, RecordingDirectory = null, LiveTranscribing = false, LiveDraft = false });
+        Run();
+        return (window, vm, host, rec);
+    }
+
+    static void Change(RecordingFolder rec, Action<RecordingMetadata> change)
+    {
+        var meta = rec.ReadMetadata()!;
+        change(meta);
+        rec.WriteMetadata(meta);
+    }
+
+    static void WriteTheNewPart(RecordingFolder rec)
+    {
+        var t = rec.ReadTranscript()!;
+        t.Add(61, 65, "Voltando ao assunto.");
+        rec.SaveTranscript(t);
+    }
+
+    static void AssertStillOnScreen(MainViewModel vm) =>
+        Assert.Equal(["Voltando ao assunto."], vm.Selected!.Live?.Lines.Select(l => l.Text) ?? []);
+
+    [Theory]
+    [InlineData(0d)]
+    [InlineData(15d)]
+    public Task A_draft_saved_before_does_not_take_the_new_parts_lines_off_the_screen(double draftFrom) => Ui(async () =>
+    {
+        var (window, vm, host, rec) = await StopAContinuedPartAsync(draftFrom);
+        AssertStillOnScreen(vm);
+
+        host.Raise(host.State with { QueuedJobs = [rec.Directory], CurrentJob = new JobState(rec.Directory, JobStages.Transcribing, 1, 4, "GPU") });
+        Run();
+        AssertStillOnScreen(vm);
+
+        WriteTheNewPart(rec);
+        Change(rec, m => (m.DraftFrom, m.TranscribeFrom) = (null, null));
+        host.RaiseChanged(rec.Directory);
+        Run();
+        Assert.Null(vm.Selected!.Live);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(true)] // no final text: the draft is saved
+    [InlineData(false)] // the final text is saved, and only the speakers fail
+    public Task A_continued_meeting_whose_job_ends_short_shows_what_it_saved(bool draft) => Ui(async () =>
+    {
+        var (window, vm, host, rec) = await StopAContinuedPartAsync(draftFrom: null);
+        host.Raise(host.State with { QueuedJobs = [rec.Directory], CurrentJob = new JobState(rec.Directory, JobStages.Transcribing, 1, 4, "GPU") });
+        Run();
+
+        // the Host says so while the job is still in its state
+        WriteTheNewPart(rec);
+        if (draft) Change(rec, m => m.DraftFrom = 60);
+        host.RaiseChanged(rec.Directory);
+        Run();
+        AssertStillOnScreen(vm);
+
+        host.Raise(host.State with { QueuedJobs = [], CurrentJob = null });
+        Run();
+        Assert.Null(vm.Selected!.Live);
+        Assert.True(vm.Selected.ShowTranscript);
+        Assert.NotEqual(Waiting, vm.Selected.DraftNotice);
+        Assert.Equal(draft ? Redo : null, vm.Selected.DraftAction);
+        window.Close();
+    });
+
     [Fact]
     public Task In_a_continued_meeting_only_the_new_part_is_a_draft() => Ui(async () =>
     {

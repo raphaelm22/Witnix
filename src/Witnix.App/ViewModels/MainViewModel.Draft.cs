@@ -51,7 +51,7 @@ public sealed partial class MainViewModel
         {
             if (await host.GetDraftAsync(rec.Folder.Directory) is not { Segments.Count: > 0 } draft) return;
             if (Selected != rec || rec.Live is not null) return;
-            var session = new LiveSession(rec.Folder.Directory) { IsRecording = false, Restored = true };
+            var session = new LiveSession(rec.Folder.Directory) { IsRecording = false, Restored = true, TextBefore = LastTextAt(rec.Folder.Directory) };
             session.Add(draft);
             rec.Live = session;
         }
@@ -63,16 +63,22 @@ public sealed partial class MainViewModel
 
     bool IsBeingRecorded(string dir) => string.Equals(lastState?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase);
 
-    bool IsWorkedOn(string dir) => lastState is { } s && (string.Equals(s.CurrentJob?.RecordingDirectory, dir, StringComparison.OrdinalIgnoreCase)
-        || s.QueuedJobs.Any(q => string.Equals(q, dir, StringComparison.OrdinalIgnoreCase)));
+    bool IsWorkedOn(string dir) => WorkedOn(lastState).Contains(dir, StringComparer.OrdinalIgnoreCase);
+
+    static IEnumerable<string> WorkedOn(HostState? s) => s is null ? [] : s.QueuedJobs.Append(s.CurrentJob?.RecordingDirectory).OfType<string>();
+
+    static double LastTextAt(string dir) =>
+        new RecordingFolder(dir).ReadTranscript()?.Segments.Select(s => s.Start).DefaultIfEmpty(-1).Max() ?? -1;
 
     /// Whether the files of a stopped recording hold what takes the live lines' place.
-    bool TextArrived(string dir)
+    bool TextArrived(LiveSession session)
     {
+        var dir = session.Directory;
         if (!File.Exists(Path.Combine(dir, RecordingFolder.TranscriptFile))) return false;
-        var metadata = new RecordingFolder(dir).ReadMetadata();
-        // a continued meeting has its earlier text there all along; a draft saved in it, with no
-        // job left, is what there is of the new part
-        return metadata is not { TranscribeFrom: not null } || metadata.DraftFrom is not null && !IsWorkedOn(dir);
+        // no part is left to transcribe: what is there is all of it
+        if (new RecordingFolder(dir).ReadMetadata() is not { TranscribeFrom: not null }) return true;
+        // a continued meeting has its earlier text there all along. With no job left, what was
+        // not there when the part began is its final text, or the draft saved for want of one
+        return !IsWorkedOn(dir) && LastTextAt(dir) > session.TextBefore;
     }
 }

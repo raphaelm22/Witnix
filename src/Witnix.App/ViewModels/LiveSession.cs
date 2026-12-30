@@ -18,6 +18,10 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
     /// is no time or sound of it to show.
     public bool Restored { get; init; }
 
+    /// Where the last line of the recording's transcript started when these lines began (-1: it
+    /// had none): a continued meeting has that text there, and it is not what replaces these.
+    public double TextBefore { get; init; } = -1;
+
     /// The lines are the light engine's: a final text is to take their place.
     [ObservableProperty] public partial bool Draft { get; set; }
 
