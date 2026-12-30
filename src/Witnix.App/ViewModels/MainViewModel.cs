@@ -623,12 +623,18 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             Selected.Reload();
             ShowFinalEngine(); // it may have come back as a draft
         }
-        // the live view stays until the transcript replaces it
+        LetGoOfLive(dir);
+        UpdateCanContinue();
+    }
+
+    /// The live view stays until the transcript replaces it.
+    void LetGoOfLive(string dir)
+    {
         if (Live is { IsRecording: false } live && string.Equals(live.Directory, dir, StringComparison.OrdinalIgnoreCase) && TextArrived(live))
             Live = null;
-        if (Selected is { Live.Restored: true } restored && restored.Folder.Directory == item.Directory && TextArrived(restored.Live))
+        if (Selected is { Live.Restored: true } restored && string.Equals(restored.Folder.Directory, dir, StringComparison.OrdinalIgnoreCase)
+            && TextArrived(restored.Live))
             restored.Live = null;
-        UpdateCanContinue();
     }
 
     /// The header's "Continue recording": the open recording is stopped with WAV audio, and
@@ -741,8 +747,7 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
         // its files changed as the recording stopped; and what was held is tried again
         if (s.RecordingDirectory is null && wasRecordingDir is not null) OnRecordingChanged(wasRecordingDir);
         // a job that ends short of its text says what it saved while it is still in the state
-        foreach (var left in wasWorkedOn.Except(WorkedOn(s), StringComparer.OrdinalIgnoreCase))
-            if (Find(left) is not null) OnRecordingChanged(left);
+        foreach (var left in wasWorkedOn.Except(WorkedOn(s), StringComparer.OrdinalIgnoreCase)) LetGoOfLive(left);
         RetryUnread();
         UpdateCanContinue();
         ShowFinalEngine();
