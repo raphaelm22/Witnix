@@ -593,6 +593,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         if (p is { Stage: WorkerStage.Transcribe, Segments: { } batch }) done?.Add(batch, p.Until);
         var job = core.State.CurrentJob;
         if (job is null) return;
+        // the live draft's model comes down the same Worker, beside whatever the job is doing
+        if (p.Stage == WorkerStage.Download && job.Stage != JobStages.Downloading) return;
         var stage = p.Stage switch
         {
             WorkerStage.Download => JobStages.Downloading,

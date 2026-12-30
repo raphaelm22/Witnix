@@ -375,6 +375,32 @@ public sealed class LiveDraftJobTests : IDisposable
         Assert.Equal(["job"], Texts(rec));
     }
 
+    [Fact]
+    public async Task A_download_of_the_live_drafts_model_is_not_the_jobs_progress()
+    {
+        var core = Core(TranscriptionEngine.Auto);
+        var rec = Recording();
+        var script = Script(final: TranscriptionEngine.Whisper);
+        script.Heard = _ => [new WorkerProgress(WorkerStage.Download, 1, 2, "TinyASR")];
+        var transcribing = new TaskCompletionSource();
+        var finish = new TaskCompletionSource();
+        script.Transcribing = _ =>
+        {
+            transcribing.SetResult();
+            return finish.Task;
+        };
+        await using var worker = Supervisor(script);
+        core.Queue.Enqueue(rec.Directory);
+        Start(core, worker);
+        await transcribing.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        var job = core.State.CurrentJob!;
+        finish.SetResult();
+        await Done(core);
+
+        Assert.Equal((JobStages.Transcribing, 0L, 0L), (job.Stage, (long)job.Done, (long)job.Total));
+    }
+
     /// Recording the microphone, with a stand-in Worker for what is followed live.
     HostCore Recorder(WorkerSupervisor worker)
     {
