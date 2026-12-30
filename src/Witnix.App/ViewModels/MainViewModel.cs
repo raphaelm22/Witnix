@@ -618,7 +618,11 @@ public sealed partial class MainViewModel : ObservableObject, ISettingsStore
             RebuildEntries();
             _ = SaveViewAsync(); // following it may have opened a pane
         }
-        if (Selected?.Folder.Directory == item.Directory) Selected.Reload();
+        if (Selected?.Folder.Directory == item.Directory)
+        {
+            Selected.Reload();
+            ShowFinalEngine(); // it may have come back as a draft
+        }
         // the live view stays until the transcript replaces it
         if (Live is { IsRecording: false } live && string.Equals(live.Directory, dir, StringComparison.OrdinalIgnoreCase) && TextArrived(dir))
             Live = null;

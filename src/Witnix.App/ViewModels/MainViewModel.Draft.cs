@@ -10,7 +10,7 @@ namespace Witnix.App.ViewModels;
 public sealed partial class MainViewModel
 {
     Gpus? gpus;
-    bool askingGpus;
+    bool gpusAsked;
 
     /// Said again where a draft or the option in use shows: the settings, the language, the
     /// recording shown or the GPU's answer may be new.
@@ -28,8 +28,9 @@ public sealed partial class MainViewModel
 
     async Task AskGpusAsync()
     {
-        if (askingGpus) return;
-        askingGpus = true;
+        // once, however it goes: every state of the Host comes through here
+        if (gpusAsked) return;
+        gpusAsked = true;
         try
         {
             gpus = await host.GetUsableGpusAsync();
@@ -38,10 +39,6 @@ public sealed partial class MainViewModel
         catch (Exception e)
         {
             AppLog.Write("usable GPU not known: " + e.Message);
-        }
-        finally
-        {
-            askingGpus = false;
         }
     }
 
