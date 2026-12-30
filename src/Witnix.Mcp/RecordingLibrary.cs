@@ -406,6 +406,7 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
 
         var sb = new StringBuilder();
         if (note is not null) sb.AppendLine(note);
+        var drafts = false;
         // grouped by recording, newest first, so the answer can cite each meeting once
         foreach (var group in found.GroupBy(h => byDir[Path.GetFullPath(h.RecordingDirectory)]).OrderByDescending(g => g.Key.StartedAt))
         {
@@ -416,10 +417,13 @@ sealed class RecordingLibrary(Func<string> recordingsRoot, ISemanticSearch? sema
             foreach (var h in group.OrderBy(h => h.Start))
             {
                 var who = h.SegmentIndex < segments.Count && segments[h.SegmentIndex].Speaker is { Length: > 0 } label ? namer(label) + ": " : "";
-                sb.AppendLine($"[{Clock(h.Start)}] {who}{h.Text.Trim()}");
+                var draft = h.Start >= e.Meta.DraftFrom;
+                drafts |= draft;
+                sb.AppendLine($"[{Clock(h.Start)}] {(draft ? "(draft) " : "")}{who}{h.Text.Trim()}");
             }
             sb.AppendLine();
         }
+        if (drafts) sb.AppendLine("(draft): not the final text, written by a lighter engine while the meeting went on; it has more mistakes.");
         sb.Append("Use get_transcript with the id (and from_minute/to_minute) for the conversation around a match.");
         return sb.ToString();
     }

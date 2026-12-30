@@ -457,6 +457,24 @@ public sealed class McpServerTests : IAsyncDisposable
         Assert.Contains("transcript: draft", Text(await Call("get_recording", new() { ["recording_id"] = rec.Id })));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    public async Task A_search_says_which_of_what_it_found_is_a_draft(int draftFrom)
+    {
+        var rec = Recording(new DateTime(2026, 10, 24, 15, 0, 0), "Kickoff", (3, "", "orçamento antes"), (70, "", "orçamento depois"));
+        var meta = rec.ReadMetadata()!;
+        meta.DraftFrom = draftFrom;
+        rec.WriteMetadata(meta);
+        await ConnectAsync();
+
+        var text = Text(await Call("search_recordings", new() { ["query"] = "orçamento", ["mode"] = "exact" }));
+
+        Assert.Contains("[00:01:10] (draft) orçamento depois", text);
+        Assert.Contains(draftFrom == 0 ? "[00:00:03] (draft) orçamento antes" : "[00:00:03] orçamento antes", text);
+        Assert.Contains("(draft): not the final text", text);
+    }
+
     [Fact]
     public async Task An_unknown_recording_is_an_error_the_model_can_read()
     {
