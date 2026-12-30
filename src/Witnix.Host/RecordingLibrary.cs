@@ -145,10 +145,13 @@ sealed class RecordingLibrary(Func<AppSettings> settings, Func<WorkerSupervisor?
     /// All of them or none, saved once: an index out of range changes nothing.
     public void EditSegments(string dir, IReadOnlyList<SegmentEdit> edits)
     {
-        RecordingStore.EditTranscript(new RecordingFolder(dir), t =>
+        var rec = new RecordingFolder(dir);
+        var draft = rec.ReadMetadata(retry: true)?.DraftFrom;
+        RecordingStore.EditTranscript(rec, t =>
         {
             var segments = t.Segments;
             if (edits.Any(e => e.Index < 0 || e.Index >= segments.Count)) throw new ArgumentOutOfRangeException(nameof(edits));
+            if (edits.Any(e => segments[e.Index].Start >= draft)) throw new InvalidOperationException("A draft cannot be edited: the final text replaces it.");
             foreach (var (index, text) in edits)
             {
                 var s = segments[index];

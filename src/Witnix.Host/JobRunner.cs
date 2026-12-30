@@ -55,6 +55,30 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         /// The light engine is transcribing now: a Worker lost meanwhile is its doing.
         public volatile bool InLight;
 
+        /// The text starts with the live draft.
+        public bool UsedDraft;
+
+        /// Whisper takes over a text started with the draft: all of it is to be done again, and
+        /// what the call under way still tells of it is not wanted.
+        public bool Redo;
+
+        /// The user gave the job up.
+        public volatile bool ByUser;
+
+        /// The final text is never the draft followed by Whisper's: what was transcribed goes, and
+        /// Whisper does the whole of it.
+        public void DropDraft()
+        {
+            lock (gate)
+            {
+                segments.Clear();
+                until = 0;
+                UsedDraft = PartLight = false;
+                Redo = true;
+                Engine = TranscriptionEngine.Whisper;
+            }
+        }
+
         /// Transcribed so far: the text, and the second of the recording it reaches.
         public (List<TranscriptSegment> Segments, double Until) Transcribed
         {
@@ -66,7 +90,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         {
             lock (gate)
             {
-                if (reaches <= until) return;
+                if (Redo || reaches <= until) return;
                 PartLight |= InLight && batch.Count > 0;
                 segments.AddRange(batch);
                 until = reaches;
@@ -110,12 +134,15 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             catch (Exception) when (job.IsCancellationRequested && !stop.IsCancellationRequested)
             {
                 core.SetError(null);
+                // not when stopped to delete the recording: it may go back to the queue
+                if (done.ByUser) KeepDraft(dir);
             }
             catch (Exception e) when (!stop.IsCancellationRequested)
             {
                 HostLog.Write($"job failed: {Path.GetFileName(dir)}: {e}");
                 core.SetJobProblem(ProblemOf(dir, e));
                 DropBestQuality(dir);
+                KeepDraft(dir);
             }
             catch (Exception)
             {
@@ -181,8 +208,17 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     public void CancelByUser()
     {
         var dir = currentDir;
+        if (done is { } going) going.ByUser = true;
         CancelCurrent();
         if (dir is not null) DropBestQuality(dir);
+    }
+
+    // no final text came: the draft held for this job becomes the recording's text
+    void KeepDraft(string dir)
+    {
+        if (done?.Saved is not null) return;
+        core.KeepDraft(dir);
+        core.NotifyRecordingChanged(dir);
     }
 
     /// Returns what went partly wrong (the speakers could not be identified), or null.
@@ -198,6 +234,7 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             // the GPU had no part in it: Whisper takes over where the settings say
             HostLog.Write($"worker failure in the light engine, going on with Whisper: {e.Message}");
             progress.InLight = false;
+            if (progress.UsedDraft) progress.DropDraft();
             progress.Engine = TranscriptionEngine.Whisper;
             progress.LightUnavailable = e.Message;
             core.SetJob(new JobState(dir, JobStages.Preparing, 0, 0, null));
@@ -269,7 +306,9 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         // it is (with its corrections). Without a transcript yet, the whole recording is done.
         if (progress.Part is null)
         {
-            var transcribeFrom = metadata?.TranscribeFrom;
+            // a draft nobody replaced is no text: it is transcribed again with what came after it
+            var transcribeFrom = metadata?.DraftFrom is not { } draft ? metadata?.TranscribeFrom
+                : draft <= 0 ? null : Math.Min(metadata.TranscribeFrom ?? draft, draft);
             // the best quality redoes the whole meeting, a part still to transcribe included
             var there = transcribeFrom is null || bestQuality ? null : rec.ReadTranscript(retry: true);
             progress.Part = (transcribeFrom, there, there is null ? 0 : transcribeFrom!.Value);
@@ -282,20 +321,37 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         if (progress.Saved is null)
         {
             core.SetJob(new JobState(dir, JobStages.Transcribing, 0, 0, null));
-            await AddLiveResultAsync(dir, from, bestQuality, progress);
-            var (segmentsDone, until) = progress.Transcribed;
-            // of the text that is kept: a switch inside the Worker does this attempt's part again
-            var keptLight = progress.PartLight;
-            var start = Math.Max(from, until);
-            HostLog.Write(FormattableString.Invariant($"transcription: from {start:0} s, {engine} engine, model {whisperModel ?? "default"}, asked for on {device}"));
-            // until the Worker says it went over to Whisper
-            progress.InLight = engine == TranscriptionEngine.Light;
-            var t = await Watched("transcription", device, c => api.TranscribeAsync(new TranscribeRequest(audio, start, language, device, whisperModel, engine), c), ct);
+            var live = await AddLiveResultAsync(dir, from, bestQuality, engine, language, progress);
+            TranscriptionResult t;
+            List<TranscriptSegment> segmentsDone;
+            bool keptLight;
+            while (true)
+            {
+                (segmentsDone, var until) = progress.Transcribed;
+                // of the text that is kept: a switch inside the Worker does this attempt's part again
+                keptLight = progress.PartLight;
+                var start = Math.Max(from, until);
+                // detected, the tail goes on in the language the draft was confirmed in
+                var spoken = progress.UsedDraft ? language ?? live : language;
+                HostLog.Write(FormattableString.Invariant($"transcription: from {start:0} s, {engine} engine, model {whisperModel ?? "default"}, asked for on {device}"));
+                // until the Worker says it went over to Whisper
+                progress.InLight = engine == TranscriptionEngine.Light;
+                progress.Redo = false;
+                t = await Watched("transcription", device, c => api.TranscribeAsync(new TranscribeRequest(audio, start, spoken, device, whisperModel, engine), c), ct);
+                if (!progress.Redo && !(progress.UsedDraft && t.Engine == TranscriptionEngine.Whisper)) break;
+                HostLog.Write("the light engine gave way to Whisper: the draft is left out and the text is done again");
+                progress.DropDraft();
+                progress.LightUnavailable ??= t.LightFailed;
+                engine = TranscriptionEngine.Whisper;
+            }
             progress.InLight = false;
             progress.LightUnavailable ??= t.LightFailed;
             progress.Saved = SaveText(rec, earlier, from, t.Language ?? settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
                 segmentsDone.Concat(t.Segments));
             MarkEngine(rec, t.Engine == TranscriptionEngine.Light || keptLight, progress.Saved.Value.Kept);
+            if (metadata?.DraftFrom is not null) RecordingStore.Update(rec, m => m.DraftFrom = null);
+            // only now that the final text is on disk is the draft let go
+            core.TakeLive(dir);
             core.NotifyRecordingChanged(dir);
         }
         var (transcript, firstNew) = progress.Saved.Value;
@@ -459,17 +515,26 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     }
 
     /// What live transcription covered, even when it gave up: a step cut short is never applied.
-    /// Nothing when there was none.
-    /// With the best quality it is taken and thrown away: it covers only the part that was being
+    /// Nothing when there was none, or when the final text is not to be built on it: the light
+    /// engine's when Whisper writes the final one, or in a language nobody was sure of. Returns
+    /// the draft's language when the text starts with it.
+    /// With the best quality nothing of it is used: it covers only the part that was being
     /// recorded, and the whole meeting is done again.
-    async Task AddLiveResultAsync(string dir, double from, bool bestQuality, Progress progress)
+    async Task<string?> AddLiveResultAsync(string dir, double from, bool bestQuality, TranscriptionEngine final, string? chosen, Progress progress)
     {
-        if (core.TakeLive(dir) is not { } live) return;
+        if (core.FindLive(dir) is not { } live) return null;
         await live.Running;
-        if (bestQuality) return;
+        // one of an earlier part, or after a part that was never transcribed, leaves a gap
+        if (bestQuality || Math.Abs(live.Offset - from) > 0.5) return null;
+        if (live.Light)
+        {
+            if (!LiveDraft.Keeps(TranscriptionEngine.Light, final) || !live.LanguageHolds(chosen)) return null;
+            progress.UsedDraft = true;
+        }
         var (segments, doneUntil) = live.Result;
         progress.PartLight |= live.Light && segments.Count > 0;
         progress.Add(segments, from + doneUntil / 16000.0);
+        return live.Light ? live.Language : null;
     }
 
     internal static Device DeviceFor(AppSettings settings) => settings.Transcription.Device switch
@@ -520,7 +585,11 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
     void OnProgress(object? sender, WorkerProgress p)
     {
         if (watch?.Hear(p) is { } line) HostLog.Write(line);
-        if (p is { Stage: WorkerStage.Load, Detail: "whisper" } && done is { } going) going.InLight = false;
+        if (p is { Stage: WorkerStage.Load, Detail: "whisper" } && done is { } going)
+        {
+            going.InLight = false;
+            if (going.UsedDraft) going.DropDraft();
+        }
         if (p is { Stage: WorkerStage.Transcribe, Segments: { } batch }) done?.Add(batch, p.Until);
         var job = core.State.CurrentJob;
         if (job is null) return;

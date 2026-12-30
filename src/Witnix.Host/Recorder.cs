@@ -153,11 +153,17 @@ sealed class Recorder(CancellationTokenSource exit, SemaphoreSlim recordingGate,
     {
         var dir = folder.Directory;
         if (!kept)
+        {
             live.Remove(dir);
-        changed(dir);
-        if (!kept) return null;
+            changed(dir);
+            return null;
+        }
         var duration = folder.ReadMetadata(retry: true)?.Duration ?? 0;
-        if (Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration) enqueue(dir);
+        var job = Settings.General.AutoTranscribe && duration >= Settings.Transcription.MinDuration;
+        // saved before the app hears of it, so that it reads the text there is
+        if (!job) live.KeepDraft(dir);
+        changed(dir);
+        if (job) enqueue(dir);
         return dir;
     }
 

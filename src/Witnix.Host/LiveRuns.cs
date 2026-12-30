@@ -90,6 +90,22 @@ sealed class LiveRuns(SemaphoreSlim recordingGate, Func<AppSettings> settings, F
         return run is null ? null : new LiveUpdate(dir, 0, run.Result.Segments, run.Draft);
     }
 
+    /// No final text is coming for a stopped recording: a draft held for it is saved. Whisper's
+    /// live text stays in memory, for a job asked for later.
+    public void KeepDraft(string dir)
+    {
+        if (Find(dir) is not { Light: true } run) return;
+        try
+        {
+            if (Drafts.Save(run)) HostLog.Write($"the draft of {Path.GetFileName(dir)} was saved");
+            Remove(dir);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            HostLog.Write($"the draft of {Path.GetFileName(dir)} was not saved: {e.Message}");
+        }
+    }
+
     /// The draft held for a stopped recording, until its final text is saved.
     public LiveUpdate? Draft(string dir) =>
         !Same(dir, state().RecordingDirectory) && Find(dir) is { Light: true } run ? new LiveUpdate(dir, 0, run.Result.Segments, Draft: true) : null;

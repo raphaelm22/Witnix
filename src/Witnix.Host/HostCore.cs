@@ -155,6 +155,9 @@ sealed class HostCore
 
     public HostState State => states.State;
     public LiveTranscription? TakeLive(string dir) => live.TakeLive(dir);
+    public LiveTranscription? FindLive(string dir) => live.Find(dir);
+    public void KeepDraft(string dir) => live.KeepDraft(dir);
+    internal string? Concluded(RecordingFolder folder, bool kept) => recorder.Concluded(folder, kept);
     internal void AddLive(string dir, LiveTranscription run) => live.AddLive(dir, run);
     public Task SetLiveTranscriptionAsync(bool on) => live.SetLiveTranscriptionAsync(on);
     public LiveUpdate? CurrentLiveTranscript() => live.CurrentLiveTranscript();

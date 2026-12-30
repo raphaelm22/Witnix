@@ -50,7 +50,10 @@ sealed class MeetingPrompts(AppPaths paths, Func<AppSettings> settings, Cancella
         var ai = Settings.Ai;
         if (ai.When == AiWhen.Never) return;
         if (AiPrompts.Default(ai.Prompts ?? [], ai.DefaultPrompt) is not { } prompt) return;
-        if (new RecordingFolder(dir).ReadTranscript(retry: true)?.Segments is not { Count: > 0 }) return;
+        var rec = new RecordingFolder(dir);
+        // the prompts are for the final text: not while any of it is a draft
+        if (rec.ReadMetadata(retry: true)?.DraftFrom is not null) return;
+        if (rec.ReadTranscript(retry: true)?.Segments is not { Count: > 0 }) return;
         if (ai.When == AiWhen.Always)
         {
             RunPrompt(dir, prompt, automatic: true);
@@ -176,7 +179,7 @@ sealed class MeetingPrompts(AppPaths paths, Func<AppSettings> settings, Cancella
         if ((toolId.Length == 0 ? installed.FirstOrDefault() : installed.FirstOrDefault(t => t.Tool.Id == toolId)) is not { } tool)
             return (new(null, PromptErrors.NoTool), null);
         var rec = new RecordingFolder(dir);
-        if (rec.ReadTranscript(retry: true) is not { Segments.Count: > 0 } transcript) return (new(null, PromptErrors.NoTranscript), null);
+        if (rec.ReadFinalTranscript(retry: true) is not { Segments.Count: > 0 } transcript) return (new(null, PromptErrors.NoTranscript), null);
         var notesFile = rec.PathOf(RecordingFolder.NotesFile);
         var input = AiPrompts.Input(prompt.Text, transcript.ToText(rec.ReadSpeakerNames(retry: true)),
             File.Exists(notesFile) ? await File.ReadAllTextAsync(notesFile, ct) : "");
@@ -216,9 +219,9 @@ sealed class MeetingPrompts(AppPaths paths, Func<AppSettings> settings, Cancella
 
     /// Whether a job now is a meeting's end: the first transcript, a continued part, or a job
     /// that was cut short before the speakers. Transcribing a meeting again is not.
-    /// A transcript that is there but cannot be read is not a new meeting.
+    /// A draft is no text. A transcript that is there but cannot be read is not a new meeting.
     internal static bool BringsNewText(RecordingFolder rec) =>
         !File.Exists(rec.PathOf(RecordingFolder.TranscriptFile))
-        || rec.LoadMetadata()?.TranscribeFrom is not null
+        || rec.LoadMetadata() is { TranscribeFrom: not null } or { DraftFrom: not null }
         || rec.ReadTranscript(retry: true)?.Segments.Any(s => s.Speaker.Length == 0) == true;
 }
