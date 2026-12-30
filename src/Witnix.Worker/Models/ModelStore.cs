@@ -54,9 +54,9 @@ sealed class ModelStore(string modelsDir, string runtimesDir, string huggingFace
 
     sealed record LightFile(string Name, string File, string Sha256, long Bytes);
 
-    static readonly LightFile LatinPack = new("light", TinyAsr.LatinPack, "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20", 32_201_841);
-    static readonly LightFile FrenchGermanPack = new("light_fr_de", TinyAsr.FrenchGermanPack, "bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226", 32_274_593);
-    static readonly LightFile Lid = new("lid", TinyLid.Model, "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876", 3_877_996);
+    static readonly LightFile LatinPack = new("light", TinyAsr.LatinPack, "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20", LightEngine.LatinPackBytes);
+    static readonly LightFile FrenchGermanPack = new("light_fr_de", TinyAsr.FrenchGermanPack, "bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226", LightEngine.FrenchGermanPackBytes);
+    static readonly LightFile Lid = new("lid", TinyLid.Model, "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876", LightEngine.DetectorBytes);
 
     /// One language needs its pack; detecting it needs both and the detector.
     static LightFile[] LightFiles(string? language) => language is null ? [LatinPack, FrenchGermanPack, Lid]

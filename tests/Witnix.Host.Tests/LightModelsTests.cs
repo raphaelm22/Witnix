@@ -52,7 +52,8 @@ public sealed class LightModelsTests : IDisposable
         Assert.Equal(TranscriptionEngine.Light, status.Engine);
         Assert.Null(status.LightUnavailable);
         Assert.Equal([.. packs.Split(','), "vad"], status.Models.Select(m => m.Name).Where(ModelsStatus.IsForTranscription));
-        Assert.Equal(language is null, status.Models.Where(m => m.Name is "light" or "light_fr_de" or "lid").Sum(m => m.Bytes) > 60_000_000);
+        // what the screens announce is what is fetched
+        Assert.Equal(LightEngine.DownloadBytes(language), status.Models.Where(m => m.Name is "light" or "light_fr_de" or "lid").Sum(m => m.Bytes));
         Assert.False(status.TranscriptionReady);
     }
 

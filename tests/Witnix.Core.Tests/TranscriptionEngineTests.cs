@@ -1,4 +1,4 @@
-using Witnix.Core.Recordings;
+﻿using Witnix.Core.Recordings;
 using Witnix.Core.Settings;
 
 namespace Witnix.Core.Tests;
@@ -65,4 +65,35 @@ public class TranscriptionEngineTests : IDisposable
         metadata.BestQuality = false;
         Assert.False(metadata.Node.ContainsKey("best_quality"));
     }
+
+    [Theory]
+    // the light engine where there is a GPU; the best quality where there is none
+    [InlineData(TranscriptionEngine.Light, true, "pt", "large-v3-turbo", QualityWarning.LightWithGpu)]
+    [InlineData(TranscriptionEngine.Light, false, "pt", "large-v3-turbo", QualityWarning.None)]
+    [InlineData(TranscriptionEngine.Whisper, false, "en", "large-v3-turbo", QualityWarning.WhisperWithoutGpu)]
+    [InlineData(TranscriptionEngine.Whisper, true, "pt", "large-v3-turbo", QualityWarning.None)]
+    [InlineData(TranscriptionEngine.Whisper, false, null, "medium", QualityWarning.WhisperWithoutGpu)]
+    // a small multilingual model in Portuguese: the light engine is better, with a GPU or not
+    [InlineData(TranscriptionEngine.Whisper, true, "pt", "tiny", QualityWarning.SmallModelInPortuguese)]
+    [InlineData(TranscriptionEngine.Whisper, true, "pt", "base", QualityWarning.SmallModelInPortuguese)]
+    [InlineData(TranscriptionEngine.Whisper, false, "pt", "small", QualityWarning.SmallModelInPortuguese)]
+    [InlineData(TranscriptionEngine.Whisper, true, "en", "small", QualityWarning.None)]
+    [InlineData(TranscriptionEngine.Whisper, true, null, "small", QualityWarning.None)]
+    // Automatic is the recommendation itself
+    [InlineData(TranscriptionEngine.Auto, true, "pt", "small", QualityWarning.None)]
+    [InlineData(TranscriptionEngine.Auto, false, "pt", "small", QualityWarning.None)]
+    // a language the light engine does not speak is Whisper's whatever was chosen
+    [InlineData(TranscriptionEngine.Light, true, "ja", "large-v3-turbo", QualityWarning.None)]
+    public void A_choice_off_the_recommendation_is_warned_about(
+        TranscriptionEngine choice, bool hasGpu, string? language, string model, QualityWarning expected) =>
+        Assert.Equal(expected, LightEngine.Warning(choice, hasGpu, language, model));
+
+    [Theory]
+    [InlineData("pt", 32_201_841)]
+    [InlineData("en", 32_201_841)]
+    [InlineData("fr", 32_274_593)]
+    [InlineData("de", 32_274_593)]
+    [InlineData(null, 68_354_430)]
+    public void The_light_download_is_the_language_pack_or_both_with_the_detector(string? language, long bytes) =>
+        Assert.Equal(bytes, LightEngine.DownloadBytes(language));
 }
