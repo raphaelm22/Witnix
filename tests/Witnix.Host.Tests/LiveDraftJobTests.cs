@@ -357,6 +357,95 @@ public sealed class LiveDraftJobTests : IDisposable
     }
 
     [Fact]
+    public async Task A_part_never_transcribed_before_the_one_followed_live_is_not_left_out()
+    {
+        var core = Core(TranscriptionEngine.Light);
+        var rec = Recording();
+        var metadata = rec.LoadMetadata()!;
+        metadata.TranscribeFrom = 30; // continued, and nothing was ever written of what came before
+        rec.WriteMetadata(metadata);
+        var script = Script(final: TranscriptionEngine.Light);
+        await using var worker = Supervisor(script);
+        await Live(core, worker, rec, offset: 30);
+        core.Queue.Enqueue(rec.Directory);
+        Start(core, worker);
+        await Done(core);
+
+        Assert.Equal(0, Assert.Single(script.Jobs).OffsetSeconds);
+        Assert.Equal(["job"], Texts(rec));
+    }
+
+    /// Recording the microphone, with a stand-in Worker for what is followed live.
+    HostCore Recorder(WorkerSupervisor worker)
+    {
+        var core = Core(TranscriptionEngine.Auto, autoTranscribe: false);
+        var settings = core.Settings.Clone();
+        settings.General.MinRecordingLength = 0;
+        core.SaveSettings(settings);
+        core.Worker = worker;
+        core.LivePoll = TimeSpan.FromMilliseconds(10);
+        core.CaptureSources = () => (null, [new StopFailureTests.FakeMic()]);
+        return core;
+    }
+
+    static readonly StartRecording Mic = new("mic", null, null, CaptureSystem: false);
+
+    /// What an earlier part's live transcription left, its tracks in the recording's own folder.
+    static LiveTranscription Earlier(string dir, WorkerSupervisor worker)
+    {
+        var run = new LiveTranscription(dir, dir, 0, ct => worker.AcquireAsync(ct), "pt", Device.Auto,
+            new LiveTranscription.Progress([new(0, 1, "earlier")], 16000, 0.5f), poll: TimeSpan.FromMinutes(1));
+        run.Stop();
+        return run;
+    }
+
+    [Fact]
+    public async Task A_new_part_lets_go_of_what_was_live_in_the_one_before()
+    {
+        await using var worker = Supervisor(Script(final: TranscriptionEngine.Whisper));
+        var core = Recorder(worker);
+        await core.StartRecordingAsync(Mic);
+        var dir = (await core.StopRecordingAsync())!;
+        core.AddLive(dir, Earlier(dir, worker));
+
+        await core.StartRecordingAsync(Mic with { ContinueDirectory = dir });
+
+        Assert.Null(core.FindLive(dir));
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public async Task A_run_on_other_tracks_is_not_carried_on_from()
+    {
+        var script = Script(final: TranscriptionEngine.Whisper);
+        await using var worker = Supervisor(script);
+        var core = Recorder(worker);
+        await core.StartRecordingAsync(Mic);
+        var dir = (await core.StopRecordingAsync())!;
+        await core.StartRecordingAsync(Mic with { ContinueDirectory = dir });
+        core.AddLive(dir, Earlier(dir, worker));
+
+        await core.SetLiveTranscriptionAsync(true);
+        await Until(() => core.CurrentLiveTranscript()?.Segments.Count >= 3);
+
+        Assert.Equal(0, script.Live[0].DoneUntil);
+        Assert.DoesNotContain(core.CurrentLiveTranscript()!.Segments, s => s.Text == "earlier");
+        await core.StopRecordingAsync();
+    }
+
+    [Fact]
+    public void Settings_taken_from_the_Python_app_start_with_the_light_draft()
+    {
+        var paths = new AppPaths(home);
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.PythonSettings)!);
+        File.WriteAllText(paths.PythonSettings, """{"general": {"min_recording_length": 42}}""");
+
+        var core = new HostCore(paths, new MemorySecrets(), exit);
+
+        Assert.Equal((42, LiveEngine.Light), (core.Settings.General.MinRecordingLength, core.Settings.Transcription.LiveEngine));
+    }
+
+    [Fact]
     public async Task A_meeting_followed_live_fetches_the_model_drafts_on_the_CPU_and_is_redone_after_Stop()
     {
         var core = Core(TranscriptionEngine.Auto, language: null, minDuration: 0);
