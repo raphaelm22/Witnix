@@ -84,7 +84,8 @@ Aviso abaixo das opções, só fora do recomendado, com o botão **Usar o recome
   | `models/fr-de.tzf.gz` | 32274593 | `bad824503ae2250abab9004e36e863746e540209e01200a2294314e185a6b226` |
   | `models/tinylid.bin.gz` | 3877996 | `40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876` |
 
-  O VAD exigido pela biblioteca é o `silero_vad_v6.onnx` que já vai no app.
+  A biblioteca não lê o `silero_vad_v6.onnx` do app (export do faster-whisper): exige o `silero_vad.onnx` do Silero, que vai no app
+  como `silero_vad_tinyasr.onnx` (o `models/silero_vad.onnx.gz` da mesma revisão, aberto; 2,2 MB, MIT).
 - **Quem decide o motor.** Uma regra pura no Core, `Resolve(escolha, temGpu, idioma)`, usada pelo Worker, que é quem conhece as GPUs. Idioma
   fora dos seis, escrito à mão nas configurações, também dá Whisper. O Worker devolve ao Host o motor usado.
 - **Refazer com melhor qualidade.** `EnqueueAsync(dir, bestQuality)` marca o pedido no metadata da gravação, e o job usa o Whisper e

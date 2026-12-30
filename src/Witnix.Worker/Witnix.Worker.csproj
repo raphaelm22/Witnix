@@ -12,6 +12,9 @@
   <ItemGroup>
     <!-- Silero VAD v6 (MIT), from faster-whisper's assets; small enough to ship -->
     <None Include="Assets\silero_vad_v6.onnx" Link="models\silero_vad_v6.onnx" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Silero VAD (MIT) as Silero publishes it (models/silero_vad.onnx of the pinned TinyASR
+         revision), which TinyASR reads; it does not read faster-whisper's export above -->
+    <None Include="Assets\silero_vad_tinyasr.onnx" Link="models\silero_vad_tinyasr.onnx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Witnix.Host.Tests" />
