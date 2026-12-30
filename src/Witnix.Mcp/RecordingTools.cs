@@ -13,7 +13,7 @@ sealed class RecordingTools(RecordingLibrary library)
 {
     [McpServerTool(Name = "start_live_transcription", Title = "Transcribe the meeting being recorded, as it goes", ReadOnly = false, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("Turns on live transcription of the meeting being recorded right now, so get_transcript('live') can read it as it goes. " +
-                 "It is off by default: it keeps the speech models in memory (gigabytes) and uses CPU on the user's machine for the whole meeting, so call it only after the user asked for it or agreed to it. " +
+                 "It is off by default: it uses the user's machine for the whole meeting (CPU, and with some settings the GPU and gigabytes of memory), so call it only after the user asked for it or agreed to it. " +
                  "It changes no recording; the user can turn it off in Witnix. The first lines come about 20 s later, longer when much was already recorded.")]
     public Task<string> StartLiveTranscription(CancellationToken ct = default) => library.StartLiveAsync(ct);
 
@@ -45,7 +45,8 @@ sealed class RecordingTools(RecordingLibrary library)
     [McpServerTool(Name = "get_transcript", Title = "Read a meeting transcript", ReadOnly = true, Idempotent = true, Destructive = false, OpenWorld = false)]
     [Description("The transcript of one recording, one line per utterance: [HH:MM:SS] speaker: text, plus the user's notes. Cite the timestamp when quoting. For long meetings, from_minute/to_minute read only a stretch. " +
                  "'live' reads the meeting being recorded right now: what was said so far, a few seconds behind, without speaker names; call it again for newer lines. " +
-                 "When that meeting has no live transcription, it says so: ask the user before calling start_live_transcription.")]
+                 "When that meeting has no live transcription, it says so: ask the user before calling start_live_transcription. " +
+                 "A text marked as a draft has more mistakes than the final one, which replaces it after the recording stops (or was never made): say so when you quote it.")]
     public Task<string> GetTranscript(
         [Description("Recording id from list_recordings or search_recordings; 'latest' (the meeting being recorded, if any, else the newest transcribed); or 'live'")] string recording_id,
         [Description("Start of the stretch, in minutes from the beginning")] double? from_minute = null,

@@ -27,7 +27,7 @@ sealed class HostConnection : ISemanticSearch, ILiveTranscripts, INotesWriter, I
         var state = await host.GetStateAsync(ct);
         if (state.Recording == RecordingStatus.Idle || state.RecordingDirectory is null) return null;
         var text = await host.GetLiveTranscriptAsync(ct);
-        return new LiveMeeting(state.RecordingDirectory, state.LiveTranscribing, text?.Segments ?? []);
+        return new LiveMeeting(state.RecordingDirectory, state.LiveTranscribing, text?.Segments ?? [], text?.Draft ?? state.LiveDraft);
     }
 
     public async Task StartLiveAsync(CancellationToken ct)
