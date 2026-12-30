@@ -333,6 +333,9 @@ public sealed class LiveDraftJobTests : IDisposable
 
         Assert.Equal(0, Assert.Single(script.Jobs).OffsetSeconds);
         Assert.Equal(["job"], Texts(rec));
+        // nothing is left to transcribe: the next part must not begin where this one did
+        var after = rec.LoadMetadata()!;
+        Assert.Equal((null, null), (after.TranscribeFrom, after.DraftFrom));
     }
 
     [Fact]

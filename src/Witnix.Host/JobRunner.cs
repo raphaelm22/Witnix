@@ -415,7 +415,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             problem = new JobProblem(dir, JobErrors.Voices, held);
         // the request for the best quality is met only now: a Host that dies during the speakers
         // must not redo the text with the other engine
-        if (pending is not null || bestQuality)
+        // a draft of the whole recording is redone from its start, with nothing pending of a later part
+        if (pending is not null || metadata?.TranscribeFrom is not null || bestQuality)
             RecordingStore.Update(rec, m =>
             {
                 m.TranscribeFrom = null;
