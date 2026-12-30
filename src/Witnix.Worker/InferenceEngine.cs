@@ -264,7 +264,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                 if (isLight && language is null)
                 {
                     // not before there is enough for a step
-                    if (mix.Length < (LiveStep.SettleSeconds + LiveStep.MinBatchSeconds) * AudioFile.SpeechRate)
+                    if (mix.Length < (LiveStep.SettleSeconds + LiveStep.Light.MinBatchSeconds) * AudioFile.SpeechRate)
                         return new LiveResult([], r.DoneUntil, r.Peak);
                     TinyLid? lid = null; // loaded only if there is speech to hear
                     (string? Language, bool Unsure, int Silence) told;
@@ -280,7 +280,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
                     if (told.Language is null) return new LiveResult([], r.DoneUntil + told.Silence, r.Peak, LanguageUnsure: told.Unsure);
                     language = told.Language;
                 }
-                var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, language, e => progress(Fallback("whisper", e)), ct);
+                var step = LiveStep.Run(w, mix, r.DoneUntil, peak, normalize: tracks > 1, language, isLight ? LiveStep.Light : LiveStep.Whisper, e => progress(Fallback("whisper", e)), ct);
                 return new LiveResult(Texts(step.Segments), step.DoneUntil, peak, isLight ? language : null);
             }, ct);
         }
@@ -301,7 +301,7 @@ sealed class InferenceEngine(ModelStore models, string cacheDir) : IDisposable
         if (TinyLid.Pick(mix, regions, detect) is { } language) return (language, false, silence);
         var stretches = WhisperTranscriber.PlanBatches(regions, WhisperTranscriber.MaxBatchSeconds * AudioFile.SpeechRate);
         var heard = stretches.Count > TinyLid.Stretches || (stretches.Count == TinyLid.Stretches
-            && stretches[^1].Sum(r => r.End - r.Start) >= LiveStep.MinBatchSeconds * AudioFile.SpeechRate);
+            && stretches[^1].Sum(r => r.End - r.Start) >= LiveStep.Whisper.MinBatchSeconds * AudioFile.SpeechRate);
         return (null, heard, silence);
     }
 
