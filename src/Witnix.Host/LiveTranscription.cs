@@ -77,6 +77,9 @@ sealed class LiveTranscription
 
     public Exception? Failed { get; private set; }
 
+    /// What failed was getting the model.
+    public bool DownloadFailed { get; private set; }
+
     public bool Stopped => stop.IsCancellationRequested || Running.IsCompleted;
 
     /// Segments transcribed so far, and the sample up to which they cover the recording.
@@ -193,6 +196,7 @@ sealed class LiveTranscription
     async Task StepAsync(Func<CancellationToken, Task<WorkerSupervisor.Lease>> worker, string? language, Device device, string? whisperModel,
         TranscriptionEngine engine)
     {
+        DownloadFailed = false;
         using var lease = await worker(stop.Token);
         var api = lease.Api;
         var status = await api.GetModelsStatusAsync(device, whisperModel, engine, language, stop.Token);
@@ -275,6 +279,11 @@ sealed class LiveTranscription
         {
             Report(new WorkerProgress(WorkerStage.Download, 0, 0, null));
             await fetch!(api, device, whisperModel, language, Report, stop.Token);
+        }
+        catch
+        {
+            DownloadFailed = true;
+            throw;
         }
         finally
         {

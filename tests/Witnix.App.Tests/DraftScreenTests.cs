@@ -109,12 +109,32 @@ public sealed class DraftScreenTests : IDisposable
         Assert.Equal(25, vm.Live.DownloadPercent);
         Assert.True(Shows(window, "Baixando o modelo do rascunho (32 MB)"));
 
-        host.Raise(host.State with { LiveTranscribing = false, LiveDownload = null, LiveProblem = "HTTP 503" });
+        // as the Host sends it: the download goes first, the problem after it
+        host.Raise(host.State with { LiveDownload = null });
+        host.Raise(host.State with { LiveTranscribing = false, LiveProblem = "HTTP 503", LiveDownloadFailed = true });
         Run();
         Assert.Equal(Tr.Get("live.download_failed"), vm.Live.Problem);
         Assert.True(Shows(window, Tr.Get("live.download_failed")));
         Assert.True(Shows(window, "HTTP 503"));
         window.Close();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task A_download_that_fails_before_any_progress_is_told_from_a_run_that_stopped_working(bool download) => Ui(async () =>
+    {
+        var session = new LiveSession("dir");
+        var recording = new HostState(RecordingStatus.Recording, "dir", null, [], null, null, false, LiveTranscribing: true, LiveDraft: true);
+        session.Show(recording);
+        // offline: the first report, of nothing, and then its end
+        session.Show(recording with { LiveDownload = new(WorkerStage.Download, 0, 0, null) });
+        session.Show(recording);
+
+        session.Show(recording with { LiveTranscribing = false, LiveProblem = "offline", LiveDownloadFailed = download });
+
+        Assert.Equal(Tr.Get(download ? "live.download_failed" : "live.error"), session.Problem);
+        await Task.CompletedTask;
     });
 
     [Fact]

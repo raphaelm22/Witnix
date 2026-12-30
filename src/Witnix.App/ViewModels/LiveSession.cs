@@ -109,7 +109,6 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
     {
         Transcribing = state.LiveTranscribing;
         Draft = state.LiveDraft;
-        var wasDownloading = Downloading;
         Downloading = state.LiveDownload is { Total: > 0 };
         if (state.LiveDownload is { Total: > 0 } download)
         {
@@ -118,7 +117,8 @@ public sealed partial class LiveSession(string directory, Func<bool, Task>? setT
         }
         if (state.LiveProblem != ProblemDetail)
         {
-            downloadFailed = wasDownloading && state.LiveProblem is not null;
+            // said by the Host: the download's progress is gone by the time its problem comes
+            downloadFailed = state.LiveDownloadFailed;
             ProblemDetail = state.LiveProblem;
         }
         OnPropertyChanged(nameof(Problem)); // the app's language may be another

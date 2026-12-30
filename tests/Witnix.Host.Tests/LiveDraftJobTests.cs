@@ -445,6 +445,29 @@ public sealed class LiveDraftJobTests : IDisposable
         Assert.Equal((42, LiveEngine.Light), (core.Settings.General.MinRecordingLength, core.Settings.Transcription.LiveEngine));
     }
 
+    [Theory]
+    [InlineData(true)] // offline from the start
+    [InlineData(false)]
+    public async Task A_live_transcription_that_gave_up_says_whether_it_was_the_download(bool download)
+    {
+        var script = Script(final: TranscriptionEngine.Whisper);
+        if (download)
+        {
+            script.Status = e => new([new("light", false, 1, false)], TranscriptionEngine.Light);
+            script.Ensure = (_, _) => throw new InvalidDataException("no network");
+        }
+        else script.StatusFails = _ => new InvalidDataException("broken");
+        await using var worker = Supervisor(script);
+        var core = Recorder(worker);
+        await core.StartRecordingAsync(Mic);
+
+        await core.SetLiveTranscriptionAsync(true);
+        await Until(() => core.State.LiveProblem is not null);
+
+        Assert.Equal(download, core.State.LiveDownloadFailed);
+        await core.StopRecordingAsync();
+    }
+
     [Fact]
     public async Task A_meeting_followed_live_fetches_the_model_drafts_on_the_CPU_and_is_redone_after_Stop()
     {

@@ -69,7 +69,7 @@ sealed class LiveRuns(SemaphoreSlim recordingGate, Func<AppSettings> settings, F
             {
                 if (run.Failed is not { } e) return;
                 HostLog.Write("live transcription failed, the recording will be transcribed after Stop: " + e.Message);
-                update(s => Same(s.RecordingDirectory, dir) ? s with { LiveTranscribing = false, LiveDownload = null, LiveProblem = e.Message } : s);
+                update(s => Same(s.RecordingDirectory, dir) ? s with { LiveTranscribing = false, LiveDownload = null, LiveProblem = e.Message, LiveDownloadFailed = run.DownloadFailed } : s);
             }, TaskScheduler.Default);
             lock (live) live[dir] = run;
             update(s => s with { LiveTranscribing = true, LiveDraft = run.Draft, LiveProblem = null });

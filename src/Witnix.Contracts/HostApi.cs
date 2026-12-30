@@ -254,7 +254,8 @@ public static class JobStages
 /// MicStalled, SystemStalled: that side stopped delivering audio and is being reopened.
 /// LiveDraft: the live text of the recording in progress is a draft. LiveDownload: the light
 /// model is being downloaded for it, and how far (Done and Total of one file, named by Detail).
-/// LiveProblem: why live transcription turned itself off.
+/// LiveProblem: why live transcription turned itself off. LiveDownloadFailed: it was the download
+/// of the light model that failed.
 public sealed record HostState(
     RecordingStatus Recording,
     string? RecordingDirectory,
@@ -281,7 +282,8 @@ public sealed record HostState(
     JobProblem? JobProblem = null,
     bool LiveDraft = false,
     WorkerProgress? LiveDownload = null,
-    string? LiveProblem = null);
+    string? LiveProblem = null,
+    bool LiveDownloadFailed = false);
 
 /// What the last job that went wrong, whole or in part, left undone. Code is one of JobErrors,
 /// which the UI words in its language with the recording's name; Detail is the technical message.
