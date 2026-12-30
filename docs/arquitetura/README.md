@@ -644,7 +644,7 @@ Vale para o Windows. No macOS toda GPU da Apple roda o Whisper, e a opção não
 - **Durante a reunião.** O texto ao vivo, ligado por reunião, é por padrão um **rascunho** do TinyASR, na CPU. Depois de parar vale a escolha de qualidade:
   - **Final no Whisper:** o rascunho é descartado e a gravação é transcrita do começo. Os dois textos nunca se misturam. O rascunho só some da tela depois que o final está salvo.
   - **Final no Leve:** o rascunho é o texto, e falta só o trecho do fim. "Whisper ao vivo" não é oferecido.
-  - **Whisper ao vivo** continua disponível com o final no Whisper, e o texto dele fica, como antes. Sem a chave `Transcription.LiveEngine` vale ele: atualizar o app não troca o que ninguém usa. Só instalação nova começa no rascunho.
+  - **Whisper ao vivo** continua disponível com o final no Whisper, e o texto dele fica, como antes. Sem a chave `Transcription.LiveEngine` vale ele: atualizar o app não troca o motor que cada um já usa. Só instalação nova começa no rascunho.
   - **Sem texto final** (falha, cancelamento, transcrição automática desligada ou gravação curta), o rascunho é salvo no `transcript.json` com a marca `draft_from` no metadata. Ele aparece como "Rascunho", não é editável, e prompts, falantes e perfis de voz o ignoram até o texto final.
   - **Idioma em "Detectar":** o rascunho começa no idioma da última reunião e o confere com 5, 10, 20, 60, 120 e 180 s de fala. Se for outro, é refeito do começo nele.
 - **Por que o ao vivo mudou.** O Whisper ao vivo segura a GPU e os modelos a reunião inteira, e o texto que fica difere em 6,9% das palavras de uma transcrição do arquivo inteiro. O rascunho gasta cerca de 5% de um núcleo da CPU e não muda o texto final. Para aparecer logo, o motor leve corta a fala em trechos de até 20 s: isso quase não custa qualidade (17,3% de diferença para o árbitro, contra 16,9% com lotes de até 60 s; a cada 10 s já custa, 18,3%).
@@ -656,6 +656,7 @@ Vale para o Windows. No macOS toda GPU da Apple roda o Whisper, e a opção não
 | TinyASR | 16,9% | 11 | 28 | 75x |
 | Whisper small (6 reuniões; TinyASR nas mesmas: 17,5%) | 24,6% | — | — | 9 a 10x |
 
+- **O rascunho ao vivo, medido nos próprios passos ao vivo do app** (os mesmos 14 trechos de 5 min): difere 17,8% do árbitro (o arquivo inteiro, 16,9%), o texto aparece na tela em 18 s na mediana e 35,7 s no pior caso, e usa 3,6% de um núcleo da CPU.
 - **Leitura dos números.** Os 11 termos contados foram escolhidos entre os que o TinyASR errava, então a diferença média é menor. A média geral empata, mas o TinyASR perde trechos e jargão: por isso nunca é o recomendado onde há GPU.
 - **Descartadas.**
   - Recomendar o Leve em todos os computadores: perde trechos e termos em inglês.
