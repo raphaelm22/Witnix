@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy policy · Witnix</title>
-<meta name="description" content="Witnix keeps your recordings and transcripts on your PC: no account, no telemetry, no data sharing.">
+<meta name="description" content="Witnix keeps your recordings and transcripts on your PC: no account, no telemetry. Text goes to an AI tool only if you choose to use one.">
 <link rel="canonical" href="https://raphaelm22.github.io/Witnix/privacy.html">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -25,15 +25,15 @@
 </header>
 <main id="main" class="container legal">
 <h1>Privacy policy</h1>
-<p class="updated">Last updated: December 7, 2026. Applies to Witnix for Windows, from the Microsoft Store and from GitHub.</p>
+<p class="updated">Last updated: December 30, 2026. Applies to Witnix for Windows, from the Microsoft Store and from GitHub.</p>
 
 <h2>In short</h2>
-<p>Witnix records and transcribes your meetings on your own computer. Your audio, transcripts, notes and voice profiles stay on your PC. Witnix has no account, no servers of its own and no telemetry, and it does not sell or share any data.</p>
+<p>Witnix records and transcribes your meetings on your own computer. Your audio, transcripts, notes and voice profiles stay on your PC, with one exception that is your choice: the text of your meetings goes to an AI tool if you run a prompt with it or connect it to Witnix (see <a href="#ai">AI tools you use</a>). Witnix has no account, no servers of its own and no telemetry. It does not sell your data, nor share it in any other way.</p>
 
 <h2>What Witnix stores, and where</h2>
 <ul>
   <li><strong>Recordings</strong>: the audio from your microphone and from your computer's sound, saved in the recordings folder you choose (by default Witnix\recordings in your user folder).</li>
-  <li><strong>Transcripts, speaker names, notes and tags</strong>: files next to each recording.</li>
+  <li><strong>Transcripts, speaker names, notes (with their screenshots and pictures) and tags</strong>: files next to each recording.</li>
   <li><strong>Voice profiles</strong> (off unless you turn them on): numeric voice signatures used to recognize people across meetings. They are biometric data; you can delete them in Settings &gt; Voice profiles.</li>
   <li><strong>Settings</strong>: in the .witnix folder of your user profile.</li>
   <li><strong>Hugging Face token</strong> (optional): in the Windows Credential Manager.</li>
@@ -44,16 +44,22 @@
 <p>Witnix uses the microphone and captures the computer's sound only while you are recording (or testing the audio in the first-run guide). Recording other people may require their consent where you live; it is your responsibility to ask for it.</p>
 
 <h2>What uses the network</h2>
-<p>Transcription and speaker identification run locally; audio and text are never uploaded. Witnix connects to the internet only to:</p>
+<p>Transcription and speaker identification run locally, and your audio is never uploaded. Witnix itself connects to the internet only to:</p>
 <ul>
   <li>download the transcription and speaker models, from Hugging Face and from the Witnix releases on GitHub, and on NVIDIA GPUs the CUDA runtime from nuget.org and NVIDIA;</li>
   <li>check the Hugging Face token you enter, with Hugging Face;</li>
   <li>check for new versions on GitHub (the GitHub version only; the Microsoft Store version is updated by the Store).</li>
 </ul>
 <p>These requests carry no recordings, transcripts or personal information. The services above see your IP address, as with any download, under their own privacy policies.</p>
+<p>What goes to an AI tool, if you use one, is described next.</p>
 
-<h2>AI tools you connect</h2>
-<p>If you connect an AI tool (such as Claude, Copilot or Cursor) through Witnix's MCP server, that tool can read your transcripts while it runs on your PC, and add to a meeting's notes when you ask it to. What it then does with that text, including sending it to its provider, is governed by that tool's own privacy policy.</p>
+<h2 id="ai">AI tools you use</h2>
+<p>Both of these are off until you use them.</p>
+<ul>
+  <li><strong>Prompts on a meeting</strong>: Witnix can run a prompt, such as writing the minutes, with an AI tool installed on your PC (today, Claude Code, from Anthropic). It runs when you click Run prompt, or after a meeting if you choose so in Settings &gt; AI, where the default is never and it can also ask you each time. Witnix then gives the tool your prompt and that meeting's transcript, speaker names and notes, and the tool sends them to its provider, under your account with it. The audio and the voice profiles are not sent. The result is added to the meeting's notes.</li>
+  <li><strong>Tools you connect</strong>: if you connect an AI tool (such as Claude, Copilot or Cursor) through Witnix's MCP server, that tool can read your meetings (titles, tags, who spoke, transcripts and notes) while it runs on your PC, and add to a meeting's notes when you ask it to. It can send what it reads to its provider.</li>
+</ul>
+<p>What the tool and its provider do with that text is governed by their own privacy policies.</p>
 
 <h2>Children</h2>
 <p>Witnix is not directed at children and collects no data from anyone.</p>

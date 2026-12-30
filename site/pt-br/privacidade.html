@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de privacidade · Witnix</title>
-<meta name="description" content="O Witnix guarda suas gravações e transcrições no seu PC: sem conta, sem telemetria, sem compartilhar dados.">
+<meta name="description" content="O Witnix guarda suas gravações e transcrições no seu PC: sem conta, sem telemetria. O texto só vai para uma ferramenta de IA se você escolher usar uma.">
 <link rel="canonical" href="https://raphaelm22.github.io/Witnix/pt-br/privacidade.html">
 <meta name="color-scheme" content="dark light">
 <link rel="icon" href="../favicon.ico" sizes="any">
@@ -25,15 +25,15 @@
 </header>
 <main id="main" class="container legal">
 <h1>Política de privacidade</h1>
-<p class="updated">Atualizada em 7 de dezembro de 2026. Vale para o Witnix para Windows, da Microsoft Store e do GitHub.</p>
+<p class="updated">Atualizada em 30 de dezembro de 2026. Vale para o Witnix para Windows, da Microsoft Store e do GitHub.</p>
 
 <h2>Em resumo</h2>
-<p>O Witnix grava e transcreve suas reuniões no seu próprio computador. Seus áudios, transcrições, anotações e perfis de voz ficam no seu PC. O Witnix não tem conta, nem servidores próprios, nem telemetria, e não vende nem compartilha dados.</p>
+<p>O Witnix grava e transcreve suas reuniões no seu próprio computador. Seus áudios, transcrições, anotações e perfis de voz ficam no seu PC, com uma exceção que é escolha sua: o texto das suas reuniões vai para uma ferramenta de IA se você executar um prompt com ela ou conectá-la ao Witnix (veja <a href="#ia">Ferramentas de IA que você usar</a>). O Witnix não tem conta, nem servidores próprios, nem telemetria. Ele não vende seus dados, nem os compartilha de nenhuma outra forma.</p>
 
 <h2>O que o Witnix guarda, e onde</h2>
 <ul>
   <li><strong>Gravações</strong>: o áudio do seu microfone e do som do computador, salvos na pasta de gravações que você escolher (por padrão Witnix\recordings, na sua pasta de usuário).</li>
-  <li><strong>Transcrições, nomes de falantes, anotações e etiquetas</strong>: arquivos ao lado de cada gravação.</li>
+  <li><strong>Transcrições, nomes de falantes, anotações (com as capturas de tela e imagens delas) e etiquetas</strong>: arquivos ao lado de cada gravação.</li>
   <li><strong>Perfis de voz</strong> (desligados, a menos que você ligue): assinaturas numéricas de voz para reconhecer pessoas entre reuniões. São dados biométricos; você pode apagá-los em Configurações &gt; Perfis de voz.</li>
   <li><strong>Configurações</strong>: na pasta .witnix do seu perfil de usuário.</li>
   <li><strong>Token do Hugging Face</strong> (opcional): no Gerenciador de Credenciais do Windows.</li>
@@ -44,16 +44,22 @@
 <p>O Witnix usa o microfone e captura o som do computador só enquanto você grava (ou testa o áudio no tutorial inicial). Gravar outras pessoas pode exigir o consentimento delas onde você mora; pedir é responsabilidade sua.</p>
 
 <h2>O que usa a internet</h2>
-<p>A transcrição e a identificação de falantes rodam no seu computador; áudio e texto nunca são enviados. O Witnix só se conecta à internet para:</p>
+<p>A transcrição e a identificação de falantes rodam no seu computador, e o seu áudio nunca é enviado. O próprio Witnix só se conecta à internet para:</p>
 <ul>
   <li>baixar os modelos de transcrição e de falantes, do Hugging Face e das versões do Witnix no GitHub, e em GPUs NVIDIA o runtime CUDA, do nuget.org e da NVIDIA;</li>
   <li>verificar com o Hugging Face o token que você informar;</li>
   <li>procurar versões novas no GitHub (só na versão do GitHub; a versão da Microsoft Store é atualizada pela Store).</li>
 </ul>
 <p>Essas requisições não levam gravações, transcrições nem informações pessoais. Os serviços acima veem o seu endereço IP, como em qualquer download, conforme as políticas de privacidade deles.</p>
+<p>O que vai para uma ferramenta de IA, se você usar uma, está descrito a seguir.</p>
 
-<h2>Ferramentas de IA que você conectar</h2>
-<p>Se você conectar uma ferramenta de IA (como Claude, Copilot ou Cursor) pelo servidor MCP do Witnix, ela pode ler suas transcrições enquanto roda no seu PC, e acrescentar às notas de uma reunião quando você pedir. O que ela faz depois com esse texto, inclusive enviá-lo ao fornecedor dela, segue a política de privacidade da própria ferramenta.</p>
+<h2 id="ia">Ferramentas de IA que você usar</h2>
+<p>As duas formas ficam desligadas até você usá-las.</p>
+<ul>
+  <li><strong>Prompts em uma reunião</strong>: o Witnix pode executar um prompt, como o de escrever a ata, com uma ferramenta de IA instalada no seu PC (hoje, o Claude Code, da Anthropic). Ele roda quando você clica em Executar prompt, ou depois de uma reunião, se você escolher isso em Configurações &gt; IA, onde o padrão é nunca e também dá para ele perguntar a cada vez. O Witnix então entrega à ferramenta o seu prompt e a transcrição, os nomes de falantes e as anotações daquela reunião, e ela os envia ao fornecedor dela, na sua conta com ele. O áudio e os perfis de voz não são enviados. O resultado entra nas anotações da reunião.</li>
+  <li><strong>Ferramentas que você conectar</strong>: se você conectar uma ferramenta de IA (como Claude, Copilot ou Cursor) pelo servidor MCP do Witnix, ela pode ler suas reuniões (títulos, etiquetas, quem falou, transcrições e anotações) enquanto roda no seu PC, e acrescentar às anotações de uma reunião quando você pedir. Ela pode enviar o que ler ao fornecedor dela.</li>
+</ul>
+<p>O que a ferramenta e o fornecedor fazem com esse texto segue as políticas de privacidade deles.</p>
 
 <h2>Crianças</h2>
 <p>O Witnix não é voltado a crianças e não coleta dados de ninguém.</p>
