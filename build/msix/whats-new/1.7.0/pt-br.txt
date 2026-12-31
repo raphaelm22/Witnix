@@ -1,0 +1,6 @@
+• Transcrição leve: em um PC sem GPU compatível, um motor novo transcreve no processador várias vezes mais rápido que o Whisper. Ele erra mais em termos em inglês e pode perder um trecho curto. Em Configurações > Transcrição você escolhe entre Automático, Melhor qualidade e Leve, e uma reunião pode ser transcrita de novo com melhor qualidade.
+• Rascunho ao vivo: acompanhe a reunião enquanto grava com um rascunho leve, que deixa a GPU livre. Com Melhor qualidade, o texto final substitui o rascunho depois que você para.
+• Se você está atualizando, suas opções continuam como estavam. Para usar as novidades, mude em Configurações > Transcrição.
+• Leitores de tela: botões, campos e listas agora dizem o que são e o que fazem.
+• Reportar um problema agora fica no menu "..." da gravação e em Configurações > Sistema.
+• Corrigido: a transcrição ao vivo podia avisar uma falha depois de parar sem que nada tivesse falhado.

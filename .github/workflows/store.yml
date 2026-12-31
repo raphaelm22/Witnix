@@ -1,0 +1,87 @@
+# Sends a version to the Microsoft Store: the package the Release workflow built, and what is new in
+# it, from build/msix/whats-new/<version>/<language>.txt. Microsoft's certification comes after.
+# Release starts it for every stable version, as a run of its own: a refusal here does not fail the
+# release. It can also be run by hand for a tag of the last 90 days, while its package is kept.
+#
+# Does nothing until these secrets are set. They come from Partner Center (Account settings):
+#   STORE_TENANT_ID       Tenants: the Microsoft Entra ID tenant associated with the account
+#   STORE_CLIENT_ID       User management > Microsoft Entra applications: one with the Manager role
+#   STORE_CLIENT_SECRET   a key of that application
+#   STORE_SELLER_ID       Identifiers: the seller ID
+#
+# A submission made here must not be edited in Partner Center: it can no longer be sent from here.
+name: Microsoft Store
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, such as v1.8.0
+        required: true
+        type: string
+      replace_draft:
+        description: Delete the submission in progress in Partner Center, if there is one
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: store
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    # the texts and the script are the ones of main: a text can be added after the tag
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      READY: ${{ secrets.STORE_TENANT_ID != '' && secrets.STORE_CLIENT_ID != '' && secrets.STORE_CLIENT_SECRET != '' && secrets.STORE_SELLER_ID != '' }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Say that it is off
+        if: env.READY != 'true'
+        shell: pwsh
+        run: Write-Output "::notice::The STORE_* secrets are not set, so nothing was sent to the Microsoft Store"
+      - uses: actions/checkout@v7
+        if: env.READY == 'true'
+      - name: Download the package
+        if: env.READY == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') { throw "$env:TAG is not the tag of a stable version" }
+          $run = gh run list --repo $env:GITHUB_REPOSITORY --workflow release.yml --branch $env:TAG --event push --limit 1 --json databaseId --jq '.[0].databaseId'
+          if (-not $run) { throw "No Release run for $env:TAG" }
+          gh run download $run --repo $env:GITHUB_REPOSITORY --name store-package --dir artifacts/store
+          if ($LASTEXITCODE -ne 0) { throw "The package of $env:TAG could not be downloaded" }
+      - name: Check the texts and the package
+        if: env.READY == 'true'
+        shell: pwsh
+        run: |
+          $version = $env:TAG.Substring(1)
+          build/store-submit.ps1 -Version $version -Package "artifacts/store/Witnix-$version-x64.msix" -CheckOnly
+      # given the key of the Store account: pinned to a commit, and the CLI to a version
+      - name: Set up Microsoft's Store CLI
+        if: env.READY == 'true'
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+        with:
+          version: v0.4.5
+      - name: Send to the Store
+        if: env.READY == 'true'
+        shell: pwsh
+        env:
+          TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+          SELLER_ID: ${{ secrets.STORE_SELLER_ID }}
+          REPLACE_DRAFT: ${{ inputs.replace_draft }}
+        run: |
+          msstore reconfigure --tenantId $env:TENANT_ID --sellerId $env:SELLER_ID --clientId $env:CLIENT_ID --clientSecret $env:CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { throw "Could not sign in to Partner Center: check the STORE_* secrets" }
+          $version = $env:TAG.Substring(1)
+          build/store-submit.ps1 -Version $version -Package "artifacts/store/Witnix-$version-x64.msix" -ReplaceDraft:($env:REPLACE_DRAFT -eq 'true')

@@ -14,6 +14,8 @@
 #
 # winget: when the secret WINGET_TOKEN is set (a classic token with public_repo, of an account with a
 # fork of microsoft/winget-pkgs), a pull request with the new version is opened there.
+#
+# Microsoft Store: store.yml sends the package and build/msix/whats-new/<version>, when its secrets are set.
 name: Release
 
 on:
@@ -90,7 +92,7 @@ jobs:
         run: pwsh build/pack.ps1 -Version ${{ steps.version.outputs.value }} -Step pack
 
       # Microsoft Store: built when the Partner Center identity is in the repository variables
-      # MSIX_IDENTITY_NAME, MSIX_PUBLISHER and MSIX_PUBLISHER_DISPLAY_NAME; uploaded to Partner Center by hand
+      # MSIX_IDENTITY_NAME, MSIX_PUBLISHER and MSIX_PUBLISHER_DISPLAY_NAME; store.yml sends it
       - name: Store package
         if: vars.MSIX_IDENTITY_NAME != '' && !contains(github.ref_name, '-')
         shell: pwsh
@@ -204,6 +206,19 @@ jobs:
     # only its own key: the signing and winget tokens stay out of it
     secrets:
       VT_API_KEY: ${{ secrets.VT_API_KEY }}
+
+  # a run of its own: what goes wrong at the Store does not fail the release, which the site waits for
+  store:
+    needs: release
+    if: ${{ vars.MSIX_IDENTITY_NAME != '' && !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Start the Microsoft Store workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run store.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag="$GITHUB_REF_NAME"
 
   winget:
     needs: release
