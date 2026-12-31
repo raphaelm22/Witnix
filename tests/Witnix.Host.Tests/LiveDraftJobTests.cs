@@ -558,6 +558,7 @@ public sealed class LiveDraftJobTests : IDisposable
     [Fact]
     public async Task A_meeting_followed_live_fetches_the_model_drafts_on_the_CPU_and_is_redone_after_Stop()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "on macOS Whisper always writes the live text: there is no draft");
         var core = Core(TranscriptionEngine.Auto, language: null, minDuration: 0);
         var settings = core.Settings.Clone();
         settings.General.MinRecordingLength = 0;
