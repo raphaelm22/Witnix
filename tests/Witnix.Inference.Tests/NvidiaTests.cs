@@ -136,4 +136,29 @@ public class NvidiaTests
         // measured 3.6% (fillers, contractions, names); the same OpenVINO on two machines: 0.9%
         Assert.True(wer <= 0.06, $"{wer:P1} of words differ from the Intel GPU's transcript");
     }
+
+    /// whisper.cpp tells what it heard when nobody said the language: 2 min of a real meeting,
+    /// against the language its transcript.json has. Local only, with the same variables.
+    [Fact]
+    public void The_NVIDIA_GPU_says_the_language_it_heard()
+    {
+        var meeting = Environment.GetEnvironmentVariable("WITNIX_REAL_MEETING");
+        var runtime = Environment.GetEnvironmentVariable("WITNIX_NVIDIA_RUNTIME");
+        var model = Environment.GetEnvironmentVariable("WITNIX_GGML");
+        var vadPath = Environment.GetEnvironmentVariable("WITNIX_VAD");
+        if (meeting is null || runtime is null || model is null || vadPath is null)
+            Assert.Skip("set WITNIX_REAL_MEETING, WITNIX_NVIDIA_RUNTIME, WITNIX_GGML and WITNIX_VAD");
+        if (!NvidiaGpu.Available) Assert.Skip("no NVIDIA GPU usable here");
+
+        var audio = TestWav.ReadPcm16Mono(Path.Combine(meeting, "combined_audio.wav"));
+        audio = audio[..Math.Min(audio.Length, 120 * 16000)];
+        using var vad = new SileroVad(vadPath);
+        using var t = new WhisperTranscriber(_ => new CppWhisper(model, runtime), vad, new PriorityGate());
+        Assert.Null(t.Load("NVIDIA"));
+
+        var segments = t.Transcribe(audio, 0, language: null, ct: TestContext.Current.CancellationToken);
+
+        var known = JsonNode.Parse(File.ReadAllText(Path.Combine(meeting, "transcript.json")))!["language"]!.GetValue<string>();
+        Assert.Equal(known, WhisperTranscriber.SpokenLanguage(segments));
+    }
 }

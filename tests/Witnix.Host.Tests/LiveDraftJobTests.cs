@@ -166,6 +166,64 @@ public sealed class LiveDraftJobTests : IDisposable
         Assert.Equal(["live 0", "live 1", "live 2", "job"], Texts(rec));
     }
 
+    /// The language saved with the text is where the next meeting's draft starts.
+    [Fact]
+    public async Task The_language_Whisper_heard_is_saved_with_its_text()
+    {
+        var core = Core(TranscriptionEngine.Auto, language: null);
+        var rec = Recording();
+        var script = Script(final: TranscriptionEngine.Whisper);
+        script.Result = r => r with { Language = "pt" };
+        await using var worker = Supervisor(script);
+        core.Queue.Enqueue(rec.Directory);
+        Start(core, worker);
+        await Done(core);
+
+        Assert.Equal("pt", rec.ReadFinalTranscript()!.Language);
+    }
+
+    /// OpenVINO's Whisper does not say what it heard.
+    [Theory]
+    [InlineData(true, "es")]
+    [InlineData(false, "")]
+    public async Task Where_Whisper_does_not_say_the_language_a_draft_that_was_sure_of_it_does(bool sure, string saved)
+    {
+        var core = Core(TranscriptionEngine.Auto, language: null);
+        var rec = Recording();
+        var script = Script(final: TranscriptionEngine.Whisper);
+        script.LiveAnswer = r => r.DoneUntil < 3 * 16000
+            ? new([new(r.DoneUntil / 16000, r.DoneUntil / 16000 + 1, "live")], r.DoneUntil + 16000, r.Peak, "es", 1, LanguageConfirmed: sure)
+            : null;
+        await using var worker = Supervisor(script);
+        await Live(core, worker, rec, language: null);
+        core.Queue.Enqueue(rec.Directory);
+        Start(core, worker);
+        await Done(core);
+
+        Assert.Equal(["job"], Texts(rec));
+        Assert.Equal(saved, rec.ReadFinalTranscript()!.Language);
+    }
+
+    /// The live text is 3 s of the recording; the last words, misheard, are not to name it.
+    [Theory]
+    [InlineData(1, "")]
+    [InlineData(10, "en")]
+    public async Task A_language_heard_only_in_a_short_end_is_not_the_recording_s(int seconds, string saved)
+    {
+        var core = Core(TranscriptionEngine.Auto, language: null);
+        var rec = Recording();
+        var script = Script(final: TranscriptionEngine.Whisper);
+        script.Result = r => r with { Language = "en", Segments = [new(3, 3 + seconds, "job")] };
+        await using var worker = Supervisor(script);
+        await Live(core, worker, rec, TranscriptionEngine.Auto, language: null);
+        core.Queue.Enqueue(rec.Directory);
+        Start(core, worker);
+        await Done(core);
+
+        Assert.Equal(["live 0", "live 1", "live 2", "job"], Texts(rec));
+        Assert.Equal(saved, rec.ReadFinalTranscript()!.Language);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

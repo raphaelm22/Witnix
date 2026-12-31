@@ -346,7 +346,8 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
             }
             progress.InLight = false;
             progress.LightUnavailable ??= t.LightFailed;
-            progress.Saved = SaveText(rec, earlier, from, t.Language ?? settings.Transcription.ModelLanguage() ?? "", t.DurationSeconds,
+            progress.Saved = SaveText(rec, earlier, from, LanguageOf(t, language, settings, core.FindLive(dir),
+                    segmentsDone.Sum(s => s.End - s.Start) + (earlier?.Segments.Where(s => s.Start < from).Sum(s => s.End - s.Start) ?? 0)), t.DurationSeconds,
                 segmentsDone.Concat(t.Segments));
             MarkEngine(rec, t.Engine == TranscriptionEngine.Light || keptLight, progress.Saved.Value.Kept);
             if (metadata?.DraftFrom is not null) RecordingStore.Update(rec, m => m.DraftFrom = null);
@@ -446,6 +447,17 @@ sealed class JobRunner(HostCore core, WorkerSupervisor worker)
         {
             HostLog.Write($"request for the best quality not dropped: {Path.GetFileName(dir)}: {e.Message}");
         }
+    }
+
+    /// The language to save with the text; the next meeting's draft starts in it. `others`: the
+    /// seconds of text that `t` did not write: a language Whisper heard in less than that is a
+    /// short end of the meeting, too little to name all of it. Where Whisper does not say what
+    /// it heard, the draft does, though its text is not used.
+    static string LanguageOf(TranscriptionResult t, string? chosen, AppSettings settings, LiveTranscription? live, double others)
+    {
+        var heard = chosen is null && t.Engine == TranscriptionEngine.Whisper && t.Segments.Sum(s => s.End - s.Start) < others ? null : t.Language;
+        return heard ?? settings.Transcription.ModelLanguage()
+            ?? (live is { Light: true } && live.LanguageHolds(chosen) ? live.Language : null) ?? "";
     }
 
     /// Saves the new text. For a continued part (`earlier` is what was there when it started)

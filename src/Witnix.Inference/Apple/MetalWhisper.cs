@@ -67,7 +67,7 @@ public sealed class MetalWhisper : IWhisperEngine
         try
         {
             foreach (var s in p.ProcessAsync(speech).ToBlockingEnumerable())
-                chunks.Add(new WhisperChunk(s.Start.TotalSeconds, s.End.TotalSeconds, s.Text));
+                chunks.Add(new WhisperChunk(s.Start.TotalSeconds, s.End.TotalSeconds, s.Text, s.Language));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

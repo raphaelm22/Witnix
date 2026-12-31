@@ -62,6 +62,7 @@ Configurações > Transcrição, grupo **Durante a reunião**, logo abaixo de Qu
 | GPU falha no meio do texto final | O Whisper segue na CPU, como hoje; o rascunho continua na tela |
 | Modelo leve ainda não baixado ao clicar em "Transcrever agora" | Baixa na hora (32 MB), com progresso; o rascunho alcança a reunião desde o começo |
 | Idioma em "Detectar" | O rascunho começa no idioma da última reunião com texto (o do app, se não houver). O `tinylid` confere com 5, 10 e 20 s de fala; com certeza de 0,6 ou mais em outro idioma, o rascunho troca e é refeito do começo |
+| De onde vem o idioma da última reunião | Do texto final salvo: o idioma que o Whisper mais ouviu (NVIDIA e Mac) ou, onde ele não diz (OpenVINO: Intel e CPU), o que o rascunho confirmou. Quando o Whisper só escreve um fim curto, o texto fica sem idioma |
 | Sem certeza do idioma aos 20 s | Confere de novo com 1, 2 e 3 min de fala, sem passar para o Whisper: o rascunho segue no idioma em que está. Se a certeza nunca vier, o rascunho é descartado também com o final no Leve, e o job decide como no item 44 |
 | Ligado, desligado e ligado de novo com outra opção | Se algum trecho é do motor leve e o final é o Whisper, tudo é descartado |
 | Prompt pedido à mão numa gravação que só tem rascunho | Desabilitado, dizendo que espera o texto final |
