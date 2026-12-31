@@ -24,8 +24,15 @@ public interface IUpdater
 /// settings button in the title bar shows a dot while a version is waiting.
 public sealed partial class UpdateViewModel(IUpdater updater, Action restart, Action<Action> post) : ObservableObject
 {
-    [ObservableProperty] public partial string Status { get; set; } = "";
-    [ObservableProperty] public partial bool IsReady { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReadyText))]
+    public partial string Status { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReadyText))]
+    public partial bool IsReady { get; set; }
+
+    /// What the dot on the settings button says, for a screen reader.
+    public string ReadyText => IsReady ? Status : "";
     [ObservableProperty] public partial bool HasChecked { get; set; }
 
     public string CurrentVersionText => updater.CurrentVersion is { } v ? Tr.Format("settings.version", v) : Tr.Get("settings.version.dev");

@@ -71,6 +71,7 @@ public sealed partial class PromptRow : ObservableObject
 
     /// The saved name, for the list.
     public string Label => Prompt.Name;
+    public override string ToString() => Label;
 
     [ObservableProperty] public partial string? NameError { get; set; }
     [ObservableProperty] public partial bool IsDefault { get; set; }

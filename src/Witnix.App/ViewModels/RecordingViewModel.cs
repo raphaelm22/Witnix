@@ -1218,6 +1218,7 @@ public sealed partial class TagChip(string name, Func<string, Task> remove) : Ob
 {
     public string Name { get; } = name;
     public string Label => "#" + Name;
+    public string RemoveText => Tr.Format("tag.remove.named", Name);
 
     [RelayCommand]
     Task Remove() => remove(Name);

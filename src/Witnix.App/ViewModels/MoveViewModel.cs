@@ -13,6 +13,9 @@ public sealed record FolderOption(FolderPath? Destination, string Label, string 
     public bool IsNone => Destination is null;
     public bool IsFolder => Destination is not null && !IsCreate;
     public Thickness Indent => new(Depth * 18, 0, 0, 0);
+
+    /// What a screen reader says of the row.
+    public override string ToString() => Context.Length > 0 ? Label + ", " + Context : Label;
 }
 
 /// "Move to…": the folders, searched as they are typed, and one to make from what was typed.

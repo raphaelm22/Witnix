@@ -330,7 +330,11 @@ public static class PromptErrors
 /// its own at DeadlineUtc (people usually forget, which is why the question comes up).
 public sealed record MeetingEndPrompt(IReadOnlyList<string> Apps, DateTime DeadlineUtc);
 
-public sealed record AudioEndpoint(string Id, string Name, bool IsDefault);
+public sealed record AudioEndpoint(string Id, string Name, bool IsDefault)
+{
+    /// What a list of devices shows, and a screen reader says of the chosen one.
+    public override string ToString() => Name;
+}
 
 public sealed record AudioDevices(IReadOnlyList<AudioEndpoint> Microphones, IReadOnlyList<AudioEndpoint> Outputs);
 

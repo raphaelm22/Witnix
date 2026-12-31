@@ -80,7 +80,7 @@
             </Flyout>
           </Button.Flyout>
         </Button>
-        <Button Classes="ghost toolbar" Width="32" Height="32" ToolTip.Tip="{l:T menu.tip}">
+        <Button Classes="ghost toolbar" Width="32" Height="32" ToolTip.Tip="{l:T menu.tip}" AutomationProperties.Name="{l:T menu.tip}">
           <v:IconView FillData="{StaticResource Icon.more.Fill}" />
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnMoreOpening">
@@ -111,7 +111,7 @@
       </Grid.Styles>
     <TextBox x:Name="TitleBox" Text="{Binding Name}" PlaceholderText="{Binding DefaultName}" PlaceholderForeground="{DynamicResource Text}"
              Classes="inline onsurface title" FontSize="28" LineHeight="36" FontWeight="Bold" LetterSpacing="-0.56" MaxLines="2"
-             LostFocus="OnRenameLostFocus" ToolTip.Tip="{l:T recording.rename.tip}" />
+             LostFocus="OnRenameLostFocus" ToolTip.Tip="{l:T recording.rename.tip}" AutomationProperties.Name="{l:T recording.name}" />
       <Border x:Name="DraftMark" Grid.Column="1" Classes="badge" VerticalAlignment="Center" t:Motion.Enter="Fade" IsVisible="{Binding ShowDraftMark}">
         <TextBlock Text="{l:T draft.mark}" />
       </Border>
@@ -133,7 +133,7 @@
                 <Border Classes="tagchip">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding Label}" />
-                    <Button Classes="ghost" Command="{Binding RemoveCommand}" ToolTip.Tip="{l:T tag.remove}" VerticalAlignment="Center">
+                    <Button Classes="ghost" Command="{Binding RemoveCommand}" ToolTip.Tip="{l:T tag.remove}" AutomationProperties.Name="{Binding RemoveText}" VerticalAlignment="Center">
                       <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
                     </Button>
                   </StackPanel>
@@ -144,7 +144,7 @@
         </ScrollViewer>
         <Panel Grid.Column="1" VerticalAlignment="Top">
           <AutoCompleteBox Classes="newtag" Text="{Binding NewTag, Mode=TwoWay}" ItemsSource="{Binding KnownTags}" FilterMode="Contains"
-                           MinimumPrefixLength="1" PlaceholderText="{l:T tag.add}" KeyDown="OnTagKey" ToolTip.Tip="{l:T tag.add.tip}" />
+                           MinimumPrefixLength="1" PlaceholderText="{l:T tag.add}" AutomationProperties.Name="{l:T tag.add}" KeyDown="OnTagKey" ToolTip.Tip="{l:T tag.add.tip}" />
           <v:IconView Data="{StaticResource Icon.plus}" Width="12" Height="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Left" Margin="8,0,0,0" IsHitTestVisible="False" />
         </Panel>
       </Grid>

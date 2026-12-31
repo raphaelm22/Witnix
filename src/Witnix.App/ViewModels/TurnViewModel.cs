@@ -46,6 +46,9 @@ public sealed partial class TurnViewModel : ObservableObject
 
     public bool IsEditing => Editing is not null;
 
+    /// What a screen reader says of the row: who, when and the words.
+    public override string ToString() => $"{First.SpeakerName}, {First.Time}: {string.Join(' ', Segments.Select(s => s.Text))}";
+
     /// The paragraph has to be drawn again: a text, the playhead or a find hit changed.
     public event Action? Changed;
 

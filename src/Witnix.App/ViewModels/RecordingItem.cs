@@ -23,6 +23,9 @@ public abstract class ListEntry : ObservableObject
     }
 
     public Thickness Indent => new(Depth * 14, 0, 0, 0);
+
+    /// What a screen reader says of the row.
+    public abstract override string ToString();
 }
 
 /// A row that folds what is under it away: it takes the focus, not the selection.
@@ -48,6 +51,7 @@ public sealed partial class FolderRow(FolderPath path) : HeadingEntry
     [ObservableProperty] public partial string Draft { get; set; } = "";
     [ObservableProperty] public partial string? EditError { get; set; }
     public bool CanHaveSubfolder => Path.Segments.Count < FolderPath.MaxDepth;
+    public override string ToString() => Name;
 }
 
 /// A line of the tree that only says something: an empty folder.
@@ -55,6 +59,7 @@ public sealed partial class NoteRow : ListEntry
 {
     [ObservableProperty] public partial string Text { get; set; } = "";
     public override bool IsSelectable => false;
+    public override string ToString() => Text;
 }
 
 /// How much of the date a row says, its heading saying the rest.
@@ -79,6 +84,8 @@ public sealed partial class RecordingGroup(string key) : HeadingEntry
 
     /// The recordings under it, shown or not.
     [ObservableProperty] public partial int Count { get; set; }
+
+    public override string ToString() => Title;
 
     /// The heading a recording falls under, relative to today. Weeks start on the culture's
     /// first day of the week.
@@ -340,6 +347,8 @@ public sealed partial class RecordingItem(string directory) : ListEntry
         Tip = Join("\n", FullTitle, Join(" · ", named ? StartedAt.ToString("g", Tr.Culture) : "", length, Parts > 1 ? Tr.Plural("recording.parts", Parts) : ""),
             string.Join(", ", Participants), TagsText);
     }
+
+    public override string ToString() => Join(", ", [Title, Meta, Status, .. Participants, TagsText]);
 
     static string Join(string separator, params string[] texts) => string.Join(separator, texts.Where(t => t.Length > 0));
 
