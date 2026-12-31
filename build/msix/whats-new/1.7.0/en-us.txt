@@ -1,0 +1,6 @@
+• Light transcription: on a PC without a supported GPU, a new engine transcribes on the processor several times faster than Whisper. It makes more mistakes in English terms and may miss a short passage. In Settings > Transcription you choose Automatic, Best quality or Light, and a meeting can be transcribed again in the best quality.
+• Live draft: follow the meeting while you record with a light draft that leaves the GPU free. With Best quality, the final text replaces the draft after you stop.
+• If you are updating, your choices stay as they were. To use what is new, change them in Settings > Transcription.
+• Screen readers: buttons, fields and lists now say what they are and what they do.
+• Report a problem is now in the recording's "..." menu and in Settings > System.
+• Fixed: live transcription could report a failure after you stopped when nothing had failed.

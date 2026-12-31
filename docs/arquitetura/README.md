@@ -543,7 +543,7 @@ Vale para o Windows. O macOS está no ADR-18.
 
 - **O que é o Velopack.** Gera um `Setup.exe` que instala por usuário em `%LocalAppData%`, sem admin, e aplica atualizações delta a partir dos releases do GitHub.
 - **O que vai no pacote.** O .NET embutido, mais as DLLs do OpenVINO. A UI e o MCP são publicados com NativeAOT (`build/pack.ps1`).
-- **Store.** Os mesmos arquivos também viram um pacote MSIX para a Microsoft Store, que o assina e atualiza (`build/pack-msix.ps1`).
+- **Store.** Os mesmos arquivos também viram um pacote MSIX para a Microsoft Store, que o assina e atualiza (`build/pack-msix.ps1`). Com os segredos `STORE_*` configurados, cada versão estável é enviada para certificação por `.github/workflows/store.yml`, com as novidades de `build/msix/whats-new`.
 - **winget.** O release também é publicado no winget (`.github/workflows/release.yml`).
 - **Descartadas.**
   - MSIX como único instalador: exige certificado ou Store, e virtualiza parte do registro e do sistema de arquivos.
