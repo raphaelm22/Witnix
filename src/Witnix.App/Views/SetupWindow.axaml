@@ -56,9 +56,9 @@
         <TextBlock Text="{l:T setup.audio.title}" Classes="title" />
         <TextBlock Text="{l:T setup.audio.text}" Classes="hint" />
         <TextBlock Text="{l:T setup.audio.mic}" Classes="name" Margin="0,6,0,0" />
-        <ComboBox ItemsSource="{Binding Microphones}" SelectedItem="{Binding Microphone}" DisplayMemberBinding="{Binding Name}" />
+        <ComboBox ItemsSource="{Binding Microphones}" SelectedItem="{Binding Microphone}" AutomationProperties.Name="{l:T setup.audio.mic}" DisplayMemberBinding="{Binding Name}" />
         <TextBlock Text="{l:T setup.audio.output}" Classes="name" Margin="0,6,0,0" />
-        <ComboBox ItemsSource="{Binding Outputs}" SelectedItem="{Binding Output}" DisplayMemberBinding="{Binding Name}" />
+        <ComboBox ItemsSource="{Binding Outputs}" SelectedItem="{Binding Output}" AutomationProperties.Name="{l:T setup.audio.output}" DisplayMemberBinding="{Binding Name}" />
         <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,8,0,0">
           <Button Classes="subtle" Content="{l:T setup.audio.test}" Command="{Binding TestCommand}" IsEnabled="{Binding !Testing}" />
           <TextBlock Text="{l:T setup.audio.testing}" Classes="muted" VerticalAlignment="Center" t:Motion.Enter="Fade" IsVisible="{Binding Testing}" />
@@ -71,7 +71,7 @@
       <StackPanel Spacing="10" t:Motion.Cascade="True" t:Motion.Page="{Binding StepText}" IsVisible="{Binding IsTranscription}">
         <TextBlock Text="{l:T setup.transcription.title}" Classes="title" />
         <TextBlock Text="{l:T settings.language}" Classes="name" Margin="0,6,0,0" />
-        <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" />
+        <ComboBox ItemsSource="{Binding Languages}" SelectedItem="{Binding Language}" AutomationProperties.Name="{l:T settings.language}" />
         <CheckBox IsChecked="{Binding Diarization}" Content="{l:T setup.transcription.speakers}" Margin="0,10,0,0" />
         <TextBlock Text="{l:T setup.transcription.token}" Classes="hint" IsVisible="{Binding !HasToken}" />
       </StackPanel>
@@ -84,7 +84,7 @@
         <TextBlock Text="{Binding ModelsText}" Classes="name" />
         <Button Classes="primary" Content="{l:T setup.models.download}" Command="{Binding DownloadCommand}"
                 IsVisible="{Binding !ModelsReady}" IsEnabled="{Binding !Downloading}" HorizontalAlignment="Left" />
-        <ProgressBar t:Motion.Enter="Fade" Value="{Binding Progress}" Maximum="100" IsVisible="{Binding Downloading}" />
+        <ProgressBar t:Motion.Enter="Fade" Value="{Binding Progress}" Maximum="100" IsVisible="{Binding Downloading}" AutomationProperties.Name="{Binding ProgressText}" />
         <TextBlock Text="{Binding ProgressText}" Classes="muted" FontSize="12" IsVisible="{Binding Downloading}" />
         <TextBlock Text="{l:T setup.models.background}" Classes="hint" IsVisible="{Binding Downloading}" />
         <TextBlock t:Motion.Enter="Drop" Text="{Binding ModelsError}" Classes="result failed" IsVisible="{Binding ModelsError, Converter={x:Static ObjectConverters.IsNotNull}}" />

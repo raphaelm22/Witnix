@@ -55,6 +55,20 @@
       <Setter Property="Opacity" Value="0.12" />
     </Style>
 
+    <!-- what a screen reader calls the buttons that change with what they would do now -->
+    <Style Selector="Button#MaximizeButton">
+      <Setter Property="AutomationProperties.Name" Value="{l:T window.maximize}" />
+    </Style>
+    <Style Selector="Window[WindowState=Maximized] Button#MaximizeButton">
+      <Setter Property="AutomationProperties.Name" Value="{l:T window.restore}" />
+    </Style>
+    <Style Selector="Button#PlayButton">
+      <Setter Property="AutomationProperties.Name" Value="{l:T player.play}" />
+    </Style>
+    <Style Selector="Button#PlayButton.playing">
+      <Setter Property="AutomationProperties.Name" Value="{l:T player.pause}" />
+    </Style>
+
     <!-- the window's own buttons, drawn here: the system ones overlapped the top bar -->
     <Style Selector="Button.caption">
       <Setter Property="Width" Value="46" />
@@ -1033,20 +1047,21 @@
                   </StackPanel>
                 </Button>
                 <Rectangle Classes="recdivider" Classes.recording="{Binding IsRecording}" Width="1" />
-                <Button Classes="record" Classes.recording="{Binding IsRecording}" Padding="12,0,14,0" ToolTip.Tip="{l:T devices.tip}">
+                <Button Classes="record" Classes.recording="{Binding IsRecording}" Padding="12,0,14,0" ToolTip.Tip="{l:T devices.tip}" AutomationProperties.Name="{l:T devices.tip}">
                   <v:IconView Data="{StaticResource Icon.chevron-down}" Width="12" Height="12" />
                   <Button.Flyout>
                     <Flyout Placement="BottomEdgeAlignedRight">
                       <StackPanel Width="360" Spacing="12" Margin="4">
                         <StackPanel Spacing="8">
                           <TextBlock Text="{l:T devices.microphone}" Classes="section" />
-                          <ComboBox ItemsSource="{Binding Microphones}" SelectedItem="{Binding Microphone}" HorizontalAlignment="Stretch" IsEnabled="{Binding IsIdle}">
+                          <ComboBox ItemsSource="{Binding Microphones}" SelectedItem="{Binding Microphone}" HorizontalAlignment="Stretch" IsEnabled="{Binding IsIdle}"
+                                    AutomationProperties.Name="{l:T setup.audio.mic}">
                             <ComboBox.ItemTemplate>
                               <DataTemplate x:DataType="c:AudioEndpoint"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
                             </ComboBox.ItemTemplate>
                           </ComboBox>
                           <ComboBox ItemsSource="{Binding SecondMicrophones}" SelectedItem="{Binding Microphone2}" HorizontalAlignment="Stretch" IsEnabled="{Binding IsIdle}"
-                                    ToolTip.Tip="{l:T devices.second_mic.tip}">
+                                    ToolTip.Tip="{l:T devices.second_mic.tip}" AutomationProperties.Name="{l:T devices.second_mic}">
                             <ComboBox.ItemTemplate>
                               <DataTemplate x:DataType="c:AudioEndpoint"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
                             </ComboBox.ItemTemplate>
@@ -1054,12 +1069,12 @@
                         </StackPanel>
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                           <TextBlock Text="{l:T devices.gain}" Classes="muted" FontSize="13" VerticalAlignment="Center" />
-                          <Slider Grid.Column="1" Minimum="0.5" Maximum="3" Value="{Binding MicGain}" TickFrequency="0.25" />
+                          <Slider Grid.Column="1" Minimum="0.5" Maximum="3" Value="{Binding MicGain}" TickFrequency="0.25" AutomationProperties.Name="{l:T devices.gain}" />
                           <TextBlock Grid.Column="2" Text="{Binding MicGainText}" Classes="mono" VerticalAlignment="Center" Width="36" TextAlignment="Right" />
                         </Grid>
 
                         <Rectangle Height="1" Fill="{DynamicResource Hairline}" />
-                        <ToggleSwitch IsChecked="{Binding CaptureSystem}" IsEnabled="{Binding IsIdle}" OnContent="{l:T devices.system_audio}" OffContent="{l:T devices.system_audio}" />
+                        <ToggleSwitch IsChecked="{Binding CaptureSystem}" IsEnabled="{Binding IsIdle}" OnContent="{l:T devices.system_audio}" OffContent="{l:T devices.system_audio}" AutomationProperties.Name="{l:T devices.system_audio}" />
                         <StackPanel Spacing="8" IsVisible="{Binding CaptureSystem}" IsEnabled="{Binding IsIdle}">
                           <StackPanel Orientation="Horizontal" Spacing="16">
                             <RadioButton GroupName="mode" Content="{l:T devices.whole_system}" IsChecked="{Binding !PerApp}" />
@@ -1076,7 +1091,7 @@
                                      Foreground="{DynamicResource Caution}" TextWrapping="Wrap" FontSize="12" />
                           <StackPanel Spacing="8" IsVisible="{Binding ShowOutput}">
                             <TextBlock Text="{l:T devices.output}" Classes="section" />
-                            <ComboBox ItemsSource="{Binding Outputs}" SelectedItem="{Binding Output}" HorizontalAlignment="Stretch">
+                            <ComboBox ItemsSource="{Binding Outputs}" SelectedItem="{Binding Output}" HorizontalAlignment="Stretch" AutomationProperties.Name="{l:T setup.audio.output}">
                               <ComboBox.ItemTemplate>
                                 <DataTemplate x:DataType="c:AudioEndpoint"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
                               </ComboBox.ItemTemplate>
@@ -1092,7 +1107,8 @@
           </Border>
 
           <!-- settings; a dot when a new version is downloaded and waiting (updates live in Settings > System) -->
-          <Button Classes="ghost toolbar" Click="OnSettings" chrome:WindowDecorationProperties.ElementRole="User">
+          <Button Classes="ghost toolbar" Click="OnSettings" chrome:WindowDecorationProperties.ElementRole="User"
+                  AutomationProperties.Name="{l:T menu.settings}" AutomationProperties.HelpText="{Binding Updates.ReadyText, FallbackValue=''}">
             <ToolTip.Tip>
               <Panel>
                 <TextBlock Text="{l:T menu.settings}" IsVisible="{Binding !Updates.IsReady, FallbackValue=True}" />
@@ -1108,13 +1124,13 @@
         </StackPanel>
 
         <StackPanel x:Name="CaptionButtons" Grid.Column="3" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Top">
-          <Button Classes="caption" Click="OnMinimize" chrome:WindowDecorationProperties.ElementRole="User">
+          <Button Classes="caption" Click="OnMinimize" AutomationProperties.Name="{l:T window.minimize}" chrome:WindowDecorationProperties.ElementRole="User">
             <v:IconView Data="{StaticResource Icon.window-minimize}" Width="16" Height="16" />
           </Button>
-          <Button Classes="caption" Click="OnMaximize" chrome:WindowDecorationProperties.ElementRole="User">
+          <Button x:Name="MaximizeButton" Classes="caption" Click="OnMaximize" chrome:WindowDecorationProperties.ElementRole="User">
             <v:IconView Data="{StaticResource Icon.window-maximize}" Width="16" Height="16" x:Name="MaximizeIcon" />
           </Button>
-          <Button Classes="caption close" Click="OnCloseWindow" chrome:WindowDecorationProperties.ElementRole="User">
+          <Button Classes="caption close" Click="OnCloseWindow" AutomationProperties.Name="{l:T auto_record.close}" chrome:WindowDecorationProperties.ElementRole="User">
             <v:IconView Data="{StaticResource Icon.x}" Width="16" Height="16" />
           </Button>
         </StackPanel>
@@ -1208,7 +1224,7 @@
               <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Caution}" />
               <TextBlock Grid.Column="1" Text="{Binding HostNotice, Converter={x:Static t:Motion.Keep}}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
               <Button Grid.Column="2" Content="{l:T host.retry}" IsVisible="{Binding CanRetryHost}" Command="{Binding RetryHostConnectionCommand}" />
-              <Button Grid.Column="3" Classes="ghost icononly" Command="{Binding DismissHostNoticeCommand}" IsVisible="{Binding !CanRetryHost}">
+              <Button Grid.Column="3" Classes="ghost icononly" Command="{Binding DismissHostNoticeCommand}" IsVisible="{Binding !CanRetryHost}" AutomationProperties.Name="{l:T folder.notice.close}">
                 <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
               </Button>
             </Grid>
@@ -1218,7 +1234,7 @@
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
               <v:IconView Data="{StaticResource Icon.alert-circle}" FillData="{StaticResource Icon.alert-circle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Danger}" />
               <TextBlock Grid.Column="1" Text="{Binding Error, Converter={x:Static t:Motion.Keep}}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
-              <Button Grid.Column="2" Classes="ghost icononly" Command="{Binding DismissErrorCommand}">
+              <Button Grid.Column="2" Classes="ghost icononly" Command="{Binding DismissErrorCommand}" AutomationProperties.Name="{l:T folder.notice.close}">
                 <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
               </Button>
             </Grid>
@@ -1229,7 +1245,7 @@
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
             <v:IconView Data="{StaticResource Icon.alert-triangle}" FillData="{StaticResource Icon.alert-triangle.Fill}" Width="16" Height="16" Foreground="{DynamicResource Caution}" />
             <TextBlock Grid.Column="1" Text="{Binding Warning, Converter={x:Static t:Motion.Keep}}" Foreground="{DynamicResource Text}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
-            <Button Grid.Column="2" Classes="ghost icononly" Command="{Binding DismissWarningCommand}">
+            <Button Grid.Column="2" Classes="ghost icononly" Command="{Binding DismissWarningCommand}" AutomationProperties.Name="{l:T folder.notice.close}">
               <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
             </Button>
           </Grid>
@@ -1258,7 +1274,7 @@
                           <Button Grid.Column="3" Classes="subtle" Command="{Binding ReplaceCommand}" Content="{l:T find.replace}" />
                           <Button Grid.Column="4" Classes="subtle" Command="{Binding ReplaceAllCommand}" Content="{l:T find.replace_all}" />
                           <TextBlock Grid.Column="5" Text="{Binding FindStatus}" Classes="muted" VerticalAlignment="Center" MinWidth="60" />
-                          <Button Grid.Column="6" Classes="ghost icononly" Command="{Binding ToggleFindCommand}" VerticalAlignment="Center">
+                          <Button Grid.Column="6" Classes="ghost icononly" Command="{Binding ToggleFindCommand}" VerticalAlignment="Center" AutomationProperties.Name="{l:T find.close}">
                             <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
                           </Button>
                         </Grid>
@@ -1311,7 +1327,7 @@
                                     </Panel>
                                     <!-- a sentence being corrected -->
                                     <TextBox x:Name="EditBox" Margin="0,8,0,0" Text="{Binding Editing.Text, FallbackValue=''}" t:Motion.Enter="Fade" IsVisible="{Binding IsEditing}"
-                                             TextWrapping="Wrap" FontSize="15" LineHeight="24" KeyDown="OnEditKey" LostFocus="OnEditLostFocus" />
+                                             TextWrapping="Wrap" FontSize="15" LineHeight="24" KeyDown="OnEditKey" LostFocus="OnEditLostFocus" AutomationProperties.Name="{l:T turn.edit}" />
                                     <TextBlock Text="{l:T turn.edit_hint}" Classes="faint" IsVisible="{Binding IsEditing}" Margin="0,4,0,0" />
                                     <TextBlock Text="{l:T segment.edited}" Classes="faint" IsVisible="{Binding Edited}" Margin="0,4,0,0" />
                                   </StackPanel>
@@ -1521,7 +1537,7 @@
         <TextBlock x:Name="NoticeText" Text="{Binding MoveNotice, Converter={x:Static t:Motion.Keep}}" Foreground="{DynamicResource Canvas}" FontSize="13" VerticalAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
         <Button x:Name="UndoMoveButton" Classes="notice" Content="{l:T folder.undo}" FontWeight="Bold" Command="{Binding UndoMoveCommand}" IsVisible="{Binding CanUndoMove}" />
         <Button x:Name="RetryButton" Classes="notice" Content="{l:T folder.retry}" FontWeight="Bold" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" />
-        <Button Classes="notice" Command="{Binding DismissMoveNoticeCommand}" ToolTip.Tip="{l:T folder.notice.close}">
+        <Button Classes="notice" Command="{Binding DismissMoveNoticeCommand}" ToolTip.Tip="{l:T folder.notice.close}" AutomationProperties.Name="{l:T folder.notice.close}">
           <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
         </Button>
       </StackPanel>

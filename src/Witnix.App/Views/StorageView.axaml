@@ -136,7 +136,7 @@
     </StackPanel>
 
     <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,16,0,0">
-      <ComboBox ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" MinWidth="184" Height="36" FontSize="13" VerticalAlignment="Center" />
+      <ComboBox ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" AutomationProperties.Name="{l:T storage.sort}" MinWidth="184" Height="36" FontSize="13" VerticalAlignment="Center" />
       <Button Grid.Column="2" Classes="subtle" Content="{l:T storage.select_recommended}" Command="{Binding SelectRecommendedCommand}" />
     </Grid>
 

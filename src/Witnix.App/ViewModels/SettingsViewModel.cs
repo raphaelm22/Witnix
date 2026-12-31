@@ -730,6 +730,7 @@ public sealed class SettingsCategory(string key, string icon)
     public Avalonia.Media.Geometry? Icon => Theming.Themes.Icon(icon);
     public Avalonia.Media.Geometry? IconFill => Theming.Themes.Icon(icon + ".Fill");
     public string Label => Tr.Get("settings.cat." + Key);
+    public override string ToString() => Label;
 }
 
 /// A saved voice profile, with its delete button.

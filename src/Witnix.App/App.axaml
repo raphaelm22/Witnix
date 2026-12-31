@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:t="using:Witnix.App.Theming"
              xmlns:v="using:Witnix.App.Views"
+             xmlns:l="using:Witnix.App.Localization"
              x:Class="Witnix.App.App" Name="Witnix">
   <!--
     Design system
@@ -459,6 +460,28 @@
     <!-- ── inputs ───────────────────────────────────────────── -->
     <Style Selector="TextBox, AutoCompleteBox, ComboBox, NumericUpDown">
       <Setter Property="CornerRadius" Value="{StaticResource RadiusMd}" />
+    </Style>
+    <!-- for a screen reader a box is called what it asks for; with another text in it, or none, whoever
+         uses it gives it an AutomationProperties.Name. The box inside a number
+         or a list of suggestions, which is what takes the focus, has the name of the whole -->
+    <Style Selector="TextBox">
+      <Setter Property="AutomationProperties.Name" Value="{Binding PlaceholderText, RelativeSource={RelativeSource Self}}" />
+    </Style>
+    <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox">
+      <Setter Property="AutomationProperties.Name" Value="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
+    </Style>
+    <Style Selector="AutoCompleteBox /template/ TextBox#PART_TextBox">
+      <Setter Property="AutomationProperties.Name" Value="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
+    </Style>
+    <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ RepeatButton#PART_IncreaseButton">
+      <Setter Property="AutomationProperties.Name" Value="{l:T number.up}" />
+    </Style>
+    <Style Selector="NumericUpDown /template/ ButtonSpinner /template/ RepeatButton#PART_DecreaseButton">
+      <Setter Property="AutomationProperties.Name" Value="{l:T number.down}" />
+    </Style>
+    <!-- the two halves of a slider's track: a screen reader moves the slider itself -->
+    <Style Selector="Slider /template/ RepeatButton">
+      <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
     </Style>
     <Style Selector="TextBox /template/ Border#PART_BorderElement">
       <Setter Property="Transitions">

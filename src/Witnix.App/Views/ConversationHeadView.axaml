@@ -42,7 +42,7 @@
                 <DataTemplate x:DataType="vm:SpeakerViewModel">
                   <StackPanel Orientation="Horizontal" Spacing="1">
                     <!-- a click shows only theirs; the arrow beside it names them -->
-                    <Button Classes="voice" Classes.on="{Binding IsFilter}" Command="{Binding OnlyCommand}" ToolTip.Tip="{Binding FilterTip}">
+                    <Button Classes="voice" Classes.on="{Binding IsFilter}" Command="{Binding OnlyCommand}" ToolTip.Tip="{Binding FilterTip}" AutomationProperties.Name="{Binding FilterTip}">
                       <StackPanel Orientation="Horizontal" Spacing="8">
                         <Border Classes="avatar small" Background="{Binding Color}">
                           <TextBlock Text="{Binding Initials}" />
@@ -146,7 +146,7 @@
       </StackPanel>
     </Border>
     <!-- how far it is, on the line under the header; with a transcript already there too, as it is made again -->
-    <ProgressBar Classes="headline" VerticalAlignment="Bottom" IsVisible="{Binding Item.IsRunning, FallbackValue=False}"
+    <ProgressBar Classes="headline" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobText, FallbackValue=''}" IsVisible="{Binding Item.IsRunning, FallbackValue=False}"
                  Value="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobProgress, FallbackValue=0}"
                  IsIndeterminate="{Binding $parent[Window].((vm:MainViewModel)DataContext).JobIndeterminate, FallbackValue=False}" />
   </Panel>

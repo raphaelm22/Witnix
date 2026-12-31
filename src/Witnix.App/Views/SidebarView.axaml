@@ -56,7 +56,7 @@
             </DockPanel>
           </Grid>
           <!-- for the mouse; the keyboard opens the same menu with its menu key -->
-          <Button Classes="ghost more" t:Motion.Enter="Fade" Focusable="False" Click="OnMore" ToolTip.Tip="{l:T row.more}">
+          <Button Classes="ghost more" t:Motion.Enter="Fade" Focusable="False" Click="OnMore" ToolTip.Tip="{l:T row.more}" AutomationProperties.Name="{l:T row.more}">
             <v:IconView Data="{StaticResource Icon.more.Fill}" FillData="{StaticResource Icon.more.Fill}" Width="14" Height="14" />
           </Button>
         </Panel>
@@ -180,7 +180,7 @@
         <TextBlock Text="{Binding SearchStatus}" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding ShowingResults}" />
         <StackPanel Grid.Column="1" Orientation="Horizontal">
           <Button x:Name="ClearFilterButton" Classes="ghost link" Content="{l:T list_filter.clear}" Command="{Binding ClearListFilterCommand}" IsVisible="{Binding ShowingChips}" />
-          <Button Classes="ghost icononly" Command="{Binding ClearSearchCommand}" IsVisible="{Binding ShowingResults}" ToolTip.Tip="{l:T search.clear}">
+          <Button Classes="ghost icononly" Command="{Binding ClearSearchCommand}" IsVisible="{Binding ShowingResults}" ToolTip.Tip="{l:T search.clear}" AutomationProperties.Name="{l:T search.clear}">
             <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
           </Button>
         </StackPanel>
@@ -221,7 +221,7 @@
                 <TextBlock x:Name="FolderCountText" Text="{Binding FolderCount}" ToolTip.Tip="{Binding FolderCountTip}" Classes="mono" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Grid.Column="1" x:Name="NewFolderButton" Classes="ghost icononly newfolder" Click="OnNewFolder" ToolTip.Tip="{l:T folder.new}">
+            <Button Grid.Column="1" x:Name="NewFolderButton" Classes="ghost icononly newfolder" Click="OnNewFolder" ToolTip.Tip="{l:T folder.new}" AutomationProperties.Name="{l:T folder.new}">
               <v:IconView Data="{StaticResource Icon.plus}" Width="14" Height="14" />
             </Button>
             </Grid>
@@ -286,7 +286,7 @@
             <DataTemplate x:DataType="vm:SearchGroup">
               <Border BorderBrush="{DynamicResource Hairline}" BorderThickness="0,0,0,1" Margin="12,0" Padding="0,6">
                 <StackPanel>
-                  <Button Classes="found" Click="OnGroupResult">
+                  <Button Classes="found" Click="OnGroupResult" AutomationProperties.Name="{Binding}">
                     <StackPanel Spacing="2">
                       <v:HighlightText Parts="{Binding TitleParts}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis"
                                        Foreground="{DynamicResource Text}" />
@@ -296,7 +296,7 @@
                   <ItemsControl ItemsSource="{Binding Hits}">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:SearchResult">
-                        <Button Classes="found" Click="OnResult">
+                        <Button Classes="found" Click="OnResult" AutomationProperties.Name="{Binding}">
                           <Grid ColumnDefinitions="46,*" ColumnSpacing="8">
                             <TextBlock Text="{Binding Where}" Classes="mono" FontSize="11" />
                             <v:HighlightText Grid.Column="1" Parts="{Binding Parts}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
@@ -356,7 +356,7 @@
         <StackPanel Spacing="6" ToolTip.Tip="{Binding BatchTip}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Text="{Binding BatchTitle}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
-            <Button Grid.Column="1" x:Name="BatchCancel" Classes="ghost icononly" Click="OnBatchCancel" ToolTip.Tip="{l:T batch.cancel}">
+            <Button Grid.Column="1" x:Name="BatchCancel" Classes="ghost icononly" Click="OnBatchCancel" ToolTip.Tip="{l:T batch.cancel}" AutomationProperties.Name="{l:T batch.cancel}">
               <v:IconView Data="{StaticResource Icon.x}" Width="12" Height="12" />
             </Button>
           </Grid>

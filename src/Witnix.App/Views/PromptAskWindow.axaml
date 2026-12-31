@@ -17,7 +17,7 @@
           <TextBlock Text="{l:T ai.ask.title}" Classes="title" FontSize="15" VerticalAlignment="Center" />
         </StackPanel>
         <Button x:Name="CloseButton" Grid.Column="1" Classes="ghost icononly" VerticalAlignment="Top" Margin="0,-6,-10,0"
-                Click="OnClose" ToolTip.Tip="{l:T auto_record.close}">
+                Click="OnClose" ToolTip.Tip="{l:T auto_record.close}" AutomationProperties.Name="{l:T auto_record.close}">
           <v:IconView Data="{StaticResource Icon.x}" Width="14" Height="14" />
         </Button>
       </Grid>
