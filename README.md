@@ -167,6 +167,12 @@ Get Witnix from the [Microsoft Store](https://apps.microsoft.com/detail/9NP84SMB
 
 Or download `Witnix-win-Setup.exe` from the [latest release](https://github.com/raphaelm22/Witnix/releases/latest) and run it. It installs for your Windows user only (no administrator rights needed) and updates itself from then on. Beta versions and starting with Windows are only in this one.
 
+The same installer is also on winget:
+
+```powershell
+winget install RaphaelNunes.Witnix
+```
+
 Until the installer is code signed and known to Windows, Microsoft Defender SmartScreen may say "Windows protected your PC". Choose **More info** and then **Run anyway**. See the [code signing policy](#code-signing-policy).
 
 ### macOS
